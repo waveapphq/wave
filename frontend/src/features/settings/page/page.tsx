@@ -106,7 +106,7 @@ export interface SettingsPageProps {
   proxy?: UseProxySettingsResult
   proxyBlocks?: UseProxyBlocksResult
   activeSection: SettingsSection
-  onSectionChange: (section: SettingsSection) => void
+  hrefFor: (section: SettingsSection) => string
   onCreateEnvironment: () => void
   onEditEnvironment: (id: string) => void
   onDeleteEnvironment: (id: string) => void
@@ -185,7 +185,7 @@ export function SettingsPage({
   proxy,
   proxyBlocks,
   activeSection,
-  onSectionChange,
+  hrefFor,
   onCreateEnvironment,
   onEditEnvironment,
   onDeleteEnvironment,
@@ -359,7 +359,7 @@ export function SettingsPage({
         >
           <SettingsNav
             activeSection={activeSection}
-            onSectionChange={onSectionChange}
+            hrefFor={hrefFor}
           />
         </nav>
 

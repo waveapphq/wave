@@ -350,7 +350,7 @@ test.describe('V-BACKUP-01: Navigation', () => {
     await page.goto('/settings')
     await waitForSettingsPageLoad(page)
 
-    const navItems = page.locator('[data-testid="settings-nav"] button')
+    const navItems = page.locator('[data-testid="settings-nav"] :is(a, button)')
     // General is open on /settings; Network is collapsed to its toggle.
     await expect(navItems).toHaveText([
       'General',

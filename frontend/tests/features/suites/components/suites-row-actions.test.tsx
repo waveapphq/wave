@@ -15,8 +15,9 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { fireEvent, render, screen, act } from '@testing-library/react'
+import { fireEvent, screen, act } from '@testing-library/react'
 import { SuitesRowActions, type SuitesRowActionsProps } from '@/features/suites/components/suites-row-actions'
+import { renderInRouter as render } from '../../../utils/render-in-router'
 
 // ============================================================================
 // Test Utilities
@@ -27,7 +28,6 @@ function renderRowActions(props: Partial<SuitesRowActionsProps> = {}) {
     suiteId: 'suite-1',
     suiteName: 'Auth Suite',
     onRun: vi.fn(),
-    onEdit: vi.fn(),
     onDelete: vi.fn(),
     onDuplicate: vi.fn(),
     ...props,
@@ -199,16 +199,14 @@ describe('SuitesRowActions', () => {
       expect(editItem.querySelector('svg')).toBeInTheDocument()
     })
 
-    it('clicking Edit calls onEdit with suiteId', async () => {
+    it('Edit is a link to the page of the suite (REQ-5.2.1.5)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const handleEdit = vi.fn()
 
-      renderRowActions({ suiteId: 'suite-456', onEdit: handleEdit })
+      renderRowActions({ suiteId: 'suite-456' })
       await user.click(screen.getByTestId('row-actions-menu'))
-      await user.click(screen.getByRole('menuitem', { name: /Edit/i }))
 
-      expect(handleEdit).toHaveBeenCalledWith('suite-456')
+      expect(screen.getByRole('menuitem', { name: /Edit/i })).toHaveAttribute('href', '/suites/suite-456')
     })
 
     it('clicking Edit closes menu', async () => {
@@ -422,18 +420,18 @@ describe('SuitesRowActions', () => {
     it('Enter activates focused menu item', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const handleEdit = vi.fn()
+      const handleDuplicate = vi.fn()
 
-      renderRowActions({ onEdit: handleEdit })
+      renderRowActions({ onDuplicate: handleDuplicate })
       await user.click(screen.getByTestId('row-actions-menu'))
 
-      const editItem = screen.getByRole('menuitem', { name: /Edit/i })
+      const duplicateItem = screen.getByRole('menuitem', { name: /Duplicate/i })
       act(() => {
-        editItem.focus()
+        duplicateItem.focus()
       })
       await user.keyboard('{Enter}')
 
-      expect(handleEdit).toHaveBeenCalled()
+      expect(handleDuplicate).toHaveBeenCalled()
     })
   })
 

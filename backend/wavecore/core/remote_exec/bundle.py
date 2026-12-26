@@ -685,7 +685,7 @@ def _py_exports(params, final, outcome, outputs, log):
     return False
 
 
-# The Python block on the remote host: the same runtime the WAVE server uses (PYRUN-12).
+# The Python block on the remote host: the same runtime the WAVE host uses (PYRUN-12).
 def _py_run(params, log):
     patterns = runtime.compile_patterns(params)
     names = list(runtime.setting(params, "script_variables", []))

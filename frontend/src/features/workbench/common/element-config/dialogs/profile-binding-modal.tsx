@@ -16,6 +16,7 @@ import { SearchInput } from '@/components/ui/search-input'
 import { NameField } from '@/components/shared/fields/name-field'
 import { MAX_VARIABLE_NAME_LENGTH } from '@/lib/field-constraints'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { Separator } from '@/components/ui/separator'
 import { X, Plus, GripVertical } from 'lucide-react'
 import { fetchProfiles } from '@/features/profiles/api/crud'
 import { boundProfileName, useCurrentProfileNames } from '@/features/workbench/hooks/use-current-profile-names'
@@ -34,6 +35,12 @@ export interface ProfileBinding {
 }
 
 const NO_IDS: readonly string[] = []
+
+// The viewport's table wrapper would widen every row to the longest name.
+const ROW_WIDTH_CLASS = '[&_[data-radix-scroll-area-viewport]>div]:!block'
+// Scrolling moves by whole pixels, so a view of a fractional height would cut the last row.
+const VIEW_HEIGHT_CLASS = '[&>[data-radix-scroll-area-viewport]]:h-[round(down,100%,1px)]'
+const LIST_CLASS = `${ROW_WIDTH_CLASS} ${VIEW_HEIGHT_CLASS}`
 
 interface ProfileBindingModalProps {
   /** Lets the opener raise this sheet again. */
@@ -228,8 +235,8 @@ export function ProfileBindingModal({
       data-testid="profile-binding-sheet"
       initialWidth={460}
       minWidth={420}
-      minHeight={320}
-      className="max-w-[90vw] max-h-[85vh] shadow-xl"
+      minHeight={420}
+      className="max-w-[90vw] max-h-[85vh] not-data-sized:max-h-[min(85vh,38.5rem)] shadow-xl"
       headerClassName="py-2"
       header={
         <>
@@ -240,149 +247,148 @@ export function ProfileBindingModal({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-xs"
             aria-label="Close"
             onClick={onClose}
             onPointerDown={(event) => event.stopPropagation()}
-            className="h-7 w-7"
           >
             <X className="h-4 w-4" />
           </Button>
         </>
       }
     >
-      <div className="flex flex-1 min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-3">
-        <p className="text-sm text-muted-foreground">
+      {/* The two list rows share the free height; a short list leaves its rest to the other. */}
+      <div className="grid flex-1 min-h-0 grid-cols-1 grid-rows-[auto_auto_auto_minmax(0,max-content)_auto_auto_minmax(0,max-content)] content-start gap-y-2 overflow-y-auto overscroll-contain px-4 py-3">
+        <p className="mb-2 text-sm text-muted-foreground">
           Bind profiles to use their fields in expressions as{' '}
           <code className="text-xs bg-muted px-1 rounded">alias.field</code>
         </p>
 
-        {/* Bound Profiles Section */}
-        <div className="space-y-2">
-          <h4 className="text-sm font-medium text-muted-foreground">
-            Bound Profiles
-          </h4>
-          {localBindings.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No profiles bound</p>
-          ) : (
-            <ScrollArea className="max-h-40">
-              <div className="space-y-2">
-                {localBindings.map((binding) => {
-                  const aliasErr = aliasErrors[binding.profileId]
-                  const shownName = boundProfileName(profileNames, binding)
-                  return (
-                    <div
-                      key={binding.profileId}
-                      className="space-y-1"
-                      data-testid={`bound-profile-${binding.profileId}`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm truncate w-28 shrink-0">
-                          {shownName}
-                        </span>
-                        <NameField
-                          data-testid={`alias-input-${binding.profileId}`}
-                          value={binding.alias}
-                          onChange={(value) =>
-                            handleAliasChange(binding.profileId, value)
-                          }
-                          className="h-8 font-mono text-sm bg-muted"
-                          placeholder="alias"
-                          maxLength={MAX_VARIABLE_NAME_LENGTH}
-                          aria-invalid={!!aliasErr}
-                        />
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 shrink-0"
-                          onClick={() => handleRemove(binding.profileId)}
-                          aria-label={`Remove ${shownName}`}
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
-                      </div>
-                      {aliasErr && (
-                        <p
-                          className="text-xs text-destructive pl-[7.5rem] pr-10"
-                          role="alert"
-                          data-testid={`alias-error-${binding.profileId}`}
-                        >
-                          {aliasErr}
-                        </p>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            </ScrollArea>
-          )}
-        </div>
-
         {/* Add Profile Section */}
-        <div className="space-y-2">
-          <h4 className="text-sm font-medium text-muted-foreground">
-            Add Profile
-          </h4>
-          <SearchInput
-            inputTestId="profile-search"
-            className="w-full"
-            placeholder="Search profiles…"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-          {(() => {
-            if (loading) {
-              return (
-                <p className="text-sm text-muted-foreground" data-testid="profiles-loading">
-                  Loading…
-                </p>
-              )
-            }
-            if (error) {
-              return (
-                <p className="text-sm text-destructive" data-testid="profiles-error">
-                  {error}
-                </p>
-              )
-            }
+        <h4 className="text-sm font-medium text-muted-foreground">
+          Add Profile
+        </h4>
+        <SearchInput
+          inputTestId="profile-search"
+          className="w-full"
+          placeholder="Search profiles…"
+          aria-label="Search profiles"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+        />
+        {(() => {
+          if (loading) {
             return (
-            <ScrollArea className="max-h-40 bg-muted/30 rounded-md">
-              <div className="space-y-1 p-2">
-                {availableProfiles.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    No profiles available
-                  </p>
-                ) : (
-                  availableProfiles.map((profile) => (
-                    <div
-                      key={profile.id}
-                      className="flex items-center justify-between gap-2 py-1"
-                      data-testid={`available-profile-${profile.id}`}
+              <p className="text-sm text-muted-foreground" data-testid="profiles-loading">
+                Loading…
+              </p>
+            )
+          }
+          if (error) {
+            return (
+              <p className="text-sm text-destructive" role="alert" data-testid="profiles-error">
+                {error}
+              </p>
+            )
+          }
+          return (
+          <ScrollArea className={`${LIST_CLASS} rounded-md bg-muted/30`}>
+            <div className="space-y-1 p-2">
+              {availableProfiles.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No profiles available
+                </p>
+              ) : (
+                availableProfiles.map((profile) => (
+                  <div
+                    key={profile.id}
+                    className="flex items-center justify-between gap-2 py-1"
+                    data-testid={`available-profile-${profile.id}`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-sm truncate">{profile.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {profile.type}
+                      </span>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon-2xs"
+                      className="shrink-0"
+                      onClick={() => handleAdd(profile)}
+                      aria-label={`Add ${profile.name}`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-sm truncate">{profile.name}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {profile.type}
-                        </span>
-                      </div>
+                      <Plus className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
+          </ScrollArea>
+          )
+        })()}
+
+        <Separator className="my-2" />
+
+        {/* Bound Profiles Section */}
+        <h4 className="text-sm font-medium text-muted-foreground">
+          Bound Profiles
+        </h4>
+        {localBindings.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No profiles bound</p>
+        ) : (
+          <ScrollArea className={`${LIST_CLASS} -mr-2.5`}>
+            <div className="space-y-2 pr-2.5">
+              {localBindings.map((binding) => {
+                const aliasErr = aliasErrors[binding.profileId]
+                const shownName = boundProfileName(profileNames, binding)
+                return (
+                  <div
+                    key={binding.profileId}
+                    className="space-y-1"
+                    data-testid={`bound-profile-${binding.profileId}`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm truncate w-28 shrink-0">
+                        {shownName}
+                      </span>
+                      <NameField
+                        data-testid={`alias-input-${binding.profileId}`}
+                        value={binding.alias}
+                        onChange={(value) =>
+                          handleAliasChange(binding.profileId, value)
+                        }
+                        className="h-8 font-mono text-sm bg-muted"
+                        placeholder="alias"
+                        aria-label={`Alias of ${shownName}`}
+                        maxLength={MAX_VARIABLE_NAME_LENGTH}
+                        aria-invalid={!!aliasErr}
+                      />
                       <Button
                         variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 shrink-0"
-                        onClick={() => handleAdd(profile)}
-                        aria-label={`Add ${profile.name}`}
+                        size="icon-sm"
+                        className="shrink-0"
+                        onClick={() => handleRemove(binding.profileId)}
+                        aria-label={`Remove ${shownName}`}
                       >
-                        <Plus className="h-4 w-4" />
+                        <X className="h-4 w-4" />
                       </Button>
                     </div>
-                  ))
-                )}
-              </div>
-            </ScrollArea>
-            )
-          })()}
-        </div>
-
+                    {aliasErr && (
+                      <p
+                        className="text-xs text-destructive pl-[7.5rem] pr-10"
+                        role="alert"
+                        data-testid={`alias-error-${binding.profileId}`}
+                      >
+                        {aliasErr}
+                      </p>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </ScrollArea>
+        )}
       </div>
 
       <div className="flex shrink-0 items-center justify-end gap-2 border-t bg-muted/30 px-3 py-2 rounded-b-lg">

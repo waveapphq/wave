@@ -7,7 +7,7 @@
  * decoration via explicit options.
  *
  * The factories enforce a single canonical style per column category:
- *   - Name: bold (font-medium), sticky-left. Clickable is opt-in via onClick.
+ *   - Name: bold (font-medium), sticky-left. A link with href, a button with onClick.
  *   - Status: StatusBadgeCell - colored dot (pulsing for 'running') + label.
  *   - Tags: pill badges on secondary background.
  *   - Duration: pre-formatted tabular-nums text.
@@ -31,6 +31,8 @@ export interface NameColumnOptions<T> {
   accessor: (row: T) => string
   testId: string
   onClick?: (row: T) => void
+  /** The page the name opens; the name is then a link. */
+  href?: (row: T) => string
   id?: string
   label?: string
   /** Optional secondary line rendered under the name, bounded + truncated with its own hover popover. */
@@ -39,7 +41,7 @@ export interface NameColumnOptions<T> {
 }
 
 export function nameColumn<T>(opts: NameColumnOptions<T>): ColumnDef<T, unknown> {
-  const { accessor, testId, onClick, id = 'name', label = 'Name', description, descriptionTestId } = opts
+  const { accessor, testId, onClick, href, id = 'name', label = 'Name', description, descriptionTestId } = opts
   return {
     id,
     accessorFn: (row) => accessor(row),
@@ -50,6 +52,7 @@ export function nameColumn<T>(opts: NameColumnOptions<T>): ColumnDef<T, unknown>
           value={accessor(row.original)}
           testId={testId}
           onClick={onClick ? () => onClick(row.original) : undefined}
+          href={href?.(row.original)}
         />
       )
       const desc = description?.(row.original)

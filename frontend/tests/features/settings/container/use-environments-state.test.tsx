@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, screen, waitFor } from '@testing-library/react'
 import { ToastProvider, ToastContainer } from '@/components/ui/toast'
 import type { ReactNode } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('@/features/settings/api/environments/crud', () => ({
   fetchEnvironments: vi.fn(async () => ({
@@ -71,10 +72,12 @@ function currentBlock(): PageBlock {
 
 function wrapper({ children }: { children: ReactNode }) {
   return (
-    <ToastProvider>
-      {children}
-      <ToastContainer />
-    </ToastProvider>
+    <MemoryRouter>
+      <ToastProvider>
+        {children}
+        <ToastContainer />
+      </ToastProvider>
+    </MemoryRouter>
   )
 }
 
@@ -430,5 +433,59 @@ describe('useEnvironmentsState - the table state', () => {
     const back = await renderState()
 
     expect(back.result.current.environmentsPageInfo.pageSize).toBe(50)
+  })
+})
+
+describe('useEnvironmentsState - the question before a mass delete (REQ-5.2.1.35)', () => {
+  const environment = (id: string, name: string, usage = 0) => ({ id, name, tags: [], usage })
+  const page = (data: unknown[], total_pages = 1) =>
+    ({ data, pagination: { page: 1, per_page: 100, total: data.length, total_pages } }) as never
+
+  beforeEach(() => {
+    primeSectionReads()
+    mockFetchTags.mockResolvedValue([])
+    usePageBlockStore.setState({ block: null, retrying: false })
+  })
+
+  /** The table shows env-1 and env-3; the selection also holds env-2, which it does not show. */
+  async function selectThree(stored: (pageNumber: number) => never) {
+    mockFetchEnvironments.mockImplementation(async (params) =>
+      params?.per_page === 100
+        ? stored(params.page!)
+        : page([environment('env-1', 'Staging'), environment('env-3', 'Retired')]),
+    )
+    const { result } = renderHook(() => useEnvironmentsState(true), { wrapper })
+    await act(async () => { await result.current.loadEnvironments() })
+    expect(result.current.environments.map(({ name }) => name)).toEqual(['Staging', 'Retired'])
+    act(() => result.current.handleSelectionChange(['env-1', 'env-2', 'env-3']))
+    return result
+  }
+
+  it('names every selected one: on a later page, not shown by the table, and no longer stored', async () => {
+    const result = await selectThree((pageNumber) =>
+      pageNumber === 1 ? page([environment('env-1', 'Staging')], 2) : page([environment('env-2', 'Lab', 1)], 2),
+    )
+
+    await act(async () => { await result.current.handleBulkDelete() })
+
+    expect(result.current.massDelete).toEqual({ names: ['Staging', 'Lab', 'Retired'], inUse: true })
+  })
+
+  it('does not count one that is no longer stored as in use', async () => {
+    const result = await selectThree(() => page([environment('env-1', 'Staging'), environment('env-2', 'Lab')]))
+
+    await act(async () => { await result.current.handleBulkDelete() })
+
+    expect(result.current.massDelete).toEqual({ names: ['Staging', 'Lab', 'Retired'], inUse: false })
+  })
+
+  it('does not ask when the Environments cannot be read, and says why in a toast', async () => {
+    const result = await selectThree(() => { throw new Error('storage is down') })
+
+    await act(async () => { await result.current.handleBulkDelete() })
+
+    expect(screen.getByText('Delete Failed')).toBeInTheDocument()
+    expect(screen.getByText('storage is down')).toBeInTheDocument()
+    expect(result.current.massDelete).toBeNull()
   })
 })

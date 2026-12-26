@@ -9,16 +9,17 @@
  */
 
 import { useCallback, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import type { OnChangeFn, RowSelectionState, SortingState, VisibilityState } from '@tanstack/react-table'
 import type { Filters } from '@/features/profiles/components/profiles-filters'
-import { buildFilterParams } from '@/components/shared/tables/table-utils'
 import type { PageInfo } from '@/components/shared/tables/table-utils'
 import { useDataTable } from '@/hooks/use-data-table'
+import { useUrlListFilters, type FilterKinds } from '@/hooks/use-url-list-filters'
 
 export type { PageInfo } from '@/components/shared/tables/table-utils'
 
 const DEFAULT_COLUMNS = ['name', 'type', 'tags', 'environments', 'usage']
+
+const FILTER_KINDS: FilterKinds<Filters> = { search: 'text', type: 'text', tags: 'list' }
 
 export interface UseProfilesTableReturn {
   // Filters
@@ -49,8 +50,6 @@ export interface UseProfilesTableReturn {
 }
 
 export function useProfilesTable(): UseProfilesTableReturn {
-  const [searchParams, setSearchParams] = useSearchParams()
-
   // Shared table state: sort, pagination, columns, selection
   const {
     pageInfo,
@@ -75,25 +74,14 @@ export function useProfilesTable(): UseProfilesTableReturn {
     defaultSorting: [{ id: 'name', desc: false }],
   })
 
-  // Filters
-  const [filters, setFilters] = useState<Filters>({
-    search: searchParams.get('search') || '',
-    type: searchParams.get('type') || '',
-    tags: searchParams.get('tags')?.split(',').filter(Boolean) || [],
+  const { filters, handleFilterChange } = useUrlListFilters<Filters>({
+    kinds: FILTER_KINDS,
+    pageSize: pageInfo.pageSize,
+    setPageInfo,
   })
 
   // Selection mode state
   const [selectionModeActive, setSelectionModeActive] = useState(false)
-
-  const handleFilterChange = useCallback(
-    (newFilters: Filters) => {
-      setFilters(newFilters)
-      const params = buildFilterParams(newFilters, pageInfo.pageSize)
-      setSearchParams(params, { replace: true })
-      setPageInfo((prev) => ({ ...prev, currentPage: 1 }))
-    },
-    [pageInfo.pageSize, setSearchParams, setPageInfo]
-  )
 
   const handleEnterSelectionMode = useCallback(() => {
     setSelectionModeActive(true)

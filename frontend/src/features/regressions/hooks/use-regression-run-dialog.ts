@@ -16,7 +16,7 @@ import { useEnvironmentSelect } from '@/hooks/use-environment-select'
 import { useReplaceFilesGuard } from '@/features/workbench/hooks/use-replace-files-guard'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
-import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
+import type { StartFailure } from '@/components/shared/dialogs/run-dialog'
 
 interface RegressionTestRow {
   id: string
@@ -98,9 +98,8 @@ export function useRegressionRunDialog({
 }: Readonly<UseRegressionRunDialogDeps>) {
   const navigate = useNavigate()
   const { error: toastError } = useToast()
-  const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
 
-  const { requestRun, dialog: filesDialog } = useReplaceFilesGuard()
+  const { requestStart, dialog: filesDialog } = useReplaceFilesGuard()
 
   const [isOpen, setIsOpen] = useState(false)
   const [isStarting, setIsStarting] = useState(false)
@@ -163,10 +162,11 @@ export function useRegressionRunDialog({
     )
   }, [])
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (): Promise<StartFailure> => {
     const environmentId = envSelect.selectedEnvironmentId
-    if (!regressionToRun || !environmentId) return
+    if (!regressionToRun || !environmentId) return undefined
     setIsStarting(true)
+    let failure: StartFailure
     try {
       const pairs = regressionSuites.flatMap((s) =>
         s.tests.filter((t) => t.selected).map((t) => ({ suiteId: s.id, testId: t.id }))
@@ -185,18 +185,15 @@ export function useRegressionRunDialog({
       setRegressionSuites([])
       void navigate(`/executions/${execution.id}`)
     } catch (err) {
-      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it.
-      reportStartFailure(err)
-    } finally {
-      setIsStarting(false)
+      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it, and the dialog says why.
+      failure = toFailureDetail(err).message
     }
-  }, [regressionToRun, envSelect, regressionSuites, navigate, reportStartFailure])
+    setIsStarting(false)
+    return failure
+  }, [regressionToRun, envSelect, regressionSuites, navigate])
 
   // The run may delete the files of the open Test, so the window asks first (ARTIF-17).
-  const submit = useCallback(
-    () => requestRun(start).catch(reportStartFailure),
-    [requestRun, start, reportStartFailure],
-  )
+  const submit = useCallback(() => requestStart(start), [requestStart, start])
 
   const duplicateTests = useMemo(() => {
     // The badge reflects what will actually run. A test is "duplicated"

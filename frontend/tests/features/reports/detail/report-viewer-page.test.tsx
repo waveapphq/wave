@@ -252,13 +252,10 @@ describe('ReportViewerPage - ready document', () => {
     expect(screen.getByTestId('export-html-btn')).toBeInTheDocument()
   })
 
-  it('navigates back to the reports list from the header back button', async () => {
-    const user = userEvent.setup()
+  it('Back is a link to the reports list (REQ-5.2.1.5)', () => {
     renderPage()
 
-    await user.click(screen.getByTestId('detail-back-btn'))
-
-    expect(navigateMock).toHaveBeenCalledWith('/reports')
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/reports')
   })
 })
 
@@ -279,8 +276,8 @@ describe('ReportViewerPage - error interstitials', () => {
 
     const card = screen.getByTestId('report-generation-state')
     expect(card).toHaveTextContent('Execution still in progress')
-    expect(screen.getByRole('button', { name: /view execution/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /back to reports/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /view execution/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /back to reports/i })).toBeInTheDocument()
   })
 
   it('renders the permanent failure card without Try Again for no-artifacts errors', () => {

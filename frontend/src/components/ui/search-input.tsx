@@ -13,6 +13,7 @@
 
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -112,7 +113,24 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
       }
     }
 
-    const triggerDebouncedSearch = useDebouncedCallback(onSearch, debounceMs)
+    // What the search last sent. Any other new default came from outside, such as Back, and is shown.
+    const sentRef = useRef(String(defaultValue ?? ''))
+    useEffect(() => {
+      const next = String(defaultValue ?? '')
+      if (isControlled || next === sentRef.current) return
+      sentRef.current = next
+      inputRef.current!.value = next
+      setHasValue(next.length > 0)
+    }, [isControlled, defaultValue])
+
+    const send = useCallback(
+      (value: string) => {
+        sentRef.current = value
+        onSearch?.(value)
+      },
+      [onSearch]
+    )
+    const triggerDebouncedSearch = useDebouncedCallback(onSearch && send, debounceMs)
 
     const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
       const newValue = e.target.value
@@ -125,6 +143,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
       if (inputRef.current) {
         // Directly update the input value
         inputRef.current.value = ''
+        sentRef.current = ''
         setHasValue(false)
 
         // Trigger onChange with synthetic event

@@ -40,16 +40,22 @@ import { isRunningStatus } from './types'
 import { hydrateWorkbenchSession, useSessionRecovery, useSkipMarksPersistence } from './session-recovery'
 import { WorkbenchRunSharedContext } from './shared-context'
 import { usePageBlock } from '@/hooks/use-page-block'
+import { toFailureDetail } from '@/lib/failure-detail'
 import { runBlockingRead } from '@/hooks/use-blocking-reads'
 import { clearWorkbenchSession, forgetCanvas, onCanvasClosed, resetRequest } from '@/features/workbench/lib/clear-session'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 import { RUN_NOT_STARTED_TITLE } from '@/hooks/use-failure-toast'
 import { fetchTest } from '@/features/tests/api/crud'
 import { isTestNotFound, reportOpenTestNotFound } from '@/features/workbench/stores/deleted-test-store'
 
 const ANNOUNCED_RUN_LABEL = 'announced run'
+const NEXT_TEST_LABEL = 'the next Test of this run'
+const NEXT_TEST_POLL_MS = 150
+/** Reads of the session that fail in a row, about three seconds of them, before the page is blocked. */
+const NEXT_TEST_FAILED_READS = 20
+const TERMINAL_STATUSES: ReadonlySet<string> = new Set(['passed', 'failed', 'stopped', 'skipped'])
 
-const SECOND_RUN_REFUSAL = 'Another run is in progress. Wait for it to end or stop it, then run again.'
+const SECOND_RUN_REFUSAL = 'Another run is in progress.'
 
 function debugOptionsRequest(options: DebugOptionsClient): WorkbenchDebugOptions {
   return { pause_on_first_block: options.pauseOnFirstBlock, pause_on_errors: options.pauseOnErrors }
@@ -169,6 +175,13 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
   const { subscribe, subscribeAsync, connect, isConnected } = useWebSocketStore()
   const toast = useToast()
   const { blockPage, clearPageBlock } = usePageBlock()
+  // The wait for the next Test that is on; a new one, a Reset or leaving the page ends it.
+  const followRef = useRef<object | null>(null)
+  const stopFollowing = useCallback(() => {
+    followRef.current = null
+    setIsTransitioningToNextChild(false)
+    clearPageBlock(NEXT_TEST_LABEL)
+  }, [clearPageBlock])
 
   // Execution store - V-CANVAS-04: Update block states for visual feedback on canvas
   const startStoreExecution = useExecutionStore((state) => state.startExecution)
@@ -353,13 +366,12 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
     variableHandlerRef.current?.(payload)
   }, [])
 
-  // When a sequential suite/regression child terminates, poll the backend
-  // for the next child session on the same parent execution and hydrate
-  // the workbench from it. The previous canvas stays visible with its
-  // terminal block states while we wait, so fast-completing tests don't
-  // flash an empty canvas between transitions.
+  // Only the end of the parent execution leaves the page (REQ-5.2.1.22).
   const followNextSequentialChild = useCallback(
     async (parentId: string, previousSessionId: string | null) => {
+      const follow = {}
+      followRef.current = follow
+      const isFollowing = () => followRef.current === follow
       setIsTransitioningToNextChild(true)
 
       // Unsubscribe from the previous child's topics up front so stray
@@ -374,90 +386,94 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
       }
 
       const { fetchExecution } = await import('@/features/executions/api/executions')
-      const TERMINAL_STATUSES = new Set(['passed', 'failed', 'stopped', 'skipped'])
-      const POLL_INTERVAL_MS = 150
-      const MAX_ATTEMPTS = 20 // 20 * 150ms = 3s total
-      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-        await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS))
 
-        // If the parent tracked execution has already reached a terminal
-        // state, short-circuit out of the poll and redirect. Without this
-        // the console waits the full 3s timeout with the last finished
-        // child's canvas still painted.
-        try {
-          const parentResp = await fetchExecution(parentId)
-          if (
-            parentResp.success &&
-            parentResp.data &&
-            TERMINAL_STATUSES.has(parentResp.data.status)
-          ) {
-            break
-          }
-        } catch {
-          // Ignore transient fetch errors and continue polling.
-        }
+      const leaveForRunPage = () => {
+        stopFollowing()
+        trackedTerminalHandlerRef.current?.(parentId)
+        executionIdTrackedRef.current = null
+        parentExecutionIdRef.current = null
+        setExecutionId(null)
+        setParentExecutionId(null)
+        setStatus('idle')
+        setSessionId(null)
+        setTestId(null)
+        setWebsocketTopic(null)
+        setCurrentBlock(null)
+        setProgress(null)
+      }
 
-        let session: Awaited<ReturnType<typeof workbenchApi.getCurrentSession>>
-        try {
-          session = await workbenchApi.getCurrentSession()
-        } catch {
-          continue
+      // One look at the run; it rejects when the session cannot be read.
+      const look = async (): Promise<void> => {
+        // A failed read of the parent says nothing about its end, so the wait goes on.
+        const parent = await fetchExecution(parentId).catch(() => null)
+        if (!isFollowing()) return
+        if (parent?.success && parent.data && TERMINAL_STATUSES.has(parent.data.status)) {
+          leaveForRunPage()
+          return
         }
-        if (
+        const session = await workbenchApi.getCurrentSession()
+        if (!isFollowing()) return
+        clearPageBlock(NEXT_TEST_LABEL)
+        const isNext =
           session?.parent_execution_id === parentId &&
           session.session_id !== previousSessionId &&
           !TERMINAL_STATUSES.has(session.status)
-        ) {
-          // New child session is live. hydrateWorkbenchSession →
-          // subscribeToRunningSession handles the reconnect when the WS
-          // has dropped, so we just pass isConnected through verbatim.
-          await hydrateWorkbenchSession(
-            {
-              setSessionId,
-              setTestId,
-              setWebsocketTopic,
-              setStatus,
-              setCurrentBlock,
-              setProgress,
-              setIsSessionRecoveryComplete,
-              setExecutionId,
-              setParentExecutionId,
-              setSessionTestName,
-              subscriptionRef,
-              variableSubscriptionRef,
-              executionIdRef,
-              executionIdTrackedRef,
-              parentExecutionIdRef,
-              startStoreExecution,
-              updateBlockExecution,
-              completeStoreExecution,
-              isConnected,
-              connect,
-              subscribe,
-              handleWebSocketEvent,
-              handleVariableEvent,
-            },
-            session,
-          )
-          setIsTransitioningToNextChild(false)
-          return
-        }
+        if (!isNext) return
+        stopFollowing()
+        // subscribeToRunningSession reconnects a dropped WS, so isConnected goes through as is.
+        await hydrateWorkbenchSession(
+          {
+            setSessionId,
+            setTestId,
+            setWebsocketTopic,
+            setStatus,
+            setCurrentBlock,
+            setProgress,
+            setIsSessionRecoveryComplete,
+            setExecutionId,
+            setParentExecutionId,
+            setSessionTestName,
+            subscriptionRef,
+            variableSubscriptionRef,
+            executionIdRef,
+            executionIdTrackedRef,
+            parentExecutionIdRef,
+            startStoreExecution,
+            updateBlockExecution,
+            completeStoreExecution,
+            isConnected,
+            connect,
+            subscribe,
+            handleWebSocketEvent,
+            handleVariableEvent,
+          },
+          session,
+        )
       }
 
-      // No next child appeared within the timeout - the parent must have
-      // reached a terminal state. Fall back to the redirect behavior.
-      setIsTransitioningToNextChild(false)
-      trackedTerminalHandlerRef.current?.(parentId)
-      executionIdTrackedRef.current = null
-      parentExecutionIdRef.current = null
-      setExecutionId(null)
-      setParentExecutionId(null)
-      setStatus('idle')
-      setSessionId(null)
-      setTestId(null)
-      setWebsocketTopic(null)
-      setCurrentBlock(null)
-      setProgress(null)
+      // The wait and Try Again share a look that is on its way.
+      let looking: Promise<void> | null = null
+      const lookOnce = () => {
+        looking ??= look().finally(() => {
+          looking = null
+        })
+        return looking
+      }
+
+      let failedInARow = 0
+      while (isFollowing()) {
+        await new Promise((r) => setTimeout(r, NEXT_TEST_POLL_MS))
+        if (!isFollowing()) return
+        try {
+          await lookOnce()
+          failedInARow = 0
+        } catch (error_) {
+          failedInARow += 1
+          if (isFollowing() && failedInARow >= NEXT_TEST_FAILED_READS) {
+            blockPage({ label: NEXT_TEST_LABEL, detail: toFailureDetail(error_), retry: lookOnce })
+          }
+        }
+      }
     },
     [
       connect,
@@ -468,6 +484,9 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
       startStoreExecution,
       updateBlockExecution,
       completeStoreExecution,
+      blockPage,
+      clearPageBlock,
+      stopFollowing,
     ],
   )
 
@@ -639,6 +658,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
   // single new block.
   const prepareRun = useCallback(
     async (testId: string, isAdHoc = false): Promise<string> => {
+      stopFollowing()
       if (!isConnected) {
         await connect()
       }
@@ -679,7 +699,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
 
       return newSessionId
     },
-    [subscribeAsync, handleWebSocketEvent, handleVariableEvent, isConnected, connect, startStoreExecution]
+    [subscribeAsync, handleWebSocketEvent, handleVariableEvent, isConnected, connect, startStoreExecution, stopFollowing]
   )
 
   const startRun = useCallback(
@@ -996,6 +1016,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
 
   /** Forgets the run this page shows; the server is not asked. */
   const dropRunState = useCallback(() => {
+    stopFollowing()
     setStatus('idle')
     setSessionId(null)
     setTestId(null)
@@ -1028,7 +1049,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
     currentBlockIdRef.current = null
     executionIdTrackedRef.current = null
     parentExecutionIdRef.current = null
-  }, [clearExecution, setStatus])
+  }, [clearExecution, setStatus, stopFollowing])
 
   // A canvas closed by another part of the page leaves no run here either (REQ-5.2.1.23).
   useEffect(() => onCanvasClosed(dropRunState), [dropRunState])
@@ -1104,6 +1125,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
 
   useEffect(() => {
     return () => {
+      followRef.current = null
       if (subscriptionRef.current) {
         subscriptionRef.current.unsubscribe()
         subscriptionRef.current = null

@@ -404,7 +404,7 @@ class TestAddVersionReferenceChecks:
         details = error["details"]
         assert [finding["code"] for finding in details] == ["MISSING_FUNCTION_ID"]
         assert re.fullmatch(
-            rf"^References unknown Function '{re.escape(unknown_id)}'$", details[0]["message"]
+            r"^This Function is no longer in the library\.$", details[0]["message"]
         ), details[0]["message"]
 
 

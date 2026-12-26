@@ -667,7 +667,7 @@ function collectBodyIssues(nodes: NodeForValidation[], result: Map<string, NodeI
             ...(result.get(node.id) ?? []),
             {
               code: 'CONTAINS_INVALID_DESCENDANT',
-              message: 'This Function contains a block with validation issues',
+              message: 'A Block inside this Function has issues.',
             },
           ])
         }

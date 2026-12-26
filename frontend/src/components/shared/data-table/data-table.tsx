@@ -21,6 +21,7 @@ import {
   type OnChangeFn,
   type Row,
   type SortingState,
+  type Table,
   type RowSelectionState,
   type VisibilityState,
 } from '@tanstack/react-table'
@@ -46,10 +47,10 @@ import { GripVertical } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import type { AddressPaging } from '@/hooks/use-data-table'
 import type { DataTableColumnMeta, DataTableProps } from './types'
 import { DataTableSkeleton } from './data-table-skeleton'
 import { DataTableEmpty } from './data-table-empty'
-import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { DataTablePagination } from './data-table-pagination'
 import { DataTableToolbar } from './data-table-toolbar'
 
@@ -467,6 +468,13 @@ function buildTableOptions<TData>(opts: {
   }
 }
 
+/** Shows the page the address names, or the last one when it names a later one. */
+function showAddressPage<TData>(table: Table<TData>, { page, pageSize }: AddressPaging): void {
+  const pageCount = Math.max(1, Math.ceil(table.getPrePaginationRowModel().rows.length / pageSize))
+  const pagination = { pageIndex: Math.min(page, pageCount) - 1, pageSize }
+  table.setOptions((prev) => ({ ...prev, state: { ...prev.state, pagination } }))
+}
+
 /** Pagination state - extracted to reduce DataTable cognitive complexity. */
 function usePagination(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -476,7 +484,7 @@ function usePagination(
   onPageSizeChange: ((size: number) => void) | undefined,
   clientSidePagination: boolean,
   totalItems: number,
-  keepPageSize: (size: number) => void,
+  paging: AddressPaging | undefined,
 ) {
   const effectivePageInfo = pageInfo ?? (clientSidePagination ? {
     currentPage: table.getState().pagination.pageIndex + 1,
@@ -485,12 +493,9 @@ function usePagination(
     totalPages: table.getPageCount(),
   } : undefined)
 
-  const handlePageChange = pageInfo ? onPageChange : (page: number) => table.setPageIndex(page - 1)
-  const changeOwnPageSize = (size: number) => {
-    table.setPageSize(size)
-    keepPageSize(size)
-  }
-  const handlePageSizeChange = pageInfo ? onPageSizeChange : changeOwnPageSize
+  const ownPageChange = paging?.onPageChange ?? ((page: number) => table.setPageIndex(page - 1))
+  const handlePageChange = pageInfo ? onPageChange : ownPageChange
+  const handlePageSizeChange = pageInfo ? onPageSizeChange : (paging?.onPageSizeChange ?? ((size: number) => table.setPageSize(size)))
 
   return { effectivePageInfo, handlePageChange, handlePageSizeChange }
 }
@@ -507,7 +512,7 @@ export function DataTable<TData>({
   onPageSizeChange,
   entityName,
   defaultPageSize = 25,
-  pageSizeKey,
+  paging,
   enableDnD = false,
   onReorder,
   enableSelection = false,
@@ -533,10 +538,6 @@ export function DataTable<TData>({
   'data-testid': dataTestId,
 }: Readonly<DataTableProps<TData>>): ReactNode {
   const clientSidePagination = !pageInfo && defaultPageSize > 0
-  const [pageSize, keepPageSize] = useSessionLayoutState(
-    pageSizeKey === undefined ? null : `page-size.${pageSizeKey}`,
-    defaultPageSize,
-  )
   const expansionEnabled = getSubRows !== undefined
 
   const stableSorting = useMemo(() => sorting ?? [], [sorting])
@@ -547,18 +548,25 @@ export function DataTable<TData>({
     ? (row: Row<TData>) => canSelectRow(row.original)
     : enableSelection
 
-  const table = useReactTable(buildTableOptions({
-    props: { data, columns, enableSorting, onSortingChange, onRowSelectionChange, onColumnVisibilityChange, getRowId, getSubRows, getRowCanExpand, onExpandedChange },
-    manualSorting, enableRowSelection, clientSidePagination, pageSize,
+  // The sort is not in the address, so a new order goes back to its first page here.
+  const handleSortingChange: OnChangeFn<SortingState> = (updater) => {
+    onSortingChange?.(updater)
+    if (paging && table.getState().pagination.pageIndex > 0) paging.onPageChange(1)
+  }
+
+  const table = useReactTable({ ...buildTableOptions({
+    props: { data, columns, enableSorting, onSortingChange: handleSortingChange, onRowSelectionChange, onColumnVisibilityChange, getRowId, getSubRows, getRowCanExpand, onExpandedChange },
+    manualSorting, enableRowSelection, clientSidePagination, pageSize: defaultPageSize,
     sorting: stableSorting, rowSelection: stableRowSelection, columnVisibility: stableColumnVisibility,
     expansionEnabled, expanded: stableExpanded,
-  }))
+  }), autoResetPageIndex: paging === undefined })
+  if (paging) showAddressPage(table, paging)
 
   const rows = table.getRowModel().rows
   const headerGroups = table.getHeaderGroups()
   const selectedCount = Object.keys(rowSelection ?? {}).length
 
-  const pagination = usePagination(table, pageInfo, onPageChange, onPageSizeChange, clientSidePagination, data.length, keepPageSize)
+  const pagination = usePagination(table, pageInfo, onPageChange, onPageSizeChange, clientSidePagination, data.length, paging)
 
   const allSelected = rows.length > 0 && table.getIsAllPageRowsSelected()
 

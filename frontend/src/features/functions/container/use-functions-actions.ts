@@ -7,9 +7,12 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { deleteFunction, batchDeleteFunctions } from '@/features/functions/api/functions-api'
 import { exportFunction, exportFunctions } from '@/features/functions/api/export-import'
+import { useToast } from '@/components/ui/toast'
+import { useSeenNames } from '@/hooks/use-data-table'
+import { refusedItemsMessage } from '@/lib/bulk-failure'
+import { toFailureDetail } from '@/lib/failure-detail'
 import { downloadBlob } from '@/lib/download-blob'
 import type { FunctionRow } from '@/features/functions/components/functions-columns'
 import type { ExportSecretsMode, ImportResult } from '@/types/import-export'
@@ -29,7 +32,8 @@ export function useFunctionsActions({
   setError,
   clearSelection,
 }: FunctionsActionsParams) {
-  const navigate = useNavigate()
+  const { error: toastError } = useToast()
+  const nameOf = useSeenNames(functions)
 
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [functionToDelete, setFunctionToDelete] = useState<FunctionRow | null>(null)
@@ -40,13 +44,6 @@ export function useFunctionsActions({
   const [exportLoading, setExportLoading] = useState(false)
 
   const [importDialogOpen, setImportDialogOpen] = useState(false)
-
-  const handleViewFunction = useCallback(
-    (functionId: string) => {
-      void navigate(`/functions/${functionId}`)
-    },
-    [navigate],
-  )
 
   const handleDeleteFunction = useCallback(
     (functionId: string) => {
@@ -62,12 +59,12 @@ export function useFunctionsActions({
       await deleteFunction(functionToDelete.id, { cascade: true })
       await loadData()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete function')
+      toastError(toFailureDetail(err).message, 'Delete Failed')
     } finally {
       setDeleteDialogOpen(false)
       setFunctionToDelete(null)
     }
-  }, [functionToDelete, loadData, setError])
+  }, [functionToDelete, loadData, toastError])
 
   const handleBulkDelete = useCallback(() => {
     if (selectedIds.length > 0) setBulkDeleteDialogOpen(true)
@@ -75,15 +72,20 @@ export function useFunctionsActions({
 
   const confirmBulkDelete = useCallback(async () => {
     try {
-      await batchDeleteFunctions(selectedIds, { cascade: true })
+      const { failed } = await batchDeleteFunctions(selectedIds, { cascade: true })
+      if (failed.length > 0) {
+        const refused = failed.map(({ id, errors }) => ({ id, name: nameOf(id), reason: errors.join(' ') }))
+        const message = refusedItemsMessage(refused, selectedIds.length, { nouns: 'functions', done: 'deleted' })
+        toastError(message, 'Delete Failed')
+      }
       clearSelection()
       await loadData()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete functions')
+      toastError(toFailureDetail(err).message, 'Delete Failed')
     } finally {
       setBulkDeleteDialogOpen(false)
     }
-  }, [selectedIds, clearSelection, loadData, setError])
+  }, [selectedIds, nameOf, clearSelection, loadData, toastError])
 
   const handleExportFunction = useCallback((functionId: string) => {
     setExportIds([functionId])
@@ -115,12 +117,12 @@ export function useFunctionsActions({
         downloadBlob(blob, filename)
         setExportDialogOpen(false)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Export failed')
+        toastError(toFailureDetail(err).message, 'Export Failed')
       } finally {
         setExportLoading(false)
       }
     },
-    [exportIds, exportNames, setError],
+    [exportIds, exportNames, toastError],
   )
 
   const handleImportOpen = useCallback(() => setImportDialogOpen(true), [])
@@ -167,8 +169,6 @@ export function useFunctionsActions({
     setImportDialogOpen,
     handleImportOpen,
     handleImportComplete,
-    // navigation
-    handleViewFunction,
     reportFailure,
   }
 }

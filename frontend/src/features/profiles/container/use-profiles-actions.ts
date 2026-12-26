@@ -26,6 +26,7 @@ import {
   apiProfileToModalProfile,
   parametersToAllConfigs,
 } from './transforms'
+import { toFailureDetail } from '@/lib/failure-detail'
 import { ENVIRONMENTS_UNAVAILABLE, ENVIRONMENTS_UNAVAILABLE_TOAST } from './refusal-copy'
 
 interface DeclaredFields {
@@ -80,8 +81,7 @@ export function useProfilesActions(
   profiles: Profile[],
   environments: Environment[],
   environmentsFailed: boolean,
-  loadData: () => void,
-  setError: (error: string | null) => void
+  loadData: () => void
 ): UseProfilesActionsReturn {
   const { warning, error: toastError } = useToast()
 
@@ -114,7 +114,7 @@ export function useProfilesActions(
     setModalOpen(true)
   }, [environments, environmentsFailed, warning, toastError])
 
-  // The row action cannot await, so a failed read lands on the page's own error state.
+  // The row action cannot await, so a failed read is reported in a toast.
   const handleEditProfile = useCallback((profileId: string): void => {
     if (environmentsFailed) {
       toastError(ENVIRONMENTS_UNAVAILABLE_TOAST, 'Profile Not Opened for Editing')
@@ -130,9 +130,9 @@ export function useProfilesActions(
       })
       .catch((err: unknown) => {
         console.error('Failed to load profile for edit:', err)
-        setError(err instanceof Error ? err.message : 'Failed to load profile')
+        toastError(toFailureDetail(err).message, 'Profile Not Opened')
       })
-  }, [environments, environmentsFailed, setError, toastError])
+  }, [environments, environmentsFailed, toastError])
 
   // Request to delete a profile - shows confirmation dialog
   const handleDeleteProfile = useCallback(
@@ -245,10 +245,10 @@ export function useProfilesActions(
         .then(loadData)
         .catch((err: unknown) => {
           console.error('Failed to duplicate profile:', err)
-          setError(err instanceof Error ? err.message : 'Failed to duplicate profile')
+          toastError(toFailureDetail(err).message, 'Duplicate Failed')
         })
     },
-    [environmentsFailed, loadData, setError, toastError]
+    [environmentsFailed, loadData, toastError]
   )
 
   // Fetch profile type schema for default parameters

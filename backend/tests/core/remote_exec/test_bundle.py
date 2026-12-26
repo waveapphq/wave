@@ -1784,7 +1784,7 @@ class TestShimStringValueCoercion:
 class TestBundleLauncherVendoring:
     """One launcher, carried to the host: the payload vendors the very module the
     local core imports, so a stop ends a process group the same way on the WAVE
-    server and on an execution host (SHRUN-15)."""
+    host and on an execution host (SHRUN-15)."""
 
     def test_the_launcher_module_is_keyed_by_its_full_dotted_name(self) -> None:
         bundle = build_bundle("http-client")
@@ -1810,7 +1810,7 @@ class TestBundleLauncherVendoring:
 
 class TestBundleShellBlocksAbsent:
     """Neither shell block is remotable, so neither rides the payload: both run
-    on the WAVE server even inside a Remote Execution body (SHRUN-1, SHRUN-17)."""
+    on the WAVE host even inside a Remote Execution body (SHRUN-1, SHRUN-17)."""
 
     def test_shell_script_is_not_in_the_bundle(self) -> None:
         assert "shell-script" not in _BUNDLE_PLUGIN_IDS

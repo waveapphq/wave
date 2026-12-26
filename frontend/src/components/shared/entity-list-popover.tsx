@@ -3,17 +3,18 @@
  *
  * A trigger button (rendered as a label or count) opens a Radix Popover that
  * displays the supplied entities as a vertical list. Each row is either a
- * static label (no `href`) or a clickable link (with `href`, fires the
- * optional `onNavigate` callback). Used by the collision-resolution modal
+ * static label (no `href`) or a link to its `href`. Used by the collision-resolution modal
  * and by the canvas breadcrumb collapsed-parents popover.
  */
 
 import { type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import { isPlainClick } from '@/lib/route-utils'
 import { cn } from '@/lib/utils'
 
 export interface EntityListEntry {
@@ -21,8 +22,10 @@ export interface EntityListEntry {
   name: string
   /** Optional leading icon (rendered before the name). */
   icon?: ReactNode
-  /** When set, the row is rendered as a button that fires `onNavigate(href)`. */
+  /** When set, the row is a link to this address. */
   href?: string
+  /** Answers a plain click on the link in place of opening its address. */
+  onSelect?: () => void
 }
 
 export interface EntityListPopoverProps {
@@ -44,8 +47,6 @@ export interface EntityListPopoverProps {
   listTestId?: string
   /** Optional className applied to the popover content. */
   contentClassName?: string
-  /** Fires when a row with an `href` is clicked. */
-  onNavigate?: (href: string) => void
 }
 
 const DEFAULT_TRIGGER_CLASS =
@@ -61,7 +62,6 @@ export function EntityListPopover({
   triggerTestId,
   listTestId,
   contentClassName,
-  onNavigate,
 }: Readonly<EntityListPopoverProps>) {
   const resolvedTriggerTestId = triggerTestId ?? (testId ? `${testId}-trigger` : undefined)
   const resolvedListTestId = listTestId ?? (testId ? `${testId}-list` : undefined)
@@ -109,18 +109,21 @@ export function EntityListPopover({
             const baseRowClass =
               'flex items-center gap-2 px-2 py-1 text-sm rounded whitespace-nowrap min-w-full'
             if (entity.href) {
-              const href = entity.href
               return (
-                <button
-                  type="button"
+                <Link
                   key={entity.id}
+                  to={entity.href}
+                  onClick={(event) => {
+                    if (!entity.onSelect || !isPlainClick(event)) return
+                    event.preventDefault()
+                    entity.onSelect()
+                  }}
                   className={`${baseRowClass} text-left hover:bg-subtle cursor-pointer`}
                   data-testid={rowTestId}
-                  onClick={() => onNavigate?.(href)}
                 >
                   {entity.icon}
                   <span>{entity.name}</span>
-                </button>
+                </Link>
               )
             }
             return (

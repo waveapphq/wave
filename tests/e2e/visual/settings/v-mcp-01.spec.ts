@@ -448,7 +448,7 @@ test.describe('V-MCP-01: MCP Server section default state', () => {
     await page.goto('/settings')
     await page.waitForSelector('[data-testid="settings-page"]', { state: 'visible' })
 
-    const navItems = page.locator('[data-testid="settings-nav"] button')
+    const navItems = page.locator('[data-testid="settings-nav"] :is(a, button)')
     // The open General group with its four pages, six sections and the collapsed Network toggle (NET-1).
     await expect(navItems, 'every entry of the Settings nav').toHaveCount(12)
 

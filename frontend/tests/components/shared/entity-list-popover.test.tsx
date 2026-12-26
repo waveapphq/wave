@@ -9,15 +9,16 @@
  *   - Opens on trigger click
  *   - Closes on Escape
  *   - Renders one row per entity
- *   - Calls onNavigate(href) when a row with href is clicked
+ *   - A row with an href is a link to it
  *   - Renders a non-interactive label row when no href
  *   - Optional leading icon slot per entity
  */
 
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { describe, it, expect } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { EntityListPopover } from '@/components/shared/entity-list-popover'
+import { renderInRouter as render } from '../../utils/render-in-router'
 
 const ENTITIES = [
   { id: 'sa', name: 'Suite A', href: '/suites/sa' },
@@ -88,42 +89,27 @@ describe('EntityListPopover', () => {
     expect(rows).toHaveLength(3)
   })
 
-  it('calls onNavigate(href) when a row with href is clicked', async () => {
+  it('a row with an href is a link to it (REQ-5.2.1.5)', async () => {
     const user = userEvent.setup()
-    const handleNavigate = vi.fn()
-    render(
-      <EntityListPopover
-        triggerLabel="3 suites"
-        entities={ENTITIES}
-        testId="entity-popover"
-        onNavigate={handleNavigate}
-      />,
-    )
+    render(<EntityListPopover triggerLabel="3 suites" entities={ENTITIES} testId="entity-popover" />)
     await user.click(screen.getByTestId('entity-popover-trigger'))
     await screen.findByTestId('entity-popover-list')
-    await user.click(screen.getByText('Suite B'))
-    expect(handleNavigate).toHaveBeenCalledWith('/suites/sb')
+
+    expect(screen.getByRole('link', { name: 'Suite B' })).toHaveAttribute('href', '/suites/sb')
   })
 
-  it('does not call onNavigate for rows without an href', async () => {
+  it('a row without an href is plain text', async () => {
     const user = userEvent.setup()
-    const handleNavigate = vi.fn()
     const entities = [
       { id: 'one', name: 'Static Label' },
       { id: 'two', name: 'Clickable', href: '/x' },
     ]
-    render(
-      <EntityListPopover
-        triggerLabel="2"
-        entities={entities}
-        testId="entity-popover"
-        onNavigate={handleNavigate}
-      />,
-    )
+    render(<EntityListPopover triggerLabel="2" entities={entities} testId="entity-popover" />)
     await user.click(screen.getByTestId('entity-popover-trigger'))
     await screen.findByTestId('entity-popover-list')
-    await user.click(screen.getByText('Static Label'))
-    expect(handleNavigate).not.toHaveBeenCalled()
+
+    expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Clickable'])
+    expect(screen.queryByRole('button', { name: 'Static Label' })).not.toBeInTheDocument()
   })
 
   it('renders the optional leading icon for each entity', async () => {

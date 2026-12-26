@@ -900,6 +900,8 @@ describe('Breadcrumb Component', () => {
       const menu = screen.getByRole('menu')
       expect(within(menu).getByRole('menuitem', { name: 'Regressions' })).toBeInTheDocument()
       expect(within(menu).getByRole('menuitem', { name: 'Regression 1' })).toBeInTheDocument()
+      expect(within(menu).getByRole('menuitem', { name: 'Regressions' })).toHaveAttribute('href', '/regressions')
+      expect(within(menu).getByRole('menuitem', { name: 'Regression 1' })).toHaveAttribute('href', '/regressions/reg-1')
     })
 
     it('clicking hidden item in dropdown navigates to that path', async () => {

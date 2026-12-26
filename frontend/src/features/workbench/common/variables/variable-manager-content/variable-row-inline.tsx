@@ -152,12 +152,10 @@ function getValueClasses(
 function getEyeAriaLabel(
   name: string,
   isSecret: boolean,
-  runtimeAvailable: boolean,
   revealSecret: boolean,
 ): string {
   if (isSecret && !revealSecret) return `Secret value for ${name} is always masked`
-  if (!runtimeAvailable) return `Toggle view for ${name} (no runtime data)`
-  return `Toggle runtime / definition view for ${name}`
+  return `Show runtime value of ${name}`
 }
 
 function getEyeTooltip(
@@ -215,6 +213,8 @@ interface RowActionButtonProps {
   ariaLabel: string
   tooltip?: string
   disabled: boolean
+  /** Set on a button that switches something on and off. */
+  pressed?: boolean
   onAction?: () => void
   destructiveHover?: boolean
   accentClass?: string
@@ -226,6 +226,7 @@ function RowActionButton({
   ariaLabel,
   tooltip,
   disabled,
+  pressed,
   onAction,
   destructiveHover,
   accentClass,
@@ -247,6 +248,7 @@ function RowActionButton({
         className={className}
         aria-label={ariaLabel}
         aria-disabled={disabled ? 'true' : undefined}
+        aria-pressed={pressed}
         onClick={handleClick}
       >
         {children}
@@ -332,7 +334,7 @@ export function InlineVariableRow({
 
   // A secret's value column is fixed, so its runtime and definition eye stays disabled.
   const eyeDisabled = isSecret || !runtimeAvailable
-  const eyeAriaLabel = getEyeAriaLabel(name, !!isSecret, runtimeAvailable, revealSecret)
+  const eyeAriaLabel = getEyeAriaLabel(name, !!isSecret, revealSecret)
   const eyeTooltip = getEyeTooltip(!!isSecret, runtimeAvailable, viewMode, revealSecret)
   const eyeIcon = viewMode === 'runtime'
     ? <EyeIcon size={14} className="lucide-eye" />
@@ -374,6 +376,7 @@ export function InlineVariableRow({
             ariaLabel={eyeAriaLabel}
             tooltip={eyeTooltip}
             disabled={eyeDisabled}
+            pressed={viewMode === 'runtime'}
             onAction={onToggleViewMode}
           >
             {eyeIcon}

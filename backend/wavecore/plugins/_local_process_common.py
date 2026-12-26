@@ -44,7 +44,7 @@ from wavecore.plugins._verb_bridge import log_via
 
 _PATTERN_GATE: dict[str, Any] = {"field": "stop_on_pattern", "values": ["true"]}
 _ON_ERROR_DESCRIPTION = "Fail the block, or record the outcome and let the test continue."
-_SERVER_LOCUS = "on the WAVE server"
+_SERVER_LOCUS = "on the WAVE host"
 REMOTE_LOCUS = "on the remote host"
 _OWN_INTERPRETER = "WAVE's own interpreter"
 RESERVED_OUTPUTS = frozenset({"stdout", "stderr", "exit_code", "success", "error", "reason"})

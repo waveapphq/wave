@@ -59,7 +59,7 @@ const SAMPLE_SUITES = [
   },
 ]
 
-const RUN_BUSY = 'Another run is in progress. Wait for it to end or stop it, then run again.'
+const RUN_BUSY = 'Another run is in progress.'
 
 const ENVIRONMENTS = [
   { id: 'env-1', name: 'Development' },
@@ -245,7 +245,7 @@ describe('useRegressionRunDialog', () => {
     expect(result.current.regressionSuites[0].expanded).toBe(false)
   })
 
-  it('a refused start shows Run not started and keeps the dialog open (REQ-5.2.7.10)', async () => {
+  it('a refused start raises no toast and keeps the dialog open (REQ-5.2.7.10)', async () => {
     vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue(SAMPLE_SUITES)
     vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
     const { result } = renderHook(() => useRegressionRunDialog({ environments: ENVIRONMENTS }), { wrapper })
@@ -255,7 +255,7 @@ describe('useRegressionRunDialog', () => {
     expect(result.current.isOpen).toBe(true)
     await act(async () => { await result.current.submit() })
 
-    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(mockNavigate).not.toHaveBeenCalled()
     expect(result.current.isOpen).toBe(true)
     expect(result.current.selectedEnvironmentId).toBe('env-1')
@@ -302,7 +302,7 @@ describe('useRegressionRunDialog', () => {
 
     expect(result.current.recentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
     await act(async () => { await result.current.submit() })
-    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
       { id: 'env-2', name: 'Staging' },
     ])
@@ -338,7 +338,7 @@ describe('useRegressionRunDialog', () => {
 
     await act(async () => { await result.current.submit() })
 
-    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
       { id: 'env-2', name: 'Staging' },
     ])

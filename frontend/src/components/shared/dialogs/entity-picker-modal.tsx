@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { CheckboxIndicator } from '@/components/ui/checkbox'
+import { getStatusLabel } from '@/components/shared/tables/table-utils'
 import { Badge } from '@/components/ui/badge'
 import { SearchInput } from '@/components/ui/search-input'
 import { Icon, ChevronDownIcon, CheckIcon } from '@/components/ui/icon'
@@ -37,12 +38,6 @@ const SCROLL_THRESHOLD = 100
 function formatTagLabel(count: number): string {
   if (count === 0) return 'Tags'
   return `${count} tag${count === 1 ? '' : 's'}`
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  passed: 'Passed',
-  failed: 'Failed',
-  never_run: 'Never Run',
 }
 
 const STATUS_VARIANT: Record<string, 'success' | 'error' | 'default'> = {
@@ -308,7 +303,7 @@ export function EntityPickerModal({
                   ))}
                   {item.status && (
                     <Badge variant={STATUS_VARIANT[item.status] ?? 'default'} className="text-xs shrink-0">
-                      {STATUS_LABEL[item.status] ?? 'Never Run'}
+                      {getStatusLabel(item.status)}
                     </Badge>
                   )}
                 </>

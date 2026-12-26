@@ -484,6 +484,101 @@ describe('MainLayout viewport-based sidebar behavior', () => {
     })
   })
 
+  const shows = (state: string) =>
+    waitFor(() => expect(screen.getByTestId('sidebar-state')).toHaveTextContent(new RegExp(`^${state}$`)))
+
+  async function setWidth(width: number) {
+    Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: width })
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'))
+    })
+  }
+
+  async function press(name: 'Expand sidebar' | 'Collapse sidebar') {
+    await act(async () => {
+      screen.getByRole('button', { name }).click()
+    })
+  }
+
+  it('the menu opens collapsed at 1200 px and open at 1201 px (REQ-5.2.1.29)', async () => {
+    await setWidth(1200)
+    renderMainLayout('/tests')
+    await shows('collapsed')
+    cleanup()
+    localStorage.clear()
+
+    await setWidth(1201)
+    renderMainLayout('/tests')
+    await shows('expanded')
+  })
+
+  it('a menu opened by hand in a narrow window stays open until the person closes it (REQ-5.2.1.29)', async () => {
+    await setWidth(1100)
+    const { router } = renderMainLayout('/tests')
+    await shows('collapsed')
+
+    await press('Expand sidebar')
+    await shows('expanded')
+
+    await act(() => router.navigate('/dashboard'))
+    await shows('expanded')
+    await setWidth(1000)
+    await shows('expanded')
+    await press('Collapse sidebar')
+    await shows('collapsed')
+  })
+
+  it('a reload in a narrow window starts collapsed again (REQ-5.2.1.29)', async () => {
+    await setWidth(1100)
+    renderMainLayout('/tests')
+    await shows('collapsed')
+    await press('Expand sidebar')
+    await shows('expanded')
+    cleanup()
+
+    renderMainLayout('/tests')
+
+    await shows('collapsed')
+  })
+
+  it('the automatic collapse is not kept as the choice of the person (REQ-5.2.1.29)', async () => {
+    renderMainLayout('/tests')
+    await shows('expanded')
+    await setWidth(1100)
+    await shows('collapsed')
+
+    expect(localStorage.getItem('wave-sidebar-collapsed')).not.toBe('true')
+    cleanup()
+    await setWidth(1400)
+    renderMainLayout('/tests')
+    await shows('expanded')
+  })
+
+  it('a wide window follows a stored choice to keep the menu closed after a narrow one', async () => {
+    localStorage.setItem('wave-sidebar-collapsed', 'true')
+    await setWidth(1100)
+    renderMainLayout('/tests')
+    await shows('collapsed')
+
+    await setWidth(1400)
+
+    await shows('collapsed')
+  })
+
+  it('no part of the menu animates its size, place or opacity (REQ-5.2.1.29)', async () => {
+    renderMainLayout('/tests')
+    await shows('expanded')
+    const sidebar = document.querySelector<HTMLElement>('[data-side]')!
+    expect(sidebar).toBeInTheDocument()
+
+    const animated = [sidebar, ...sidebar.querySelectorAll<HTMLElement>('*')].flatMap((element) =>
+      Array.from(element.classList).filter((name) =>
+        /^transition(-all|-\[.*(width|height|left|right|margin|padding|opacity).*\]|-opacity)?$/.test(name),
+      ),
+    )
+    expect(animated).toEqual([])
+  })
+
   it('does not auto-expand when user has manually toggled sidebar', async () => {
     // Start with large viewport
     Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1400 })

@@ -175,6 +175,8 @@ function HistoryCanvasContent({
     [data.logs],
   )
 
+  const reportHref = `/reports/${data.execution_id}`
+
   return (
     <WorkflowStoreProvider store={store}>
       <HistoricalBlockStatesProvider blockStates={blockStates} lanes={data.lanes_taken}>
@@ -189,7 +191,8 @@ function HistoryCanvasContent({
             actionBar={
               <HistoryActionBar
                 environmentName={data.environment_name}
-                onOpenReport={() => { void navigate(`/reports/${data.execution_id}`) }}
+                reportHref={reportHref}
+                onOpenReport={() => { void navigate(reportHref) }}
               />
             }
             breadcrumbBar={<HistoryBreadcrumbBar status={status} />}

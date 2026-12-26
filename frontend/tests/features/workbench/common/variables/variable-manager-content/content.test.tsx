@@ -929,6 +929,13 @@ describe('VariableManagerContent - loading state', () => {
     render(<VariableManagerContent {...baseProps} isLoading />)
     expect(screen.getByTestId('variable-manager-skeleton')).toBeInTheDocument()
   })
+
+  it('says Loading variables politely to a screen reader (REQ-5.2.1.6)', () => {
+    render(<VariableManagerContent {...baseProps} isLoading />)
+    expect(screen.getByTestId('variable-manager-skeleton')).toBeInTheDocument()
+
+    expect(screen.getByText('Loading variables').closest('[role="status"], [aria-live="polite"], output')).not.toBeNull()
+  })
 })
 
 // ===========================================================================

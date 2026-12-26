@@ -12,7 +12,7 @@ import { handleSaveError, saveOpenTest } from './save-utils'
 import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
 import type { LoadTestOptions } from './use-load-test'
 import { publishThen } from '@/features/workbench/lib/publish-then'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 export interface TestCloseResult {
@@ -299,15 +299,8 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
     function viewPendingWorkflow() {
       setShowSwitchTestDialog(false)
       setPendingEditTestId(null)
-      // Restore the open entity's URL. A Function View keeps its ?viewFunction
-      // param (the read-only guards depend on it); a Test returns to /workbench.
-      if (functionViewMode) {
-        void navigate(`/workbench?viewFunction=${functionViewMode.functionId}&version=${functionViewMode.version}`)
-      } else {
-        void navigate('/workbench')
-      }
     },
-    [navigate, setPendingEditTestId, functionViewMode]
+    [setPendingEditTestId]
   )
 
   return {

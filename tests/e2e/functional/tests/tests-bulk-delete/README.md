@@ -15,6 +15,6 @@ A bulk delete that meets a running Test keeps the open Test and its edits and na
 
 ## Validation
 
-- Toast "Delete Failed": "1 of 2 tests were deleted. Test "<name>" was not deleted as it is running."
+- Toast "Delete Failed": "1 of 2 tests were deleted. Not deleted: "<name>" (running or paused)."
 - The other Test is gone, selection mode ends, the open Test keeps its added Block
 - A delete that takes the open Test leaves a Draft Workflow

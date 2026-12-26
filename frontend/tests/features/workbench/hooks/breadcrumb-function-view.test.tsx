@@ -132,7 +132,7 @@ describe('useBreadcrumbContext - library-View mode drilled into an inner Functio
     const { result } = renderHook(() => useBreadcrumbContext(), { wrapper })
 
     expect(result.current.segments).toEqual([
-      { type: 'function', label: 'Outer', id: '1', href: '#drill-1' },
+      { type: 'function', label: 'Outer', id: '1', href: '/workbench?viewFunction=fn-outer&version=1.0.0' },
       { type: 'function', label: 'Inner', id: '2' },
     ])
     expect(result.current.backHref).toBe('/functions/fn-outer')

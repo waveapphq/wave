@@ -1,6 +1,6 @@
 test:
   name: Recipe Example - Shell Script and Shell Exec
-  description: Run a shell script with arguments and input variables, read back a variable the script exports, and run one command line on the WAVE server
+  description: Run a shell script with arguments and input variables, read back a variable the script exports, and run one command line on the WAVE host
   tags: [example, scripts]
 variables:
   env_name: {type: string, value: staging}

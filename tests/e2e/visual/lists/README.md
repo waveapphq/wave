@@ -47,3 +47,23 @@ The spec seeds sixteen Environments beside the built-in Local, thirty Tests, a S
 - **One Test:** 400px wide, no column line, no resize corner
 - **Profile windows on a low screen:** inside the screen, scrolled as a whole until the button shows
 - **Closing:** no window and no backdrop is drawn once it was closed
+
+# V-EXEC-MASS-MENU-01: The Executions Mass Action menu
+
+Verify that the Mass Action menu of the Executions list sets Delete apart from Export with a divider (BULK-3).
+
+## Prerequisites
+
+No seed script. The spec makes one Test and one finished run of it through the API and deletes both.
+
+## Steps
+
+1. Open http://localhost:3000/executions and click "Mass Action"
+2. Open the "0 selected" menu
+3. Close it, select the run and open the "1 selected" menu
+
+## Validation
+
+- **Entries:** Export, then Delete in its own color
+- **Divider:** one line between the two, across the menu
+- **Nothing selected:** the same menu with both entries not available

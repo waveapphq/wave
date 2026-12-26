@@ -120,9 +120,8 @@ describe('HistoryBreadcrumbBar', () => {
     mockContext.backHref = '/executions'
     mockStore.drillPath = []
     renderBar({ status: 'passed' })
-    const backBtn = screen.getByTestId('breadcrumb-back-arrow')
-    await user.click(backBtn)
-    expect(backBtn).toBeInTheDocument()
+    expect(screen.getByTestId('breadcrumb-back-arrow')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go back' })).toHaveAttribute('href', '/executions')
     const segment = screen.getByText('Executions')
     await user.click(segment)
     expect(segment.closest('a')).not.toBeNull()

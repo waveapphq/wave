@@ -86,7 +86,6 @@ interface ActionsProps {
 
 function renderActions(initialProps: ActionsProps = {}) {
   const loadData = vi.fn().mockResolvedValue(undefined)
-  const setError = vi.fn()
   const view = renderHook(
     (props: ActionsProps) =>
       useProfilesActions(
@@ -94,11 +93,10 @@ function renderActions(initialProps: ActionsProps = {}) {
         props.environments ?? ENVIRONMENTS,
         props.environmentsFailed ?? false,
         loadData,
-        setError,
       ),
     { initialProps },
   )
-  return { ...view, loadData, setError }
+  return { ...view, loadData }
 }
 
 describe('useProfilesActions - handleModalSubmit description', () => {
@@ -192,13 +190,13 @@ describe('useProfilesActions - handleEditProfile types an unprovided field by it
   it('shows the reason when a profile cannot be read', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     fetchProfile.mockRejectedValue(new Error('Profile read failed'))
-    const { result, setError } = renderActions()
+    const { result } = renderActions()
 
     await act(async () => {
       await result.current.handleEditProfile('profile-1')
     })
 
-    expect(setError).toHaveBeenCalledWith('Profile read failed')
+    expect(toastError).toHaveBeenCalledWith('Profile read failed', 'Profile Not Opened')
   })
 
   it('still opens when the schema cannot be read', async () => {

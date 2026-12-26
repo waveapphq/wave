@@ -199,7 +199,7 @@ function renderSettingsPage(props: Partial<SettingsPageProps> = {}, route = '/se
     logging: mockLogging,
     periodicBackup: mockPeriodicBackup,
     activeSection: 'environments',
-    onSectionChange: vi.fn(),
+    hrefFor: (section) => `/settings/${section}`,
     onCreateEnvironment: vi.fn(),
     onEditEnvironment: vi.fn(),
     onDeleteEnvironment: vi.fn(),
@@ -300,15 +300,15 @@ describe('SettingsPage', () => {
       const nav = screen.getByTestId('settings-sections')
 
       expect(within(nav).getByRole('button', { name: /General/i })).toBeInTheDocument()
-      expect(within(nav).getByRole('button', { name: /Environments/i })).toBeInTheDocument()
-      expect(within(nav).getByRole('button', { name: /Variables/i })).toBeInTheDocument()
-      expect(within(nav).getByRole('button', { name: /About/i })).toBeInTheDocument()
+      expect(within(nav).getByRole('link', { name: /Environments/i })).toBeInTheDocument()
+      expect(within(nav).getByRole('link', { name: /Variables/i })).toBeInTheDocument()
+      expect(within(nav).getByRole('link', { name: /About/i })).toBeInTheDocument()
       expect(within(nav).queryByRole('button', { name: /Integrations/i })).not.toBeInTheDocument()
     })
 
     it('highlights active section with primary color (SETTINGS-3)', () => {
       renderSettingsPage({ activeSection: 'environments' })
-      const environmentsNav = screen.getByRole('button', { name: /Environments/i })
+      const environmentsNav = screen.getByRole('link', { name: /Environments/i })
       // Uses inline style for $blue10 per SETTINGS-3
       expect(environmentsNav).toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' })
       expect(environmentsNav).toHaveStyle({ color: 'rgb(255, 255, 255)' })
@@ -316,32 +316,20 @@ describe('SettingsPage', () => {
 
     it('inactive sections have default styling', () => {
       renderSettingsPage({ activeSection: 'environments' })
-      const generalNav = screen.getByRole('button', { name: /General/i })
+      const aboutNav = screen.getByRole('link', { name: /About/i })
       // Inactive sections don't have inline background/color styles
-      expect(generalNav).not.toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' })
+      expect(aboutNav).not.toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' })
     })
 
-    it('calls onSectionChange when nav item is clicked', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
+    it.each([
+      ['Backup', '/settings/backup'],
+      ['About', '/settings/about'],
+    ])('%s in the nav is a link to its page (REQ-5.2.1.5)', (name, href) => {
+      renderSettingsPage()
 
-      renderSettingsPage({ onSectionChange: handleSectionChange })
-      await user.click(screen.getByRole('button', { name: /Backup/i }))
-
-      expect(handleSectionChange).toHaveBeenCalledWith('backup')
+      expect(screen.getByRole('link', { name })).toHaveAttribute('href', href)
     })
 
-    it('navigates to correct section URL on click', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
-
-      renderSettingsPage({ onSectionChange: handleSectionChange })
-      await user.click(screen.getByRole('button', { name: /About/i }))
-
-      expect(handleSectionChange).toHaveBeenCalledWith('about')
-    })
   })
 
   describe('Default Section', () => {
@@ -908,30 +896,25 @@ describe('SettingsPage', () => {
       expect(screen.getByRole('navigation', { name: /Settings/i })).toBeInTheDocument()
     })
 
-    it('section nav items are keyboard accessible', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleSectionChange = vi.fn()
-
-      renderSettingsPage({ onSectionChange: handleSectionChange })
-      const backupNav = screen.getByRole('button', { name: /Backup/i })
+    it('section nav items are keyboard accessible', () => {
+      renderSettingsPage()
+      const backupNav = screen.getByRole('link', { name: /Backup/i })
 
       backupNav.focus()
-      await user.keyboard('{Enter}')
 
-      expect(handleSectionChange).toHaveBeenCalledWith('backup')
+      expect(backupNav).toHaveFocus()
     })
 
     it('active section has aria-current', () => {
       renderSettingsPage({ activeSection: 'environments' })
-      const environmentsNav = screen.getByRole('button', { name: /Environments/i })
+      const environmentsNav = screen.getByRole('link', { name: /Environments/i })
       expect(environmentsNav).toHaveAttribute('aria-current', 'page')
     })
 
     it('inactive sections do not have aria-current', () => {
       renderSettingsPage({ activeSection: 'environments' })
-      const generalNav = screen.getByRole('button', { name: /General/i })
-      expect(generalNav).not.toHaveAttribute('aria-current')
+      const aboutNav = screen.getByRole('link', { name: /About/i })
+      expect(aboutNav).not.toHaveAttribute('aria-current')
     })
 
     it('loading state has aria-busy', () => {

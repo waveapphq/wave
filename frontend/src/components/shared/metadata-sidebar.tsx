@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
+import { getStatusLabel } from '@/components/shared/tables/table-utils'
 import { Badge } from '@/components/ui/badge'
 import {
   Collapsible,
@@ -18,12 +19,6 @@ type StatusVariant = 'success' | 'error' | 'default'
 const STATUS_VARIANT: Record<string, StatusVariant> = {
   passed: 'success',
   failed: 'error',
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  passed: 'Passed',
-  failed: 'Failed',
-  never_run: 'Never Run',
 }
 
 export function MetadataRow({ icon, label, children }: Readonly<{ icon: ReactNode; label: string; children: ReactNode }>) {
@@ -67,11 +62,10 @@ export function CollapsibleSection({
           {edit ? (
             <Button
               variant="ghost"
-              size="icon"
+              size="icon-xs"
               data-testid={edit.testId}
               aria-label={`Edit ${title}`}
               onClick={edit.onEdit}
-              className="h-7 w-7"
             >
               <Pencil className="h-3 w-3" />
             </Button>
@@ -99,7 +93,7 @@ function DetailsContent({
   updatedAt: string
 }>) {
   const statusVariant = STATUS_VARIANT[status] ?? 'default'
-  const statusLabel = STATUS_LABEL[status] ?? status.charAt(0).toUpperCase() + status.slice(1)
+  const statusLabel = getStatusLabel(status)
 
   return (
     <div className="px-4 pb-3">

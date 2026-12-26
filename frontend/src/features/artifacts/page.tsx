@@ -47,7 +47,6 @@ export interface ArtifactsListPageProps {
   selectedSizeBytes: number
   onEnterSelectionMode: () => void
   onExitSelectionMode: () => void
-  onOpenExecution: (execution: ExecutionArtifactSummary) => void
   onDownloadZip: (execution?: ExecutionArtifactSummary) => void
   onDeleteSelected: (execution?: ExecutionArtifactSummary) => void
   onFilterChange: (filters: ArtifactsFiltersType) => void
@@ -85,7 +84,6 @@ export function ArtifactsListPage({
   selectedSizeBytes,
   onEnterSelectionMode,
   onExitSelectionMode,
-  onOpenExecution,
   onDownloadZip,
   onDeleteSelected,
   onFilterChange,
@@ -103,11 +101,10 @@ export function ArtifactsListPage({
   const tableColumns = useMemo(
     () =>
       getArtifactsColumns({
-        onOpen: onOpenExecution,
         onDownloadZip,
         onDelete: onDeleteSelected,
       }),
-    [onOpenExecution, onDownloadZip, onDeleteSelected],
+    [onDownloadZip, onDeleteSelected],
   )
 
   const showError = !!error

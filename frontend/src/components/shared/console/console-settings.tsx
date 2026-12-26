@@ -73,8 +73,8 @@ export const ConsoleSettings = memo(function ConsoleSettings({
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
-          size="icon"
-          className="h-6 w-6 transition-[transform,background-color] duration-150 hover:bg-zinc-700 hover:scale-110 active:scale-95"
+          size="icon-2xs"
+          className="transition-[transform,background-color] duration-150 hover:bg-zinc-700 hover:scale-110 active:scale-95"
           aria-label="Console settings"
           aria-haspopup="dialog"
         >

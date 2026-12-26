@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { useOverflow } from '@/hooks/use-overflow'
 import { ArrowLeft, Download, Play, Trash2 } from 'lucide-react'
@@ -19,7 +20,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 export interface DetailHeaderProps {
   name: string
-  onBack: () => void
+  /** The page Back opens. */
+  backHref: string
   onRun?: () => void
   onExport?: () => void
   onDelete?: () => void
@@ -62,7 +64,6 @@ export interface DetailHeaderProps {
      *  between empty and loaded states. */
     label: string | null
     href: string
-    onNavigate: () => void
   }>
 }
 
@@ -74,7 +75,7 @@ const PREFIX_NAME_CLASS = 'text-2xl font-semibold min-w-0'
 
 export function DetailHeader({
   name,
-  onBack,
+  backHref,
   onRun,
   onExport,
   onDelete,
@@ -127,13 +128,15 @@ export function DetailHeader({
       <div ref={leftRef} className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
         <Button
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           data-testid="detail-back-btn"
           aria-label="Back"
-          onClick={onBack}
-          className="h-8 w-8 shrink-0"
+          className="shrink-0"
+          asChild
         >
-          <ArrowLeft className="h-4 w-4" />
+          <Link to={backHref}>
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
         </Button>
         {shouldCollapsePrefix && breadcrumbPrefix && breadcrumbPrefix.length > 0 ? (
           // State B: all parents collapse to a single `…` button. Clicking
@@ -157,10 +160,6 @@ export function DetailHeader({
                 href: segment.href,
                 icon: <BreadcrumbSegmentIcon type={segment.type} iconClassName="h-4 w-4" />,
               }))}
-              onNavigate={(href) => {
-                const target = breadcrumbPrefix.find((p) => p.href === href)
-                target?.onNavigate()
-              }}
             />
             <span className={`${TITLE_TEXT_CLASS} text-muted-foreground shrink-0`} aria-hidden="true">/</span>
           </span>
@@ -171,21 +170,14 @@ export function DetailHeader({
               className="flex items-center gap-3 min-w-0 shrink-0"
               data-testid={`detail-breadcrumb-${segment.type}`}
             >
-              <a
-                href={segment.href}
-                className={PREFIX_LINK_CLASS}
-                onClick={(e) => {
-                  e.preventDefault()
-                  segment.onNavigate()
-                }}
-              >
+              <Link to={segment.href} className={PREFIX_LINK_CLASS}>
                 <BreadcrumbSegmentIcon type={segment.type} iconClassName="h-5 w-5" />
                 {segment.label === null ? (
                   <Skeleton className="h-6 w-32" />
                 ) : (
                   <span className={PREFIX_NAME_CLASS}>{segment.label}</span>
                 )}
-              </a>
+              </Link>
               <span className={`${TITLE_TEXT_CLASS} text-muted-foreground shrink-0`} aria-hidden="true">/</span>
             </span>
           ))

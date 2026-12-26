@@ -97,19 +97,23 @@ describe('isKnownRoute', () => {
     '/executions/history/run-abc-123',
     '/profiles',
     '/settings',
-    '/settings/Other-1',
     '/settings/general',
     '/settings/general/logging',
     '/settings/general/workbench',
     '/settings/general/time-zone',
     '/settings/general/secret-masking',
+    '/settings/environments',
+    '/settings/variables',
+    '/settings/network',
+    '/settings/mcp',
+    '/settings/server',
+    '/settings/backup',
+    '/settings/about',
     '/settings/network/ssh-hosts',
-    '/settings/network/Other-1',
     '/settings/network/certificates',
     '/settings/network/proxy',
     '/settings/network/proxy/setup',
     '/settings/network/proxy/blocks',
-    '/settings/network/proxy/Other-1',
     '/workbench',
     '/functions',
     '/functions/fn-123',
@@ -128,6 +132,16 @@ describe('isKnownRoute', () => {
 
   it('does not recognize a further part under a Proxy page', () => {
     expect(isKnownRoute('/settings/network/proxy/setup/x')).toBe(false)
+  })
+
+  it.each([
+    '/settings/enviroments',
+    '/settings/mcpx',
+    '/settings/general/foo',
+    '/settings/network/foo',
+    '/settings/network/proxy/foo',
+  ])('does not recognize the mistyped Settings address %s (REQ-5.2.1.5)', (route) => {
+    expect(isKnownRoute(route)).toBe(false)
   })
 
   it('returns false for unknown route', () => {

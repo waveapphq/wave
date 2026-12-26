@@ -713,7 +713,7 @@ class TestRestoreNeverStops:
     ) -> None:
         finding = {
             "code": "MISSING_FUNCTION_ID",
-            "message": "References unknown Function 'fn-gone'",
+            "message": "This Function is no longer in the library.",
             "node_id": "call",
             "node_label": "Call it",
             "function_id": "fn-gone",
@@ -744,7 +744,7 @@ class TestRestoreNeverStops:
     ) -> None:
         finding = {
             "code": "MISSING_FUNCTION_ID",
-            "message": "References unknown Function 'fn-gone'",
+            "message": "This Function is no longer in the library.",
             "node_id": "call",
             "node_label": "call",
             "function_id": "fn-gone",

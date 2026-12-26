@@ -1,6 +1,6 @@
 """The shared process-group launcher (REQ-3.2.2.4).
 
-SHRUN-15: a block owns every process it starts, and a stop ends them, on the WAVE server and
+SHRUN-15: a block owns every process it starts, and a stop ends them, on the WAVE host and
 on an execution host alike. This module is the one mechanism behind that rule. It starts a
 child in a process group of its own, hands back a handle, and kills that whole group, so a
 grandchild the child started dies with it. It stays standard library only and free of any

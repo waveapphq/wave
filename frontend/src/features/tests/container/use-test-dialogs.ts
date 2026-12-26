@@ -18,10 +18,10 @@ import { startExecution } from '@/features/executions/api/executions'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { closeCanvas } from '@/features/workbench/lib/clear-session'
 import { useReplaceFilesGuard } from '@/features/workbench/hooks/use-replace-files-guard'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 import { publishThen } from '@/features/workbench/lib/publish-then'
 import { useToast } from '@/components/ui/toast'
-import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
+import type { StartFailure } from '@/components/shared/dialogs/run-dialog'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
 import { saveOpenTest } from '@/features/workbench/live/save-utils'
 import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
@@ -57,7 +57,6 @@ export function useTestDialogs({
 }: TestDialogsDeps) {
   const navigate = useNavigate()
   const { error: toastError } = useToast()
-  const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
 
   // Get current editing test name from store (for switch test dialog)
   const editingTestName = useWorkflowStore((state) => state.editingTestName)
@@ -92,9 +91,10 @@ export function useTestDialogs({
     setTestRunDialogOpen(true)
   }, [tests, handleTestEnvironmentSelect])
 
-  const { requestRun, dialog: filesDialog } = useReplaceFilesGuard()
-  const startTestRun = useCallback(async () => {
+  const { requestStart, dialog: filesDialog } = useReplaceFilesGuard()
+  const startTestRun = useCallback(async (): Promise<StartFailure> => {
     setTestRunStarting(true)
+    let failure: StartFailure
     try {
       await startExecution({
         type: 'test',
@@ -110,24 +110,20 @@ export function useTestDialogs({
       // workbench redirects to the Historical Test Canvas.
       void navigate('/workbench')
     } catch (err) {
-      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it.
-      reportStartFailure(err)
-    } finally {
-      setTestRunStarting(false)
+      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it, and the dialog says why.
+      failure = toFailureDetail(err).message
     }
+    setTestRunStarting(false)
+    return failure
   }, [
     testToRun,
     testSelectedEnvironmentId,
     navigate,
     handleTestEnvironmentSelect,
     recordTestRecentEnvironment,
-    reportStartFailure,
   ])
 
-  const handleTestRunDialogRun = useCallback(
-    () => requestRun(startTestRun).catch(reportStartFailure),
-    [requestRun, startTestRun, reportStartFailure],
-  )
+  const handleTestRunDialogRun = useCallback(() => requestStart(startTestRun), [requestStart, startTestRun])
 
   const handleTestRunDialogCancel = useCallback(() => {
     setTestRunDialogOpen(false)
@@ -168,11 +164,11 @@ export function useTestDialogs({
       setExportDialogOpen(false)
     } catch (err) {
       console.error('Export failed:', err)
-      setError(toFailureDetail(err).message)
+      toastError(toFailureDetail(err).message, 'Export Failed')
     } finally {
       setExportLoading(false)
     }
-  }, [exportTestIds, exportTestNames, setError])
+  }, [exportTestIds, exportTestNames, toastError])
 
   // --- Import handlers ---
 
@@ -259,11 +255,11 @@ export function useTestDialogs({
       }
     } catch (err) {
       console.error('Failed to save before creating new test:', err)
-      setError(err instanceof Error ? err.message : 'Failed to save test')
+      toastError(toFailureDetail(err).message, 'Save Failed')
     } finally {
       setIsSavingBeforeNewTest(false)
     }
-  }, [publishAndCreateNew, navigate, pendingOpenTestId, setPendingOpenTestId, setSwitchTestDialogOpen, setNewTestDialogOpen, setError, toastError])
+  }, [publishAndCreateNew, navigate, pendingOpenTestId, setPendingOpenTestId, setSwitchTestDialogOpen, setNewTestDialogOpen, toastError])
 
   const handleDiscardAndCreateNew = useCallback(async () => {
     // The session clear comes first: while it is still there, the Workbench

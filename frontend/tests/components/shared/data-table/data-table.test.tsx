@@ -11,10 +11,12 @@ import { describe, it, expect, vi } from 'vitest'
 import { useState } from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import type { ColumnDef, OnChangeFn, RowSelectionState } from '@tanstack/react-table'
+import type { ColumnDef, OnChangeFn, RowSelectionState, SortingState } from '@tanstack/react-table'
 import { DataTable } from '@/components/shared/data-table/data-table'
 import { DataTableEmpty } from '@/components/shared/data-table/data-table-empty'
 import { DataTableToolbar } from '@/components/shared/data-table/data-table-toolbar'
+import { useAddressPaging } from '@/hooks/use-data-table'
+import { address, renderAt, step } from '../../../utils/address-router'
 
 interface TestRow {
   id: string
@@ -439,23 +441,23 @@ describe('DataTable row click selection', () => {
 describe('Suite tests column definitions', () => {
   it('view columns render edit button when callback provided', async () => {
     const mod = await import('@/features/suites/components/suite-tests-columns')
-    const onEditTest = vi.fn()
-    const cols = mod.getSuiteTestsViewColumns({ onEditTest })
+    const testHref = vi.fn((testId: string) => `/workbench?editTest=${testId}`)
+    const cols = mod.getSuiteTestsViewColumns({ testHref })
     const actionsCol = cols.find(c => c.id === 'actions')!
 
     const mockRow = {
       original: { id: 't1', name: 'Test', status: 'passed', lastRun: null, tags: [], createdAt: null, updatedAt: null },
       index: 0,
     }
-    const { container } = render(
+    const { container } = renderWithRouter(
       (actionsCol.cell as CellRenderer)({ row: mockRow, getValue: () => '' } as never),
     )
 
     const editBtn = container.querySelector('[data-testid="test-edit-btn"]')!
     expect(editBtn).toBeInTheDocument()
 
-    fireEvent.click(editBtn)
-    expect(onEditTest).toHaveBeenCalledWith('t1')
+    expect(testHref).toHaveBeenCalledWith('t1')
+    expect(editBtn).toHaveAttribute('href', '/workbench?editTest=t1')
   })
 
   it('edit columns render exclude button', async () => {
@@ -481,7 +483,7 @@ describe('Suite tests column definitions', () => {
 
   it('view and edit columns hold no Suite column (REQ-5.2.1.36)', async () => {
     const mod = await import('@/features/suites/components/suite-tests-columns')
-    const viewIds = mod.getSuiteTestsViewColumns({ onEditTest: vi.fn() }).map((c) => c.id)
+    const viewIds = mod.getSuiteTestsViewColumns({ testHref: () => '/workbench' }).map((c) => c.id)
     const editIds = mod.getSuiteTestsEditColumns({ onExcludeTest: vi.fn() }).map((c) => c.id)
     expect(viewIds).toContain('actions')
     expect(editIds).toContain('actions')
@@ -569,6 +571,77 @@ describe('DataTable client-side pagination', () => {
 
     await waitFor(() => expect(screen.getAllByTestId('data-row')).toHaveLength(shown))
     expect(screen.getByTestId('pagination-item-count')).toHaveTextContent(`Showing 1-${shown} of 30`)
+  })
+})
+
+describe('DataTable that keeps its page in the address (REQ-5.2.1.50)', () => {
+  /** Twelve rows, the last name first. */
+  const rowsNamed = (word: string): TestRow[] =>
+    Array.from({ length: 12 }, (_, i) => ({ id: String(i), name: `${word} ${String(12 - i).padStart(2, '0')}` }))
+
+  function AddressTable({ prefix }: Readonly<{ prefix?: string }>) {
+    const paging = useAddressPaging({ prefix, defaultPageSize: 5, sizeKey: null })
+    const [sorting, setSorting] = useState<SortingState>([])
+    const [data, setData] = useState(() => rowsNamed('Row'))
+    return (
+      <>
+        <button type="button" onClick={() => setData(rowsNamed('Fresh'))}>Read again</button>
+        <DataTable
+          columns={testColumns}
+          data={data}
+          sorting={sorting}
+          onSortingChange={setSorting}
+          paging={paging}
+          defaultPageSize={paging.pageSize}
+          getRowId={(r) => r.id}
+        />
+      </>
+    )
+  }
+
+  const names = () => screen.getAllByTestId('data-row').map((row) => row.textContent)
+  const sortByName = () => fireEvent.click(screen.getByRole('columnheader', { name: /Name/ }))
+
+  it('shows the first page of the new order after a sort on a later page', async () => {
+    renderAt(<AddressTable />, '/list', ['/list?page=2'])
+    expect(names()).toEqual(['Row 07', 'Row 06', 'Row 05', 'Row 04', 'Row 03'])
+
+    sortByName()
+
+    await waitFor(() => expect(names()).toEqual(['Row 01', 'Row 02', 'Row 03', 'Row 04', 'Row 05']))
+    expect(screen.getByTestId('pagination-item-count')).toHaveTextContent('Showing 1-5 of 12')
+  })
+
+  it('names page 1 under its own prefix after a sort, and keeps a later page when its rows are read again', async () => {
+    const { router } = renderAt(<AddressTable prefix="builtin-" />, '/list', ['/list?builtin-page=2&additional-page=3'])
+    fireEvent.click(screen.getByRole('button', { name: 'Read again' }))
+    expect(names()).toEqual(['Fresh 07', 'Fresh 06', 'Fresh 05', 'Fresh 04', 'Fresh 03'])
+    expect(address(router)).toBe('/list?builtin-page=2&additional-page=3')
+
+    sortByName()
+
+    await waitFor(() => expect(address(router)).toBe('/list?builtin-page=1&additional-page=3'))
+    expect(names()).toEqual(['Fresh 01', 'Fresh 02', 'Fresh 03', 'Fresh 04', 'Fresh 05'])
+  })
+
+  it('a sort on page 1 adds no step, and one on a later page adds one that Back undoes', async () => {
+    const { router } = renderAt(<AddressTable />, '/list', ['/before', '/list'])
+    sortByName()
+    await waitFor(() => expect(names()[0]).toBe('Row 01'))
+    expect(address(router)).toBe('/list')
+
+    fireEvent.click(screen.getByRole('button', { name: /next page/i }))
+    await waitFor(() => expect(address(router)).toBe('/list?page=2'))
+    sortByName()
+    await waitFor(() => expect(address(router)).toBe('/list?page=1'))
+    expect(names()[0]).toBe('Row 12')
+
+    await step(router, -1)
+    expect(address(router)).toBe('/list?page=2')
+    await step(router, -1)
+    expect(address(router)).toBe('/list')
+    await step(router, -1)
+    expect(address(router)).toBe('/before')
   })
 })
 

@@ -133,7 +133,10 @@ async def list_tests(
         str | None,
         Query(
             alias="status",
-            description="Filter by status (comma-separated: passed,failed,never_run)",
+            description=(
+                "Filter by status (comma-separated: "
+                "running,passed,failed,stopped,skipped,never_run)"
+            ),
         ),
     ] = None,
     sort_by: Annotated[
@@ -152,7 +155,8 @@ async def list_tests(
         search: Text search across names and descriptions
         suite_ids: Filter by suite IDs (comma-separated)
         tags: Filter by tags
-        status_filter: Filter by execution status (comma-separated: passed,failed,never_run)
+        status_filter: Filter by last status (comma-separated: running,passed,failed,stopped,
+            skipped,never_run)
 
     Returns:
         Paginated list of tests with metadata

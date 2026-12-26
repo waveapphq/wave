@@ -1,7 +1,7 @@
 # Ping functional suite
 
 The local spec proves the Ping block sends real ICMP echo requests and reports what
-came back on the WAVE server. With the remote spec
+came back on the WAVE host. With the remote spec
 (`integration/network-checks/ping/v-plugin-ping-remote-functional.spec.ts`) it covers
 REQ-3.3.4.4, REQ-3.4.1.9 and PING-1 to PING-16, apart from the ICMP-error and
 path-MTU reply statuses of PING-15, which none of the three targets produces, and
@@ -9,7 +9,7 @@ the documentation half of PING-11, which a unit test covers.
 
 | Spec | Fixture | Proves |
 |------|---------|--------|
-| `v-plugin-ping-local-functional.spec.ts` | `fixture.json` | Every permutation on the WAVE server |
+| `v-plugin-ping-local-functional.spec.ts` | `fixture.json` | Every permutation on the WAVE host |
 | `v-plugin-ping-save-bounds-functional.spec.ts` | `fixture-save-bounds.json` | Every save refuses Minimum replies above Count; what the ceiling leaves alone saves and runs |
 
 ## Prerequisites

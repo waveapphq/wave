@@ -69,8 +69,15 @@ export function useBlockingReads(primary: PrimaryState): BlockingReads {
   const { blockPage, clearPageBlock } = usePageBlock()
   const primaryRef = useRef<PrimaryState>(primary)
   const failedRef = useRef(new Map<string, FailedEntry>())
+  // The labels in the order the surface lists its reads.
+  const declaredRef = useRef<string[]>([])
 
   const api = useMemo<BlockingReadsInternal>(() => {
+    function declare(reads: readonly BlockingRead[]): void {
+      const declared = declaredRef.current
+      for (const { label } of reads) if (!declared.includes(label)) declared.push(label)
+    }
+
     function clearOnSuccess(read: BlockingRead): BlockingRead {
       return {
         label: read.label,
@@ -84,7 +91,8 @@ export function useBlockingReads(primary: PrimaryState): BlockingReads {
     }
 
     function reportTo(read: BlockingRead): ReportFailedRead {
-      return (failure) => {
+      return (reported) => {
+        const failure = { ...reported, order: declaredRef.current.indexOf(read.label) }
         const state = primaryRef.current
         failedRef.current.set(read.label, {
           read,
@@ -100,10 +108,12 @@ export function useBlockingReads(primary: PrimaryState): BlockingReads {
     }
 
     async function load(reads: readonly BlockingRead[]): Promise<void> {
+      declare(reads)
       await Promise.allSettled(reads.map((read) => runOne(read)))
     }
 
     function start(reads: readonly BlockingRead[]): void {
+      declare(reads)
       for (const read of reads) {
         failedRef.current.delete(read.label)
         startBlockingRead(clearOnSuccess(read), reportTo(read))

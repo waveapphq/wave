@@ -35,9 +35,11 @@ const mockSaveDraft = vi.fn()
 const mockClearDraft = vi.fn()
 const mockClearTestDraft = vi.fn()
 let mockDraft: Record<string, unknown> | null = null
+let mockTestDrafts: Record<string, { isDirty: boolean }> = {}
 
 vi.mock('@/features/workbench/hooks/use-draft-persistence', () => ({
   clearTestDraft: (testId: string) => mockClearTestDraft(testId),
+  readTestDraft: (testId: string) => mockTestDrafts[testId] ?? null,
   useDraftPersistence: () => ({
     draft: mockDraft,
     saveDraft: mockSaveDraft,
@@ -88,6 +90,7 @@ const storeFns = {
   nodes: [] as Array<{ id: string; data: Record<string, unknown> }>,
   edges: [] as Array<{ id: string; source: string; target: string }>,
   viewport: { x: 0, y: 0, zoom: 1 },
+  isCanvasReady: false,
   reset: vi.fn(),
   setNodes: vi.fn(),
   setEdges: vi.fn(),
@@ -146,6 +149,7 @@ describe('useTestLifecycle', () => {
     // afterEach restores every mock, so the promise loadTest returns is re-armed here.
     mockLoadTest.mockResolvedValue(undefined)
     mockDraft = null
+    mockTestDrafts = {}
     mockIsLoadingTest = false
     storeFns.isDirty = false
     storeFns.dirtyConfigNodeIds = []
@@ -689,6 +693,35 @@ describe('useTestLifecycle', () => {
       expect(params.setShowSwitchTestDialog).not.toHaveBeenCalled()
     })
 
+    it('brings back the edits a reload left behind before it asks about another Test (REQ-5.2.1.5)', () => {
+      mockTestDrafts = { 'test-1': { isDirty: true } }
+      setupStore({ editingTestId: 'test-1' })
+      const params = defaultParams()
+      const { result, rerender } = renderHook(() => useTestLifecycle(params), {
+        wrapper: createSimpleRouterWrapper(['/workbench?editTest=test-2']),
+      })
+
+      expect(mockLoadTest).toHaveBeenCalledExactlyOnceWith('test-1')
+      expect(params.setShowSwitchTestDialog).not.toHaveBeenCalled()
+
+      setupStore({ editingTestId: 'test-1', nodes: [{ id: 'log-1', data: {} }], isDirty: true })
+      rerender()
+
+      expect(params.setShowSwitchTestDialog).toHaveBeenCalledExactlyOnceWith(true)
+      expect(result.current.pendingEditTestId).toBe('test-2')
+      expect(mockLoadTest).toHaveBeenCalledTimes(1)
+    })
+
+    it('a reload opens the Test a run is at now, not the earlier one its address names (REQ-5.2.1.5)', () => {
+      setupStore({ editingTestId: 'test-1' })
+      renderHook(
+        () => useTestLifecycle({ ...defaultParams(), workbenchStatus: 'running', recoveredTestId: 'test-2', followsRun: true }),
+        { wrapper: createSimpleRouterWrapper(['/workbench?editTest=test-1']) },
+      )
+
+      expect(mockLoadTest.mock.calls.map(([testId]) => testId)).toEqual(['test-2'])
+    })
+
     it('waits for session recovery before processing editTest', () => {
       setupStore()
       const wrapper = createSimpleRouterWrapper(['/workbench?editTest=test-42'])
@@ -1013,6 +1046,25 @@ describe('useTestLifecycle', () => {
       expect(storeFns.requestFitView).toHaveBeenCalledTimes(1)
       expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
       expect(storeFns.setNodes).not.toHaveBeenCalled()
+    })
+
+    it('asks for no fit when a tab that already shows its own Test starts to watch (RUNM-11)', async () => {
+      setupStore({ editingTestId: 'own-test', nodes: [{ id: 'n1', data: {} }], isCanvasReady: true })
+      const role = { isMirroring: false }
+      const { result, rerender } = renderHook(
+        () => ({ lifecycle: useTestLifecycle({ ...defaultParams(), ...role }), navigate: useNavigate(), at: useLocation() }),
+        { wrapper: createSimpleRouterWrapper(['/workbench?editTest=own-test']) },
+      )
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
+
+      role.isMirroring = true
+      rerender()
+      await act(async () => {
+        await result.current.navigate('/workbench', { replace: true })
+      })
+
+      expect(result.current.at.search).toBe('')
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
     })
   })
 

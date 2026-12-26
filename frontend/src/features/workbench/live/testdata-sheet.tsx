@@ -94,7 +94,7 @@ function OpenTestDataSheet({ onClose, testId, readOnly }: Readonly<OpenSheetProp
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-xs"
               aria-label="Refresh"
               onClick={(event) => {
                 // The header is the drag handle; keep button clicks out of it.
@@ -102,18 +102,16 @@ function OpenTestDataSheet({ onClose, testId, readOnly }: Readonly<OpenSheetProp
                 refresh()
               }}
               onPointerDown={(event) => event.stopPropagation()}
-              className="h-7 w-7"
             >
               <RefreshCw className="h-4 w-4" />
             </Button>
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-xs"
               aria-label="Close"
               onClick={onClose}
               onPointerDown={(event) => event.stopPropagation()}
-              className="h-7 w-7"
             >
               <X className="h-4 w-4" />
             </Button>

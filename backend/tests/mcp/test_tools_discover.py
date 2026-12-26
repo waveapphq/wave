@@ -401,6 +401,39 @@ class TestGetTest:
         ]
         assert isinstance(result["validation"], dict)
 
+    def test_a_deleted_function_is_reported_in_plain_words(self) -> None:
+        from tests.mcp.entity_support import make_log_workflow
+        from wavecore.api.services.functions import service as function_service
+        from wavecore.api.services.tests import service as test_service
+        from wavecore.mcp.tools import discover
+
+        function = _create_function("gone_fn", inputs=[], outputs=[], workflow=make_log_workflow())
+        block = {
+            "id": "node-fn-1",
+            "type": "workflowNode",
+            "position": {"x": 100, "y": 100},
+            "data": {
+                "label": "Sign In",
+                "nodeType": "function",
+                "elementType": "function",
+                "functionLifecycle": "shared",
+                "functionId": function["id"],
+                "functionVersion": "1.0.0",
+                "config": {"values": {}, "outputBindings": {}, "profileBindings": []},
+            },
+        }
+        edge = {"id": "edge-start", "source": "start-node", "target": "node-fn-1"}
+        test = test_service.create_test(
+            {"name": "Uses Gone", "workflow": {"nodes": [block], "edges": [edge]}}
+        )
+        assert discover.get_test(test["id"])["validation"]["errors"] == []
+        function_service.delete_function(function["id"], cascade=True)
+
+        (error,) = discover.get_test(test["id"])["validation"]["errors"]
+
+        assert (error["code"], error["node_label"]) == ("MISSING_FUNCTION_ID", "Sign In")
+        assert error["message"] == "This Function is no longer in the library."
+
     def test_variables_are_masked(self) -> None:
         from tests.mcp.entity_support import create_test_entity
         from wavecore.mcp.tools import discover
@@ -561,6 +594,30 @@ class TestSuites:
         assert "suite-secret-value" not in str(rows)
         assert ENVELOPE_PREFIX not in str(rows)
 
+    @pytest.mark.parametrize("status", ["running", "passed", "failed", "stopped", "skipped"])
+    def test_list_suites_gives_the_status_of_the_last_run(
+        self, clear_execution_state: None, status: str
+    ) -> None:
+        from wavecore.mcp.tools import discover
+
+        suite_id, _test_id = self._seed()
+        make_minimal_execution(status, entity_type="suite", entity_id=suite_id)
+        (row,) = discover.list_suites()
+        assert row["last_run"] is not None
+
+        assert row.get("status") == status
+
+    def test_list_suites_gives_never_run_for_a_suite_with_no_run(
+        self, clear_execution_state: None
+    ) -> None:
+        from wavecore.mcp.tools import discover
+
+        self._seed()
+        (row,) = discover.list_suites()
+        assert row["last_run"] is None
+
+        assert row.get("status") == "never_run"
+
     def test_list_suites_search_matches_name_and_description_in_any_case(self) -> None:
         from wavecore.api.services.suites import service as suite_service
         from wavecore.mcp.tools import discover
@@ -629,6 +686,18 @@ class TestRegressions:
         assert rows[0]["name"] == "MCP Regression"
         assert rows[0]["variables"]["token"]["value"] == MASK_PLACEHOLDER
         assert "reg-secret-value" not in str(rows)
+
+    def test_list_regressions_gives_skipped_for_a_run_that_ended_skipped(
+        self, clear_execution_state: None
+    ) -> None:
+        from wavecore.mcp.tools import discover
+
+        regression_id, _suite_id = self._seed()
+        make_minimal_execution("skipped", entity_type="regression", entity_id=regression_id)
+        (row,) = discover.list_regressions()
+        assert row["last_run"] is not None
+
+        assert row["status"] == "skipped"
 
     def test_list_regressions_search_matches_name_and_description_in_any_case(self) -> None:
         from wavecore.api.services.regressions import service as regression_service
@@ -784,7 +853,7 @@ class TestListExecutions:
             ValidationException,
             match=(
                 r"^Invalid status 'FAILED': valid statuses are "
-                r"pending, running, passed, failed, stopped$"
+                r"pending, running, passed, failed, stopped, skipped$"
             ),
         ):
             discover.list_executions(status="FAILED")
@@ -813,6 +882,24 @@ class TestListExecutions:
         assert [row["name"] for row in discover.list_executions(entity_type="test")] == [
             "Passed Test"
         ]
+
+    def test_status_skipped_answers_only_the_skipped_runs(
+        self, clear_execution_state: None
+    ) -> None:
+        from wavecore.mcp.tools import discover
+
+        make_minimal_execution("passed", name="Passed Run", started_offset=0.0)
+        skipped_id = make_minimal_execution("skipped", name="Skipped Run", started_offset=10.0)
+        make_minimal_execution("stopped", name="Stopped Run", started_offset=20.0)
+        assert [row["status"] for row in discover.list_executions()] == [
+            "stopped",
+            "skipped",
+            "passed",
+        ]
+
+        rows = discover.list_executions(status="skipped")
+
+        assert [(row["id"], row["status"]) for row in rows] == [(skipped_id, "skipped")]
 
     def test_limit_caps_the_row_count(self, clear_execution_state: None) -> None:
         from wavecore.mcp.tools import discover

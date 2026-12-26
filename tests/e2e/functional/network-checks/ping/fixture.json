@@ -1,7 +1,7 @@
 {
   "name": "V-PLUGIN-PING-LOCAL",
   "version": "1.0.0",
-  "description": "Ping on the WAVE server: a loopback and a non-loopback host answering, every Advanced row applied, the four Pass when rules passing and failing, Record and continue, the whole-block Timeout, an unresolvable host, a forced address family with no address, a source address the server does not hold, and Fail the block inside a Try/Catch.",
+  "description": "Ping on the WAVE host: a loopback and a non-loopback host answering, every Advanced row applied, the four Pass when rules passing and failing, Record and continue, the whole-block Timeout, an unresolvable host, a forced address family with no address, a source address the host does not hold, and Fail the block inside a Try/Catch.",
   "workflow": {
     "nodes": [
       {

@@ -1,7 +1,7 @@
 """
 Remote Execution worker stop-protocol tests (REQ-3.4.1.3, REQ-3.2.2.4, SHRUN-15).
 
-A block owns every process it starts, on the WAVE server and on a remote host
+A block owns every process it starts, on the WAVE host and on a remote host
 alike, and the worker running the bundle is what holds that ownership on the
 remote host. It keeps reading the session while it works, so a stop that
 arrives in the middle of a request is seen rather than queued behind the answer.

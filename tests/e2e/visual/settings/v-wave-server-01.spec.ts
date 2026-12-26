@@ -202,7 +202,7 @@ test.describe('V-WAVE-SERVER-01: WAVE Server section', () => {
     // The open General group with its four pages, six sections and the collapsed Network toggle.
     const nav = page.locator('[data-testid="settings-nav"]')
     await expect(nav.getByRole('button', { name: 'Network', exact: true })).toBeVisible()
-    await expect(nav.locator('button'), 'every entry of the Settings nav').toHaveCount(12)
+    await expect(nav.locator('a, button'), 'every entry of the Settings nav').toHaveCount(12)
 
     const serverNav = page.locator('[data-testid="settings-nav-server"]')
     await expect(serverNav).toBeVisible()

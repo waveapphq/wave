@@ -60,7 +60,7 @@ async function waitForSettingsPageLoad(page: import('@playwright/test').Page) {
 }
 
 const loggingNav = (page: import('@playwright/test').Page) =>
-  page.getByTestId('settings-nav').getByRole('button', { name: 'Logging', exact: true })
+  page.getByTestId('settings-nav').getByRole('link', { name: 'Logging', exact: true })
 const loggingTitle = (page: import('@playwright/test').Page) =>
   page.getByTestId('settings-content').getByRole('heading', { level: 2, name: 'Logging', exact: true })
 
@@ -177,7 +177,7 @@ test.describe('V-SET-01: Section Navigation', () => {
     await waitForSettingsPageLoad(page)
 
     // General is open on /settings; Network is collapsed to its toggle.
-    const navItems = page.locator('[data-testid="settings-nav"] button')
+    const navItems = page.locator('[data-testid="settings-nav"] :is(a, button)')
     await expect(navItems).toHaveText([
       'General',
       'Logging',
@@ -547,13 +547,15 @@ test.describe('V-SET-01: Other Tabs', () => {
     }
   })
 
-  test('V-SET-01-S19: /settings/integrations falls back to Logging with no placeholder', async ({
+  test('V-SET-01-S19: /settings/integrations shows Page Not Found with no placeholder', async ({
     page,
   }) => {
     await page.goto('/settings/integrations')
-    await waitForSettingsPageLoad(page)
 
-    await expect(loggingTitle(page), 'the Logging page should be visible').toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Page Not Found' }),
+      'Page Not Found should be visible'
+    ).toBeVisible()
     await expect(
       page.locator('[data-testid="integrations-tab"]'),
       'Integrations placeholder should not be present'

@@ -31,10 +31,13 @@ export async function withAdmin<T>(request: APIRequestContext, work: () => Promi
   }
 }
 
-/** Store one passed run of a Test, Suite or Regression that started `startedHoursAgo` and ended `endedHoursAgo`. */
+/** The statuses a run can end with. */
+export type FinalStatus = 'passed' | 'failed' | 'stopped' | 'skipped'
+
+/** Store one ended run of a Test, Suite or Regression, passed unless `status` says otherwise, that started `startedHoursAgo` and ended `endedHoursAgo`. */
 export async function seedFinishedRun(
   request: APIRequestContext,
-  run: { entityType: 'suite' | 'regression' | 'test'; entityId: string; name: string; startedHoursAgo: number; endedHoursAgo: number },
+  run: { entityType: 'suite' | 'regression' | 'test'; entityId: string; name: string; startedHoursAgo: number; endedHoursAgo: number; status?: FinalStatus },
 ): Promise<FinishedRun> {
   const now = Date.now()
   const startedAt = new Date(now - run.startedHoursAgo * HOUR_MS).toISOString()
@@ -46,7 +49,7 @@ export async function seedFinishedRun(
     entity_type: run.entityType,
     entity_id: run.entityId,
     environment_id: LOCAL_ENVIRONMENT_ID,
-    status: 'passed',
+    status: run.status ?? 'passed',
     progress: 100,
     started_at: startedAt,
     updated_at: endedAt,

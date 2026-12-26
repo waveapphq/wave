@@ -5,6 +5,7 @@
  */
 
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ChevronRight, Download, MoreVertical, Trash } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dropdown, DropdownTrigger, DropdownMenu, DropdownItem } from '@/components/ui/dropdown'
@@ -17,14 +18,12 @@ const CONFIRM_PHRASE = 'delete'
 
 export interface ArtifactsRowActionsProps {
   execution: ExecutionArtifactSummary
-  onOpen: (execution: ExecutionArtifactSummary) => void
   onDownloadZip: (execution: ExecutionArtifactSummary) => void
   onDelete: (execution: ExecutionArtifactSummary) => void
 }
 
 export function ArtifactsRowActions({
   execution,
-  onOpen,
   onDownloadZip,
   onDelete,
 }: Readonly<ArtifactsRowActionsProps>) {
@@ -37,9 +36,11 @@ export function ArtifactsRowActions({
         variant="ghost"
         size="icon"
         aria-label={`Open ${execution.name}`}
-        onClick={() => onOpen(execution)}
+        asChild
       >
-        <ChevronRight className="h-4 w-4" />
+        <Link to={`/artifacts/${execution.execution_id}`}>
+          <ChevronRight className="h-4 w-4" />
+        </Link>
       </Button>
       <Dropdown placement="bottom-end">
         <DropdownTrigger

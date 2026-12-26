@@ -369,7 +369,7 @@ class TestAddVersionServiceReferenceChecks:
         findings = exc_info.value.errors
         assert [finding["code"] for finding in findings] == ["MISSING_FUNCTION_ID"]
         assert re.fullmatch(
-            rf"^References unknown Function '{re.escape(unknown_id)}'$", findings[0]["message"]
+            r"^This Function is no longer in the library\.$", findings[0]["message"]
         ), findings[0]["message"]
         assert findings[0]["function_id"] == unknown_id
         assert findings[0]["function_version"] == "1.0.0"

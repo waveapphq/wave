@@ -121,8 +121,8 @@ export const ConsolePanelHeader = memo(function ConsolePanelHeader({
       {/* Collapse toggle */}
       <Button
         variant="ghost"
-        size="icon"
-        className="h-6 w-6 transition-[transform,background-color] duration-150 hover:bg-accent hover:scale-110 active:scale-95"
+        size="icon-2xs"
+        className="transition-[transform,background-color] duration-150 hover:bg-accent hover:scale-110 active:scale-95"
         onClick={handleToggleCollapse}
         aria-label="Toggle console"
         aria-expanded={!collapsed}
@@ -229,8 +229,8 @@ export const ConsolePanelHeader = memo(function ConsolePanelHeader({
         {/* Clear button */}
         <Button
           variant="ghost"
-          size="icon"
-          className="h-6 w-6 transition-[transform,background-color] duration-150 hover:bg-accent hover:scale-110 active:scale-95 disabled:hover:scale-100"
+          size="icon-2xs"
+          className="transition-[transform,background-color] duration-150 hover:bg-accent hover:scale-110 active:scale-95 disabled:hover:scale-100"
           onClick={onClear}
           disabled={clearDisabled}
           aria-label="Clear console"

@@ -32,11 +32,9 @@ function makeConflictError(executionIds: string[] | undefined): ApiError {
 
 describe('handleDeleteConflict', () => {
   let toastFn: ReturnType<typeof vi.fn>
-  let navigate: ReturnType<typeof vi.fn>
 
   beforeEach(() => {
     toastFn = vi.fn()
-    navigate = vi.fn()
   })
 
   it('returns false for non-ApiError input (generic Error)', () => {
@@ -44,7 +42,6 @@ describe('handleDeleteConflict', () => {
       error: new Error('network exploded'),
       entityType: 'test',
       toast: { toast: toastFn },
-      navigate,
     })
     expect(handled).toBe(false)
     expect(toastFn).not.toHaveBeenCalled()
@@ -60,7 +57,6 @@ describe('handleDeleteConflict', () => {
       error: err,
       entityType: 'test',
       toast: { toast: toastFn },
-      navigate,
     })
     expect(handled).toBe(false)
     expect(toastFn).not.toHaveBeenCalled()
@@ -71,7 +67,6 @@ describe('handleDeleteConflict', () => {
       error: makeConflictError(undefined),
       entityType: 'test',
       toast: { toast: toastFn },
-      navigate,
     })
     expect(handled).toBe(false)
     expect(toastFn).not.toHaveBeenCalled()
@@ -91,7 +86,6 @@ describe('handleDeleteConflict', () => {
       error: err,
       entityType: 'test',
       toast: { toast: toastFn },
-      navigate,
     })
     expect(handled).toBe(false)
     expect(toastFn).not.toHaveBeenCalled()
@@ -102,7 +96,6 @@ describe('handleDeleteConflict', () => {
       error: makeConflictError([]),
       entityType: 'test',
       toast: { toast: toastFn },
-      navigate,
     })
     expect(handled).toBe(false)
     expect(toastFn).not.toHaveBeenCalled()
@@ -113,7 +106,6 @@ describe('handleDeleteConflict', () => {
       error: makeConflictError(['exec-abc']),
       entityType: 'test',
       toast: { toast: toastFn },
-      navigate,
     })
 
     expect(handled).toBe(true)
@@ -130,7 +122,6 @@ describe('handleDeleteConflict', () => {
       error: makeConflictError(['exec-1']),
       entityType: 'suite',
       toast: { toast: toastFn },
-      navigate,
     })
     expect(toastFn.mock.calls[0][0].title).toBe('Cannot delete suite')
   })
@@ -140,23 +131,20 @@ describe('handleDeleteConflict', () => {
       error: makeConflictError(['exec-1']),
       entityType: 'regression',
       toast: { toast: toastFn },
-      navigate,
     })
     expect(toastFn.mock.calls[0][0].title).toBe('Cannot delete regression')
   })
 
-  it('action navigates to /executions/{first id} on click', () => {
+  it('View execution is a link to the first of the runs (REQ-5.2.1.5)', () => {
     handleDeleteConflict({
       error: makeConflictError(['exec-first', 'exec-second']),
       entityType: 'regression',
       toast: { toast: toastFn },
-      navigate,
     })
-    const action = toastFn.mock.calls[0][0].action as {
-      label: string
-      onClick: () => void
-    }
-    action.onClick()
-    expect(navigate).toHaveBeenCalledWith('/executions/exec-first')
+
+    expect(toastFn.mock.calls[0][0].action).toMatchObject({
+      label: 'View execution',
+      href: '/executions/exec-first',
+    })
   })
 })

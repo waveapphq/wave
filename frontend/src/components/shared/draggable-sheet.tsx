@@ -685,6 +685,7 @@ export function DraggableSheet({
       data-testid={testId}
       data-draggable-sheet=""
       data-active={active ? 'true' : undefined}
+      data-sized={dialogHeight === undefined ? undefined : 'true'}
       onAnimationEnd={(event) => {
         if (event.target === event.currentTarget) setPulsing(false)
       }}
@@ -734,7 +735,7 @@ export function DraggableSheet({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-xs"
             aria-label="Maximize"
             aria-pressed={maximized}
             onClick={() => {
@@ -742,7 +743,7 @@ export function DraggableSheet({
               onMaximize()
             }}
             onPointerDown={(event) => event.stopPropagation()}
-            className="h-7 w-7 shrink-0"
+            className="shrink-0"
           >
             {maximized ? (
               <Minimize className="h-4 w-4" />

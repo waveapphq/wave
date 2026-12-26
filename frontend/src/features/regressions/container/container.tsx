@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { RegressionsPage as RegressionsPageComponent } from '@/features/regressions/page'
 import type { Regression } from '@/features/regressions/api/types'
 import type { RegressionsFilters } from '@/features/regressions/components/regressions-filters'
@@ -22,13 +22,14 @@ import {
 } from '@/features/regressions/api/crud'
 import { RegressionCreateModal } from '@/features/regressions/components/regression-create-modal'
 import { useRegressionRunDialog } from '@/features/regressions/hooks/use-regression-run-dialog'
-import { useDataTable } from '@/hooks/use-data-table'
+import { useDataTable, useSeenNames } from '@/hooks/use-data-table'
+import { useMassActions, type MassCalls } from '@/hooks/use-mass-actions'
+import { useUrlListFilters, type FilterKinds } from '@/hooks/use-url-list-filters'
 import { useExportImport } from '@/features/regressions/container/use-export-import'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
 import { keepIfUnchanged, useVisiblePoll } from '@/hooks/use-visible-poll'
 import { useBlockingReads, type BlockingRead, type PrimaryState } from '@/hooks/use-blocking-reads'
 import { useEnvironments } from '@/hooks/use-environments'
-import { buildFilterParams } from '@/components/shared/tables/table-utils'
 import { ExportDialog } from '@/components/shared/dialogs/export-dialog'
 import { ImportDialog } from '@/components/shared/dialogs/import-dialog'
 import { importRegressions, validateRegressionImport } from '@/features/regressions/api/export-import'
@@ -36,14 +37,19 @@ import { useToast } from '@/components/ui/toast'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 
+const FILTER_KINDS: FilterKinds<RegressionsFilters> = { search: 'text', status: 'list', tags: 'list' }
+
+const MASS_CALLS: MassCalls = {
+  batchDelete: (ids) => batchDeleteRegressions(ids),
+  batchDuplicate: (ids) => batchCloneRegressions(ids),
+}
+
 /**
  * Regressions page with data fetching and state management
  */
 export function RegressionsListContainer(): ReactNode {
   const navigate = useNavigate()
   const toastCtx = useToast()
-  const [searchParams, setSearchParams] = useSearchParams()
-
   // Shared table state: sort, pagination, columns (TanStack native)
   const {
     pageInfo,
@@ -81,6 +87,7 @@ export function RegressionsListContainer(): ReactNode {
 
   // State
   const [regressions, setRegressions] = useState<Regression[]>([])
+  const nameOf = useSeenNames(regressions)
   const [allTags, setAllTags] = useState<string[]>([])
   const [primary, setPrimary] = useState<PrimaryState>('pending')
   const { loading, settled, startLoading, stopLoading } = useDebouncedLoading()
@@ -91,19 +98,16 @@ export function RegressionsListContainer(): ReactNode {
     () => [{ label: 'tags', run: async () => setAllTags(await fetchRegressionsTags()) }],
     []
   )
-  const [filters, setFilters] = useState<RegressionsFilters>({
-    search: searchParams.get('search') || '',
-    status: searchParams.get('status')?.split(',').filter(Boolean) || [],
-    tags: searchParams.get('tags')?.split(',').filter(Boolean) || [],
+  const { filters, handleFilterChange } = useUrlListFilters<RegressionsFilters>({
+    kinds: FILTER_KINDS,
+    pageSize: pageInfo.pageSize,
+    setPageInfo,
   })
 
   // Create modal state
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [createLoading, setCreateLoading] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
-
-  // Selection mode
-  const [selectionModeActive, setSelectionModeActive] = useState(false)
 
   // Delete confirmation dialog state
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -212,13 +216,6 @@ export function RegressionsListContainer(): ReactNode {
     [navigate],
   )
 
-  const handleEditRegression = useCallback(
-    (regressionId: string) => {
-      void navigate(`/regressions/${regressionId}/edit`)
-    },
-    [navigate]
-  )
-
   const handleDeleteRegression = useCallback(
     (regressionId: string) => {
       const regression = regressions.find((r) => r.id === regressionId)!
@@ -235,10 +232,10 @@ export function RegressionsListContainer(): ReactNode {
         .then(loadData)
         .catch((err: unknown) => {
           console.error('Failed to duplicate regression:', err)
-          setError(toFailureDetail(err).message)
+          toastCtx.error(toFailureDetail(err).message, 'Duplicate Failed')
         })
     },
-    [regressions, loadData]
+    [regressions, loadData, toastCtx]
   )
 
   const handleRunRegression = useCallback(
@@ -248,9 +245,6 @@ export function RegressionsListContainer(): ReactNode {
     },
     [regressions, runDialog]
   )
-
-  // Delete confirmation dialog state - bulk
-  const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false)
 
   const confirmDeleteRegression = useCallback((): void => {
     if (!regressionToDelete) return
@@ -265,70 +259,26 @@ export function RegressionsListContainer(): ReactNode {
           error: err,
           entityType: 'regression',
           toast: toastCtx,
-          navigate,
         })
         if (!handled) {
           console.error('Failed to delete regression:', err)
-          setError(toFailureDetail(err).message)
+          toastCtx.error(toFailureDetail(err).message, 'Delete Failed')
         }
       })
-  }, [regressionToDelete, loadData, toastCtx, navigate])
+  }, [regressionToDelete, loadData, toastCtx])
 
-  // Bulk action handlers
-  const handleBulkDelete = useCallback(() => {
-    setBulkDeleteDialogOpen(true)
-  }, [])
-
-  const confirmBulkDelete = useCallback((): void => {
-    if (selectedIds.length === 0) return
-    batchDeleteRegressions(selectedIds)
-      .then(() => {
-        clearSelection()
-        setSelectionModeActive(false)
-        loadData()
-      })
-      .finally(() => setBulkDeleteDialogOpen(false))
-      .catch((err: unknown) => {
-        console.error('Failed to delete regressions:', err)
-        setError(toFailureDetail(err).message)
-      })
-  }, [selectedIds, loadData, clearSelection])
-
-  const handleBulkDuplicate = useCallback((): void => {
-    batchCloneRegressions(selectedIds)
-      .then(() => {
-        clearSelection()
-        setSelectionModeActive(false)
-        loadData()
-      })
-      .catch((err: unknown) => {
-        console.error('Failed to duplicate regressions:', err)
-        setError(toFailureDetail(err).message)
-      })
-  }, [selectedIds, loadData, clearSelection])
-
-  const handleFilterChange = useCallback(
-    (newFilters: RegressionsFilters) => {
-      setFilters(newFilters)
-      const params = buildFilterParams(newFilters, pageInfo.pageSize)
-      setSearchParams(params, { replace: true })
-      setPageInfo((prev) => ({ ...prev, currentPage: 1 }))
-    },
-    [pageInfo.pageSize, setSearchParams]
-  )
+  const massActions = useMassActions({
+    nouns: 'regressions',
+    selectedIds,
+    nameOf,
+    clearSelection,
+    loadData,
+    calls: MASS_CALLS,
+  })
 
   const handleRetry = useCallback(() => {
     loadData()
   }, [loadData])
-
-  const handleEnterSelectionMode = useCallback(() => {
-    setSelectionModeActive(true)
-  }, [])
-
-  const handleExitSelectionMode = useCallback(() => {
-    setSelectionModeActive(false)
-    clearSelection()
-  }, [clearSelection])
 
   return (
     <>
@@ -345,21 +295,20 @@ export function RegressionsListContainer(): ReactNode {
         columnVisibility={columnVisibility}
         onColumnVisibilityChange={onColumnVisibilityChange}
         visibleColumns={visibleColumns}
-        enableSelection={selectionModeActive}
+        enableSelection={massActions.selectionModeActive}
         selectedIds={selectedIds}
         rowSelection={rowSelection}
         onRowSelectionChange={onRowSelectionChange}
         onNewRegression={handleNewRegression}
-        onEditRegression={handleEditRegression}
         onDeleteRegression={handleDeleteRegression}
         onDuplicateRegression={handleDuplicateRegression}
         onRunRegression={handleRunRegression}
         onExportRegression={exportImport.handleExportRegression}
         onBulkExport={exportImport.handleBulkExport}
-        onBulkDelete={handleBulkDelete}
-        onBulkDuplicate={handleBulkDuplicate}
-        onEnterSelectionMode={handleEnterSelectionMode}
-        onExitSelectionMode={handleExitSelectionMode}
+        onBulkDelete={massActions.openBulkDelete}
+        onBulkDuplicate={massActions.handleBulkDuplicate}
+        onEnterSelectionMode={massActions.handleEnterSelectionMode}
+        onExitSelectionMode={massActions.handleExitSelectionMode}
         onImport={exportImport.handleImportOpen}
         onFilterChange={handleFilterChange}
         onPageChange={onPageChange}
@@ -393,9 +342,9 @@ export function RegressionsListContainer(): ReactNode {
 
       {/* Bulk delete confirmation dialog */}
       <ConfirmationDialog
-        isOpen={bulkDeleteDialogOpen}
-        onClose={() => setBulkDeleteDialogOpen(false)}
-        onConfirm={confirmBulkDelete}
+        isOpen={massActions.bulkDeleteDialogOpen}
+        onClose={massActions.closeBulkDelete}
+        onConfirm={massActions.confirmBulkDelete}
         variant="delete-multiple"
         itemCount={selectedIds.length}
         itemNames={selectedIds

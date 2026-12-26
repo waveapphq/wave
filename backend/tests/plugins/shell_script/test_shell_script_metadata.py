@@ -90,14 +90,14 @@ PATTERN_PARAMS = ["pass_pattern", "fail_pattern"]
 PARAM_DESCRIPTIONS = {
     "script_type": (
         "Source runs the script typed here. File runs a script file from Test Data, "
-        "Artifacts or the WAVE server."
+        "Artifacts or the WAVE host."
     ),
     "script": (
         "The script to run. It runs under the shell named above, whatever its first line says."
     ),
     "script_file": (
         "The script file to run: testdata://, artifact:// or an absolute or relative path on "
-        "the WAVE server. It runs under the shell named above, whatever its first line says."
+        "the WAVE host. It runs under the shell named above, whatever its first line says."
     ),
     "shell": (
         "The shell that runs the script. It may include flags, for example /bin/bash -o pipefail."
@@ -116,7 +116,7 @@ PARAM_DESCRIPTIONS = {
     ),
     "working_dir": (
         "Where the script starts: testdata://, artifact:// or an absolute or relative path on "
-        "the WAVE server. The folder must exist. Empty starts in the system temp folder of the "
+        "the WAVE host. The folder must exist. Empty starts in the system temp folder of the "
         "machine the script runs on."
     ),
     "timeout": "Seconds the script may run before WAVE stops it.",
@@ -168,6 +168,15 @@ def _parameters() -> dict[str, dict[str, Any]]:
 
 def _outputs() -> dict[str, dict[str, Any]]:
     return {o["name"]: o for o in ShellScriptPlugin().metadata["output_schema"]}
+
+
+class TestShellScriptDescription:
+    def test_the_description_names_the_wave_host(self) -> None:
+        assert ShellScriptPlugin().metadata["description"] == (
+            "Runs a shell script on the WAVE host under the shell named in its Shell row, with "
+            "arguments, input variables and variable exports read back as the types of the WAVE "
+            "variables they bind to."
+        )
 
 
 class TestShellScriptIdentity:

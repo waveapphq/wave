@@ -595,13 +595,14 @@ async function expectProxyNav(page: Page, active: 'Setup' | 'Blocks'): Promise<v
   const network = nav.getByRole('button', { name: 'Network', exact: true })
   await expect(network).toHaveAttribute('aria-expanded', 'true')
   const pages = nav.getByRole('group', { name: 'Network', exact: true })
-  await expect(pages.getByRole('button')).toHaveText(['SSH Hosts', 'Certificates', 'Proxy', 'Setup', 'Blocks'])
+  await expect(pages.getByRole('link'), 'each page is a link').toHaveText(['SSH Hosts', 'Certificates', 'Setup', 'Blocks'])
+  await expect(pages.getByRole('button'), 'Proxy opens a group, no page').toHaveText(['Proxy'])
 
   const proxy = pages.getByRole('button', { name: 'Proxy', exact: true })
   await expect(proxy).toHaveAttribute('aria-expanded', 'true')
   await expect(proxy.locator('svg'), 'Proxy carries a chevron and no icon').toHaveCount(1)
   const proxyPages = pages.getByRole('group', { name: 'Proxy', exact: true })
-  await expect(proxyPages.getByRole('button')).toHaveText(['Setup', 'Blocks'])
+  await expect(proxyPages.getByRole('link')).toHaveText(['Setup', 'Blocks'])
   await expect(proxyPages, 'the Proxy pages hang off their own left rule').toHaveCSS('border-left-width', '1px')
 
   const items = {
@@ -616,7 +617,7 @@ async function expectProxyNav(page: Page, active: 'Setup' | 'Blocks'): Promise<v
   await expect(items[active]).toHaveCSS('color', WHITE)
   await expect(items[other]).toHaveCSS('background-color', TRANSPARENT)
 
-  const sshHosts = await boxOf(pages.getByRole('button', { name: 'SSH Hosts', exact: true }))
+  const sshHosts = await boxOf(pages.getByRole('link', { name: 'SSH Hosts', exact: true }))
   const proxyBox = await boxOf(proxy)
   const setup = await boxOf(items.Setup)
   const blocks = await boxOf(items.Blocks)

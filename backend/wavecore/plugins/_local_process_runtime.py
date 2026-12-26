@@ -23,7 +23,7 @@ NAME_PATTERN = re.compile(r"[A-Za-z_]\w*", re.ASCII)
 STREAMS = frozenset({"stdout", "stderr"})
 _NOT_STARTED: dict[str, Any] = {"stdout": "", "stderr": "", "exit_code": -1}
 # The bundle's worker sets this to "on the remote host" before it runs a block there.
-LOCUS = "on the WAVE server"
+LOCUS = "on the WAVE host"
 # The Python bridge writes a value JSON cannot carry as {"__wave_type": "unsupported"}.
 _TYPE_KEY = "__wave_type"
 _UNSUPPORTED = "unsupported"

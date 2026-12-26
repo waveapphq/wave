@@ -1,7 +1,7 @@
 {
   "name": "V-PLUGIN-NETCAT-LOCAL",
   "version": "1.0.0",
-  "description": "Netcat on the WAVE server: TCP and UDP Check, a Range under both pass rules and with none succeeding, Talk with Text, File and Nothing, Talk over UDP, a capped reply, a Range Talk, a missing payload file, Record and continue, and Fail the block inside a Try/Catch.",
+  "description": "Netcat on the WAVE host: TCP and UDP Check, a Range under both pass rules and with none succeeding, Talk with Text, File and Nothing, Talk over UDP, a capped reply, a Range Talk, a missing payload file, Record and continue, and Fail the block inside a Try/Catch.",
   "workflow": {
     "nodes": [
       {

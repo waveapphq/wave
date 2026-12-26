@@ -55,7 +55,6 @@ function renderFunctionsPage(props: Partial<FunctionsPageProps> = {}) {
     visibleColumns: ['name', 'tags', 'version', 'updated'],
     rowSelection: {},
     onRowSelectionChange: vi.fn(),
-    onViewFunction: vi.fn(),
     onExportFunction: vi.fn(),
     onDeleteFunction: vi.fn(),
     onBulkDelete: vi.fn(),
@@ -125,14 +124,12 @@ describe('FunctionsPage - columns (FNLIST)', () => {
 })
 
 describe('FunctionsPage - row actions (view/export/delete only)', () => {
-  it('calls onViewFunction when the view action is used', async () => {
-    const { userEvent } = await import('@testing-library/user-event')
-    const user = userEvent.setup()
-    const onViewFunction = vi.fn()
-    renderFunctionsPage({ onViewFunction })
+  it('the name and View are links to the Function (REQ-5.2.1.5)', () => {
+    renderFunctionsPage()
     const row = screen.getAllByTestId('function-row')[0]
-    await user.click(within(row).getByTestId('action-view'))
-    expect(onViewFunction).toHaveBeenCalledWith('fn-1')
+
+    expect(within(row).getByTestId('action-view')).toHaveAttribute('href', '/functions/fn-1')
+    expect(within(row).getByTestId('function-name')).toHaveAttribute('href', '/functions/fn-1')
   })
 
   it('exposes export and delete row actions but NOT run or duplicate', async () => {

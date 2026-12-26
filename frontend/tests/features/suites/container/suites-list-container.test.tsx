@@ -33,7 +33,9 @@ vi.mock('@/features/settings/api/environments/crud', () => ({
 }))
 
 import {
+  batchCloneSuites,
   batchDeleteSuites,
+  cloneSuite,
   createSuite,
   deleteSuite,
   fetchSuitesList,
@@ -41,8 +43,9 @@ import {
 } from '@/features/suites/api/crud'
 import { fetchEnvironmentNames } from '@/features/settings/api/environments/crud'
 import { SuitesListContainer } from '@/features/suites/container/container'
-import { ToastProvider } from '@/components/ui/toast'
+import { ToastContainer, ToastProvider } from '@/components/ui/toast'
 import { usePageBlockStore } from '@/stores/page-block-store'
+import { address, query, step } from '../../../utils/address-router'
 import { clickAndCatch, whileDialogsFade } from '../../../utils/confirm-dialog-press'
 
 const mockList = vi.mocked(fetchSuitesList)
@@ -78,17 +81,18 @@ function tagFailure(message: string) {
   })
 }
 
-function renderContainer() {
+function renderContainer(initialEntry = '/suites') {
   const router = createMemoryRouter(
     [
       { path: '/suites', element: <SuitesListContainer /> },
       { path: '*', element: <div data-testid="another-page" /> },
     ],
-    { initialEntries: ['/suites'] }
+    { initialEntries: [initialEntry] }
   )
   const view = render(
     <ToastProvider>
       <RouterProvider router={router} />
+      <ToastContainer />
     </ToastProvider>
   )
   return { ...view, router }
@@ -337,5 +341,215 @@ describe('SuitesListContainer - live refresh every 5 s (REQ-5.2.1.35)', () => {
     expect(mockList).toHaveBeenCalledTimes(2)
     expect(rowOf('Smoke')).toBe(row)
     expect(screen.queryByTestId('error-state')).not.toBeInTheDocument()
+  })
+})
+
+
+describe('SuitesListContainer - failed and refused actions (REQ-5.2.1.19, REQ-5.2.1.35)', () => {
+  const ROWS = [
+    SUITE,
+    { ...SUITE, id: 'suite-2', name: 'Login' },
+    { ...SUITE, id: 'suite-3', name: 'Checkout' },
+  ]
+  const running = (id: string) => `Cannot delete suite '${id}': execution is running or paused`
+
+  beforeEach(() => {
+    mockList.mockResolvedValue({
+      ...listOk(),
+      data: ROWS,
+      pagination: { page: 1, per_page: 25, total: 3, total_pages: 1 },
+    } as unknown as Awaited<ReturnType<typeof fetchSuitesList>>)
+    // A failed action may also write its reason to the console.
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  const row = (name: string) => screen.getByRole('row', { name: new RegExp(name) })
+
+  async function openList() {
+    const user = userEvent.setup()
+    renderContainer()
+    await screen.findByText('Login')
+    return user
+  }
+
+  async function rowMenu(item: string) {
+    const user = await openList()
+    await user.click(within(row('Login')).getByTestId('row-actions-menu'))
+    await user.click(await screen.findByRole('menuitem', { name: item }))
+    return user
+  }
+
+  async function bulkMenu(item: string) {
+    const user = await openList()
+    await user.click(screen.getByRole('button', { name: /mass action/i }))
+    for (const { name } of ROWS) await user.click(within(row(name)).getByRole('checkbox'))
+    await user.click(screen.getByTestId('selection-counter'))
+    await user.click(await screen.findByTestId(item))
+    return user
+  }
+
+  async function confirmBulkDelete() {
+    const user = await bulkMenu('bulk-action-delete')
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete All' }))
+  }
+
+  /** The one error toast, over a list that still shows. */
+  async function expectToast(title: string, text: string) {
+    expect(await screen.findByText(title)).toBeInTheDocument()
+    expect(screen.getByText(text)).toBeInTheDocument()
+    expect(await screen.findByText('Login')).toBeInTheDocument()
+    expect(screen.queryByTestId('error-state')).not.toBeInTheDocument()
+  }
+
+  async function expectSelectionCleared() {
+    await waitFor(() => expect(mockList).toHaveBeenCalledTimes(2))
+    await screen.findByText('Login')
+    for (const box of screen.queryAllByRole('checkbox')) expect(box).not.toBeChecked()
+  }
+
+  it('a failed Duplicate reports in a toast and keeps the list', async () => {
+    vi.mocked(cloneSuite).mockRejectedValue(new Error('The disk is full'))
+    await rowMenu('Duplicate')
+
+    await expectToast('Duplicate Failed', 'The disk is full')
+  })
+
+  it('a failed Delete reports in a toast and keeps the list', async () => {
+    vi.mocked(deleteSuite).mockRejectedValue(new Error('The disk is full'))
+    const user = await rowMenu('Delete')
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+
+    await expectToast('Delete Failed', 'The disk is full')
+  })
+
+  it('a list that cannot be read after a Delete that landed is a page load failure, not Delete Failed', async () => {
+    vi.mocked(deleteSuite).mockResolvedValue(undefined)
+    const user = await rowMenu('Delete')
+    mockList.mockRejectedValue(new Error('Suites unavailable'))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByTestId('error-state')).toBeInTheDocument()
+    expect(screen.queryByText('Delete Failed')).not.toBeInTheDocument()
+  })
+
+  it('a bulk Delete names each refused Suite once, by reason, and clears the selection', async () => {
+    vi.mocked(batchDeleteSuites).mockResolvedValue({
+      deleted: ['suite-1'],
+      failed: [
+        { index: 1, error: running('suite-2') },
+        { index: 2, error: running('suite-3') },
+      ],
+    })
+    await confirmBulkDelete()
+
+    await expectToast('Delete Failed', '1 of 3 suites were deleted. Not deleted: "Login", "Checkout" (running or paused).')
+    await expectSelectionCleared()
+  })
+
+  it('a bulk Delete refused for several reasons gives each its names', async () => {
+    vi.mocked(batchDeleteSuites).mockResolvedValue({
+      deleted: ['suite-1'],
+      failed: [
+        { index: 1, error: running('suite-2') },
+        { index: 2, error: "Suite with ID 'suite-3' not found" },
+      ],
+    })
+    await confirmBulkDelete()
+
+    await expectToast(
+      'Delete Failed',
+      '1 of 3 suites were deleted. Not deleted: "Login" (running or paused), "Checkout" (not found).',
+    )
+  })
+
+  it('a bulk Delete that refused every Suite says 0 landed', async () => {
+    vi.mocked(batchDeleteSuites).mockResolvedValue({
+      deleted: [],
+      failed: ['suite-1', 'suite-2', 'suite-3'].map((id, index) => ({ index, error: running(id) })),
+    })
+    await confirmBulkDelete()
+
+    await expectToast(
+      'Delete Failed',
+      '0 of 3 suites were deleted. Not deleted: "Smoke", "Login", "Checkout" (running or paused).',
+    )
+  })
+
+  it('a bulk Duplicate names the refused Suite with the reason of the server, without its final period', async () => {
+    vi.mocked(batchCloneSuites).mockResolvedValue({
+      cloned: [
+        { original_id: 'suite-1', cloned_id: 'copy-1' },
+        { original_id: 'suite-3', cloned_id: 'copy-3' },
+      ],
+      failed: [{ index: 1, error: 'The disk is full.' }],
+    })
+    await bulkMenu('bulk-action-duplicate')
+
+    await expectToast('Duplicate Failed', '2 of 3 suites were duplicated. Not duplicated: "Login" (The disk is full).')
+    await expectSelectionCleared()
+  })
+
+  it('a bulk Duplicate that never reached the server reports the reason and keeps the list', async () => {
+    vi.mocked(batchCloneSuites).mockRejectedValue(new Error('Network down'))
+    await bulkMenu('bulk-action-duplicate')
+    await expectToast('Duplicate Failed', 'Network down')
+  })
+})
+
+describe('SuitesListContainer - links and the address (REQ-5.2.1.5, REQ-5.2.1.50)', () => {
+  it('the name and Edit are links to the page of the Suite', async () => {
+    const user = userEvent.setup()
+    const { router } = renderContainer()
+    expect(await screen.findByText('Smoke')).toBeInTheDocument()
+
+    const name = screen.getByRole('link', { name: 'Smoke' })
+    expect(name).toHaveAttribute('href', '/suites/suite-1')
+    await user.click(within(screen.getByRole('row', { name: /Smoke/ })).getByTestId('row-actions-menu'))
+    expect(await screen.findByRole('menuitem', { name: 'Edit' })).toHaveAttribute('href', '/suites/suite-1')
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('link', { name: 'Smoke' }))
+    expect(router.state.location.pathname).toBe('/suites/suite-1')
+  })
+
+  it('a finished search is one step; Back reads the list as it was', async () => {
+    const user = userEvent.setup()
+    const { router } = renderContainer('/suites?status=failed')
+    await screen.findByText('Smoke')
+    await user.type(screen.getByRole('searchbox'), 'log')
+    await waitFor(() => expect(query(router).get('search')).toBe('log'))
+    expect(query(router).get('status')).toBe('failed')
+    await waitFor(() => expect(mockList).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'log' })))
+
+    await step(router, -1)
+
+    expect(address(router)).toBe('/suites?status=failed')
+    await waitFor(() =>
+      expect(mockList).toHaveBeenLastCalledWith(expect.objectContaining({ search: undefined, status: ['failed'] })),
+    )
+    await waitFor(() => expect(screen.getByRole('searchbox')).toHaveValue(''))
+  })
+
+  it('offers the six statuses in the Status filter (REQ-5.2.1.36, REQ-5.2.1.37)', async () => {
+    const user = userEvent.setup()
+    renderContainer()
+    await screen.findByText('Smoke')
+    await user.click(screen.getByTestId('filter-status'))
+
+    await screen.findByRole('option', { name: 'Passed' })
+    expect(screen.getAllByRole('option').map((option) => option.textContent?.trim())).toEqual([
+      'Running',
+      'Passed',
+      'Failed',
+      'Stopped',
+      'Skipped',
+      'Never Run',
+    ])
+  })
+
+  it('a Suite whose last run was skipped reads Skipped', async () => {
+    mockList.mockResolvedValue({ ...listOk(), data: [{ ...SUITE, status: 'skipped' }] } as never)
+    renderContainer()
+
+    expect(await screen.findByText('Skipped')).toBeInTheDocument()
   })
 })
