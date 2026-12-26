@@ -9,8 +9,12 @@ const UNDER_A_PAGE = ['/settings/general/foo', '/settings/environments/foo', '/s
 
 /** Each address WAVE itself writes or keeps, and the menu entry that is then current. */
 const REAL: Array<[address: string, entry: string]> = [
-  ['/settings', 'general'],
-  ['/settings/general', 'general'],
+  ['/settings', 'general-logging'],
+  ['/settings/general', 'general-logging'],
+  ['/settings/general/logging', 'general-logging'],
+  ['/settings/general/workbench', 'general-workbench'],
+  ['/settings/general/time-zone', 'general-time-zone'],
+  ['/settings/general/secret-masking', 'general-secret-masking'],
   ['/settings/environments', 'environments'],
   ['/settings/variables', 'variables'],
   ['/settings/network', 'network-ssh-hosts'],
