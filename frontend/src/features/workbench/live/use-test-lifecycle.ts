@@ -2,18 +2,19 @@
  * Test Lifecycle Hook - Test restoration, draft persistence, and URL-driven test switching
  *
  * Handles session recovery, persisted test restoration, draft auto-save/restore,
- * URL ?editTest and ?newTest handling, and system variable refresh.
+ * the Test the address names (?editTest), ?newTest, and system variable refresh.
  */
 
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { useSearchParams, useLocation } from 'react-router-dom'
-import { clearTestDraft, useDraftPersistence, type WorkflowNode, type WorkflowEdge } from '@/features/workbench/hooks/use-draft-persistence'
+import { clearTestDraft, readTestDraft, useDraftPersistence, type WorkflowNode, type WorkflowEdge } from '@/features/workbench/hooks/use-draft-persistence'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useWorkbenchSessionStore } from '@/features/workbench/stores/workbench-session-store'
 import type {
   ValidationError,
   ValidationDialogMode,
 } from '@/features/workbench/common/canvas/dialogs/validation-error-dialog'
+import { useIsFilledIn } from './use-workbench-address'
 import { convertSystemVariables } from './variable-helpers'
 import { SAVE_RESYNC_OWNER, sanitizeEdgesForSave, sanitizeNodesForSave } from './save-utils'
 import { canvasLocalFunctionBodies } from '@/features/workbench/lib/canonical-workflow'
@@ -26,10 +27,11 @@ import { startBlockingRead } from '@/hooks/use-blocking-reads'
 import { toFailureDetail } from '@/lib/failure-detail'
 import type { FailedRead } from '@/stores/page-block-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 const SYSTEM_VARIABLES_LABEL = 'system variables'
+const NEXT_TEST_LABEL = 'the next Test of this run'
 
 const TERMINAL_WORKBENCH_STATUSES: ReadonlySet<string> = new Set(['passed', 'failed', 'stopped', 'skipped'])
 
@@ -90,6 +92,22 @@ function applyTestSuites(
   useWorkflowStore.getState().setEditingTestSuiteIds(details.suite_ids ?? [])
 }
 
+/** A run still going is at another Test than this one. */
+function hasRunMovedOn(testId: string, runTestId: string | null, status: string): boolean {
+  return runTestId !== null && runTestId !== testId && !TERMINAL_WORKBENCH_STATUSES.has(status)
+}
+
+/** The open Test has no Blocks on the canvas, no load on its way, and no run that has moved on for the recovery to load. */
+function needsReload(testId: string, canvasEmpty: boolean, runTestId: string | null, status: string): boolean {
+  if (!canvasEmpty || useWorkflowStore.getState().openingTestId === testId) return false
+  return !hasRunMovedOn(testId, runTestId, status)
+}
+
+/** A reload left unsaved edits of this Test in its draft. */
+function hasDraftEdits(testId: string | null): testId is string {
+  return testId !== null && readTestDraft(testId)?.isDirty === true
+}
+
 export interface TestLifecycleResult {
   // Draft persistence
   draft: ReturnType<typeof useDraftPersistence>['draft']
@@ -124,6 +142,8 @@ export interface UseTestLifecycleParams {
   workbenchStatus: string
   isSessionRecoveryComplete: boolean
   recoveredTestId: string | null
+  /** The run on screen is a Suite or Regression run, which moves on from Test to Test. */
+  followsRun?: boolean
   setShowSwitchTestDialog: (show: boolean) => void
   setIsNewTestMode: (mode: boolean) => void
 }
@@ -139,6 +159,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     workbenchStatus,
     isSessionRecoveryComplete,
     recoveredTestId,
+    followsRun = false,
     setShowSwitchTestDialog,
     setIsNewTestMode,
   } = params
@@ -150,6 +171,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   const nodes = useWorkflowStore((state) => state.nodes)
   const edges = useWorkflowStore((state) => state.edges)
   const viewport = useWorkflowStore((state) => state.viewport)
+  const isCanvasReady = useWorkflowStore((state) => state.isCanvasReady)
   const reset = useWorkflowStore((state) => state.reset)
   const setNodes = useWorkflowStore((state) => state.setNodes)
   const setEdges = useWorkflowStore((state) => state.setEdges)
@@ -240,6 +262,10 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   const lastLoadedRecoveredTestId = useRef<string | null>(null)
   const hasExplicitEditTestRequest = useRef(false)
   const hasInitialFitView = useRef(false)
+  // The Test of the address this canvas already opened, or asked about.
+  const handledEditTest = useRef<string | null>(null)
+  // The persisted Test whose unsaved edits were brought back before the question about another one.
+  const broughtBack = useRef<string | null>(null)
 
   // Pending test to load after save/discard dialog
   const [pendingEditTestId, setPendingEditTestId] = useState<string | null>(null)
@@ -272,40 +298,69 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     function loadTestFromSessionRecovery() {
       if (!recoveredTestId) return
       if (TERMINAL_WORKBENCH_STATUSES.has(workbenchStatus)) return
-      if (recoveredTestId === editingTestId) return
+      if (recoveredTestId === editingTestId) {
+        // Its load came from the address or the last visit; the run's next Test is told from it.
+        lastLoadedRecoveredTestId.current = recoveredTestId
+        return
+      }
       if (recoveredTestId === lastLoadedRecoveredTestId.current) return
+      // An address still to be opened goes first; one that names the open Test moves on with the run.
       const editTestId = searchParams.get('editTest')
-      if (editTestId) return
+      if (editTestId && editTestId !== editingTestId) return
       // Library-View owns the canvas; never restore a recovered Test over it.
       if (searchParams.get('viewFunction')) return
-      if (hasExplicitEditTestRequest.current) return
+      const isNextTest = followsRun && lastLoadedRecoveredTestId.current !== null
       lastLoadedRecoveredTestId.current = recoveredTestId
+      if (isNextTest) {
+        loadTest(recoveredTestId, { blockLabel: NEXT_TEST_LABEL, blockNotFound: true }).catch(alreadyReported)
+        return
+      }
       // Session recovery is a background restore the user did not ask for.
       // If the referenced test was deleted (404), fall through to Draft
       // Workflow silently instead of opening the deleted-test modal.
       loadTest(recoveredTestId, { silentNotFound: true }).catch(alreadyReported)
     },
-    [recoveredTestId, editingTestId, searchParams, loadTest, workbenchStatus]
+    [recoveredTestId, editingTestId, searchParams, loadTest, workbenchStatus, followsRun]
   )
 
-  // Set by the ?editTest strip so the route refresh skips its location event (loadTest reads the Test).
-  const editTestStripPending = useRef(false)
-
-  // Check for ?editTest={testId} and handle test switching
+  // Opens the Test the address names, once per address, after the question about unsaved work.
+  const location = useLocation()
+  const filledIn = useIsFilledIn()
   useEffect(() => {
     const editTestId = searchParams.get('editTest')
-    if (!editTestId) return
+    if (!editTestId) {
+      handledEditTest.current = null
+      return
+    }
     hasExplicitEditTestRequest.current = true
-    if (!isSessionRecoveryComplete) return
+    if (filledIn) {
+      handledEditTest.current = editTestId
+      return
+    }
+    if (!isSessionRecoveryComplete || handledEditTest.current === editTestId) return
 
-    const newParams = new URLSearchParams(searchParams)
-    newParams.delete('editTest')
-    editTestStripPending.current = true
-    setSearchParams(newParams, { replace: true })
+    const canvasEmpty = nodes.length === 0
+    if (editTestId === editingTestId) {
+      handledEditTest.current = editTestId
+      // A reload of the open Test: its unsaved edits come back with no question.
+      if (needsReload(editTestId, canvasEmpty, recoveredTestId, workbenchStatus)) {
+        loadTest(editTestId).catch(alreadyReported)
+      }
+      return
+    }
 
-    // Same id with an empty canvas means a fresh page load rehydrated only
-    // the persisted id - fall through to loadTest or nothing hydrates.
-    if (editTestId === editingTestId && nodes.length > 0) return
+    // Its saved Blocks are on the canvas before its unsaved edits, so only the end of the load can ask.
+    if (broughtBack.current !== null && isLoadingTest) return
+    // Unsaved edits a reload left in the draft of the open Test come back first, so the question is about them.
+    const mayHoldEdits = !isMirroring && canvasEmpty
+    if (mayHoldEdits && broughtBack.current !== editingTestId && hasDraftEdits(editingTestId)) {
+      broughtBack.current = editingTestId
+      loadTest(editingTestId).catch(alreadyReported)
+      return
+    }
+    if (newerSavedVersion) return
+    broughtBack.current = null
+    handledEditTest.current = editTestId
 
     // Dirty config sheets gate the switch too: never discard unsaved
     // sheet edits silently. A mirroring tab is showing the holder's draft
@@ -316,14 +371,18 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       return
     }
 
+    // What the session holds now was passed over for this Test; only a later Test of it opens by itself.
+    lastLoadedRecoveredTestId.current = recoveredTestId
     loadTest(editTestId).catch(alreadyReported)
-  }, [searchParams, setSearchParams, editingTestId, nodes.length, isDirty, hasDirtySheets, draft, loadTest, workbenchStatus, isSessionRecoveryComplete, isMirroring])
+  }, [
+    searchParams, filledIn, editingTestId, nodes.length, isDirty, hasDirtySheets, draft, loadTest, isLoadingTest,
+    newerSavedVersion, workbenchStatus, recoveredTestId, isSessionRecoveryComplete, isMirroring,
+  ])
 
   // Validate that the currently editing test still exists on the backend.
   // Fires on every route activation (location.key changes on each navigation,
   // even to the same path). Reads editingTestId from store (not dependency array)
   // so Restore doesn't trigger re-validation.
-  const location = useLocation()
   // Only a mount over a canvas still holding the open Test reads its suites here; loadTest or the watched tab owns the rest.
   const hasHandledInitialLocation = useRef(false)
   // A watcher's role is read again after each mount; the tab's last role says it watches from the first render.
@@ -337,8 +396,8 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       hasHandledInitialLocation.current = true
       const opensAnotherTest = mountedEditTestId.current !== null && mountedEditTestId.current !== currentTestId
       if (canvasNodes.length === 0 || mountedMirroring.current || opensAnotherTest) return
-    } else if (editTestStripPending.current) {
-      editTestStripPending.current = false
+    } else if (new URLSearchParams(location.search).has('editTest')) {
+      // The address opens its Test, or was filled in with the open one.
       return
     }
     if (!currentTestId) return
@@ -350,7 +409,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     // when the user navigates away (e.g. to the regression detail page,
     // edits vars, saves, and comes back) without a page refresh.
     refreshTestSuites(currentTestId)
-  }, [location.key, deletedTestInfo, refreshTestSuites])
+  }, [location.key, location.search, deletedTestInfo, refreshTestSuites])
 
   // A mirrored frame that switches the shown test brings that test's suites, as opening it does.
   const shownTestIdRef = useRef(editingTestId)
@@ -467,11 +526,13 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   // Recovery found a live run: the running test's load owns the reveal (REQ-3.1.1.12.4).
   const recoveryLoadsTest = recoveredTestId !== null && !TERMINAL_WORKBENCH_STATUSES.has(workbenchStatus)
 
+  // The question about another Test is about the draft, so the draft is on the canvas behind it.
+  const opensEditTest = Boolean(searchParams.get('editTest')) && pendingEditTestId === null
+
   useEffect(() => {
     if (hasRestoredDraft.current) return
     if (!isSessionRecoveryComplete || recoveryLoadsTest) return
-    const editTestId = searchParams.get('editTest')
-    if (editTestId || editingTestId || isLoadingTest) return
+    if (opensEditTest || editingTestId || isLoadingTest) return
     // Library-View owns the canvas; never restore a Test draft over it.
     if (viewOwnsCanvas) return
     // A New Test visit starts blank; never restore the old draft over it.
@@ -491,21 +552,24 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     // written, so a Block whose output type has since changed needs the same repair
     // the load path runs.
     reconcileOutputBindingVariables(setVariables)
-  }, [draft, setNodes, setEdges, rememberView, requestFitView, setVariables, searchParams, editingTestId, isLoadingTest, isMirroring, viewOwnsCanvas, isSessionRecoveryComplete, recoveryLoadsTest])
+  }, [draft, setNodes, setEdges, rememberView, requestFitView, setVariables, searchParams, opensEditTest, editingTestId, isLoadingTest, isMirroring, viewOwnsCanvas, isSessionRecoveryComplete, recoveryLoadsTest])
 
   // Initial fitView for fresh canvas
   useEffect(() => {
     if (hasInitialFitView.current) return
     if (!isSessionRecoveryComplete || recoveryLoadsTest) return
-    const editTestId = searchParams.get('editTest')
-    if (editTestId || isLoadingTest) return
     // A mirrored canvas is the holder's work: no load or draft of this tab reveals it.
-    if (!isMirroring && (editingTestId || draft)) return
+    if (!isMirroring && (editingTestId || draft)) {
+      // Shown already: a fit asked for once the tab watches would replace the one its run asks for (RUNM-11).
+      if (isCanvasReady) hasInitialFitView.current = true
+      return
+    }
+    if (searchParams.get('editTest') || isLoadingTest) return
     // Library-View drives its own fitView through the drill machinery.
     if (viewOwnsCanvas) return
     hasInitialFitView.current = true
     requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
-  }, [searchParams, editingTestId, isLoadingTest, draft, requestFitView, viewOwnsCanvas, isSessionRecoveryComplete, recoveryLoadsTest, isMirroring])
+  }, [searchParams, editingTestId, isLoadingTest, draft, requestFitView, viewOwnsCanvas, isSessionRecoveryComplete, recoveryLoadsTest, isMirroring, isCanvasReady])
 
   // The saved test whose edits this tab last wrote a draft for.
   const dirtyDraftTestId = useRef<string | null>(null)

@@ -11,6 +11,7 @@ from wavecore.api.exceptions import ConflictException, PreconditionRequiredExcep
 from wavecore.api.services.executions import service as execution_service
 from wavecore.api.services.shared import (
     execution_last_run,
+    last_status_sort_key,
     stored_variable_values,
     tags_sort_key,
 )
@@ -225,9 +226,7 @@ def _filter_suites(
 _SUITE_SORT_KEY_MAP: dict[str, Any] = {
     "name": lambda s: s.get("name", "").lower(),
     "testsCount": lambda s: s.get("tests_count", 0),
-    "status": lambda s: {"passed": 0, "failed": 1, "never_run": 2}.get(
-        s.get("status", "never_run"), 2
-    ),
+    "status": lambda s: last_status_sort_key(s.get("status")),
     "lastRun": lambda s: s.get("last_run") or "",
     "tags": lambda s: tags_sort_key(s.get("tags")),
     "createdAt": lambda s: s.get("created_at") or "",

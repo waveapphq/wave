@@ -1,4 +1,4 @@
-/** The Details status label: fixed labels for known statuses, else the name capitalized. */
+/** The Details status label comes from the shared status labels. */
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
@@ -32,7 +32,7 @@ describe('MetadataSidebar', () => {
     expect(screen.getByText('Never Run')).toBeInTheDocument()
   })
 
-  it('shows an unknown status by its own name with a capital first letter', () => {
+  it('shows the status running as Running', () => {
     renderSidebar('running')
 
     expect(screen.getByText('Running')).toBeInTheDocument()

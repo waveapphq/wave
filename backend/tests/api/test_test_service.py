@@ -653,7 +653,7 @@ class TestListTests:
         result = test_service.list_tests(sort_by="name", sort_order="desc")
         assert result["tests"][0]["name"] == "Z Test"
 
-        # Sort by status (passed=0, failed=1, never_run=2)
+        # Sort by status (running, passed, failed, stopped, skipped, never_run)
         result = test_service.list_tests(sort_by="status", sort_order="asc")
         assert result["tests"][0]["metadata"]["status"] == "passed"
         assert result["tests"][1]["metadata"]["status"] == "failed"

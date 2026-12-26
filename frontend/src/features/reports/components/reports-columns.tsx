@@ -7,6 +7,7 @@
  * generated". Both row actions open the viewer; the viewer owns generation.
  */
 
+import { Link } from 'react-router-dom'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Eye, FilePlus2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -25,10 +26,7 @@ import { formatDuration } from '@/lib/format-duration'
 import { formatBytes } from '@/lib/format-bytes'
 import type { ReportListRow } from '@/features/reports/api/types'
 
-export interface ReportsColumnCallbacks {
-  onRowClick: (executionId: string) => void
-  onView: (executionId: string) => void
-}
+const reportHref = (row: ReportListRow): string => `/reports/${row.execution.id}`
 
 function ReportCell({ row }: Readonly<{ row: ReportListRow }>) {
   const json = row.reports.json
@@ -47,10 +45,7 @@ function ReportCell({ row }: Readonly<{ row: ReportListRow }>) {
   )
 }
 
-function ReportRowActions({
-  row,
-  onView,
-}: Readonly<{ row: ReportListRow; onView: (executionId: string) => void }>) {
+function ReportRowActions({ row }: Readonly<{ row: ReportListRow }>) {
   if (row.reports.json) {
     return (
       <div className="flex items-center gap-1">
@@ -59,9 +54,11 @@ function ReportRowActions({
           size="icon"
           data-testid="row-action-view"
           aria-label="View report"
-          onClick={() => onView(row.execution.id)}
+          asChild
         >
-          <Eye className="h-4 w-4" />
+          <Link to={reportHref(row)}>
+            <Eye className="h-4 w-4" />
+          </Link>
         </Button>
       </div>
     )
@@ -73,22 +70,22 @@ function ReportRowActions({
         size="icon"
         data-testid="row-action-generate"
         aria-label="Generate report"
-        onClick={() => onView(row.execution.id)}
+        asChild
       >
-        <FilePlus2 className="h-4 w-4" />
+        <Link to={reportHref(row)}>
+          <FilePlus2 className="h-4 w-4" />
+        </Link>
       </Button>
     </div>
   )
 }
 
-export function getReportsColumns(
-  callbacks: ReportsColumnCallbacks,
-): ColumnDef<ReportListRow, unknown>[] {
+export function getReportsColumns(): ColumnDef<ReportListRow, unknown>[] {
   return [
     nameColumn<ReportListRow>({
       accessor: (row) => row.execution.name,
       testId: 'report-name',
-      onClick: (row) => callbacks.onRowClick(row.execution.id),
+      href: reportHref,
     }),
     {
       id: 'type',
@@ -131,7 +128,7 @@ export function getReportsColumns(
       meta: { skeletonWidth: 'w-32' } satisfies DataTableColumnMeta,
     },
     actionsColumn<ReportListRow>({
-      render: (row) => <ReportRowActions row={row} onView={callbacks.onView} />,
+      render: (row) => <ReportRowActions row={row} />,
     }),
   ]
 }

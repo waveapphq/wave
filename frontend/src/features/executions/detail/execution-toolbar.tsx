@@ -5,7 +5,7 @@
  *
  * Running state:
  *   - Stop (split: Immediate | With Finalization) + confirmation dialog
- *   - View Running -> navigates to /workbench
+ *   - View Running -> link to /workbench
  *   - Export       -> opens the shared export dialog (mounted by the page)
  *
  * Terminal state:
@@ -19,14 +19,15 @@
  */
 
 import { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Download, Eye, FileBarChart, Square, RotateCw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SplitButton } from '@/components/shared/split-button'
-import { RunDialog } from '@/components/shared/dialogs/run-dialog'
+import { RunDialog, type StartFailure } from '@/components/shared/dialogs/run-dialog'
 import { useEnvironments } from '@/hooks/use-environments'
-import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
+import { useFailureToast } from '@/hooks/use-failure-toast'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
+import { toFailureDetail } from '@/lib/failure-detail'
 import {
   startExecution,
   stopExecution,
@@ -103,7 +104,6 @@ export function ExecutionToolbar({
   // has nowhere to show but a toast.
   const stopFailure = useFailureToast('Stop Failed')
   const deleteFailure = useFailureToast('Delete Failed')
-  const rerunFailure = useFailureToast(RUN_NOT_STARTED_TITLE)
 
   const handleConfirmStop = (mode: StopMode) => {
     setStopDialogOpen(false)
@@ -153,11 +153,11 @@ export function ExecutionToolbar({
     }
   }
 
-  const handleTestRerun = () => {
+  const handleTestRerun = (): Promise<StartFailure> => {
     // Run stays disabled until an Environment is picked.
     const environmentId = testRerunEnv.selectedEnvironmentId!
     setTestRerunStarting(true)
-    startExecution({
+    return startExecution({
       type: execution.entity_type,
       id: execution.entity_id,
       environmentId,
@@ -168,9 +168,10 @@ export function ExecutionToolbar({
         setTestRerunOpen(false)
         // Test runs stream live on the Workbench canvas.
         void navigate('/workbench')
+        return undefined
       })
-      // REQ-5.2.7.10: a refused start keeps the window open as the user left it.
-      .catch(rerunFailure.report)
+      // REQ-5.2.7.10: a refused start keeps the window open as the user left it, and the window says why.
+      .catch((err: unknown) => toFailureDetail(err).message)
       .finally(() => setTestRerunStarting(false))
   }
 
@@ -198,13 +199,11 @@ export function ExecutionToolbar({
               },
             ]}
           />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => { void navigate('/workbench') }}
-          >
-            <Eye className="mr-1.5 h-4 w-4" />
-            View Running
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/workbench">
+              <Eye className="mr-1.5 h-4 w-4" />
+              View Running
+            </Link>
           </Button>
           <ConditionalTooltip content="Available when the execution finishes" disabled>
             <span className="inline-flex">
@@ -235,10 +234,12 @@ export function ExecutionToolbar({
             variant="outline"
             size="sm"
             data-testid="report-button"
-            onClick={() => { void navigate(`/reports/${execution.id}`) }}
+            asChild
           >
-            <FileBarChart className="mr-1.5 h-4 w-4" />
-            Report
+            <Link to={`/reports/${execution.id}`}>
+              <FileBarChart className="mr-1.5 h-4 w-4" />
+              Report
+            </Link>
           </Button>
           <Button variant="outline" size="sm" onClick={handleExport}>
             <Download className="mr-1.5 h-4 w-4" />

@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
+import { renderHook, act, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { ReactNode } from 'react'
 
@@ -22,6 +22,7 @@ vi.mock('@/features/functions/api/export-import', () => ({
 import { deleteFunction, batchDeleteFunctions } from '@/features/functions/api/functions-api'
 import { exportFunction } from '@/features/functions/api/export-import'
 import { useFunctionsActions } from '@/features/functions/container/use-functions-actions'
+import { ToastContainer, ToastProvider } from '@/components/ui/toast'
 import type { FunctionRow } from '@/features/functions/components/functions-columns'
 import type { ImportResult } from '@/types/import-export'
 
@@ -29,7 +30,12 @@ const mockDelete = vi.mocked(deleteFunction)
 const mockBatchDelete = vi.mocked(batchDeleteFunctions)
 const mockExportOne = vi.mocked(exportFunction)
 
-const wrapper = ({ children }: { children: ReactNode }) => <MemoryRouter>{children}</MemoryRouter>
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <ToastProvider>
+    <MemoryRouter>{children}</MemoryRouter>
+    <ToastContainer />
+  </ToastProvider>
+)
 
 const FN: FunctionRow = {
   id: 'fn-1',
@@ -57,22 +63,25 @@ beforeEach(() => {
 })
 
 describe('useFunctionsActions', () => {
-  it('surfaces a bulk-delete failure message via setError', async () => {
+  it('reports a bulk delete that never reached the server in a toast', async () => {
     mockBatchDelete.mockRejectedValueOnce(new Error('bulk boom'))
     const { result, deps } = setup()
     await act(async () => {
       await result.current.confirmBulkDelete()
     })
-    expect(deps.setError).toHaveBeenCalledWith('bulk boom')
+    expect(screen.getByText('Delete Failed')).toBeInTheDocument()
+    expect(screen.getByText('bulk boom')).toBeInTheDocument()
+    expect(deps.setError).not.toHaveBeenCalled()
   })
 
-  it('falls back to a generic message when the bulk-delete error is not an Error', async () => {
+  it('reports a bulk-delete error that is not an Error', async () => {
     mockBatchDelete.mockRejectedValueOnce('weird')
     const { result, deps } = setup()
     await act(async () => {
       await result.current.confirmBulkDelete()
     })
-    expect(deps.setError).toHaveBeenCalledWith('Failed to delete functions')
+    expect(screen.getByText('Delete Failed')).toBeInTheDocument()
+    expect(deps.setError).not.toHaveBeenCalled()
   })
 
   it('closes the import dialog and reloads the list on import complete', () => {
@@ -130,7 +139,7 @@ describe('useFunctionsActions', () => {
     expect(mockDelete).not.toHaveBeenCalled()
   })
 
-  it('falls back to a generic message when the single-delete error is not an Error', async () => {
+  it('reports a single-delete error that is not an Error', async () => {
     mockDelete.mockRejectedValueOnce('weird')
     const { result, deps } = setup()
     act(() => {
@@ -139,7 +148,8 @@ describe('useFunctionsActions', () => {
     await act(async () => {
       await result.current.confirmDeleteFunction()
     })
-    expect(deps.setError).toHaveBeenCalledWith('Failed to delete function')
+    expect(screen.getByText('Delete Failed')).toBeInTheDocument()
+    expect(deps.setError).not.toHaveBeenCalled()
   })
 
   it('labels an export target by id when it is not in the loaded list', () => {
@@ -150,7 +160,7 @@ describe('useFunctionsActions', () => {
     expect(result.current.exportNames).toEqual(['fn-99'])
   })
 
-  it('falls back to a generic message when an export error is not an Error', async () => {
+  it('reports an export error that is not an Error', async () => {
     mockExportOne.mockRejectedValueOnce('weird')
     const { result, deps } = setup()
     act(() => {
@@ -159,6 +169,7 @@ describe('useFunctionsActions', () => {
     await act(async () => {
       await result.current.handleExportAction({ format: 'yaml', secrets: 'plaintext' })
     })
-    expect(deps.setError).toHaveBeenCalledWith('Export failed')
+    expect(screen.getByText('Export Failed')).toBeInTheDocument()
+    expect(deps.setError).not.toHaveBeenCalled()
   })
 })

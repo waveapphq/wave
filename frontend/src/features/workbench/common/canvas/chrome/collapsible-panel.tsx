@@ -90,9 +90,8 @@ export function CollapsiblePanel({
         >
           <Button
             variant="ghost"
-            size="sm"
+            size="icon-xs"
             onClick={toggleCollapsed}
-            className="h-7 w-7 p-0"
             aria-expanded={!isCollapsed}
             aria-label={isCollapsed ? `Expand ${title}` : `Collapse ${title}`}
           >

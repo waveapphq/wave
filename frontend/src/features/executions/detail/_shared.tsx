@@ -9,7 +9,9 @@
 import { useCallback, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { Eye, Download } from 'lucide-react'
+import { useAddressPaging } from '@/hooks/use-data-table'
 import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
+import { useUrlListFilters, type FilterKinds } from '@/hooks/use-url-list-filters'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
@@ -70,6 +72,19 @@ export const DEFAULT_TEST_FILTERS: ExecutionFilters = {
   search: '',
   status: TEST_STATUS_DEFAULT,
   tags: [],
+}
+
+const FILTER_KINDS: FilterKinds<ExecutionFilters> = { search: 'text', status: 'list', tags: 'list' }
+
+/** The filters and page of a run table, kept in the address (REQ-5.2.1.50). */
+export function useRunTableAddress(tableKey: string) {
+  const paging = useAddressPaging({ defaultPageSize: 25, sizeKey: `page-size.${tableKey}` })
+  const { filters, handleFilterChange } = useUrlListFilters<ExecutionFilters>({
+    kinds: FILTER_KINDS,
+    pageSize: paging.pageSize,
+    defaultStatus: TEST_STATUS_DEFAULT,
+  })
+  return { filters, handleFilterChange, paging }
 }
 
 export function isTestViewable(status: string): boolean {

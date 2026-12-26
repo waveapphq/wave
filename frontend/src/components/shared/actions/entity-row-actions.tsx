@@ -23,7 +23,8 @@ import { ConditionalTooltip } from '@/components/ui/tooltip'
 export interface EntityRowActionsProps {
   entityId: string
   entityName: string
-  onEdit: (entityId: string) => void
+  /** The page Edit opens. */
+  editHref: string
   onDelete: (entityId: string) => void
   onDuplicate: (entityId: string) => void
   onRun?: (entityId: string) => void
@@ -36,7 +37,7 @@ export function EntityRowActions({
   entityId,
   entityName,
   onRun,
-  onEdit,
+  editHref,
   onDelete,
   onDuplicate,
   runDisabled = false,
@@ -45,10 +46,6 @@ export function EntityRowActions({
 }: Readonly<EntityRowActionsProps>) {
   const handleRun = () => {
     onRun?.(entityId)
-  }
-
-  const handleEdit = () => {
-    onEdit(entityId)
   }
 
   const handleDuplicate = () => {
@@ -65,12 +62,12 @@ export function EntityRowActions({
         <ConditionalTooltip content={runDisabled ? runDisabledReason : undefined} disabled wide>
           <span className="inline-flex">
             <Button
-              size="sm"
+              size="icon-sm"
               data-testid="row-action-run"
               aria-label={`Run ${entityName}`}
               onClick={handleRun}
               disabled={runDisabled}
-              className="h-8 w-8 p-0 transition-[transform,box-shadow] duration-200 hover:scale-110 hover:shadow-md"
+              className="transition-[transform,box-shadow] duration-200 hover:scale-110 hover:shadow-md"
             >
               <Icon icon={PlayIcon} size="sm" />
             </Button>
@@ -86,7 +83,7 @@ export function EntityRowActions({
           <Icon icon={MoreHorizontal} size="sm" />
         </DropdownTrigger>
         <DropdownMenu>
-          <DropdownItem onSelect={handleEdit}>
+          <DropdownItem href={editHref}>
             <Icon icon={EditIcon} size="sm" className="mr-2" />
             Edit
           </DropdownItem>

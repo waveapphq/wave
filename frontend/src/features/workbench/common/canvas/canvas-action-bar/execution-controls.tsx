@@ -285,13 +285,12 @@ function PausedButton({
       <Button
         data-testid={testId}
         variant="outline"
-        size="sm"
+        size={iconOnly ? 'icon-sm' : 'sm'}
         onClick={onClick}
         aria-disabled={disabled || undefined}
         aria-label={iconOnly ? label : undefined}
         className={cn(
-          'h-8 gap-1.5',
-          iconOnly && 'w-8 p-0',
+          'gap-1.5',
           disabled && 'cursor-not-allowed opacity-50 hover:bg-transparent',
         )}
       >

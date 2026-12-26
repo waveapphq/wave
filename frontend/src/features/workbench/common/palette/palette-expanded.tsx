@@ -85,10 +85,9 @@ export function PaletteExpanded({
         <div className="flex flex-1 items-center justify-end px-3">
           <Button
             variant="ghost"
-            size="sm"
+            size="icon-xs"
             data-testid="palette-collapse-button"
             onClick={onCollapse}
-            className="h-7 w-7 p-0"
             aria-label="Collapse palette"
           >
             <PanelLeftClose className="h-4 w-4 text-muted-foreground" />

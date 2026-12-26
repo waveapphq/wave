@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react'
 import { type Column, type FilterField } from '@/components/shared/filters/entity-filters'
-import { buildStatusField } from '@/components/shared/filters/filter-field-builders'
+import { LAST_STATUS_OPTIONS, buildStatusField } from '@/components/shared/filters/filter-field-builders'
 import { EntityFilterWrapper } from '@/components/shared/filters/entity-filter-wrapper'
 
 export type { Column } from '@/components/shared/filters/entity-filters'
@@ -29,12 +29,6 @@ export interface SuitesFiltersProps {
   actions?: React.ReactNode
 }
 
-const STATUS_OPTIONS = [
-  { value: 'passed', label: 'Passed' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'never_run', label: 'Never Run' },
-]
-
 const DEFAULT_FILTERS: SuitesFilters = { search: '', status: [], tags: [] }
 
 export function SuitesFilters({
@@ -47,7 +41,7 @@ export function SuitesFilters({
   actions,
 }: Readonly<SuitesFiltersProps>) {
   const fields = useMemo((): FilterField[] => [
-    buildStatusField(STATUS_OPTIONS, filters.status),
+    buildStatusField(LAST_STATUS_OPTIONS, filters.status),
   ], [filters.status])
 
   return (

@@ -798,7 +798,8 @@ class TestRegressionStatusFiltering:
         data = response.json()
         assert data["success"] is False
         assert re.match(
-            r"^Invalid status filter: 'invalid_status' must be one of: passed, failed, never_run$",
+            r"^Invalid status filter: 'invalid_status' must be one of: "
+            r"running, passed, failed, stopped, skipped, never_run$",
             data["error"]["message"],
         )
 
@@ -1813,7 +1814,8 @@ class TestParentRegressionIsNotRead:
 
         assert listed is not None
         assert [one["id"] for one in listed] == [empty["id"], suite["id"]]
-        assert listed[0] == {"id": empty["id"], "name": "No Tests", "tags": [], "tests": []}
+        row = listed[0]
+        assert (row["name"], row["tags"], row["tests"]) == ("No Tests", [], [])
 
 
 class TestRegressionSuiteRowsCarryTags:

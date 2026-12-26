@@ -20,7 +20,7 @@
  * AND its row count, and success. The recorded leg adds error and reason and
  * keeps its declared columns with no rows.
  *
- * The TARGET cell of a pull is the resolved ABSOLUTE path on the WAVE server,
+ * The TARGET cell of a pull is the resolved ABSOLUTE path on the WAVE host,
  * not the `artifact://` reference the Block was given, so it is matched by its
  * tail; the run's artifacts API is what proves the bytes landed.
  *

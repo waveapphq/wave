@@ -7,7 +7,7 @@
 import type { ExportSecretsMode } from '@/types/import-export'
 
 // Domain types (used by both API and components)
-export type TestStatus = 'passed' | 'failed' | 'running' | 'stopped' | 'never_run'
+export type TestStatus = 'running' | 'passed' | 'failed' | 'stopped' | 'skipped' | 'never_run'
 
 export interface Test {
   id: string

@@ -1,6 +1,6 @@
 """Shell Exec metadata: the command rows, the shared rows and the outputs (REQ-3.4.1.18).
 
-SHRUN-17: one command line on the WAVE server, through the shell the author names, and not
+SHRUN-17: one command line on the WAVE host, through the shell the author names, and not
 remotable. SHRUN-18: the rows Shell Script has minus the script ones, and every text names
 the command. REQ-3.4.2.2: the descriptor keys the editor reads.
 """
@@ -53,7 +53,7 @@ PARAM_DESCRIPTIONS = {
     ),
     "working_dir": (
         "Where the command starts: testdata://, artifact:// or an absolute or relative path on "
-        "the WAVE server. The folder must exist. Empty starts in the system temp folder of the "
+        "the WAVE host. The folder must exist. Empty starts in the system temp folder of the "
         "machine the command runs on."
     ),
     "timeout": "Seconds the command may run before WAVE stops it.",
@@ -105,6 +105,14 @@ def _parameters() -> dict[str, dict[str, Any]]:
 
 def _outputs() -> dict[str, dict[str, Any]]:
     return {o["name"]: o for o in ShellExecPlugin().metadata["output_schema"]}
+
+
+class TestShellExecDescription:
+    def test_the_description_names_the_wave_host(self) -> None:
+        assert ShellExecPlugin().metadata["description"] == (
+            "Runs one command line on the WAVE host through the shell named in its Shell row, so "
+            "pipes, redirects, globs and && work as they do at a prompt."
+        )
 
 
 class TestShellExecIdentity:

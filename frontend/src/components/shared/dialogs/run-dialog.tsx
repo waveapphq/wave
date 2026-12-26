@@ -21,8 +21,10 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ChevronDown, ChevronRight, GripVertical, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { alreadyReported } from '@/lib/already-reported'
 import { DuplicateTestBadge } from '@/components/shared/duplicate-test-badge'
 import { EnvironmentList } from '@/components/shared/environment-list'
+import { TruncatedName } from '@/components/shared/truncated-name'
 
 // ============================================================================
 // Types
@@ -56,6 +58,9 @@ export interface RegressionSuites {
 
 /** What the window does with the picked Environment; `select` starts nothing and has no footer. */
 export type RunDialogAction = 'run' | 'debug' | 'select'
+
+/** Why a start failed, for the window to show; nothing when it went through. */
+export type StartFailure = string | undefined
 
 export interface RunDialogProps {
   open: boolean
@@ -96,7 +101,8 @@ export interface RunDialogProps {
   selectedEnvironmentId: string | null
   onEnvironmentSelect: (envId: string) => void
   // Actions
-  onRun?: () => void
+  /** A start that answers with its failure has it shown beside the buttons (REQ-5.2.7.10). */
+  onRun?: () => void | Promise<StartFailure>
   onCancel: () => void
   /** A start is under way. */
   isRunning?: boolean
@@ -392,6 +398,7 @@ function RegressionTestSelector({
                   <CollapsibleTrigger asChild>
                     <button
                       data-testid="suite-group-chevron"
+                      aria-label={`Show Tests of ${suite.name}`}
                       className="flex h-5 w-5 items-center justify-center rounded hover:bg-muted"
                     >
                       {suite.expanded ? (
@@ -403,6 +410,7 @@ function RegressionTestSelector({
                   </CollapsibleTrigger>
                   <Checkbox
                     data-testid="suite-group-checkbox"
+                    aria-label={suite.name}
                     checked={suiteState === 'checked'}
                     data-state={suiteState}
                     onCheckedChange={() => handleSuiteCheckboxClick(suite.id)}
@@ -554,6 +562,19 @@ function hasTestsToRun(suiteTests?: SuiteTests, regressionSuites?: RegressionSui
   return true
 }
 
+/** Cut with an ellipsis when it does not fit beside the buttons, whole on hover and in its name. */
+function StartFailureLine({ reason }: Readonly<{ reason: string }>) {
+  return (
+    <div
+      role="alert"
+      aria-label={reason}
+      className="mt-2 min-w-0 rounded-md bg-destructive/10 px-3 py-1.5 text-sm text-destructive sm:mr-4 sm:mt-0 sm:flex-1"
+    >
+      <TruncatedName value={reason} className="max-w-none" textClassName="font-normal" />
+    </div>
+  )
+}
+
 /** Escape in a search box with text only clears it. */
 function keepOpenToClearSearch(event: KeyboardEvent): void {
   const { target } = event
@@ -595,6 +616,7 @@ function RunDialogWindow({
   isRunning = false,
 }: Readonly<RunDialogProps>) {
   const [testSearchQuery, setTestSearchQuery] = useState('')
+  const [startFailure, setStartFailure] = useState<StartFailure>()
   const contentRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -633,13 +655,27 @@ function RunDialogWindow({
     [minWidth, minHeight]
   )
 
+  const handleRun = async () => {
+    setStartFailure(undefined)
+    const reason = await onRun?.()
+    if (reason) setStartFailure(reason)
+  }
+
+  /** A change of the choices takes the failure of the last start away. */
+  function changing<A extends unknown[]>(change: ((...args: A) => void) | undefined) {
+    return (...args: A): void => {
+      setStartFailure(undefined)
+      change?.(...args)
+    }
+  }
+
   const title = windowTitle(action, entityType)
   const environmentList = (
     <EnvironmentList
       environments={environments}
       recentEnvironments={recentEnvironments}
       selectedEnvironmentId={selectedEnvironmentId}
-      onSelect={onEnvironmentSelect}
+      onSelect={changing(onEnvironmentSelect)}
       onClose={() => onOpenChange(false)}
       searchRef={searchRef}
       listRef={listRef}
@@ -711,8 +747,8 @@ function RunDialogWindow({
                   suiteTests={suiteTests}
                   searchQuery={testSearchQuery}
                   onSearchChange={setTestSearchQuery}
-                  onTestSelectionChange={onTestSelectionChange}
-                  onSelectAll={onSelectAll}
+                  onTestSelectionChange={changing(onTestSelectionChange)}
+                  onSelectAll={changing(onSelectAll)}
                 />
               )}
               {entityType === 'regression' && regressionSuites && (
@@ -720,9 +756,9 @@ function RunDialogWindow({
                   regressionSuites={regressionSuites}
                   searchQuery={testSearchQuery}
                   onSearchChange={setTestSearchQuery}
-                  onRegressionTestSelectionChange={onRegressionTestSelectionChange}
-                  onSuiteSelectionChange={onSuiteSelectionChange}
-                  onSelectAll={onSelectAll}
+                  onRegressionTestSelectionChange={changing(onRegressionTestSelectionChange)}
+                  onSuiteSelectionChange={changing(onSuiteSelectionChange)}
+                  onSelectAll={changing(onSelectAll)}
                   onSuiteExpandToggle={onSuiteExpandToggle}
                   duplicateTests={duplicateTests}
                 />
@@ -739,15 +775,16 @@ function RunDialogWindow({
       {action !== 'select' && (
         <div
           data-testid="run-dialog-footer"
-          className="flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 flex-shrink-0 border-t px-4 py-3"
+          className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end sm:space-x-2 flex-shrink-0 border-t px-4 py-3"
         >
+          {startFailure && <StartFailureLine reason={startFailure} />}
           <Button data-testid="run-dialog-cancel" variant="outline" size="sm" onClick={onCancel}>
             Cancel
           </Button>
           <Button
             data-testid="run-dialog-run"
             size="sm"
-            onClick={onRun}
+            onClick={() => { handleRun().catch(alreadyReported) }}
             disabled={!selectedEnvironmentId || !hasTestsToRun(
               entityType === 'suite' ? suiteTests : undefined,
               entityType === 'regression' ? regressionSuites : undefined,

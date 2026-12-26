@@ -1,14 +1,7 @@
-/**
- * FunctionDetailPage.
- *
- * Read-only versioned-metadata page. The version nav drives the meta header +
- * collapsible sections. Per-version delete (nav) and whole-Function delete
- * (header) both proceed regardless of usage. "View workflow" is a no-op
- * placeholder; the read-only canvas is wired separately.
- */
+/** Read-only page of a library Function and its versions. */
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Loader2, Eye, Trash2, FunctionSquare, User, Calendar, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -21,8 +14,11 @@ import {
   getDependentsByVersion,
   deleteFunction,
   deleteFunctionVersion,
+  isFunctionAbsent,
 } from '@/features/functions/api/functions-api'
 import type { VersionDescriptor, FunctionDependentsResponse } from '@/features/functions/api/types'
+import { useToast } from '@/components/ui/toast'
+import { toFailureDetail } from '@/lib/failure-detail'
 import { formatPublishedDate } from '@/lib/timestamp-format'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
 import { useBlockingReads, type BlockingRead, type PrimaryState } from '@/hooks/use-blocking-reads'
@@ -43,6 +39,7 @@ function usageSummary(usage: FunctionDependentsResponse): string {
 export function FunctionDetailPage(): ReactNode {
   const { functionId } = useParams<{ functionId: string }>()
   const navigate = useNavigate()
+  const { error: toastError } = useToast()
 
   const [versions, setVersions] = useState<VersionDescriptor[]>([])
   const [latest, setLatest] = useState('')
@@ -123,6 +120,24 @@ export function FunctionDetailPage(): ReactNode {
     blocking.load(usageReads).catch(reportFailure)
   }, [blocking, usageReads, reportFailure])
 
+  // The versions on screen are wrong until this read lands, so its failure blocks the page.
+  const versionReads = useMemo<BlockingRead[]>(
+    () => [
+      {
+        label: 'versions',
+        run: async () => {
+          try {
+            applyVersions(await listFunctionVersions(functionId!))
+          } catch (err) {
+            if (!isFunctionAbsent(err)) throw err
+            void navigate('/functions')
+          }
+        },
+      },
+    ],
+    [functionId, applyVersions, navigate],
+  )
+
   const selected = useMemo(
     () => versions.find((entry) => entry.version === selectedVersion),
     [versions, selectedVersion],
@@ -141,35 +156,32 @@ export function FunctionDetailPage(): ReactNode {
     const version = versionToDelete!
     setVersionToDelete(null)
     if (usageFailed) {
-      setError(VERSION_USAGE_UNKNOWN)
+      toastError(VERSION_USAGE_UNKNOWN, 'Delete Failed')
       return
     }
     try {
       await deleteFunctionVersion(functionId!, version)
-      try {
-        applyVersions(await listFunctionVersions(functionId!))
-      } catch {
-        void navigate('/functions')
-      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete version')
+      toastError(toFailureDetail(err).message, 'Delete Failed')
+      return
     }
-  }, [functionId, versionToDelete, applyVersions, navigate, usageFailed])
+    await blocking.load(versionReads)
+  }, [functionId, versionToDelete, blocking, versionReads, usageFailed, toastError])
 
   const confirmDeleteFunction = useCallback(async () => {
     // Only reachable from the confirm dialog, which opens with functionId set.
     setDeleteFunctionOpen(false)
     if (usageFailed) {
-      setError(FUNCTION_USAGE_UNKNOWN)
+      toastError(FUNCTION_USAGE_UNKNOWN, 'Delete Failed')
       return
     }
     try {
       await deleteFunction(functionId!, { cascade: true })
       void navigate('/functions')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete function')
+      toastError(toFailureDetail(err).message, 'Delete Failed')
     }
-  }, [functionId, navigate, usageFailed])
+  }, [functionId, navigate, usageFailed, toastError])
 
   if (loading) {
     return (
@@ -193,8 +205,8 @@ export function FunctionDetailPage(): ReactNode {
       >
         <FunctionSquare className="h-10 w-10 text-muted-foreground/40" />
         <p className="text-sm text-muted-foreground">{error ?? 'Function not found'}</p>
-        <Button variant="outline" size="sm" onClick={() => { void navigate('/functions') }}>
-          Back to Functions
+        <Button variant="outline" size="sm" asChild>
+          <Link to="/functions">Back to Functions</Link>
         </Button>
       </div>
     )
@@ -207,7 +219,7 @@ export function FunctionDetailPage(): ReactNode {
       <DetailHeader
         name={functionName}
         entityType="function"
-        onBack={() => { void navigate('/functions') }}
+        backHref="/functions"
         actions={
           <>
             <ConditionalTooltip content="Open the read-only workflow view for this version" wide>
@@ -215,12 +227,12 @@ export function FunctionDetailPage(): ReactNode {
                 variant="outline"
                 size="sm"
                 data-testid="view-workflow"
-                onClick={() => {
-                  void navigate(`/workbench?viewFunction=${functionId!}&version=${selectedVersion}`)
-                }}
+                asChild
               >
-                <Eye className="mr-1.5 h-4 w-4" />
-                View workflow
+                <Link to={`/workbench?viewFunction=${functionId!}&version=${selectedVersion}`}>
+                  <Eye className="mr-1.5 h-4 w-4" />
+                  View workflow
+                </Link>
               </Button>
             </ConditionalTooltip>
             <Button
@@ -235,12 +247,6 @@ export function FunctionDetailPage(): ReactNode {
           </>
         }
       />
-
-      {error && (
-        <div className="mx-6 mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
-        </div>
-      )}
 
       <div className="flex flex-1 overflow-hidden">
         <aside className="w-[240px] shrink-0 overflow-y-auto border-r bg-muted/30 p-3">

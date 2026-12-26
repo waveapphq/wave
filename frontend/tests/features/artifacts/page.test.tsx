@@ -60,7 +60,6 @@ function renderPage(props: Partial<ArtifactsListPageProps> = {}) {
     selectedSizeBytes: 0,
     onEnterSelectionMode: vi.fn(),
     onExitSelectionMode: vi.fn(),
-    onOpenExecution: vi.fn(),
     onDownloadZip: vi.fn(),
     onDeleteSelected: vi.fn(),
     onFilterChange: vi.fn(),

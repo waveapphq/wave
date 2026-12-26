@@ -13,7 +13,7 @@ vi.mock('@/lib/clipboard', () => ({
 }))
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import {
@@ -27,6 +27,7 @@ import {
 } from '@/features/settings/api/certificates'
 import type { UseCertificatesResult } from '@/features/settings/container/use-certificates'
 import { NetworkCertificatesTab } from '@/features/settings/page/network-certificates-tab'
+import { renderInRouter as render } from '../../../utils/render-in-router'
 
 type StagedRow = UseCertificatesResult['additional'][number]
 

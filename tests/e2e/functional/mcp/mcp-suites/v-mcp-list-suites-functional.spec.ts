@@ -70,6 +70,7 @@ test.describe('V-MCP-LIST-SUITES-FUNCTIONAL: list_suites', () => {
         tags: stored.tags,
         tests: stored.tests,
         variables: stored.variables,
+        status: 'never_run',
         last_run: stored.last_run ?? null,
       })
     }

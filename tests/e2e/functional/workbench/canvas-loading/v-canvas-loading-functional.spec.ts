@@ -121,7 +121,7 @@ test.describe('V-CANVAS-LOADING-FUNCTIONAL: the running Test opens behind the lo
     const executionId = await startExecution(request, 'suite', suiteId)
 
     await page.goto(`/executions/${executionId}`)
-    const viewRunning = page.getByRole('button', { name: 'View Running' })
+    const viewRunning = page.getByRole('link', { name: 'View Running' })
     await expect(viewRunning).toBeVisible({ timeout: 10_000 })
 
     await startFrames(page)

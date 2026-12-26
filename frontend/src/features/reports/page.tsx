@@ -7,7 +7,6 @@
  * actions, no "+ New" button (reports come from executions).
  */
 
-import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, FileBarChart } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -37,13 +36,14 @@ export interface ReportsPageProps {
   onColumnVisibilityChange: OnChangeFn<VisibilityState>
   visibleColumns: string[]
   onColumnToggle: (columnId: string, visible: boolean) => void
-  onViewReport: (executionId: string) => void
   onFilterChange: (filters: ReportsFiltersType) => void
   onPageChange: (page: number) => void
   onPageSizeChange: (pageSize: number) => void
   onRetry: () => void
   className?: string
 }
+
+const TABLE_COLUMNS = getReportsColumns()
 
 const COLUMNS = [
   { id: 'name', label: 'Name', visible: true },
@@ -67,7 +67,6 @@ export function ReportsPage({
   onColumnVisibilityChange,
   visibleColumns,
   onColumnToggle,
-  onViewReport,
   onFilterChange,
   onPageChange,
   onPageSizeChange,
@@ -89,15 +88,6 @@ export function ReportsPage({
     ...col,
     visible: visibleColumns.includes(col.id),
   }))
-
-  const tableColumns = useMemo(
-    () =>
-      getReportsColumns({
-        onRowClick: onViewReport,
-        onView: onViewReport,
-      }),
-    [onViewReport],
-  )
 
   function handleClearFilters() {
     onFilterChange({
@@ -245,7 +235,7 @@ export function ReportsPage({
       {showTable && (
         <DataTable
           data-testid="reports-table"
-          columns={tableColumns}
+          columns={TABLE_COLUMNS}
           data={rows}
           loading={loading}
           getRowId={(row) => row.execution.id}

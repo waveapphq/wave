@@ -4,11 +4,15 @@ import { useEffect, useMemo, useState } from 'react'
 import { randomUUID } from '@/lib/uuid'
 import { usePageBlockStore, type FailedRead } from '@/stores/page-block-store'
 
+// Counted as the parts of a page first render, so a page always lists its owners the same way.
+let lastOwnerOrder = 0
+
 export function usePageBlock(): {
   blockPage: (failure: FailedRead) => void
   clearPageBlock: (label?: string) => void
 } {
   const [owner] = useState(randomUUID)
+  const [ownerOrder] = useState(() => (lastOwnerOrder += 1))
   const setBlock = usePageBlockStore((state) => state.setBlock)
   const clearBlock = usePageBlockStore((state) => state.clearBlock)
   const registerOwner = usePageBlockStore((state) => state.registerOwner)
@@ -21,9 +25,9 @@ export function usePageBlock(): {
 
   return useMemo(
     () => ({
-      blockPage: (failure: FailedRead) => setBlock({ ...failure, owner }),
+      blockPage: (failure: FailedRead) => setBlock({ ...failure, owner, ownerOrder }),
       clearPageBlock: (label?: string) => clearBlock(owner, label),
     }),
-    [owner, setBlock, clearBlock]
+    [owner, ownerOrder, setBlock, clearBlock]
   )
 }

@@ -5,6 +5,7 @@ import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/c
 import { resolveEnvironmentId } from '../../../helpers/k8s-run'
 import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import { resetOwnership } from '../../../helpers/ownership'
+import { seedQuickTest, seedSkipTest, startTrackedRun, uniqueName, waitForRunEnd } from '../../../helpers/tracked-run'
 import {
   MCP_PORT,
   callMcp,
@@ -160,7 +161,7 @@ test.describe('V-MCP-LIST-EXECUTIONS-FUNCTIONAL: list_executions against the sto
       expectRaised(
         callMcp('list_executions', { status: 'done' }),
         'list_executions',
-        "Invalid status 'done': valid statuses are pending, running, passed, failed, stopped",
+        "Invalid status 'done': valid statuses are pending, running, passed, failed, stopped, skipped",
       )
       expectRaised(
         callMcp('list_executions', { entity_type: 'workflow' }),
@@ -169,5 +170,33 @@ test.describe('V-MCP-LIST-EXECUTIONS-FUNCTIONAL: list_executions against the sto
       )
       expectRaised(callMcp('list_executions', { limit: 0 }), 'list_executions', 'limit must be a positive integer')
     })
+  })
+
+  test('status skipped answers the run that ended skipped and no others', async ({ request }) => {
+    const name = uniqueName(`${PREFIX}skip`)
+    const skipping = await seedSkipTest(request, `${name} skipped`)
+    const passing = await seedQuickTest(request, `${name} passed`)
+    tests.push(skipping, passing)
+    const environmentId = await resolveEnvironmentId(request)
+    const ownRows = (status?: string): Array<Record<string, any>> =>
+      own(rowsOf(callMcp('list_executions', { ...(status ? { status } : {}), limit: 100 }), 'list_executions'), name)
+    expect(ownRows(), 'neither Test has run yet').toEqual([])
+
+    expect(ownRows('skipped'), 'status skipped is taken, and lists no run of these Tests yet').toEqual([])
+
+    const run: Record<string, string> = {}
+    for (const [id, verdict] of [[skipping, 'skipped'], [passing, 'passed']]) {
+      run[verdict] = await startTrackedRun(request, 'test', id, environmentId)
+      executions.push(run[verdict])
+      expect(await waitForRunEnd(request, run[verdict]), `the ${verdict} run`).toBe(verdict)
+    }
+    expect(ownRows().map((row) => row.id), 'both runs are listed without a filter').toEqual([run.passed, run.skipped])
+
+    const skipped = rowsOf(callMcp('list_executions', { status: 'skipped', limit: 100 }), 'list_executions')
+    for (const row of skipped) expect(row.status, `${row.name} is skipped`).toBe('skipped')
+    expect(own(skipped, name).map((row) => [row.id, row.name, row.entity_type])).toEqual([
+      [run.skipped, `${name} skipped`, 'test'],
+    ])
+    expect(ownRows('passed').map((row) => row.id), 'status passed leaves the skipped run out').toEqual([run.passed])
   })
 })

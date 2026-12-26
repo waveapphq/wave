@@ -107,7 +107,7 @@ export function CopyValuesModal({
               Select an environment to copy parameter values from
             </DialogPrimitive.Description>
             <DialogPrimitive.Close asChild>
-              <Button variant="ghost" size="sm" aria-label="Close" className="h-6 w-6 p-0">
+              <Button variant="ghost" size="icon-xs" aria-label="Close">
                 <X className="h-4 w-4" />
               </Button>
             </DialogPrimitive.Close>

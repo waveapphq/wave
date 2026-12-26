@@ -307,13 +307,13 @@ export function VariableEditor({
                     <Button
                       type="button"
                       variant="ghost"
-                      size="icon"
+                      size="icon-sm"
                       data-testid="variable-delete-btn"
                       aria-label={`Delete variable ${row.name}`.trim()}
                       onClick={() =>
                         rowGuard.request([row.name], () => handleDelete(row.id))
                       }
-                      className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                      className="text-muted-foreground hover:text-destructive"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>

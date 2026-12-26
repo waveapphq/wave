@@ -122,8 +122,8 @@ test.describe('Execution Detail functional flow', () => {
 
     // Running-state toolbar appears while the workflow is running.
     await expect(
-      page.getByRole('button', { name: /view running/i }),
-      'View Running button present while running',
+      page.getByRole('link', { name: /view running/i }),
+      'View Running link present while running',
     ).toBeVisible({ timeout: 5000 })
     await expect(
       page.getByRole('button', { name: /^Stop$/ }),

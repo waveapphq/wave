@@ -17,7 +17,7 @@ import {
   getPersistedSessionRole,
   useWorkbenchSessionStore,
 } from '@/features/workbench/stores/workbench-session-store'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 
 export const HEARTBEAT_MS = 15000
 

@@ -16,21 +16,12 @@ export type DisabledAction = 'new-test' | 'run-regression' | 'view-reports'
 export interface QuickActionsProps extends HTMLAttributes<HTMLElement> {
   /** Show loading skeleton state */
   loading?: boolean
-  /** Callback when New Test is clicked */
-  onNewTest?: () => void
-  /** Callback when Run Regression is clicked */
-  onRunRegression?: () => void
-  /** Callback when View Reports is clicked */
-  onViewReports?: () => void
   /** List of disabled actions */
   disabledActions?: DisabledAction[]
 }
 
 export function QuickActions({
   loading = false,
-  onNewTest,
-  onRunRegression,
-  onViewReports,
   disabledActions = [],
   className = '',
   ...props
@@ -105,7 +96,7 @@ export function QuickActions({
             title="New Test"
             description="Create a new test from scratch"
             testId="quick-action-new-test"
-            onClick={onNewTest || (() => {})}
+            href="/tests/new"
             disabled={isDisabled('new-test')}
           />
           <QuickActionCard
@@ -113,7 +104,7 @@ export function QuickActions({
             title="Run Regression"
             description="Execute a regression test suite"
             testId="quick-action-run-regression"
-            onClick={onRunRegression || (() => {})}
+            href="/regressions"
             disabled={isDisabled('run-regression')}
           />
           <QuickActionCard
@@ -121,7 +112,7 @@ export function QuickActions({
             title="View Reports"
             description="Analyze test results and trends"
             testId="quick-action-view-reports"
-            onClick={onViewReports || (() => {})}
+            href="/reports"
             disabled={isDisabled('view-reports')}
           />
         </div>

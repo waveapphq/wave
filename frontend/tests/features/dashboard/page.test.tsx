@@ -341,64 +341,28 @@ describe('DashboardPage', () => {
   })
 
   describe('Navigation', () => {
-    it('activity items are display-only and do not trigger navigation', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleNavigate = vi.fn()
+    it('activity items are display-only', () => {
+      renderWithRouter(<DashboardPage data={mockDashboardData} />)
+      const item = screen.getAllByTestId('activity-item')[0]
 
-      renderWithRouter(
-        <DashboardPage
-          data={mockDashboardData}
-          onNavigate={handleNavigate}
-        />
-      )
-      const activityItems = screen.getAllByTestId('activity-item')
-      await user.click(activityItems[0])
-
-      expect(handleNavigate).not.toHaveBeenCalled()
-    })
-
-    it('clicking execution card navigates to execution detail', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleNavigate = vi.fn()
-
-      renderWithRouter(
-        <DashboardPage
-          data={mockDashboardData}
-          onNavigate={handleNavigate}
-        />
-      )
-      const executionCards = screen.getAllByTestId('execution-card')
-      await user.click(executionCards[0])
-
-      expect(handleNavigate).toHaveBeenCalledWith('/executions/exec-1')
+      expect(item.closest('a')).toBeNull()
+      expect(within(item).queryByRole('link')).not.toBeInTheDocument()
     })
 
     it.each([
-      ['clicking Tests metric navigates to tests list', 'metric-card-tests', '/tests'],
-      ['clicking Suites metric navigates to suites list', 'metric-card-suites', '/suites'],
-      ['clicking Regressions metric navigates to regressions list', 'metric-card-regressions', '/regressions'],
-      ['clicking Executions metric navigates to executions list', 'metric-card-executions', '/executions'],
-      ['clicking New Test action navigates to new test page', 'quick-action-new-test', '/tests/new'],
-      ['clicking Run Regression action navigates to run regression page', 'quick-action-run-regression', '/regressions'],
-      ['clicking View Reports action navigates to reports page', 'quick-action-view-reports', '/reports'],
-    ])('%s', async (_title, targetTestId, path) => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleNavigate = vi.fn()
+      ['the first run card', 'execution-card', '/executions/exec-1'],
+      ['the Tests metric', 'metric-card-tests', '/tests'],
+      ['the Suites metric', 'metric-card-suites', '/suites'],
+      ['the Regressions metric', 'metric-card-regressions', '/regressions'],
+      ['the Executions metric', 'metric-card-executions', '/executions'],
+      ['New Test', 'quick-action-new-test', '/tests/new'],
+      ['Run Regression', 'quick-action-run-regression', '/regressions'],
+      ['View Reports', 'quick-action-view-reports', '/reports'],
+    ])('%s is a link to its page (REQ-5.2.1.5)', (_title, testId, href) => {
+      renderWithRouter(<DashboardPage data={mockDashboardData} />)
 
-      renderWithRouter(
-        <DashboardPage
-          data={mockDashboardData}
-          onNavigate={handleNavigate}
-        />
-      )
-      await user.click(screen.getByTestId(targetTestId))
-
-      expect(handleNavigate).toHaveBeenCalledWith(path)
+      expect(screen.getAllByTestId(testId)[0]).toHaveAttribute('href', href)
     })
-
   })
 
   describe('Accessibility', () => {

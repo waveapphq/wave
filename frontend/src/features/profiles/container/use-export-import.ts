@@ -6,21 +6,19 @@
  */
 
 import { useCallback, useState } from 'react'
-import { deleteProfile, duplicateProfile } from '@/features/profiles/api/crud'
+import { deleteProfile, duplicateProfile, fetchProfile } from '@/features/profiles/api/crud'
 import {
   exportProfile,
   exportProfiles,
 } from '@/features/profiles/api/import-export'
 import { downloadBlob } from '@/lib/download-blob'
-import { bulkFailureMessage, type LandedSentence } from '@/lib/bulk-failure'
+import { useSeenNames } from '@/hooks/use-data-table'
+import { refusedItems, refusedItemsMessage, type MassAction } from '@/lib/bulk-failure'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { ENVIRONMENTS_UNAVAILABLE_TOAST } from './refusal-copy'
 import type { Profile } from '@/features/profiles/api/types'
 import type { ExportSecretsMode, ImportResult } from '@/types/import-export'
-
-const DUPLICATED: LandedSentence = (done, total) => `Duplicated ${done} of ${total} profiles.`
-const DELETED: LandedSentence = (done, total) => `Deleted ${done} of ${total} profiles.`
 
 export interface UseExportImportReturn {
   // Export dialog state
@@ -39,8 +37,12 @@ export interface UseExportImportReturn {
   handleImportOpen: () => void
   handleImportComplete: (result: ImportResult) => void
   // Bulk action handlers
-  handleBulkDuplicate: () => void
-  handleBulkDelete: () => void
+  handleBulkDuplicate: () => Promise<void>
+  handleBulkDelete: () => Promise<void>
+  /** What the question before a mass delete names; null while it is closed. */
+  massDeleteNames: string[] | null
+  cancelMassDelete: () => void
+  confirmMassDelete: () => Promise<void>
 }
 
 export function useExportImport(
@@ -58,6 +60,7 @@ export function useExportImport(
   // Import dialog state
   const [importDialogOpen, setImportDialogOpen] = useState(false)
   const { error: toastError } = useToast()
+  const nameOf = useSeenNames(profiles)
 
   const handleExportProfile = useCallback(
     (profileId: string) => {
@@ -121,44 +124,49 @@ export function useExportImport(
     [loadData]
   )
 
-  // Bulk action handlers. Every selected profile is attempted, the list always
-  // reloads so what landed is visible, and the selection survives a failure.
-  // They refuse over a failed environments read exactly as their single-row twins do.
-  const handleBulkDuplicate = useCallback((): void => {
+  const runMassAction = useCallback(
+    async (action: (id: string) => Promise<unknown>, done: MassAction['done'], failedTitle: string): Promise<void> => {
+      const results = await Promise.allSettled(selectedIds.map((id) => action(id)))
+      const refused = refusedItems(selectedIds, results, nameOf)
+      if (refused.length > 0) {
+        toastError(refusedItemsMessage(refused, selectedIds.length, { nouns: 'profiles', done }), failedTitle)
+      }
+      clearSelection()
+      loadData()
+    },
+    [selectedIds, nameOf, clearSelection, loadData, toastError]
+  )
+
+  // Refuses over a failed environments read, as the single-row actions do.
+  const handleBulkDuplicate = useCallback(async (): Promise<void> => {
     if (environmentsFailed) {
       toastError(ENVIRONMENTS_UNAVAILABLE_TOAST, 'Profiles Not Duplicated')
       return
     }
-    // selectedIds is guaranteed non-empty: bulk actions are only shown when items are selected
-    Promise.allSettled(selectedIds.map((id) => duplicateProfile(id)))
-      .then((results) => {
-        const message = bulkFailureMessage(results, DUPLICATED)
-        if (message !== null) throw new Error(message)
-        clearSelection()
-      })
-      .finally(loadData)
-      .catch((err: unknown) => {
-        toastError((err as Error).message, 'Duplicate Failed')
-      })
-  }, [selectedIds, environmentsFailed, loadData, clearSelection, toastError])
+    await runMassAction((id) => duplicateProfile(id), 'duplicated', 'Duplicate Failed')
+  }, [environmentsFailed, runMassAction, toastError])
 
-  const handleBulkDelete = useCallback((): void => {
+  // Mass delete asks first, naming each profile as it is stored now, also one the table does not show.
+  const [massDeleteNames, setMassDeleteNames] = useState<string[] | null>(null)
+
+  // Refuses over a failed environments read, as the single-row actions do.
+  const handleBulkDelete = useCallback(async (): Promise<void> => {
     if (environmentsFailed) {
       toastError(ENVIRONMENTS_UNAVAILABLE_TOAST, 'Profiles Not Deleted')
       return
     }
-    // selectedIds is guaranteed non-empty: bulk actions are only shown when items are selected
-    Promise.allSettled(selectedIds.map((id) => deleteProfile(id)))
-      .then((results) => {
-        const message = bulkFailureMessage(results, DELETED)
-        if (message !== null) throw new Error(message)
-        clearSelection()
-      })
-      .finally(loadData)
-      .catch((err: unknown) => {
-        toastError((err as Error).message, 'Delete Failed')
-      })
-  }, [selectedIds, environmentsFailed, loadData, clearSelection, toastError])
+    const reads = await Promise.allSettled(selectedIds.map((id) => fetchProfile(id)))
+    setMassDeleteNames(
+      reads.map((read, index) => (read.status === 'fulfilled' ? read.value.name : nameOf(selectedIds[index])))
+    )
+  }, [selectedIds, nameOf, environmentsFailed, toastError])
+
+  const cancelMassDelete = useCallback(() => setMassDeleteNames(null), [])
+
+  const confirmMassDelete = useCallback(
+    () => runMassAction(deleteProfile, 'deleted', 'Delete Failed'),
+    [runMassAction]
+  )
 
   return {
     exportDialogOpen,
@@ -175,5 +183,8 @@ export function useExportImport(
     handleImportComplete,
     handleBulkDuplicate,
     handleBulkDelete,
+    massDeleteNames,
+    cancelMassDelete,
+    confirmMassDelete,
   }
 }

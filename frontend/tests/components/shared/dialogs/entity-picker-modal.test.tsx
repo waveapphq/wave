@@ -810,14 +810,16 @@ describe('EntityPickerModal', () => {
     expect(screen.getByTestId('picker-tag-filter')).toHaveTextContent('Tags')
   })
 
-  it('falls back to the Never Run badge for a status it does not know', async () => {
-    const odd: PickerItem[] = [{ id: 't7', name: 'Odd Test', tags: [], status: 'queued' }]
-    renderModal({ fetchItems: vi.fn(async () => ({ items: odd, total: odd.length })) })
+  it.each([
+    ['running', 'Running'],
+    ['stopped', 'Stopped'],
+    ['skipped', 'Skipped'],
+  ])('shows a row whose last status is %s as %s (REQ-5.2.1.36)', async (status, label) => {
+    const rows: PickerItem[] = [{ id: 't7', name: 'Odd Test', tags: [], status }]
+    renderModal({ fetchItems: vi.fn(async () => ({ items: rows, total: rows.length })) })
+    expect(await screen.findByText('Odd Test')).toBeInTheDocument()
 
-    await waitFor(() => {
-      expect(screen.getByText('Odd Test')).toBeInTheDocument()
-    })
-    expect(screen.getByText('Never Run')).toBeInTheDocument()
+    expect(screen.getByText(label)).toBeInTheDocument()
   })
 
   it('offers no clear control until a tag is picked', async () => {

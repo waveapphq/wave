@@ -372,12 +372,12 @@ Steps:
 Validation:
 - Exactly eleven INFO start lines, one per block, each sourced to the block that
   wrote it (`{type} : {Name}`, every block carrying its own Name, EXEC-25),
-  reading `Running the script under {program} on the WAVE server` and,
-  for Shell Exec, `Running the command under {shell} on the WAVE server`.
+  reading `Running the script under {program} on the WAVE host` and,
+  for Shell Exec, `Running the command under {shell} on the WAVE host`.
 - The three planted body markers appear on no console line: a typed script's text
   and Shell Exec's command are never echoed by the start line.
 - The File-mode line names the file as written,
-  `Running testdata://scripts/sl-probe.sh under /bin/sh on the WAVE server`.
+  `Running testdata://scripts/sl-probe.sh under /bin/sh on the WAVE host`.
 - A Python block with an empty Interpreter row says `WAVE's own interpreter`.
 - A non-zero exit with a non-blank Stderr line fails with
   `Script exited with code {n}: {last non-blank Stderr line}`, trimmed and cut to

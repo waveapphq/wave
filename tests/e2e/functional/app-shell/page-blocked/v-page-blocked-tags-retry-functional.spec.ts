@@ -5,14 +5,18 @@ import { countApiFetches, failApiRoute, type ApiFailure } from '../../../helpers
 import {
   ENVIRONMENTS_LIST_ROUTE,
   ENVIRONMENT_TAGS_ROUTE,
+  REGRESSION_TAGS_ROUTE,
+  SUITE_TAGS_ROUTE,
   blockedCard,
   blockedTitle,
   expectNotBlocked,
   openBlockedDetails,
+  retryBlockedPage,
   startAtRoot,
 } from '../../../helpers/page-block'
 import { holdsFor } from '../../../helpers/workbench'
 import { ensureEnvironment } from '../../../helpers/config'
+import { deleteEntities, seedRegression, seedSuite, uniqueName } from '../../../helpers/tracked-run'
 
 const STALE_DETAIL = 'Tag index unavailable'
 const STALE_REQUEST_ID = 'pblk-tags-stale-0001'
@@ -98,4 +102,43 @@ test.describe('V-PAGE-BLOCKED-TAGS-RETRY: no stored reason survives a recovery',
     await expect(panel).not.toContainText(STALE_REQUEST_ID)
     expect(tagReads(), 'the recovery must re-run the tags read').toBe(2)
   })
+})
+
+test.describe('V-PAGE-BLOCKED-TAGS-RETRY: the tags of a Regression page and a Suite page', () => {
+  const made = { suites: [] as string[], regressions: [] as string[] }
+
+  test.afterAll(async ({ request }) => {
+    await deleteEntities(request, made)
+  })
+
+  for (const what of ['Suite', 'Regression'] as const) {
+    test(`a ${what} page whose tags fail blocks over the loaded page and recovers with Try Again`, async ({ page, request }) => {
+      const name = uniqueName(`PBLK tags ${what}`)
+      const suite = await seedSuite(request, what === 'Suite' ? name : uniqueName('PBLK tags member'), [])
+      made.suites.push(suite)
+      const id = what === 'Suite' ? suite : await seedRegression(request, name, [suite])
+      if (what === 'Regression') made.regressions.push(id)
+      let failing = true
+      await startAtRoot(page)
+      const route = what === 'Suite' ? SUITE_TAGS_ROUTE : REGRESSION_TAGS_ROUTE
+      await failApiRoute(page, route, () => (failing ? { detail: STALE_DETAIL, requestId: STALE_REQUEST_ID } : null))
+      const tagReads = countApiFetches(page, route)
+
+      await page.goto(`/${what.toLowerCase()}s/${id}`)
+      await expect(blockedCard(page), 'the page blocks').toBeVisible({ timeout: 20000 })
+      await expect(blockedTitle(page)).toHaveText('Could not load tags')
+      await expect(page.getByTestId(`${what.toLowerCase()}-detail-page`), 'over the loaded page').toContainText(name)
+      const panel = await openBlockedDetails(page)
+      await expect(panel).toContainText(STALE_DETAIL)
+      await expect(panel).toContainText(STALE_REQUEST_ID)
+
+      failing = false
+      const before = tagReads()
+      await retryBlockedPage(page)
+      await expectNotBlocked(page)
+      expect(tagReads(), 'Try Again reads the tags again').toBe(before + 1)
+      await page.getByTestId('edit-details-btn').click()
+      await expect(page.getByRole('dialog', { name: `Edit ${what} Details`, exact: true })).toBeVisible()
+    })
+  }
 })

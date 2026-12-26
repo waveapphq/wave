@@ -13,6 +13,7 @@
  *    and MCP Server; expanding it shows SSH Hosts, Certificates and Proxy indented behind a left
  *    rule. Proxy is a group of its own (chevron, no icon): a click opens no page and shows Setup
  *    and Blocks, indented once more behind their own left rule; a second click hides them.
+ *    Every page entry is a link and every group header a button.
  *    SSH Hosts lands on /settings/network/ssh-hosts and is marked active (blue).
  * 2. Header "Host Key Policy" with Cancel and Save (save icon), both disabled and faded while
  *    clean. The Host Key Policy group shows the exact NET-2 labels (14px, normal weight) and help
@@ -508,9 +509,12 @@ test.describe('V-NET-01: Settings > Network > SSH Hosts', () => {
       await expect(network).toHaveAttribute('aria-expanded', 'true')
 
       const pages = nav.getByRole('group', { name: 'Network', exact: true })
-      await expect(pages.getByRole('button')).toHaveText(['SSH Hosts', 'Certificates', 'Proxy'])
+      const entries = pages.getByRole('link').or(pages.getByRole('button'))
+      await expect(entries).toHaveText(['SSH Hosts', 'Certificates', 'Proxy'])
+      await expect(pages.getByRole('link'), 'each page entry is a link').toHaveText(['SSH Hosts', 'Certificates'])
+      await expect(pages.getByRole('button'), 'the Proxy group header stays a button').toHaveText(['Proxy'])
       await expect(pages, 'children hang off a left rule').toHaveCSS('border-left-width', '1px')
-      const sshHosts = pages.getByRole('button', { name: 'SSH Hosts', exact: true })
+      const sshHosts = pages.getByRole('link', { name: 'SSH Hosts', exact: true })
       expect((await boxOf(sshHosts)).x, 'children are indented').toBeGreaterThan((await boxOf(network)).x)
 
       const proxy = pages.getByRole('button', { name: 'Proxy', exact: true })
@@ -521,17 +525,17 @@ test.describe('V-NET-01: Settings > Network > SSH Hosts', () => {
       await expect(proxy).toHaveAttribute('aria-expanded', 'true')
       await expect(page, 'opening the Proxy group opens no page').toHaveURL(/\/settings$/)
       const proxyPages = pages.getByRole('group', { name: 'Proxy', exact: true })
-      await expect(proxyPages.getByRole('button')).toHaveText(['Setup', 'Blocks'])
+      await expect(proxyPages.getByRole('link')).toHaveText(['Setup', 'Blocks'])
       await expect(proxyPages, 'the Proxy pages hang off their own left rule').toHaveCSS('border-left-width', '1px')
       expect(
-        (await boxOf(proxyPages.getByRole('button', { name: 'Setup', exact: true }))).x,
+        (await boxOf(proxyPages.getByRole('link', { name: 'Setup', exact: true }))).x,
         'the Proxy pages are indented once more',
       ).toBeGreaterThan((await boxOf(proxy)).x)
-      await expect(pages.getByRole('button')).toHaveText(['SSH Hosts', 'Certificates', 'Proxy', 'Setup', 'Blocks'])
+      await expect(entries).toHaveText(['SSH Hosts', 'Certificates', 'Proxy', 'Setup', 'Blocks'])
       await expect(nav.locator('[aria-current="page"]'), 'General stays the active page').toHaveText(['General'])
       await proxy.click()
       await expect(proxy).toHaveAttribute('aria-expanded', 'false')
-      await expect(pages.getByRole('button')).toHaveText(['SSH Hosts', 'Certificates', 'Proxy'])
+      await expect(entries).toHaveText(['SSH Hosts', 'Certificates', 'Proxy'])
 
       await sshHosts.click()
       await expect(page).toHaveURL(/\/settings\/network\/ssh-hosts$/)

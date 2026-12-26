@@ -7,7 +7,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { AlertCircle, Clock, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -45,7 +45,6 @@ function ErrorCard({
   executionId: string
   onRetry: () => void
 }>): ReactNode {
-  const navigate = useNavigate()
   if (error.kind === 'execution-running') {
     return (
       <StateCard>
@@ -55,11 +54,11 @@ function ErrorCard({
         <div className="text-base font-semibold">Execution still in progress</div>
         <p className="text-sm text-muted-foreground">{error.message}</p>
         <div className="flex gap-2">
-          <Button variant="default" size="sm" onClick={() => { void navigate(`/executions/${executionId}`) }}>
-            View Execution
+          <Button variant="default" size="sm" asChild>
+            <Link to={`/executions/${executionId}`}>View Execution</Link>
           </Button>
-          <Button variant="outline" size="sm" onClick={() => { void navigate('/reports') }}>
-            Back to Reports
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/reports">Back to Reports</Link>
           </Button>
         </div>
       </StateCard>
@@ -75,20 +74,16 @@ function ErrorCard({
       <p className="text-sm text-muted-foreground">{error.message}</p>
       <div className="flex gap-2">
         {permanent ? (
-          <Button variant="default" size="sm" onClick={() => { void navigate('/reports') }}>
-            Back to Reports
+          <Button variant="default" size="sm" asChild>
+            <Link to="/reports">Back to Reports</Link>
           </Button>
         ) : (
           <>
             <Button variant="default" size="sm" onClick={onRetry}>
               Try Again
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => { void navigate(`/executions/${executionId}`) }}
-            >
-              View Execution
+            <Button variant="outline" size="sm" asChild>
+              <Link to={`/executions/${executionId}`}>View Execution</Link>
             </Button>
           </>
         )}

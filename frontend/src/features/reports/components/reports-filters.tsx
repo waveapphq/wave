@@ -11,6 +11,7 @@ import { useMemo } from 'react'
 import { type Column, type FilterField } from '@/components/shared/filters/entity-filters'
 import { EntityFilterWrapper } from '@/components/shared/filters/entity-filter-wrapper'
 import {
+  ENDED_STATUS_OPTIONS,
   buildStatusField,
   buildTypeField,
   buildUserField,
@@ -37,12 +38,6 @@ export interface ReportsFiltersProps {
   disabled?: boolean
 }
 
-const STATUS_OPTIONS = [
-  { value: 'passed', label: 'Passed' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'stopped', label: 'Stopped' },
-]
-
 const ALL_TIME: DateRangeValue = { kind: 'all-time' }
 
 export const DEFAULT_REPORTS_FILTERS: Required<ReportsFilters> = {
@@ -65,7 +60,7 @@ export function ReportsFilters({
 
   const fields = useMemo(
     (): FilterField[] => [
-      buildStatusField(STATUS_OPTIONS, filters.status),
+      buildStatusField(ENDED_STATUS_OPTIONS, filters.status),
       buildTypeField(filters.type),
       buildUserField(userOptions, filters.user),
     ],

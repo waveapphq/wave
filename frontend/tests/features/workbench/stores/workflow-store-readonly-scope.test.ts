@@ -596,3 +596,41 @@ describe('Workflow Store - undo/redo gating', () => {
     expect(useWorkflowStore.getState().historyIndex).toBe(0)
   })
 })
+
+describe('Workflow Store - the view of a deleted Function (REQ-5.2.1.6)', () => {
+  const root = (missingVersion: boolean) => ({
+    id: 'view-root',
+    type: 'workflowNode',
+    position: { x: 0, y: 0 },
+    data: {
+      label: 'Function',
+      elementType: 'function',
+      nodeType: 'function',
+      functionLifecycle: 'shared',
+      functionId: 'fn-1',
+      functionVersion: '1.0.0',
+      missingVersion,
+    },
+  })
+
+  beforeEach(() => {
+    useWorkflowStore.getState().reset()
+  })
+
+  it('is read-only at its top level', () => {
+    const store = useWorkflowStore.getState()
+    store.enterFunctionView({ functionId: 'fn-1', version: '1.0.0', editable: false })
+    store.setNodes([root(true)] as never, { skipDirty: true })
+    expect(useWorkflowStore.getState().drillPath).toEqual([])
+
+    expect(useWorkflowStore.getState().isCurrentScopeReadOnly()).toBe(true)
+  })
+
+  it('a Test that holds a Block of a deleted Function stays editable', () => {
+    const store = useWorkflowStore.getState()
+    store.setEditingTest('test-1', 'Checkout')
+    store.setNodes([root(true)] as never, { skipDirty: true })
+
+    expect(useWorkflowStore.getState().isCurrentScopeReadOnly()).toBe(false)
+  })
+})

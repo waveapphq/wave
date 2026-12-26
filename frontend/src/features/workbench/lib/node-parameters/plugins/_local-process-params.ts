@@ -1,5 +1,5 @@
 /**
- * Shared parameter definitions for the blocks that run a process on the WAVE server.
+ * Shared parameter definitions for the blocks that run a process on the WAVE host.
  */
 
 import { VARIABLE_NAME_RULE_MESSAGE } from '@/lib/field-constraints'
@@ -70,7 +70,7 @@ export function localProcessEnvInput(
 
 export function localProcessExecutionInputs(noun: LocalProcessNoun): InputParam[] {
   return [
-    param('working_dir', 'Working Directory', 'string', false, `Where the ${noun} starts: testdata://, artifact:// or an absolute or relative path on the WAVE server. The folder must exist. Empty starts in the system temp folder of the machine the ${noun} runs on.`, {
+    param('working_dir', 'Working Directory', 'string', false, `Where the ${noun} starts: testdata://, artifact:// or an absolute or relative path on the WAVE host. The folder must exist. Empty starts in the system temp folder of the machine the ${noun} runs on.`, {
       placeholder: 'System temp folder',
       fileReference: 'folder',
       allowedFormats: ['plain'],

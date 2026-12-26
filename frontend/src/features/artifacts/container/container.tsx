@@ -6,7 +6,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
 import type { RowSelectionState } from '@tanstack/react-table'
 import { ArtifactsListPage } from '@/features/artifacts/page'
 import {
@@ -14,21 +13,19 @@ import {
   fetchExecutionArtifactSummaries,
 } from '@/features/artifacts/api/artifacts'
 import { downloadExecutionZip } from '@/features/artifacts/api/download'
-import {
-  DEFAULT_ARTIFACTS_FILTERS,
-  type ArtifactsFilters,
-} from '@/features/artifacts/components/artifacts-filters'
+import type { ArtifactsFilters } from '@/features/artifacts/components/artifacts-filters'
 import { bulkFailureMessage } from '@/lib/bulk-failure'
 import type { ExecutionArtifactSummary } from '@/features/artifacts/api/types'
 import { useDataTable } from '@/hooks/use-data-table'
+import { useUrlListFilters, type FilterKinds } from '@/hooks/use-url-list-filters'
 import { useToast } from '@/components/ui/toast'
 
 const VISIBLE_COLUMNS = ['execution', 'type', 'status', 'finishedAt', 'artifacts', 'size']
+const FILTER_KINDS: FilterKinds<ArtifactsFilters> = { search: 'text', status: 'list', type: 'list' }
 const DOWNLOAD_FAILED = 'Download Failed'
 const DELETE_FAILED = 'Delete Failed'
 
 export function ArtifactsListContainer(): ReactNode {
-  const navigate = useNavigate()
   const { error: toastError } = useToast()
 
   const {
@@ -49,10 +46,15 @@ export function ArtifactsListContainer(): ReactNode {
     defaultSorting: [{ id: 'finishedAt', desc: true }],
   })
 
+  const { filters, handleFilterChange } = useUrlListFilters<ArtifactsFilters>({
+    kinds: FILTER_KINDS,
+    pageSize: pageInfo.pageSize,
+    setPageInfo,
+  })
+
   const [rows, setRows] = useState<ExecutionArtifactSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [filters, setFilters] = useState<ArtifactsFilters>(DEFAULT_ARTIFACTS_FILTERS)
   const [selectionModeActive, setSelectionModeActive] = useState(false)
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [totalSizeBytes, setTotalSizeBytes] = useState(0)
@@ -97,21 +99,6 @@ export function ArtifactsListContainer(): ReactNode {
   useEffect(() => {
     loadData()
   }, [loadData])
-
-  const handleFilterChange = useCallback(
-    (next: ArtifactsFilters) => {
-      setFilters(next)
-      setPageInfo((prev) => ({ ...prev, currentPage: 1 }))
-    },
-    [setPageInfo],
-  )
-
-  const handleOpenExecution = useCallback(
-    (execution: ExecutionArtifactSummary) => {
-      void navigate(`/artifacts/${execution.execution_id}`)
-    },
-    [navigate],
-  )
 
   const handleDownloadZip = useCallback(
     (execution?: ExecutionArtifactSummary): void => {
@@ -183,7 +170,6 @@ export function ArtifactsListContainer(): ReactNode {
       selectedCount={Object.keys(rowSelection).length}
       onEnterSelectionMode={enterSelectionMode}
       onExitSelectionMode={exitSelectionMode}
-      onOpenExecution={handleOpenExecution}
       onDownloadZip={handleDownloadZip}
       onDeleteSelected={handleDelete}
       onFilterChange={handleFilterChange}

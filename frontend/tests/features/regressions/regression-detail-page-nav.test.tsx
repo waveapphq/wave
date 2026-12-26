@@ -14,7 +14,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider, useLocation, useParams } from 'react-router-dom'
 import { ToastProvider } from '@/components/ui/toast'
 import type { RegressionDetail, RegressionSuiteEntry } from '@/features/regressions/api/types'
 
@@ -97,14 +97,16 @@ function LocationProbe() {
 }
 
 function renderWithRoute() {
+  const router = createMemoryRouter(
+    [
+      { path: '/regressions/:regressionId', element: <RegressionDetailPage /> },
+      { path: '/suites/:suiteId', element: <LocationProbe /> },
+    ],
+    { initialEntries: ['/regressions/reg-1'] },
+  )
   return render(
     <ToastProvider>
-      <MemoryRouter initialEntries={['/regressions/reg-1']}>
-        <Routes>
-          <Route path="/regressions/:regressionId" element={<RegressionDetailPage />} />
-          <Route path="/suites/:suiteId" element={<LocationProbe />} />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </ToastProvider>,
   )
 }

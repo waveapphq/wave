@@ -88,7 +88,7 @@ services from them, which also wipes what the old containers held at run time.
 | HL-10 | `v-helm-impersonation.spec.ts` | Impersonate User makes the cluster refuse in its own words, and nothing is left behind |
 | HL-11 | `v-helm-mcp.spec.ts` | A recipe authored through the live MCP endpoint compiles to the same Test a person would build, and that Test really installs the chart |
 | HL-12 | `v-helm-secrets.spec.ts` | A Repository Password never appears in cleartext in the console, the stream, the report, either export or the store |
-| HL-14 | `v-helm-host.spec.ts` | Which helm a Block runs on the WAVE server: PATH by default, an explicit path executed as given, and the local missing-helm message, which names no host |
+| HL-14 | `v-helm-host.spec.ts` | Which helm a Block runs on the WAVE host: PATH by default, an explicit path executed as given, and the local missing-helm message, which names no host |
 | HL-15 | `v-helm-oci.spec.ts` | A chart in an OCI registry: the Block's own Repository Username and Password with the lab CA deploy it and Helm Status reads it back; with no login the install is Forbidden in helm's own words, also while a login for that registry is stored on the WAVE host |
 | FIELD-13 | `v-field-helm-set-null-functional.spec.ts` | A null `set` entry (literal null or an expression giving None) is passed as `key=null`: the release's user values hold `marker: null`, the chart default `chart-default` is gone from the manifest and the Deployment's pod template, and `replicaCount` beside it still applies; a control install without the null keeps the default |
 

@@ -139,7 +139,6 @@ function renderExecutionsPage(props: Partial<ExecutionsPageProps> = {}) {
     selectedIds: [],
     rowSelection: {},
     onRowSelectionChange: vi.fn(),
-    onViewExecution: vi.fn(),
     onRerunExecution: vi.fn(),
     onStopExecution: vi.fn(),
     onDeleteExecution: vi.fn(),
@@ -323,16 +322,11 @@ describe('ExecutionsPage', () => {
       expect(within(rows[1]).queryByTestId('row-action-delete')).not.toBeInTheDocument()
     })
 
-    it('calls onViewExecution when View button is clicked', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleViewExecution = vi.fn()
-
-      renderExecutionsPage({ onViewExecution: handleViewExecution })
+    it('View is a link to the execution (REQ-5.2.1.5)', () => {
+      renderExecutionsPage()
       const firstRow = screen.getAllByTestId('execution-row')[0]
-      await user.click(within(firstRow).getByTestId('row-action-view'))
 
-      expect(handleViewExecution).toHaveBeenCalledWith('exec-1')
+      expect(within(firstRow).getByTestId('row-action-view')).toHaveAttribute('href', '/executions/history/exec-1')
     })
 
     it('calls onRerunExecution when Re-run button is clicked on a terminal execution', async () => {
@@ -805,7 +799,6 @@ describe('ExecutionsPage', () => {
             selectedIds={[]}
             rowSelection={{}}
             onRowSelectionChange={vi.fn()}
-            onViewExecution={vi.fn()}
             onRerunExecution={vi.fn()}
             onStopExecution={vi.fn()}
             onDeleteExecution={vi.fn()}
@@ -852,17 +845,11 @@ describe('ExecutionsPage', () => {
   })
 
   describe('Table Sorting and Row Interaction', () => {
-    it('calls onViewExecution when row is clicked', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleViewExecution = vi.fn()
-
-      renderExecutionsPage({ onViewExecution: handleViewExecution })
+    it('the name is a link to the execution (REQ-5.2.1.5)', () => {
+      renderExecutionsPage()
       const firstRow = screen.getAllByTestId('execution-row')[0]
 
-      await user.click(within(firstRow).getByTestId('execution-name'))
-
-      expect(handleViewExecution).toHaveBeenCalledWith('exec-1')
+      expect(within(firstRow).getByTestId('execution-name')).toHaveAttribute('href', '/executions/history/exec-1')
     })
 
     it('calls onColumnToggle when column visibility is changed', async () => {

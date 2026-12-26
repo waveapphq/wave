@@ -6,6 +6,7 @@ import { randomUUID } from 'crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, STORAGE_BASE_PATH } from '../../../helpers/config'
 import { createValidTest, logNode, startEdge } from '../../../helpers/fn-seed'
+import { toastsOfKind } from '../../../helpers/toasts'
 
 // --- the three surfaces ----------------------------------------------------
 
@@ -272,7 +273,7 @@ test('Opening a Profile whose file was deleted by hand says not found', async ({
   await profileRow.locator('[data-testid="action-edit"]').click()
 
   await expect(
-    page.locator('[data-testid="error-state-description"]'),
+    toastsOfKind(page, 'error').filter({ hasText: 'Profile Not Opened' }),
     'the read must report the profile as not found',
   ).toContainText(`Profile with ID '${profileId}' not found`)
   await expect(

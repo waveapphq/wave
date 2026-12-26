@@ -123,27 +123,3 @@ const TERMINAL_STATUSES = new Set(['passed', 'failed', 'stopped', 'skipped'])
 export function isTerminalStatus(status: string): boolean {
   return TERMINAL_STATUSES.has(status)
 }
-
-/**
- * Build URLSearchParams from a filters object, resetting to page 1.
- *
- * String values are set directly when truthy.
- * Array values are joined with commas when non-empty.
- * Always appends page=1 and the given pageSize.
- */
-export function buildFilterParams(
-  filters: object,
-  pageSize: number,
-): URLSearchParams {
-  const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(filters)) {
-    if (Array.isArray(value)) {
-      if (value.length > 0) params.set(key, value.join(','))
-    } else if (typeof value === 'string' && value) {
-      params.set(key, value)
-    }
-  }
-  params.set('page', '1')
-  params.set('pageSize', pageSize.toString())
-  return params
-}

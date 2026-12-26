@@ -9,7 +9,7 @@
  * Module: frontend/src/features/reports/detail/report-generation-state.tsx
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -17,13 +17,6 @@ import {
   ReportGenerationState,
   type ReportGenerationStateProps,
 } from '@/features/reports/detail/report-generation-state'
-
-const navigateMock = vi.fn()
-
-vi.mock('react-router-dom', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-router-dom')>()
-  return { ...actual, useNavigate: () => navigateMock }
-})
 
 function renderState(props: Partial<ReportGenerationStateProps> = {}) {
   const defaultProps: ReportGenerationStateProps = {
@@ -43,10 +36,6 @@ function renderState(props: Partial<ReportGenerationStateProps> = {}) {
     ),
   }
 }
-
-beforeEach(() => {
-  navigateMock.mockClear()
-})
 
 describe('ReportGenerationState - generating', () => {
   it('renders the generating card with a polite live headline', () => {
@@ -115,8 +104,7 @@ describe('ReportGenerationState - failed', () => {
     await user.click(screen.getByRole('button', { name: /try again/i }))
     expect(onRetry).toHaveBeenCalledTimes(1)
 
-    await user.click(screen.getByRole('button', { name: /view execution/i }))
-    expect(navigateMock).toHaveBeenCalledWith('/executions/exec-1')
+    expect(screen.getByRole('link', { name: /view execution/i })).toHaveAttribute('href', '/executions/exec-1')
   })
 
   it('renders job-lost and request-failed kinds as the failure card with Try Again', () => {
@@ -128,8 +116,7 @@ describe('ReportGenerationState - failed', () => {
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
   })
 
-  it('omits Try Again for the permanent no-artifacts failure and offers Back to Reports', async () => {
-    const user = userEvent.setup()
+  it('omits Try Again for the permanent no-artifacts failure and offers Back to Reports', () => {
     renderState({
       error: { kind: 'no-artifacts', message: "Execution 'exec-1' has no artifact directory" },
     })
@@ -138,8 +125,7 @@ describe('ReportGenerationState - failed', () => {
     expect(card).toHaveTextContent("Execution 'exec-1' has no artifact directory")
     expect(screen.queryByRole('button', { name: /try again/i })).toBeNull()
 
-    await user.click(screen.getByRole('button', { name: /back to reports/i }))
-    expect(navigateMock).toHaveBeenCalledWith('/reports')
+    expect(screen.getByRole('link', { name: /back to reports/i })).toHaveAttribute('href', '/reports')
   })
 })
 
@@ -159,14 +145,11 @@ describe('ReportGenerationState - execution still running', () => {
     expect(screen.queryByRole('button', { name: /try again/i })).toBeNull()
   })
 
-  it('offers View Execution and Back to Reports', async () => {
-    const user = userEvent.setup()
+  it('offers View Execution and Back to Reports', () => {
     renderState({ error: runningError })
 
-    await user.click(screen.getByRole('button', { name: /view execution/i }))
-    expect(navigateMock).toHaveBeenCalledWith('/executions/exec-1')
+    expect(screen.getByRole('link', { name: /view execution/i })).toHaveAttribute('href', '/executions/exec-1')
 
-    await user.click(screen.getByRole('button', { name: /back to reports/i }))
-    expect(navigateMock).toHaveBeenCalledWith('/reports')
+    expect(screen.getByRole('link', { name: /back to reports/i })).toHaveAttribute('href', '/reports')
   })
 })

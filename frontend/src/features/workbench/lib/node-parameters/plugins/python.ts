@@ -49,7 +49,7 @@ export const groups: Record<string, GroupMeta> = {
 
 export const inputs: InputParam[] = [
   // --- Script ---
-  param('script_type', 'Script Type', 'string', false, 'Source runs the script typed here. File runs a script file from Test Data, Artifacts or the WAVE server.', {
+  param('script_type', 'Script Type', 'string', false, 'Source runs the script typed here. File runs a script file from Test Data, Artifacts or the WAVE host.', {
     enumValues: ['source', 'file'],
     enumLabels: { source: 'Source', file: 'File' },
     defaultValue: 'source',

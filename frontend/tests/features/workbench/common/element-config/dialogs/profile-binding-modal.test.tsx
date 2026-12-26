@@ -113,6 +113,22 @@ describe('ProfileBindingModal', () => {
       expect(screen.getByRole('button', { name: 'Remove Production API' })).toBeInTheDocument()
       expect(within(screen.getByTestId('bound-profile-gone')).getByText('Retired DB')).toBeInTheDocument()
     })
+
+    it('names each alias field after the profile name shown beside it (REQ-5.2.1.6)', async () => {
+      const bindings: ProfileBinding[] = [
+        { profileId: 'p1', profileName: 'Old API Name', profileType: 'http', alias: 'api' },
+        { profileId: 'gone', profileName: 'Retired DB', profileType: 'database', alias: 'old_db' },
+      ]
+      const { ProfileBindingModal } = await import(
+        '@/features/workbench/common/element-config/dialogs/profile-binding-modal'
+      )
+      render(<ProfileBindingModal isOpen={true} onClose={vi.fn()} bindings={bindings} onDone={vi.fn()} />)
+      await waitForLoad()
+      await within(screen.getByTestId('bound-profile-p1')).findByText('Production API')
+
+      expect(screen.getByRole('textbox', { name: 'Alias of Production API' })).toHaveValue('api')
+      expect(screen.getByRole('textbox', { name: 'Alias of Retired DB' })).toHaveValue('old_db')
+    })
   })
 
   describe('Rendering', () => {
@@ -189,6 +205,32 @@ describe('ProfileBindingModal', () => {
       expect(screen.getByTestId('alias-input-p1')).toHaveValue('api')
 
       await waitForLoad()
+    })
+
+    it.each([
+      ['none bound', []],
+      [
+        'one bound',
+        [{ profileId: 'p1', profileName: 'Production API', profileType: 'http', alias: 'api', fields: [] }],
+      ],
+    ])('shows Add Profile first, then a divider, then Bound Profiles, with %s', async (_case, bindings) => {
+      const { ProfileBindingModal } = await import(
+        '@/features/workbench/common/element-config/dialogs/profile-binding-modal'
+      )
+      render(<ProfileBindingModal isOpen={true} onClose={vi.fn()} bindings={bindings} onDone={vi.fn()} />)
+      await waitForLoad()
+
+      const add = screen.getByRole('heading', { name: 'Add Profile' })
+      const bound = screen.getByRole('heading', { name: 'Bound Profiles' })
+      expect(add.compareDocumentPosition(bound) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      const divider = Array.from(
+        document.querySelectorAll('hr, [role="separator"], [data-orientation="horizontal"][role="none"]'),
+      ).find(
+        (line) =>
+          add.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING &&
+          line.compareDocumentPosition(bound) & Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+      expect(divider).toBeDefined()
     })
 
     it('shows empty state when no profiles are bound', async () => {
@@ -361,6 +403,16 @@ describe('ProfileBindingModal', () => {
       expect(
         screen.queryByTestId('available-profile-p3')
       ).not.toBeInTheDocument()
+    })
+
+    it('names the search field "Search profiles" (REQ-5.2.1.6)', async () => {
+      const { ProfileBindingModal } = await import(
+        '@/features/workbench/common/element-config/dialogs/profile-binding-modal'
+      )
+      render(<ProfileBindingModal isOpen={true} onClose={vi.fn()} bindings={[]} onDone={vi.fn()} />)
+      await waitForLoad()
+
+      expect(screen.getByTestId('profile-search')).toHaveAccessibleName('Search profiles')
     })
 
     it('shows empty message when all profiles are bound', async () => {
@@ -924,6 +976,17 @@ describe('ProfileBindingModal', () => {
           screen.getByText('Failed to load profiles')
         ).toBeInTheDocument()
       })
+    })
+
+    it('announces a failed profile load as an alert (REQ-5.2.1.6)', async () => {
+      mockFetchProfiles.mockRejectedValue(new Error('Network error'))
+      const { ProfileBindingModal } = await import(
+        '@/features/workbench/common/element-config/dialogs/profile-binding-modal'
+      )
+      render(<ProfileBindingModal isOpen={true} onClose={vi.fn()} bindings={[]} onDone={vi.fn()} />)
+      await waitForLoad()
+
+      expect(screen.getByRole('alert')).toHaveTextContent(/^Failed to load profiles$/)
     })
 
     it('returns empty fields for profile with no config or environment data', async () => {

@@ -535,7 +535,12 @@ def _build_suite_with_tests(suite: dict[str, Any], test_service: Any) -> dict[st
     return {
         "id": suite["id"],
         "name": suite.get("name", ""),
+        "description": suite.get("description", ""),
         "tags": list(suite.get("tags") or []),
+        "status": suite.get("status", "never_run"),
+        "last_run": suite.get("last_run"),
+        "created_at": suite.get("created_at", ""),
+        "updated_at": suite.get("updated_at", ""),
         "tests": _get_suite_tests(suite, test_service),
     }
 

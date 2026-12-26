@@ -6,7 +6,7 @@
  *
  * Pass Criteria:
  * 1. Navigating to unknown route shows 404 status code
- * 2. "Page Not Found" heading visible
+ * 2. "Page Not Found" heading visible, in the color every heading has
  * 3. Attempted path displayed in monospace style
  * 4. "Go to Dashboard" link and "Go Back" button visible
  * 5. "Go to Dashboard" navigates to /dashboard
@@ -26,6 +26,17 @@ test.describe('V-NOT-FOUND-01: 404 Not Found Page', () => {
 
     // Attempted path displayed
     await expect(page.getByText('/this-route-does-not-exist')).toBeVisible()
+
+    // The heading reads on the page's background like any other heading
+    const textColor = await page.locator('body').evaluate((body) => {
+      const probe = document.createElement('span')
+      probe.style.color = 'var(--color-text-primary)'
+      body.append(probe)
+      const { color } = getComputedStyle(probe)
+      probe.remove()
+      return color
+    })
+    await expect(page.getByRole('heading', { name: 'Page Not Found' })).toHaveCSS('color', textColor)
   })
 
   test('V-NOT-FOUND-01-S2: navigation buttons visible', async ({ page }) => {

@@ -124,8 +124,7 @@ describe('validateLoopTarget', () => {
       const result = validateLoopTarget('break-1', '', nodes, edges)
 
       expect(result.valid).toBe(false)
-      expect(result.error).toBeDefined()
-      expect(result.error!.length).toBeGreaterThan(0)
+      expect(result.error).toBe('Choose the loop this Block acts on.')
     })
 
     it('fails when target_loop is undefined', () => {
@@ -140,7 +139,7 @@ describe('validateLoopTarget', () => {
       const result = validateLoopTarget('break-1', undefined as unknown as string, nodes, edges)
 
       expect(result.valid).toBe(false)
-      expect(result.error).toBeDefined()
+      expect(result.error).toBe('Choose the loop this Block acts on.')
     })
   })
 
@@ -161,7 +160,7 @@ describe('validateLoopTarget', () => {
       const result = validateLoopTarget('break-1', 'nonexistent-node', nodes, edges)
 
       expect(result.valid).toBe(false)
-      expect(result.error).toBeDefined()
+      expect(result.error).toBe('This Block is not inside the chosen loop.')
     })
   })
 
@@ -187,7 +186,7 @@ describe('validateLoopTarget', () => {
       const result = validateLoopTarget('break-1', 'for-1', nodes, edges)
 
       expect(result.valid).toBe(false)
-      expect(result.error).toBeDefined()
+      expect(result.error).toBe('This Block is not inside the chosen loop.')
     })
 
     it('fails when target exists but is not a loop type', () => {
@@ -202,7 +201,7 @@ describe('validateLoopTarget', () => {
       const result = validateLoopTarget('break-1', 'if-1', nodes, edges)
 
       expect(result.valid).toBe(false)
-      expect(result.error).toBeDefined()
+      expect(result.error).toBe('This Block is not inside a loop.')
     })
   })
 
@@ -224,7 +223,7 @@ describe('validateLoopTarget', () => {
       const result = validateLoopTarget('break-1', 'some-target', nodes, edges)
 
       expect(result.valid).toBe(false)
-      expect(result.error).toBe('Block is not inside any loop')
+      expect(result.error).toBe('This Block is not inside a loop.')
     })
   })
 

@@ -11,6 +11,7 @@
  */
 
 import { useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Settings,
   Globe,
@@ -47,7 +48,8 @@ export type SettingsSection =
 
 export interface SettingsNavProps {
   activeSection: SettingsSection
-  onSectionChange: (section: SettingsSection) => void
+  /** The address of a page; the group headers have none. */
+  hrefFor: (section: SettingsSection) => string
   className?: string
 }
 
@@ -112,23 +114,22 @@ interface NavItemProps {
   id: SettingsSection
   label: string
   active: boolean
-  onSelect: (section: SettingsSection) => void
+  href: string
   children?: React.ReactNode
 }
 
-function NavItem({ id, label, active, onSelect, children }: Readonly<NavItemProps>) {
+function NavItem({ id, label, active, href, children }: Readonly<NavItemProps>) {
   return (
-    <button
-      type="button"
+    <Link
+      to={href}
       data-testid={`settings-nav-${id}`}
-      onClick={() => onSelect(id)}
       className={cn(ITEM_CLASS, !active && IDLE_CLASS)}
       style={active ? ACTIVE_STYLE : undefined}
       aria-current={active ? 'page' : undefined}
     >
       {children}
       {label}
-    </button>
+    </Link>
   )
 }
 
@@ -172,7 +173,7 @@ function NavGroup({ label, icon, active, choice, onToggle, children }: Readonly<
 function renderPages(
   pages: PageConfig[],
   activeSection: SettingsSection,
-  onSectionChange: (section: SettingsSection) => void,
+  hrefFor: (section: SettingsSection) => string,
 ) {
   return pages.map(({ id, label }) => (
     <NavItem
@@ -180,17 +181,17 @@ function renderPages(
       id={id}
       label={label}
       active={activeSection === id}
-      onSelect={onSectionChange}
+      href={hrefFor(id)}
     />
   ))
 }
 
 interface PageGroupProps {
   activeSection: SettingsSection
-  onSectionChange: (section: SettingsSection) => void
+  hrefFor: (section: SettingsSection) => string
 }
 
-function ProxyGroup({ activeSection, onSectionChange }: Readonly<PageGroupProps>) {
+function ProxyGroup({ activeSection, hrefFor }: Readonly<PageGroupProps>) {
   const choice = useSettingsNavStore((state) => state.proxyExpanded)
   const setExpanded = useSettingsNavStore((state) => state.setProxyExpanded)
 
@@ -201,12 +202,12 @@ function ProxyGroup({ activeSection, onSectionChange }: Readonly<PageGroupProps>
       choice={choice}
       onToggle={setExpanded}
     >
-      {renderPages(proxyPages, activeSection, onSectionChange)}
+      {renderPages(proxyPages, activeSection, hrefFor)}
     </NavGroup>
   )
 }
 
-function NetworkGroup({ activeSection, onSectionChange }: Readonly<PageGroupProps>) {
+function NetworkGroup({ activeSection, hrefFor }: Readonly<PageGroupProps>) {
   const choice = useSettingsNavStore((state) => state.networkExpanded)
   const setExpanded = useSettingsNavStore((state) => state.setNetworkExpanded)
 
@@ -218,8 +219,8 @@ function NetworkGroup({ activeSection, onSectionChange }: Readonly<PageGroupProp
       choice={choice}
       onToggle={setExpanded}
     >
-      {renderPages(networkPages, activeSection, onSectionChange)}
-      <ProxyGroup activeSection={activeSection} onSectionChange={onSectionChange} />
+      {renderPages(networkPages, activeSection, hrefFor)}
+      <ProxyGroup activeSection={activeSection} hrefFor={hrefFor} />
     </NavGroup>
   )
 }
@@ -227,7 +228,7 @@ function NetworkGroup({ activeSection, onSectionChange }: Readonly<PageGroupProp
 function renderSections(
   sections: SectionConfig[],
   activeSection: SettingsSection,
-  onSectionChange: (section: SettingsSection) => void,
+  hrefFor: (section: SettingsSection) => string,
 ) {
   return sections.map(({ id, label, icon: Icon, iconTestId }) => (
     <NavItem
@@ -235,22 +236,22 @@ function renderSections(
       id={id}
       label={label}
       active={activeSection === id}
-      onSelect={onSectionChange}
+      href={hrefFor(id)}
     >
       <Icon className="h-4 w-4" data-testid={iconTestId} />
     </NavItem>
   ))
 }
 
-export function SettingsNav({ activeSection, onSectionChange, className }: Readonly<SettingsNavProps>) {
+export function SettingsNav({ activeSection, hrefFor, className }: Readonly<SettingsNavProps>) {
   return (
     <div
       data-testid="settings-sections"
       className={cn('flex flex-col gap-1', className)}
     >
-      {renderSections(sectionsBeforeNetwork, activeSection, onSectionChange)}
-      <NetworkGroup activeSection={activeSection} onSectionChange={onSectionChange} />
-      {renderSections(sectionsAfterNetwork, activeSection, onSectionChange)}
+      {renderSections(sectionsBeforeNetwork, activeSection, hrefFor)}
+      <NetworkGroup activeSection={activeSection} hrefFor={hrefFor} />
+      {renderSections(sectionsAfterNetwork, activeSection, hrefFor)}
     </div>
   )
 }

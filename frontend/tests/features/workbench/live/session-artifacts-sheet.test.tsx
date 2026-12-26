@@ -201,7 +201,7 @@ describe('SessionArtifactsSheet - empty state', () => {
 
     expect(screen.getByText('No artifacts in this session yet')).toBeInTheDocument()
     expect(
-      screen.getByText('Files written by plugins during a run appear here.')
+      screen.getByText('Files written by Blocks during a run appear here.')
     ).toBeInTheDocument()
     expect(screen.queryByText(/0 files/)).not.toBeInTheDocument()
   })

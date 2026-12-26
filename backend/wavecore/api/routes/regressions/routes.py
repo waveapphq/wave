@@ -30,6 +30,7 @@ from wavecore.api.routes.shared import (
     validate_variable_types,
 )
 from wavecore.api.services.regressions import service as regression_service
+from wavecore.api.services.shared import LAST_STATUSES
 
 # Create router for regression endpoints
 router = APIRouter(tags=["Regressions"])
@@ -60,9 +61,6 @@ def regression_not_found(regression_id: str) -> NotFoundException:
 # Reusable string constants
 _CACHE_CONTROL_60 = "max-age=60"
 
-# Valid status values for filtering
-VALID_STATUS_VALUES = ["passed", "failed", "never_run"]
-
 # Valid sort fields
 VALID_SORT_FIELDS = [
     "name",
@@ -83,9 +81,9 @@ def _parse_status_filter(status_param: str | None) -> list[str] | None:
         return None
     status_list = [s.strip() for s in status_param.split(",") if s.strip()]
     for s in status_list:
-        if s not in VALID_STATUS_VALUES:
+        if s not in LAST_STATUSES:
             raise ValidationException(
-                f"Invalid status filter: '{s}' must be one of: {', '.join(VALID_STATUS_VALUES)}"
+                f"Invalid status filter: '{s}' must be one of: {', '.join(LAST_STATUSES)}"
             )
     return status_list
 

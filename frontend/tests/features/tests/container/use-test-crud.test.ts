@@ -18,6 +18,7 @@ import { useTestCrud } from '@/features/tests/container/use-test-crud'
 import { addTestToSuite, removeTestFromSuite } from '@/features/suites/api/crud'
 import { batchDeleteTests, cloneTest, deleteTest, updateTestMetadata } from '@/features/tests/api/crud'
 import { workbenchApi } from '@/features/workbench/api/workbench'
+import type { Test } from '@/features/tests/api/types'
 const mockNavigate = vi.fn()
 
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -116,9 +117,14 @@ function makeSession(overrides: Partial<SessionShape> = {}): SessionShape {
   }
 }
 
+const NAMED_TESTS = [
+  { id: 'test-1', name: 'Login' },
+  { id: 'test-2', name: 'Checkout' },
+] as unknown as Test[]
+
 function createDeps() {
   return {
-    tests: [],
+    tests: [] as Test[],
     selectedIds: [] as string[],
     clearSelection: vi.fn(),
     setSelectionModeActive: vi.fn(),
@@ -645,26 +651,27 @@ describe('useTestCrud - handleBulkDuplicate', () => {
     expect(mockToastError).not.toHaveBeenCalled()
   })
 
-  it('reports the reason and keeps the selection when every duplicate fails', async () => {
+  it('names every Test and the reason once when every duplicate fails (REQ-5.2.1.35)', async () => {
     vi.mocked(cloneTest).mockRejectedValue(new Error('Service Unavailable'))
-    const deps = { ...createDeps(), selectedIds: ['test-1', 'test-2'] }
+    const deps = { ...createDeps(), tests: NAMED_TESTS, selectedIds: ['test-1', 'test-2'] }
     const { result } = renderHook(() => useTestCrud(deps))
 
     await act(async () => {
       result.current.handleBulkDuplicate()
     })
 
-    expect(mockToastError).toHaveBeenCalledWith('Service Unavailable', 'Duplicate Failed')
-    expect(deps.clearSelection).not.toHaveBeenCalled()
-    expect(deps.setSelectionModeActive).not.toHaveBeenCalled()
+    expect(mockToastError).toHaveBeenCalledExactlyOnceWith(
+      '0 of 2 tests were duplicated. Not duplicated: "Login", "Checkout" (Service Unavailable).',
+      'Duplicate Failed'
+    )
     expect(deps.loadData).toHaveBeenCalled()
   })
 
-  it('names what landed when only some duplicates fail', async () => {
+  it('names the refused Test and clears the selection when only some duplicates fail (REQ-5.2.1.35)', async () => {
     vi.mocked(cloneTest)
       .mockResolvedValueOnce({ id: 'clone-1' } as never)
       .mockRejectedValueOnce(new Error('Service Unavailable'))
-    const deps = { ...createDeps(), selectedIds: ['test-1', 'test-2'] }
+    const deps = { ...createDeps(), tests: NAMED_TESTS, selectedIds: ['test-1', 'test-2'] }
     const { result } = renderHook(() => useTestCrud(deps))
 
     await act(async () => {
@@ -672,23 +679,27 @@ describe('useTestCrud - handleBulkDuplicate', () => {
     })
 
     expect(mockToastError).toHaveBeenCalledWith(
-      'Duplicated 1 of 2 tests. The rest failed: Service Unavailable',
+      '1 of 2 tests were duplicated. Not duplicated: "Checkout" (Service Unavailable).',
       'Duplicate Failed'
     )
-    expect(deps.clearSelection).not.toHaveBeenCalled()
+    expect(deps.clearSelection).toHaveBeenCalled()
+    expect(deps.setSelectionModeActive).toHaveBeenCalledWith(false)
     expect(deps.loadData).toHaveBeenCalled()
   })
 
   it('reports a non-Error rejection verbatim', async () => {
     vi.mocked(cloneTest).mockRejectedValue('weird')
-    const deps = { ...createDeps(), selectedIds: ['test-1'] }
+    const deps = { ...createDeps(), tests: NAMED_TESTS, selectedIds: ['test-1'] }
     const { result } = renderHook(() => useTestCrud(deps))
 
     await act(async () => {
       result.current.handleBulkDuplicate()
     })
 
-    expect(mockToastError).toHaveBeenCalledWith('weird', 'Duplicate Failed')
+    expect(mockToastError).toHaveBeenCalledWith(
+      '0 of 1 tests were duplicated. Not duplicated: "Login" (weird).',
+      'Duplicate Failed'
+    )
   })
 })
 
@@ -879,9 +890,9 @@ describe('useTestCrud - confirmed deletes', () => {
     storeState.editingTestId = 'test-1'
     vi.mocked(batchDeleteTests).mockResolvedValue({
       deleted: ['test-2'],
-      failed: [{ index: 0, error: 'Cannot delete test "Login smoke": it is running' }],
+      failed: [{ index: 0, error: 'Cannot delete test "Login": it is running' }],
     } as unknown as Awaited<ReturnType<typeof batchDeleteTests>>)
-    const deps = { ...createDeps(), selectedIds: ['test-1', 'test-2'] }
+    const deps = { ...createDeps(), tests: NAMED_TESTS, selectedIds: ['test-1', 'test-2'] }
     const { result } = renderHook(() => useTestCrud(deps))
 
     await act(async () => result.current.confirmBulkDelete())
@@ -889,7 +900,7 @@ describe('useTestCrud - confirmed deletes', () => {
 
     expect(storeState.reset).not.toHaveBeenCalled()
     expect(mockToastError).toHaveBeenCalledExactlyOnceWith(
-      '1 of 2 tests were deleted. Test "Login smoke" was not deleted as it is running.',
+      '1 of 2 tests were deleted. Not deleted: "Login" (running or paused).',
       'Delete Failed',
     )
     expect(deps.clearSelection).toHaveBeenCalled()
@@ -897,19 +908,22 @@ describe('useTestCrud - confirmed deletes', () => {
     expect(deps.loadData).toHaveBeenCalledExactlyOnceWith()
   })
 
-  it('shows no Delete Failed toast when no failed entry is a running refusal', async () => {
+  it('names a Test refused for another reason with that reason (REQ-5.2.1.35)', async () => {
     storeState.editingTestId = 'test-3'
     vi.mocked(batchDeleteTests).mockResolvedValue({
       deleted: ['test-2'],
-      failed: [{ index: 0, error: 'Test not found' }],
+      failed: [{ index: 0, error: "Test with ID 'test-1' not found" }],
     } as unknown as Awaited<ReturnType<typeof batchDeleteTests>>)
-    const deps = { ...createDeps(), selectedIds: ['test-1', 'test-2'] }
+    const deps = { ...createDeps(), tests: NAMED_TESTS, selectedIds: ['test-1', 'test-2'] }
     const { result } = renderHook(() => useTestCrud(deps))
 
     await act(async () => result.current.confirmBulkDelete())
     expect(batchDeleteTests).toHaveBeenCalledExactlyOnceWith(['test-1', 'test-2'])
 
-    expect(mockToastError).not.toHaveBeenCalled()
+    expect(mockToastError).toHaveBeenCalledExactlyOnceWith(
+      '1 of 2 tests were deleted. Not deleted: "Login" (not found).',
+      'Delete Failed',
+    )
     expect(storeState.reset).not.toHaveBeenCalled()
     expect(deps.clearSelection).toHaveBeenCalled()
     expect(deps.loadData).toHaveBeenCalledExactlyOnceWith()

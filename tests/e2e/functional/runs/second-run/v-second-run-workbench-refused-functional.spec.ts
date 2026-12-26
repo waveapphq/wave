@@ -45,7 +45,7 @@ async function expectErrorToast(page: Page, title: string, text: string, what: s
 }
 
 test.describe('V-SECOND-RUN-WORKBENCH-REFUSED: one run at a time in the Workbench', () => {
-  test('Run, Debug and Run Current refused for another run in progress show Run not started with the sentence, and nothing starts', async ({
+  test('Run, Debug and Run Current refused for another run in progress show Run not started with that one short sentence, and nothing starts', async ({
     page,
   }) => {
     await openTest(page, testId)

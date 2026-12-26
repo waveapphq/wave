@@ -7,11 +7,8 @@
  */
 
 import { useState } from 'react'
-import { BulkActionsDropdown } from '@/components/shared/actions/bulk-actions-dropdown'
-import { DropdownItem } from '@/components/ui/dropdown'
+import { BulkActionMenuItems, BulkActionsDropdown } from '@/components/shared/actions/bulk-actions-dropdown'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
-import { Icon } from '@/components/ui/icon'
-import { Download, Trash } from 'lucide-react'
 
 export interface ExecutionsBulkActionsProps {
   selectedCount: number
@@ -64,24 +61,7 @@ export function ExecutionsBulkActions({
         />
       }
     >
-      <DropdownItem
-        disabled={isDisabled}
-        onSelect={() => { if (!isDisabled) onExport() }}
-        data-testid="bulk-action-export"
-        className={isDisabled ? 'text-muted' : ''}
-      >
-        <Icon icon={Download} size="sm" className="mr-2" />
-        Export
-      </DropdownItem>
-      <DropdownItem
-        disabled={isDisabled}
-        onSelect={() => { if (!isDisabled) setConfirmOpen(true) }}
-        data-testid="bulk-action-delete"
-        className={`text-error ${isDisabled ? 'opacity-50' : ''}`}
-      >
-        <Icon icon={Trash} size="sm" className="mr-2" />
-        Delete
-      </DropdownItem>
+      <BulkActionMenuItems isDisabled={isDisabled} onExport={onExport} onDelete={() => setConfirmOpen(true)} />
     </BulkActionsDropdown>
   )
 }

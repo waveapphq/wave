@@ -1,11 +1,12 @@
 // REQ-4.5.16 Built-in Authorities table (NET-5)
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import type { CertificateRow } from '@/features/settings/api/certificates'
 import { BuiltInAuthoritiesTable } from '@/features/settings/components/network/built-in-authorities-table'
 import { useTimezoneStore } from '@/stores/timezone-store'
+import { renderInRouter as render } from '../../../../utils/render-in-router'
 
 let nextId = 0
 function authority(name: string, organization: string, expires: string): CertificateRow {

@@ -374,6 +374,25 @@ class TestReportsListPagination:
         assert response.json()["pagination"]["total"] == 3
 
 
+class TestReportsListSkippedFilter:
+    """The Status filter takes skipped: a skipped run has a report (REQ-5.2.4.13)."""
+
+    def test_the_skipped_filter_lists_only_the_skipped_runs(self, client: TestClient) -> None:
+        make_minimal_execution("skipped", name="Skipped Run")
+        make_minimal_execution("passed", name="Passed Run")
+        everything = {
+            row["execution"]["name"]: row["execution"]["status"]
+            for row in _rows(client.get("/reports"))
+        }
+        assert everything == {"Skipped Run": "skipped", "Passed Run": "passed"}
+
+        response = client.get("/reports", params={"status": "skipped"})
+
+        assert response.status_code == 200, response.json()
+        assert _names(response) == ["Skipped Run"]
+        assert response.json()["pagination"]["total"] == 1
+
+
 class TestReportsListValidation:
     """Strict filter validation with exact error messages."""
 
@@ -383,7 +402,7 @@ class TestReportsListValidation:
         assert response.status_code == 400
         assert (
             response.json()["error"]["message"]
-            == "Invalid status 'bogus': valid statuses are passed, failed, stopped"
+            == "Invalid status 'bogus': valid statuses are passed, failed, stopped, skipped"
         )
 
     def test_invalid_type_value_returns_400(self, client: TestClient) -> None:

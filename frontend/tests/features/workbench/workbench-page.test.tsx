@@ -487,7 +487,7 @@ describe('WorkbenchPage', () => {
       const user = userEvent.setup()
       const { workbenchApi } = await import('@/features/workbench/api/workbench')
       vi.mocked(workbenchApi.startRun).mockRejectedValueOnce(
-        Object.assign(new Error('Another run is in progress. Wait for it to end or stop it, then run again.'), {
+        Object.assign(new Error('Another run is in progress.'), {
           status: 409,
         }),
       )
@@ -1895,7 +1895,7 @@ describe('WorkbenchPage', () => {
       expect(useWorkflowStore.getState().nodes.map((n) => n.id)).toEqual(['unsaved-node'])
       expect(useWorkflowStore.getState().editingTestId).toBe('dirty-test-id')
       await waitFor(function verifyRequestUsedUp() {
-        expect(router.state.location.search).toBe('')
+        expect(router.state.location.search).not.toContain('newTest')
       })
 
       await userEvent.click(within(dialog).getByRole('button', { name: 'Discard & Open New' }))

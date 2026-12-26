@@ -1234,3 +1234,22 @@ describe.each([
     expect(screen.getByRole('dialog')).toHaveStyle({ width: '1080px', height: '810px' })
   })
 })
+
+describe('RunDialog - names for a screen reader in Run Regression (REQ-5.2.1.6)', () => {
+  it('the arrow of each Suite names it and tells whether it is open', () => {
+    renderRunDialog({ entityType: 'regression', regressionSuites: mockRegressionSuites })
+    expect(screen.getAllByTestId('suite-group-chevron')).toHaveLength(2)
+
+    expect(screen.getByRole('button', { name: 'Show Tests of Authentication Suite' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Show Tests of API Suite' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('the checkbox of each Suite carries its name', () => {
+    renderRunDialog({ entityType: 'regression', regressionSuites: mockRegressionSuites })
+    expect(screen.getAllByTestId('suite-group-checkbox')).toHaveLength(2)
+
+    expect(screen.getByRole('checkbox', { name: 'Authentication Suite' })).toBe(screen.getAllByTestId('suite-group-checkbox')[0])
+    expect(screen.getByRole('checkbox', { name: 'API Suite' })).toBe(screen.getAllByTestId('suite-group-checkbox')[1])
+  })
+
+})

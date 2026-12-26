@@ -121,6 +121,7 @@ describe('ArtifactDrillPage - header', () => {
   it('navigates back to the artifacts list', async () => {
     const user = userEvent.setup()
     renderDrill()
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/artifacts')
 
     await user.click(screen.getByTestId('detail-back-btn'))
 

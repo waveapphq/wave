@@ -417,8 +417,7 @@ export function QuickAddPopover({
           <SheetTitle className="text-base font-semibold">Quick Insert</SheetTitle>
           <Button
             variant="ghost"
-            size="icon"
-            className="h-7 w-7"
+            size="icon-xs"
             aria-label="Close"
             onPointerDown={(event) => {
               event.preventDefault()

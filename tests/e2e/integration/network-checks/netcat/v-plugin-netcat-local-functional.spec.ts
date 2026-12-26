@@ -1,5 +1,5 @@
 /**
- * V-PLUGIN-NETCAT-LOCAL-FUNCTIONAL: Netcat on the WAVE server against the real echo, sink and sshd
+ * V-PLUGIN-NETCAT-LOCAL-FUNCTIONAL: Netcat on the WAVE host against the real echo, sink and sshd
  * Wireframe: N/A
  * Design Decisions: NETCAT-2, NETCAT-3, NETCAT-4, NETCAT-5, NETCAT-6, NETCAT-7, NETCAT-8, NETCAT-10,
  *   NETCAT-11, NETCAT-13, NETCAT-15, NETCAT-16, NETCAT-17, NETCAT-19
@@ -353,7 +353,7 @@ function expectLine(entries: readonly LogEntry[], level: string, message: string
 }
 
 // --- suite ---------------------------------------------------------------
-test.describe('V-PLUGIN-NETCAT-LOCAL-FUNCTIONAL: Netcat on the WAVE server', () => {
+test.describe('V-PLUGIN-NETCAT-LOCAL-FUNCTIONAL: Netcat on the WAVE host', () => {
   test.afterAll(async ({ request }) => {
     await request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => undefined)
     for (const testId of createdTests.splice(0)) {

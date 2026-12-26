@@ -15,7 +15,7 @@ versions:
       - "On error: Fail the block, or Record and continue with Success, Error and Reason"
 ---
 
-The Ping plugin works like `ping`. It sends ICMP echo requests to a host, times the replies and reports what came back. It runs on the WAVE server and on a remote host inside a Remote Execution body.
+The Ping plugin works like `ping`. It sends ICMP echo requests to a host, times the replies and reports what came back. It runs on the WAVE host and on a remote host inside a Remote Execution body.
 
 **Use Cases:**
 - Check that a host is reachable before a test talks to it
@@ -28,8 +28,8 @@ The Ping plugin works like `ping`. It sends ICMP echo requests to a host, times 
 - It pings one host per block, as `ping` takes one destination; a sweep across many hosts is a different tool
 - Count requests go out one Interval apart, numbered from 1, each carrying Packet size payload bytes. The wire size adds 28 bytes over IPv4 and 48 over IPv6, which is why the default 56-byte payload shows as 84 bytes on the wire
 - Timeout is the real bound on the whole block, resolving the host included, whatever Count and Interval would otherwise take. It runs out with what was measured so far
-- It needs no root and no sudo anywhere, on the WAVE server or on a remote host: it sends over the operating system's unprivileged ICMP path, and it never falls back to a TCP connect
-- A machine that refuses the unprivileged path fails the block straight away, before any request is sent, and the message names the machine, the WAVE server or the execution host, and the one setting to change on it: `net.ipv4.ping_group_range`
+- It needs no root and no sudo anywhere, on the WAVE host or on a remote host: it sends over the operating system's unprivileged ICMP path, and it never falls back to a TCP connect
+- A machine that refuses the unprivileged path fails the block straight away, before any request is sent, and the message names the machine, the WAVE host or the execution host, and the one setting to change on it: `net.ipv4.ping_group_range`
 - The Host is resolved once, within Timeout. A host that does not resolve fails the block with `Cannot resolve host '{host}'`
 - A request counts as answered only when an echo reply came back. A request a router answered with an ICMP error, and a request nothing answered at all, both count as unanswered
 - The `status` column of Replies reads `answered` when a reply came back, `timed out` when nothing did, the ICMP error and the address that sent it when a router answered instead, or the path size found when Don't fragment blocked the packet

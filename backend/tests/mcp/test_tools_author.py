@@ -132,7 +132,7 @@ def guide_bullets(heading: str) -> list[str]:
 
 
 PLAIN_PATH_BULLET = (
-    "a plain path, absolute or relative - resolved where the block runs: on the WAVE server "
+    "a plain path, absolute or relative - resolved where the block runs: on the WAVE host "
     "(a relative path starts at the home folder of the user the WAVE server runs as, and on "
     "Shell Script, Shell Exec and Python a relative Script File, Shell or Interpreter starts at "
     "the Working Directory), or on the remote host for a remotable block (`get_block` shows "
@@ -592,6 +592,21 @@ class TestGetRecipeGuide:
         bullets = guide_paragraphs("## Files", "- a plain path, absolute or relative")
 
         assert bullets.endswith(f"- {PLAIN_PATH_BULLET}")
+
+    def test_the_secret_choice_names_a_file_on_the_wave_host(self) -> None:
+        paragraph = guide_paragraphs("### Secret write modes", "**Choosing one.**")
+
+        assert paragraph.startswith(
+            "**Choosing one.** If the value is already a file on the WAVE host, reference it."
+        )
+
+    def test_the_shell_example_runs_its_command_on_the_wave_host(self) -> None:
+        recipe = yaml.safe_load(example_recipe("09-shell-blocks"))
+
+        assert recipe["test"]["description"] == (
+            "Run a shell script with arguments and input variables, read back a variable the "
+            "script exports, and run one command line on the WAVE host"
+        )
 
     def test_envelope_carries_the_guide_and_all_examples(self) -> None:
         result = author().get_recipe_guide()

@@ -13,11 +13,12 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ArtifactsRowActions } from '@/features/artifacts/components/artifacts-row-actions'
 import { ArtifactsBulkActions } from '@/features/artifacts/components/artifacts-bulk-actions'
 import type { ExecutionArtifactSummary } from '@/features/artifacts/api/types'
+import { renderInRouter as render } from '../../../utils/render-in-router'
 
 function makeSummary(extra: Partial<ExecutionArtifactSummary> = {}): ExecutionArtifactSummary {
   return {
@@ -46,19 +47,16 @@ async function passTypeToConfirm(user: ReturnType<typeof userEvent.setup>, dialo
 
 describe('ArtifactsRowActions', () => {
   function renderRow(props: Partial<React.ComponentProps<typeof ArtifactsRowActions>> = {}) {
-    const handlers = { onOpen: vi.fn(), onDownloadZip: vi.fn(), onDelete: vi.fn() }
+    const handlers = { onDownloadZip: vi.fn(), onDelete: vi.fn() }
     render(<ArtifactsRowActions execution={makeSummary()} {...handlers} {...props} />)
     return handlers
   }
 
-  it('opens the drill via the chevron', async () => {
-    const user = userEvent.setup()
+  it('the chevron is a link to the artifacts of the execution (REQ-5.2.1.5)', () => {
     const execution = makeSummary()
-    const handlers = renderRow({ execution })
+    renderRow({ execution })
 
-    await user.click(screen.getByRole('button', { name: /open/i }))
-
-    expect(handlers.onOpen).toHaveBeenCalledWith(execution)
+    expect(screen.getByRole('link', { name: /open/i })).toHaveAttribute('href', `/artifacts/${execution.execution_id}`)
   })
 
   it('kebab menu offers Download .zip and Delete artifacts, but no view', async () => {

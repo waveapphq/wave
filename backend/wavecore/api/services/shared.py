@@ -52,6 +52,9 @@ from wavecore.core.variables.value_checks import stored_number
 
 logger = logging.getLogger(__name__)
 
+# The last status of a Test, Suite or Regression, in the order a Status sort lists it.
+LAST_STATUSES = ("running", "passed", "failed", "stopped", "skipped", "never_run")
+
 SECRETS_MODES = ("mask", "encrypted", "plaintext")
 
 
@@ -64,6 +67,11 @@ def execution_last_run(execution: Mapping[str, Any]) -> str | None:
     """A run's Last Run time: its end once it ended, its start before (LIST-29)."""
     ended_at = execution.get("ended_at") if execution.get("status") in TERMINAL_STATUSES else None
     return ended_at or execution.get("started_at")
+
+
+def last_status_sort_key(status: str | None) -> int:
+    """The key a Status sort orders rows by; any other status sorts with never_run."""
+    return LAST_STATUSES.index(status if status in LAST_STATUSES else "never_run")
 
 
 def tags_sort_key(tags: Iterable[str] | None) -> str:

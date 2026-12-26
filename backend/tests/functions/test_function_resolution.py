@@ -329,9 +329,7 @@ class TestMissingFunctionIdValidationCode:
         )
         findings = [issue for issue in issues if issue.code == "MISSING_FUNCTION_ID"]
         assert len(findings) == 1
-        assert re.fullmatch(
-            rf"^References unknown Function '{re.escape(unknown_id)}'$", findings[0].message
-        )
+        assert re.fullmatch(r"^This Function is no longer in the library\.$", findings[0].message)
         assert findings[0].function_id == unknown_id
         assert findings[0].function_version == "1.0.0"
 

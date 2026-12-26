@@ -216,10 +216,10 @@ function ThemeToggle() {
     return (
       <Button
         variant="ghost"
-        size="icon"
+        size="icon-sm"
+        animateOpacity={false}
         onClick={toggleTheme}
         aria-label={fullLabel}
-        className="h-8 w-8"
       >
         {resolvedTheme === 'dark' ? (
           <Sun className="h-4 w-4" aria-hidden="true" />
@@ -258,10 +258,10 @@ function CollapseToggle() {
   return (
     <Button
       variant="ghost"
-      size="icon"
+      size="icon-sm"
+      animateOpacity={false}
       onClick={toggleSidebar}
       aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-      className="h-8 w-8"
     >
       {isCollapsed ? (
         <PanelLeft className="h-4 w-4" aria-hidden="true" />

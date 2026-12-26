@@ -19,8 +19,8 @@ export function HintPopoverToggle({ isOpen, onToggle }: Readonly<HintPopoverTogg
   return (
     <Button
       variant="outline"
-      size="icon"
-      className="h-7 w-7 rounded-full text-xs font-bold"
+      size="icon-xs"
+      className="rounded-full text-xs font-bold"
       onClick={onToggle}
       aria-label="Toggle keyboard shortcuts"
       aria-expanded={isOpen}

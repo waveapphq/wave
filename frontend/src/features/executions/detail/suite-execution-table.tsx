@@ -4,7 +4,7 @@
  * the View button in Actions is the only way to navigate to a test.
  */
 
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '@/components/shared/data-table/data-table'
 import {
@@ -16,13 +16,14 @@ import {
 } from '@/components/shared/data-table/column-factories'
 import { EntityFilterWrapper } from '@/components/shared/filters/entity-filter-wrapper'
 import type { FilterField } from '@/components/shared/filters/entity-filters'
+import { buildStatusField } from '@/components/shared/filters/filter-field-builders'
 import { formatDuration } from '@/lib/format-duration'
 import {
   DEFAULT_TEST_FILTERS,
   TEST_STATUS_OPTIONS,
   TestActions,
   useColumnToggle,
-  type ExecutionFilters,
+  useRunTableAddress,
   type ExecutionTestRow,
 } from './_shared'
 
@@ -64,7 +65,7 @@ export function SuiteExecutionTable({
   executionId,
   tests,
 }: Readonly<{ executionId: string; tests: ExecutionTestRow[] }>) {
-  const [filters, setFilters] = useState<ExecutionFilters>(DEFAULT_TEST_FILTERS)
+  const { filters, handleFilterChange, paging } = useRunTableAddress(TABLE_KEY)
   const { columnDefs, handleColumnToggle, columnVisibility } = useColumnToggle(
     TABLE_KEY,
     SUITE_EXEC_COLUMNS,
@@ -74,22 +75,7 @@ export function SuiteExecutionTable({
   const tagPool = useMemo<string[]>(() => [], [])
 
   const filterFields = useMemo<FilterField[]>(
-    () => [
-      {
-        key: 'status',
-        placeholder: 'Status',
-        countLabel: 'statuses',
-        countLabelSingular: 'status',
-        testId: 'filter-status',
-        ariaLabel: 'Filter by status',
-        buttonWidth: 'w-[140px]',
-        searchPlaceholder: 'Search status…',
-        emptyMessage: 'No status found.',
-        options: TEST_STATUS_OPTIONS,
-        mode: 'multi',
-        selectedValues: filters.status,
-      },
-    ],
+    () => [buildStatusField(TEST_STATUS_OPTIONS, filters.status)],
     [filters.status],
   )
 
@@ -119,7 +105,7 @@ export function SuiteExecutionTable({
         allTags={tagPool}
         columns={columnDefs}
         fields={filterFields}
-        onFilterChange={setFilters}
+        onFilterChange={handleFilterChange}
         onColumnToggle={handleColumnToggle}
       />
       <DataTable
@@ -127,8 +113,7 @@ export function SuiteExecutionTable({
         data={filtered}
         getRowId={(row) => row.id}
         entityName="tests"
-        defaultPageSize={25}
-        pageSizeKey={TABLE_KEY}
+        paging={paging}
         columnVisibility={columnVisibility}
       />
     </div>

@@ -1,4 +1,4 @@
-"""Shell Script: runs a script on the WAVE server under the named shell (REQ-3.4.1.1)."""
+"""Shell Script: runs a script on the WAVE host under the named shell (REQ-3.4.1.1)."""
 
 import asyncio
 import shutil
@@ -193,7 +193,7 @@ class ShellScriptPlugin(PluginBase):
             "category": "system",
             "proxy_support": "unsupported",
             "description": (
-                "Runs a shell script on the WAVE server under the shell named in its Shell "
+                "Runs a shell script on the WAVE host under the shell named in its Shell "
                 "row, with arguments, input variables and variable exports read back as the "
                 "types of the WAVE variables they bind to."
             ),
@@ -207,7 +207,7 @@ class ShellScriptPlugin(PluginBase):
                     "enum_values": ["source", "file"],
                     "description": (
                         "Source runs the script typed here. File runs a script file from "
-                        "Test Data, Artifacts or the WAVE server."
+                        "Test Data, Artifacts or the WAVE host."
                     ),
                 },
                 shell_parameter(NOUN, DEFAULT_SHELL),
@@ -229,7 +229,7 @@ class ShellScriptPlugin(PluginBase):
                     "required_when": {"field": "script_type", "values": ["file"]},
                     "description": (
                         "The script file to run: testdata://, artifact:// or an absolute or "
-                        "relative path on the WAVE server. It runs under the shell named "
+                        "relative path on the WAVE host. It runs under the shell named "
                         "above, whatever its first line says."
                     ),
                 },

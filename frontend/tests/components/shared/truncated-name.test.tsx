@@ -16,6 +16,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TruncatedName } from '@/components/shared/truncated-name'
+import { renderInRouter } from '../../utils/render-in-router'
 
 function withForcedTruncation(scrollWidth: number, clientWidth: number, body: () => Promise<void> | void) {
   const scrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth')
@@ -66,6 +67,13 @@ describe('TruncatedName', () => {
     render(<TruncatedName value="Clickable Name" testId="clickable-name" onClick={handleClick} />)
     const el = screen.getByTestId('clickable-name')
     expect(el.tagName).toBe('BUTTON')
+  })
+
+  it('is a link when it is given an address (REQ-5.2.1.5)', () => {
+    renderInRouter(<TruncatedName value="Linked Name" testId="linked-name" href="/suites/s1" />)
+
+    expect(screen.getByRole('link', { name: 'Linked Name' })).toBe(screen.getByTestId('linked-name'))
+    expect(screen.getByTestId('linked-name')).toHaveAttribute('href', '/suites/s1')
   })
 
   it('fires onClick when the trigger is clicked', async () => {

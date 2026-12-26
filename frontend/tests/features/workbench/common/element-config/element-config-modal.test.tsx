@@ -4510,7 +4510,7 @@ describe('ElementConfigModal Component', () => {
     })
   })
   /**
-   * Shell Script and Shell Exec run on the WAVE server, so inside a Remote
+   * Shell Script and Shell Exec run on the WAVE host, so inside a Remote
    * Execution body they keep Browse on their path rows (SHRUN-1, SHRUN-17,
    * TDATA-8). Shell Script also carries the variable export table (SHRUN-6).
    *

@@ -3,7 +3,7 @@
 PYRUN-1: the block is remotable and carries no sandbox, resource-limit or run-as row.
 PYRUN-3: the Interpreter row takes the place of Shell Script's Shell row and an empty row
 means WAVE's own interpreter. PYRUN-6: the variable-export list carries the declared-outputs
-marker. PYRUN-12: the working-directory text names where the block runs, not the WAVE server.
+marker. PYRUN-12: the working-directory text names where the block runs, not the WAVE host.
 """
 
 import inspect
@@ -308,14 +308,23 @@ class TestPythonInterpreterRow:
         assert "shell" not in _parameters()
 
 
+class TestPythonDescription:
+    def test_the_description_names_the_wave_host(self) -> None:
+        assert PythonPlugin().metadata["description"] == (
+            "Runs a Python script on the WAVE host, or on a remote host inside a Remote Execution "
+            "body, with arguments, input variables as globals and variable exports read back as "
+            "the types of the WAVE variables they bind to."
+        )
+
+
 class TestPythonWorkingDirectoryText:
     """The working-directory text is correct for a remotable block (PYRUN-12)."""
 
     def test_the_text_names_where_the_block_runs(self) -> None:
         assert "where the block runs" in _parameters()["working_dir"]["description"]
 
-    def test_the_text_does_not_pin_the_wave_server(self) -> None:
-        assert "on the WAVE server" not in _parameters()["working_dir"]["description"]
+    def test_the_text_does_not_pin_the_wave_host(self) -> None:
+        assert "on the WAVE host" not in _parameters()["working_dir"]["description"]
 
     def test_the_folder_must_exist(self) -> None:
         assert "The folder must exist." in _parameters()["working_dir"]["description"]

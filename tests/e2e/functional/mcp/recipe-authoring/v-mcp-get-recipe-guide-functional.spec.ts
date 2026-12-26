@@ -23,7 +23,7 @@ const WAIT_RULE =
   'only log a warning and paint the block amber, so the flow continues past it. Its `retry` steps run'
 
 const PLAIN_PATH_BULLET =
-  '- a plain path, absolute or relative - resolved where the block runs: on the WAVE server (a relative path ' +
+  '- a plain path, absolute or relative - resolved where the block runs: on the WAVE host (a relative path ' +
   'starts at the home folder of the user the WAVE server runs as, and on Shell Script, Shell Exec and Python a ' +
   'relative Script File, Shell or Interpreter starts at the Working Directory), or on the remote host for a ' +
   'remotable block (`get_block` shows `remotable: true`) inside a Remote Execution body (a relative path starts ' +

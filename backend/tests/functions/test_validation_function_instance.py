@@ -353,7 +353,7 @@ class TestReferenceExistence:
         )
         assert len(issues) == 1
         assert re.match(
-            rf"^References unknown Function '{missing_id}'$",
+            r"^This Function is no longer in the library\.$",
             _issue_field(issues[0], "message"),
         )
         assert _issue_field(issues[0], "node_label") == "n-1"

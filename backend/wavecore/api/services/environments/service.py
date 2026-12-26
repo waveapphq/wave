@@ -195,6 +195,7 @@ def _count_profile_usage(environment_id: str) -> int:
     # Import here to avoid circular imports
     from wavecore.api.services.profiles import _common as _profile_common
 
+    _profile_common._ensure_cache_loaded()
     count = 0
     for profile in _profile_common._profile_storage.values():
         # Check if this environment has values in environment_values dict
@@ -521,6 +522,7 @@ def _cascade_remove_env_from_profiles(environment_id: str) -> None:
     """
     from wavecore.api.services.profiles import _common as _profile_common
 
+    _profile_common._ensure_cache_loaded()
     now = datetime.now(UTC).isoformat().replace(_TZ_UTC_SUFFIX, "Z")
     for profile in _profile_common._profile_storage.values():
         env_values = profile.get("environment_values")

@@ -3,7 +3,7 @@
 The remote spec proves the Ping block sends real ICMP echo requests and reports
 what came back on a remote host inside a Remote Execution body (REQ-3.3.4.4,
 REQ-3.4.1.9; PING-1, PING-3, PING-9, PING-14, PING-16). The specs that ping from
-the WAVE server are in `functional/network-checks/ping/`.
+the WAVE host are in `functional/network-checks/ping/`.
 
 | Spec | Fixture | Proves |
 |------|---------|--------|

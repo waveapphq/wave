@@ -7,8 +7,8 @@
  * document (Summary, Timeline, Errors, Logs).
  */
 
-import { useCallback, useMemo, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useMemo, type ReactNode } from 'react'
+import { useParams } from 'react-router-dom'
 import { FileBarChart } from 'lucide-react'
 import { EntityTypeChip } from '@/components/shared/entity-type-chip'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -34,7 +34,6 @@ function generationPhase(status: ReportViewStatus): 'starting' | 'generating' | 
 }
 
 export function ReportViewerPage(): ReactNode {
-  const navigate = useNavigate()
   const { executionId } = useParams<{ executionId: string }>()
   const { status, report, artifactId, progress, error, retry } = useReportJob(
     executionId as string,
@@ -42,17 +41,13 @@ export function ReportViewerPage(): ReactNode {
 
   const logEntries = useMemo(() => (report ? buildReportLogEntries(report.logs) : []), [report])
 
-  const handleBack = useCallback(() => {
-    void navigate('/reports')
-  }, [navigate])
-
   const phase = generationPhase(status)
 
   return (
     <div data-testid="report-viewer-page" className="flex h-full flex-col">
       <DetailHeader
         name={report ? report.execution.name : 'Report'}
-        onBack={handleBack}
+        backHref="/reports"
         titleIcon={
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-success/10 text-success">
             <FileBarChart className="h-5 w-5" aria-hidden="true" />

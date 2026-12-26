@@ -15,7 +15,7 @@ import {
   type SubscriptionOptions,
 } from '@/services/websocket-client'
 import { useConnectionMonitor } from '@/services/connection-monitor'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 
 // ===========================================================================
 // Types

@@ -347,7 +347,7 @@ test.describe('V-PLUGIN-PYTHON-REMOTE-FUNCTIONAL: a Python block inside a Remote
         text(variables, 'py_host_v'),
         'the script ran on the SSH host, not on WAVE',
       ).toBe(sshHost)
-      expect(text(variables, 'py_host_v'), 'and not on the WAVE server').not.toBe(waveHost)
+      expect(text(variables, 'py_host_v'), 'and not on the WAVE host').not.toBe(waveHost)
       rowWith(rows, `${MARK_WHERE} ${sshHost}`)
     })
 

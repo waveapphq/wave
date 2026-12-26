@@ -38,6 +38,8 @@ import {
 } from '@/features/functions/api/functions-api'
 import { exportFunction, exportFunctions } from '@/features/functions/api/export-import'
 import { downloadBlob } from '@/lib/download-blob'
+import { ToastContainer, ToastProvider } from '@/components/ui/toast'
+import { address, query, step } from '../../../utils/address-router'
 
 const mockList = vi.mocked(listFunctions)
 const mockTags = vi.mocked(listFunctionTags)
@@ -87,7 +89,13 @@ function renderContainer(initialEntry = '/functions') {
     ],
     { initialEntries: [initialEntry] },
   )
-  return { ...render(<RouterProvider router={router} />), router }
+  const view = render(
+    <ToastProvider>
+      <RouterProvider router={router} />
+      <ToastContainer />
+    </ToastProvider>,
+  )
+  return { ...view, router }
 }
 
 beforeEach(() => {
@@ -141,16 +149,20 @@ describe('FunctionsListContainer', () => {
     expect(mockList).toHaveBeenCalledTimes(2)
   })
 
-  it('surfaces an error when a delete fails', async () => {
+  it('a failed delete reports in a toast and keeps the list (REQ-5.2.1.19)', async () => {
     const user = userEvent.setup()
-    mockDelete.mockRejectedValueOnce(new Error('boom'))
+    mockDelete.mockRejectedValueOnce(new Error('The disk is full'))
     renderContainer()
     await waitFor(() => expect(screen.getByText('send_email')).toBeInTheDocument())
     const row = rowFor('send_email')
     await user.click(within(row).getByTestId('action-menu-trigger'))
     await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
     await user.click(screen.getByRole('button', { name: /^Delete$/i }))
-    await waitFor(() => expect(mockDelete).toHaveBeenCalled())
+
+    expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
+    expect(screen.getByText('The disk is full')).toBeInTheDocument()
+    expect(screen.getByText('send_email')).toBeInTheDocument()
+    expect(screen.queryByTestId('error-state-title')).not.toBeInTheDocument()
   })
 
   it('exports a single Function and downloads through the shared downloadBlob helper', async () => {
@@ -169,16 +181,59 @@ describe('FunctionsListContainer', () => {
     expect(downloadBlob).toHaveBeenCalledWith(blob, 'send_email.yaml')
   })
 
-  it('logs an error when an export fails', async () => {
+  it('a failed export reports in a toast and keeps the list (REQ-5.2.1.19)', async () => {
     const user = userEvent.setup()
-    mockExportOne.mockRejectedValueOnce(new Error('export boom'))
+    mockExportOne.mockRejectedValueOnce(new Error('The disk is full'))
     renderContainer()
     await waitFor(() => expect(screen.getByText('send_email')).toBeInTheDocument())
     const row = rowFor('send_email')
     await user.click(within(row).getByTestId('action-menu-trigger'))
     await user.click(screen.getByRole('menuitem', { name: /Export/i }))
     await user.click(await screen.findByTestId('export-button'))
-    await waitFor(() => expect(mockExportOne).toHaveBeenCalled())
+
+    expect(await screen.findByText('Export Failed')).toBeInTheDocument()
+    expect(screen.getByText('The disk is full')).toBeInTheDocument()
+    expect(row).toBeInTheDocument()
+    expect(within(row).getByText('send_email')).toBeInTheDocument()
+    expect(screen.queryByTestId('error-state-title')).not.toBeInTheDocument()
+  })
+
+  it('a bulk delete names the refused Functions once, by reason, and clears the selection (REQ-5.2.1.35)', async () => {
+    const user = userEvent.setup()
+    mockBatchDelete.mockResolvedValue({
+      deleted: ['fn-1'],
+      failed: [{ id: 'fn-2', errors: ["Cannot delete function 'fn-2': execution is running or paused"] }],
+    })
+    renderContainer()
+    await waitFor(() => expect(screen.getByText('send_email')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /Mass Action/i }))
+    for (const box of screen.getAllByTestId('row-checkbox')) await user.click(box)
+    await user.click(screen.getByTestId('bulk-delete'))
+    await user.click(screen.getByRole('button', { name: /Delete All/i }))
+    await waitFor(() => expect(mockBatchDelete).toHaveBeenCalled())
+
+    expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
+    expect(
+      screen.getByText('1 of 2 functions were deleted. Not deleted: "charge_card" (running or paused).'),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Mass Action/i })).toBeInTheDocument())
+  })
+
+  it('a finished search is one step; Back reads the list as it was (REQ-5.2.1.50)', async () => {
+    const user = userEvent.setup()
+    const { router } = renderContainer('/functions?tags=payment')
+    await waitFor(() => expect(screen.getByText('send_email')).toBeInTheDocument())
+    await user.type(screen.getByPlaceholderText(/Search functions/i), 'charge')
+    await waitFor(() => expect(query(router).get('search')).toBe('charge'))
+    await waitFor(() =>
+      expect(mockList).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'charge', tags: ['payment'] })),
+    )
+
+    await step(router, -1)
+
+    expect(address(router)).toBe('/functions?tags=payment')
+    await waitFor(() => expect(mockList.mock.lastCall![0]).toMatchObject({ tags: ['payment'] }))
+    await waitFor(() => expect(mockList.mock.lastCall![0]!.search).toBeUndefined())
   })
 
   it('bulk-exports selected Functions (ZIP) and bulk-deletes', async () => {

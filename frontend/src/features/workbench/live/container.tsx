@@ -13,7 +13,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useSearchParams, useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CanvasLoadingOverlay } from '@/features/workbench/common/canvas/chrome/canvas-loading-overlay'
 import { WorkflowCanvas } from '@/features/workbench/common/canvas/workflow-canvas/canvas'
 import { AdHocActionsProvider } from '@/features/workbench/common/canvas/adhoc-actions-context'
@@ -37,7 +37,7 @@ import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { useEnvironments } from '@/hooks/use-environments'
-import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { isMissingFunctionView, useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useFunctionScope } from '@/features/functions/canvas/use-function-scope'
 import { useFunctionView } from '@/features/functions/canvas/use-function-view'
 import { deriveSwitchEntity } from '@/features/workbench/common/canvas/dialogs/switch-entity'
@@ -52,6 +52,7 @@ import { useRunConflictGuard } from './use-run-conflict-guard'
 import { CurrentEditRunConflictDialog } from '@/features/workbench/common/variables/variable-inspect-modal/current-edit-run-conflict-dialog'
 import { useTestLifecycle } from './use-test-lifecycle'
 import type { LoadTestOptions } from './use-load-test'
+import { useIsFilledIn, useWorkbenchAddress } from './use-workbench-address'
 import { dismissDeletedTest } from './deleted-test-dismiss'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { useTestSave } from './use-test-save'
@@ -78,7 +79,7 @@ import { LiveBreadcrumbBar } from './breadcrumb-bar'
 import { LivePalette } from './palette'
 import { LiveConsole } from './console'
 import { LiveVariableManager } from './variable-manager'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 
 // Holder-side mirror stream: minimum gap between draft snapshots.
 const DRAFT_PUSH_MS = 300
@@ -151,7 +152,9 @@ function useHolderDraftStream(
 // A watcher that navigates itself (open/close/new) becomes a free read-only
 // browser: the mirror stops moving its view until it rejoins from the banner.
 function useBrowseAwayOnNavigation(searchParams: URLSearchParams, browseAway: () => void): void {
+  const filledIn = useIsFilledIn()
   useEffect(() => {
+    if (filledIn) return
     const explicit =
       searchParams.get('editTest') ||
       searchParams.get('viewFunction') ||
@@ -159,7 +162,7 @@ function useBrowseAwayOnNavigation(searchParams: URLSearchParams, browseAway: ()
     if (explicit) {
       browseAway()
     }
-  }, [searchParams, browseAway])
+  }, [searchParams, filledIn, browseAway])
 }
 
 // The slot came back from a write-only borrow (assistant create/amend):
@@ -234,6 +237,16 @@ function useDrillEpoch(): number {
   return drillEpochRef.current
 }
 
+// The Test the address names is neither open nor failed, and no question about the switch is open.
+function isTestAwaited(named: string | null, openId: string | null, failedId: string | null, asking: boolean): boolean {
+  return !!named && named !== openId && named !== failedId && !asking
+}
+
+// What the save dialog starts with: the open Test's name, nothing for a new Test.
+function initialSaveValues(isNewTest: boolean, openName: string | null): { name: string } | undefined {
+  return !isNewTest && openName ? { name: openName } : undefined
+}
+
 // Workbench page - Visual Workflow Builder Canvas
 export function WorkbenchContainer(): ReactNode {
   const navigate = useNavigate()
@@ -277,11 +290,15 @@ export function WorkbenchContainer(): ReactNode {
   const functionScope = useFunctionScope()
 
   const isReadOnlyScope = useReadOnlyCanvas()
+  const isMissingView = useWorkflowStore(isMissingFunctionView)
   const isDrilledIntoShared = useIsDrilledIntoShared()
 
   // ---- SESSION OWNERSHIP (single-active-session lock + live mirroring) ----
   const ownership = useSessionOwnership()
   const { isHolder, isMirroring, pushDraft, browsingAway, browseAway, rejoinMirror } = ownership
+
+  // This tab mirrors the holder and browses nothing of its own.
+  const watching = isMirroring && !browsingAway
 
   useBrowseAwayOnNavigation(searchParams, browseAway)
 
@@ -444,6 +461,17 @@ export function WorkbenchContainer(): ReactNode {
   const clearDraftRef = useRef<() => void>(() => {})
   const validationHook = useValidation(() => { clearDraftRef.current() })
 
+  // An address this page was opened at goes before the page of a finished run that still holds the session.
+  const [openedByAddress] = useState(() => searchParams.has('editTest') || searchParams.has('viewFunction'))
+  const [passedOverRun, setPassedOverRun] = useState(false)
+  const recoveredRef = useRef(false)
+  useEffect(() => {
+    recoveredRef.current = isSessionRecoveryComplete
+    if (!passedOverRun || !isSessionRecoveryComplete) return
+    resetWorkbenchRun()
+    setPassedOverRun(false)
+  }, [passedOverRun, isSessionRecoveryComplete, resetWorkbenchRun])
+
   // ---- LIFECYCLE HOOK ----
   // Shared dialog state setters are wired via refs to break circular dep with save hook
   const setShowSwitchTestDialogRef = useRef<(show: boolean) => void>(() => {})
@@ -457,8 +485,9 @@ export function WorkbenchContainer(): ReactNode {
     isMirroring,
     browsingAway,
     workbenchStatus,
-    isSessionRecoveryComplete,
+    isSessionRecoveryComplete: isSessionRecoveryComplete && !passedOverRun,
     recoveredTestId,
+    followsRun: parentExecutionId !== null,
     setShowSwitchTestDialog: (show: boolean) => { setShowSwitchTestDialogRef.current(show) },
     setIsNewTestMode: (mode: boolean) => { setIsNewTestModeRef.current(mode) },
   })
@@ -508,7 +537,9 @@ export function WorkbenchContainer(): ReactNode {
   })
 
   // ---- CLOSE / SWITCH HOOK ----
+  const noteCloseRef = useRef<() => void>(() => {})
   const handleCanvasClosed = useCallback(() => {
+    noteCloseRef.current()
     if (isMirroring) browseAway()
   }, [isMirroring, browseAway])
 
@@ -548,6 +579,19 @@ export function WorkbenchContainer(): ReactNode {
     setPendingEditTestId: lifecycle.setPendingEditTestId,
   })
 
+  // ---- ADDRESS (the open Test or View and the Function inside it) ----
+  const isAskingSwitch = closeHook.showSwitchTestDialog || lifecycle.pendingEditTestId !== null
+  const { putBack, noteClose } = useWorkbenchAddress({
+    watching,
+    asking: isAskingSwitch,
+    toastError,
+  })
+  noteCloseRef.current = noteClose
+  const handleKeepOpen = () => {
+    closeHook.handleViewPendingWorkflow()
+    putBack()
+  }
+
   // A library Function Block that lands on the canvas, or opens inside a body, reads its contract (REQ-3.1.2.4).
   useFunctionContracts()
 
@@ -571,24 +615,19 @@ export function WorkbenchContainer(): ReactNode {
 
   // ---- FOLLOW CHANGES (watch-mode: recenter on each live build change) ----
   // Browsing away drops the toggle: a free browser tracks nothing.
-  const { following: isFollowingChanges, toggleFollow } = useFollowChanges(
-    isMirroring && !browsingAway,
-  )
+  const { following: isFollowingChanges, toggleFollow } = useFollowChanges(watching)
 
-  // Rejoin from the banner: converge back on the holder's surface. A browsed
-  // Library View also drops its ?viewFunction URL on the way back.
+  // Rejoin from the banner: converge back on the holder's surface, whose address is the plain one.
+  const browsesAnAddress = searchParams.has('editTest') || searchParams.has('viewFunction')
   const handleWatchSession = useCallback(() => {
-    if (functionViewMode) void navigate('/workbench')
+    if (browsesAnAddress) void navigate('/workbench')
     rejoinMirror()
-  }, [functionViewMode, navigate, rejoinMirror])
+  }, [browsesAnAddress, navigate, rejoinMirror])
 
-  const handleSeeConnection = useCallback(() => {
-    if (ownership.holderKind === 'mcp') {
-      void navigate(`/settings/mcp?session=${ownership.mcpSessionId ?? ''}`)
-    } else {
-      void navigate(`/settings/server?session=${ownership.browserSessionId ?? ''}`)
-    }
-  }, [navigate, ownership.holderKind, ownership.mcpSessionId, ownership.browserSessionId])
+  const connectionHref =
+    ownership.holderKind === 'mcp'
+      ? `/settings/mcp?session=${ownership.mcpSessionId ?? ''}`
+      : `/settings/server?session=${ownership.browserSessionId ?? ''}`
 
   // ---- UNDO/REDO TOASTS ----
   // Mirrors the store's lastAnnouncement to a stack-collapsing toast so
@@ -603,6 +642,10 @@ export function WorkbenchContainer(): ReactNode {
   // workbench must NOT stay on a finished tracked execution's canvas.
   useEffect(() => {
     registerTrackedTerminalHandler((execId: string) => {
+      if (openedByAddress && !recoveredRef.current) {
+        setPassedOverRun(true)
+        return
+      }
       useWorkflowStore.getState().reset()
       clearWorkbenchSession(toastError).catch(alreadyReported)
       void navigate(`/executions/${execId}`)
@@ -610,7 +653,7 @@ export function WorkbenchContainer(): ReactNode {
     return () => {
       registerTrackedTerminalHandler(null)
     }
-  }, [registerTrackedTerminalHandler, navigate, toastError])
+  }, [registerTrackedTerminalHandler, navigate, toastError, openedByAddress])
 
   // ---- RENDER-TIME COMPUTED VALUES ----
 
@@ -624,7 +667,8 @@ export function WorkbenchContainer(): ReactNode {
   // so the overlay appears on the SAME frame as the URL change, before the
   // browser paints the old canvas. Effects fire AFTER paint, which is too late.
   const pendingEditTest = searchParams.get('editTest')
-  const isTestSwitchPending = !!pendingEditTest && pendingEditTest !== editingTestId
+  const failedTestId = useWorkflowStore((state) => state.failedTestId)
+  const isTestSwitchPending = isTestAwaited(pendingEditTest, editingTestId, failedTestId, isAskingSwitch)
 
   // Contextual loading message for canvas overlay
   const loadingMessage = (lifecycle.isLoadingTest || isTestSwitchPending) ? 'Loading test…' : 'Preparing workbench…'
@@ -632,11 +676,7 @@ export function WorkbenchContainer(): ReactNode {
   // Map workbench status to workflow status for CanvasActionBar and CanvasBreadcrumbBar
   const canvasStatus = workbenchStatus
 
-  // Pre-compute save dialog initial values to avoid nested ternary in JSX
-  let saveInitialValues: { name: string } | undefined
-  if (!saveHook.isNewTestMode && editingTestName) {
-    saveInitialValues = { name: editingTestName }
-  }
+  const saveInitialValues = initialSaveValues(saveHook.isNewTestMode, editingTestName)
 
   // Derive the paused node's normalized element type so the Paused Toolbar
   // can disable Skip Block on diverging parents (if-else, assert-split,
@@ -670,6 +710,7 @@ export function WorkbenchContainer(): ReactNode {
             watchersCount={isHolder ? ownership.watchers : 0}
             isEditingTest={!!editingTestId}
             showTestControls={!functionViewMode}
+            showRunControls={!isMissingView}
             showReadOnlyChrome={isDrilledIntoShared}
             selectedEnvironment={selectedEnvironment}
             availableEnvironments={environments}
@@ -716,13 +757,13 @@ export function WorkbenchContainer(): ReactNode {
               browsing={browsingAway}
               onWatchSession={handleWatchSession}
               onTakeOver={ownership.takeOver}
-              onSeeConnection={handleSeeConnection}
+              connectionHref={connectionHref}
               isFollowing={isFollowingChanges}
               onToggleFollow={toggleFollow}
             />
           ) : null
         }
-        palette={<LivePalette />}
+        palette={isMissingView ? null : <LivePalette />}
         canvas={
           <AdHocActionsProvider
             dispatch={conflictGuard.guard(runHook.handleAdHocRun)}
@@ -749,7 +790,7 @@ export function WorkbenchContainer(): ReactNode {
         renderVariableManager={(slot) => (
           <LiveVariableManager
             {...slot}
-            readOnly={isMirroring}
+            readOnly={isMirroring || isMissingView}
             variables={varMgmt.displayVariables}
             unsavedSecretIds={varMgmt.unsavedSecretIds}
             changedSecretIds={varMgmt.changedSecretIds}
@@ -805,7 +846,7 @@ export function WorkbenchContainer(): ReactNode {
         showSwitchTestDialog={closeHook.showSwitchTestDialog}
         switchEntityKind={switchEntity.entityKind}
         currentTestName={switchEntity.currentName}
-        onViewPendingWorkflow={closeHook.handleViewPendingWorkflow}
+        onViewPendingWorkflow={handleKeepOpen}
         onSaveAndSwitch={closeHook.handleSwitchTestSave}
         onDiscardAndSwitch={closeHook.handleSwitchTestDiscard}
         isRunning={workbenchIsRunning}

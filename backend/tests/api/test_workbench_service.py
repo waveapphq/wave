@@ -3675,10 +3675,7 @@ class TestUserActiveSessionConstraint:
             # Second run with same user should fail
             with pytest.raises(
                 ConflictException,
-                match=(
-                    r"^Another run is in progress\. "
-                    r"Wait for it to end or stop it, then run again\.$"
-                ),
+                match=r"^Another run is in progress\.$",
             ):
                 workbench_service.start_workbench_run(
                     test_id=test_id,

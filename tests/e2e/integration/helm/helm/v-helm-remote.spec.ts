@@ -10,7 +10,7 @@
  * The workflow opens an SSH session to the stack's sshd host and puts a K8s
  * Connect and four Helm Blocks inside a Remote Execution container. The
  * cluster is named by its compose DNS name and the chart comes from the
- * repository's in-stack address, so neither is reachable from the WAVE server:
+ * repository's in-stack address, so neither is reachable from the WAVE host:
  * a release that lands can only have been installed by the helm on the
  * execution host. That host runs helm 3.21.4 while WAVE runs helm 4.2.4, so
  * the run also proves the family is not pinned to one helm major.

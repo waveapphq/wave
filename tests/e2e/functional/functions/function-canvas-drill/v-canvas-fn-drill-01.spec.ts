@@ -68,7 +68,7 @@ test.describe('V-CANVAS-FN-DRILL-01: drill-down into local Functions', () => {
     // Inner empty-state placeholder confirms we are in Helper_1's empty body.
     const onboardingHint = page.locator('[data-testid="onboarding-hint"]')
     await expect(onboardingHint).toBeVisible()
-    await expect(onboardingHint).toContainText('Drag a plugin to define')
+    await expect(onboardingHint).toHaveText('Drag a Block from the palette or press Ctrl+Space.', { useInnerText: true })
 
     const bc = page.locator('[data-testid="canvas-breadcrumb"]')
     await expect(bc.getByText('Function_1', { exact: true })).toBeVisible()

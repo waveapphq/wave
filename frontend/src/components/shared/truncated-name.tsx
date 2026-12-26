@@ -2,12 +2,13 @@
  * TruncatedName - shared trigger + clipped-name tooltip for clipping cells.
  *
  * Renders the text inside a single inline-flex trigger (button when an onClick
- * is provided, span otherwise). A ResizeObserver-gated shared tooltip surfaces
+ * is provided, a link when an address is, span otherwise). A ResizeObserver-gated shared tooltip surfaces
  * the full text (wide variant) only when the inner span actually clips. Used by
  * every name column in the data tables and by the canvas breadcrumb leaf.
  */
 
 import { useLayoutEffect, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
@@ -15,6 +16,8 @@ export interface TruncatedNameProps {
   value: string
   testId?: string
   onClick?: () => void
+  /** Makes the name a link to this address. */
+  href?: string
   ariaExpanded?: boolean
   ariaLabel?: string
   /** Optional leading content rendered inside the trigger (e.g. an expand chevron). */
@@ -36,6 +39,7 @@ export function TruncatedName({
   value,
   testId,
   onClick,
+  href,
   ariaExpanded,
   ariaLabel,
   leading,
@@ -68,33 +72,45 @@ export function TruncatedName({
 
   const triggerClass = cn(
     'flex items-center gap-2 font-medium min-w-0 max-w-[clamp(20rem,40vw,60rem)]',
-    onClick && 'cursor-pointer text-left hover:underline',
+    (onClick || href) && 'cursor-pointer text-left hover:underline',
     className,
   )
   const textClass = cn('truncate min-w-0 flex-1 text-left', textClassName ?? 'font-medium')
 
-  const trigger = onClick ? (
-    <button
-      type="button"
-      data-testid={testId}
-      className={triggerClass}
-      onClick={onClick}
-      aria-expanded={ariaExpanded}
-      aria-label={ariaLabel}
-    >
+  const content = (
+    <>
       {leading}
       <span ref={setTextNode} className={textClass}>
         {value}
       </span>
-    </button>
-  ) : (
+    </>
+  )
+
+  let trigger = (
     <span data-testid={testId} className={triggerClass}>
-      {leading}
-      <span ref={setTextNode} className={textClass}>
-        {value}
-      </span>
+      {content}
     </span>
   )
+  if (href) {
+    trigger = (
+      <Link to={href} data-testid={testId} className={triggerClass} aria-label={ariaLabel}>
+        {content}
+      </Link>
+    )
+  } else if (onClick) {
+    trigger = (
+      <button
+        type="button"
+        data-testid={testId}
+        className={triggerClass}
+        onClick={onClick}
+        aria-expanded={ariaExpanded}
+        aria-label={ariaLabel}
+      >
+        {content}
+      </button>
+    )
+  }
 
   // Below the trigger, so the popup never covers the cell row it names.
   return (

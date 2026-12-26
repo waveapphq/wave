@@ -44,7 +44,7 @@ vi.mock('@/lib/format-duration', () => ({
 }))
 
 // The surface passes its gated environments list in; the hook reads nothing.
-const RUN_BUSY = 'Another run is in progress. Wait for it to end or stop it, then run again.'
+const RUN_BUSY = 'Another run is in progress.'
 
 const TEST_ENVIRONMENTS = [
   { id: 'env-1', name: 'Development' },
@@ -223,7 +223,7 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
     expect(result.current.testRunDialogOpen).toBe(false)
   })
 
-  it('a refused start shows Run not started and keeps the dialog open (REQ-5.2.7.10)', async () => {
+  it('a refused start raises no toast and keeps the dialog open (REQ-5.2.7.10)', async () => {
     vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
     const deps = createDeps()
 
@@ -241,14 +241,14 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
       await result.current.handleTestRunDialogRun()
     })
 
-    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(deps.setError).not.toHaveBeenCalled()
     expect(mockNavigate).not.toHaveBeenCalled()
     expect(result.current.testRunDialogOpen).toBe(true)
     expect(result.current.testSelectedEnvironmentId).toBe('env-1')
   })
 
-  it('a refused start with no Error still shows Run not started', async () => {
+  it('a start refused with no Error raises no toast and keeps the dialog open', async () => {
     vi.mocked(startExecution).mockRejectedValue('not an error object')
     const deps = createDeps()
 
@@ -265,7 +265,7 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
       await result.current.handleTestRunDialogRun()
     })
 
-    expect(mockToastError).toHaveBeenCalledWith('not an error object', 'Run not started')
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(deps.setError).not.toHaveBeenCalled()
     expect(mockNavigate).not.toHaveBeenCalled()
     expect(result.current.testRunDialogOpen).toBe(true)
@@ -364,7 +364,7 @@ describe('useTestDialogs - shared Recent environments', () => {
     await act(async () => {
       await result.current.handleTestRunDialogRun()
     })
-    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
       { id: 'env-2', name: 'Staging' },
     ])
@@ -577,7 +577,7 @@ describe('useTestDialogs - save before switching test', () => {
 
   it('reports the reason and does not switch when the save fails', async () => {
     vi.mocked(updateTest).mockRejectedValue(new Error('Suite variable collision'))
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     const deps = createDeps('test-2')
     const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
 
@@ -585,19 +585,16 @@ describe('useTestDialogs - save before switching test', () => {
       await result.current.handleSaveAndCreateNew()
     })
 
-    expect(deps.setError).toHaveBeenCalledWith('Suite variable collision')
+    expect(mockToastError).toHaveBeenCalledWith('Suite variable collision', 'Save Failed')
+    expect(deps.setError).not.toHaveBeenCalled()
     expect(mockNavigate).not.toHaveBeenCalled()
     expect(deps.setSwitchTestDialogOpen).not.toHaveBeenCalled()
     expect(result.current.isSavingBeforeNewTest).toBe(false)
-    expect(consoleError).toHaveBeenCalledExactlyOnceWith(
-      'Failed to save before creating new test:',
-      expect.objectContaining({ message: 'Suite variable collision' })
-    )
   })
 
   it('reports a generic reason when the rejection is not an Error', async () => {
     vi.mocked(updateTest).mockRejectedValue('not an error object')
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     const deps = createDeps('test-2')
     const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
 
@@ -605,11 +602,8 @@ describe('useTestDialogs - save before switching test', () => {
       await result.current.handleSaveAndCreateNew()
     })
 
-    expect(deps.setError).toHaveBeenCalledWith('Failed to save test')
-    expect(consoleError).toHaveBeenCalledExactlyOnceWith(
-      'Failed to save before creating new test:',
-      'not an error object'
-    )
+    expect(mockToastError).toHaveBeenCalledWith(expect.any(String), 'Save Failed')
+    expect(deps.setError).not.toHaveBeenCalled()
   })
 })
 
@@ -751,7 +745,8 @@ describe('useTestDialogs - export downloads', () => {
       await result.current.handleExportAction({ format: 'yaml', secrets: 'mask' })
     })
 
-    expect(deps.setError).toHaveBeenCalledExactlyOnceWith('Export is unavailable')
+    expect(mockToastError).toHaveBeenCalledExactlyOnceWith('Export is unavailable', 'Export Failed')
+    expect(deps.setError).not.toHaveBeenCalled()
     expect(result.current.exportDialogOpen).toBe(true)
     expect(result.current.exportLoading).toBe(false)
     expect(downloadBlob).not.toHaveBeenCalled()

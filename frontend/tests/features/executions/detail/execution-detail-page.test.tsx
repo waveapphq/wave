@@ -182,7 +182,7 @@ describe('ExecutionDetailPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Nightly Regression')).toBeInTheDocument()
     })
-    expect(screen.getByTestId('detail-back-btn')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/executions')
   })
 
   it('renders EXECUTION INFO fields (status, counts, started, triggered, environment)', async () => {
@@ -228,7 +228,7 @@ describe('ExecutionDetailPage', () => {
     renderAt()
     await screen.findByText('Nightly Regression')
     expect(screen.getByRole('button', { name: /^Stop$/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /view running/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /view running/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /export/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /re-run/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /delete/i })).toBeNull()
@@ -249,7 +249,7 @@ describe('ExecutionDetailPage', () => {
     expect(screen.getByRole('button', { name: /export/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Stop$/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /view running/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /view running/i })).toBeNull()
   })
 
   it('treats "skipped" as terminal (regression-halt parent status)', async () => {
@@ -269,7 +269,7 @@ describe('ExecutionDetailPage', () => {
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument()
     // Running-only controls are gone (no Stop, no View Running).
     expect(screen.queryByRole('button', { name: /^Stop$/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /view running/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /view running/i })).toBeNull()
     // Polling stays off for terminal runs - the page must not keep refetching.
     const callsAtStart = vi.mocked(fetchExecution).mock.calls.length
     await new Promise((resolve) => setTimeout(resolve, 2000))

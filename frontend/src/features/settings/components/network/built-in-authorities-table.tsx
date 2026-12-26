@@ -40,6 +40,7 @@ export function BuiltInAuthoritiesTable({ certificates, loading, onView }: Reado
   return (
     <NetworkTable
       data-testid="built-in-authorities-table"
+      addressPrefix="builtin-"
       columns={columns}
       data={certificates}
       getRowId={certificateId}

@@ -7,7 +7,7 @@
  * The Remote Execution body pushes the worker to the real sshd host, and the Ping blocks inside it
  * send their echo requests from there: they reach `netcat-target`, a compose service only the
  * remote host resolves, and the same Host pinged from WAVE does not resolve at all. That pair is
- * the proof the ICMP left the remote host and not the WAVE server.
+ * the proof the ICMP left the remote host and not the WAVE host.
  *
  * Pass Criteria:
  * 1. The fixture imports through POST /tests and validates with zero errors.

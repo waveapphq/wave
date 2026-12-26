@@ -11,7 +11,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { screen, fireEvent, act } from '@testing-library/react'
+import { renderInRouter as render } from '../../utils/render-in-router'
 import userEvent from '@testing-library/user-event'
 
 import {
@@ -28,7 +29,7 @@ function renderBanner(props: Partial<MirrorBannerProps> = {}) {
     holderLabel: 'Chrome (macOS)',
     holderKind: 'person',
     onTakeOver: vi.fn(),
-    onSeeConnection: vi.fn(),
+    connectionHref: '/settings/mcp?session=sess-9',
     ...props,
   }
   return { ...render(<MirrorBanner {...defaultProps} />), props: defaultProps }
@@ -79,15 +80,10 @@ describe('MirrorBanner', () => {
       expect(banner).not.toHaveTextContent('another session on')
     })
 
-    it('renders a "See Connection" button that calls onSeeConnection', async () => {
-      const user = userEvent.setup()
-      const { props } = renderBanner({ holderKind: 'person' })
+    it('renders "See Connection" as a link to the session (REQ-5.2.1.5)', () => {
+      renderBanner({ holderKind: 'person' })
 
-      const seeConnection = screen.getByRole('button', { name: 'See Connection' })
-      expect(seeConnection).toBeInTheDocument()
-
-      await user.click(seeConnection)
-      expect(props.onSeeConnection).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('link', { name: 'See Connection' })).toHaveAttribute('href', '/settings/mcp?session=sess-9')
     })
 
     it('renders a "Take Over" button that calls onTakeOver', async () => {
@@ -119,18 +115,13 @@ describe('MirrorBanner', () => {
       expect(banner).toHaveTextContent('Claude Code (MCP)')
     })
 
-    it('renders a "See Connection" button that calls onSeeConnection', async () => {
-      const user = userEvent.setup()
-      const { props } = renderBanner({
+    it('renders "See Connection" as a link to the session (REQ-5.2.1.5)', () => {
+      renderBanner({
         holderKind: 'mcp',
         holderLabel: 'Claude Code (MCP)',
       })
 
-      const seeConnection = screen.getByRole('button', { name: 'See Connection' })
-      expect(seeConnection).toBeInTheDocument()
-
-      await user.click(seeConnection)
-      expect(props.onSeeConnection).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('link', { name: 'See Connection' })).toHaveAttribute('href', '/settings/mcp?session=sess-9')
     })
 
     it('renders a "Take Over" button that calls onTakeOver', async () => {
@@ -260,7 +251,7 @@ describe('MirrorBanner', () => {
 
     it('disables See Connection and never opens the connection from it', async () => {
       const user = userEvent.setup()
-      const { props } = renderDetached()
+      renderDetached()
 
       const seeConnection = screen.getByTestId('mirror-see-connection-button')
       expect(seeConnection).toHaveAttribute('aria-disabled', 'true')
@@ -268,7 +259,7 @@ describe('MirrorBanner', () => {
       expect(seeConnection.className).toContain('cursor-not-allowed')
 
       await user.click(seeConnection)
-      expect(props.onSeeConnection).not.toHaveBeenCalled()
+      expect(screen.queryByRole('link', { name: 'See Connection' })).not.toBeInTheDocument()
     })
 
     it('explains why See Connection does nothing', () => {
