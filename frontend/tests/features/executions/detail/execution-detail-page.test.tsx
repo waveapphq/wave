@@ -550,7 +550,7 @@ describe('ExecutionDetailPage', () => {
     renderAt()
     await screen.findByText('Nightly Regression')
 
-    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(screen.getByRole('link', { name: 'Back' }))
 
     expect(await screen.findByTestId('executions-list')).toBeInTheDocument()
   })

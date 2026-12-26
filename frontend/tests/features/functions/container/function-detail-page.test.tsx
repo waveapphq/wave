@@ -288,7 +288,7 @@ describe('FunctionDetailPage - Back', () => {
     renderDetail()
     await screen.findByTestId('function-detail-page')
 
-    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(screen.getByRole('link', { name: 'Back' }))
 
     expect(await screen.findByTestId('functions-list')).toBeInTheDocument()
   })

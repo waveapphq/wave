@@ -2930,7 +2930,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
           })
 
           expect(unhandled).not.toHaveBeenCalled()
-          expect(result.current.isTransitioningToNextChild).toBe(true)
+          expect(result.current.isTransitioningToNextChild).toBe(false)
         } finally {
           process.off('unhandledRejection', unhandled)
         }

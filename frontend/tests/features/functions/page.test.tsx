@@ -12,7 +12,6 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import type { SortingState } from '@tanstack/react-table'
 import { MemoryRouter } from 'react-router-dom'
 import { DataTable } from '@/components/shared/data-table/data-table'
@@ -126,14 +125,10 @@ describe('FunctionsPage - columns (FNLIST)', () => {
     expect(within(rows[0]).getByTestId('function-version')).toHaveTextContent('2.1.0')
   })
 
-  it('opens a Function from its name', async () => {
-    const user = userEvent.setup()
-    const onViewFunction = vi.fn()
-    renderFunctionsPage({ onViewFunction })
+  it('the name links to its Function', () => {
+    renderFunctionsPage()
 
-    await user.click(screen.getByText('charge_card'))
-
-    expect(onViewFunction).toHaveBeenCalledExactlyOnceWith('fn-2')
+    expect(screen.getByRole('link', { name: 'charge_card' })).toHaveAttribute('href', '/functions/fn-2')
   })
 
   it('the Version column sorts by the latest version', () => {
@@ -141,7 +136,7 @@ describe('FunctionsPage - columns (FNLIST)', () => {
       render(
         <MemoryRouter>
           <DataTable
-            columns={getFunctionsColumns({ onView: vi.fn(), onExport: vi.fn(), onDelete: vi.fn() })}
+            columns={getFunctionsColumns({ onExport: vi.fn(), onDelete: vi.fn() })}
             data={mockFunctions}
             getRowId={(row) => row.id}
             sorting={sorting}
