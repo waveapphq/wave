@@ -496,6 +496,7 @@ export function WorkbenchContainer(): ReactNode {
   // An address this page was opened at goes before the page of a finished run that still holds the session.
   const [openedByAddress] = useState(() => searchParams.has('editTest') || searchParams.has('viewFunction'))
   const [passedOverRun, setPassedOverRun] = useState(false)
+  const isRecoverySettled = isSessionRecoveryComplete && !passedOverRun
   const recoveredRef = useRef(false)
   useEffect(() => {
     recoveredRef.current = isSessionRecoveryComplete
@@ -520,7 +521,7 @@ export function WorkbenchContainer(): ReactNode {
     isMirroring,
     browsingAway,
     workbenchStatus,
-    isSessionRecoveryComplete: isSessionRecoveryComplete && !passedOverRun,
+    isSessionRecoveryComplete: isRecoverySettled,
     recoveredTestId,
     followsRun: parentExecutionId !== null,
     setShowSwitchTestDialog: (show: boolean) => { setShowSwitchTestDialogRef.current(show) },
@@ -607,7 +608,7 @@ export function WorkbenchContainer(): ReactNode {
   // the switch-confirm dialog instead of discarding it. No-op for normal Tests.
   useFunctionView({
     executionActive,
-    isSessionRecoveryComplete: isSessionRecoveryComplete && !passedOverRun,
+    isSessionRecoveryComplete: isRecoverySettled,
     setShowSwitchDialog: closeHook.setShowSwitchTestDialog,
     setPendingEditTestId: lifecycle.setPendingEditTestId,
     onCanvasLeft: handleCanvasLeft,
