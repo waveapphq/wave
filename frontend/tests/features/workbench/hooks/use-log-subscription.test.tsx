@@ -313,6 +313,26 @@ describe('useLogSubscription Hook', () => {
       consoleWarn.mockRestore()
     })
 
+    it('adds no line and leaves the error count when no line of a batch is readable', async () => {
+      const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const deliver = await captureHandler()
+      const unreadable = { ...readable, id: 'log-2', level: 'TRACE', errors: 9 }
+
+      deliver([{ ...readable, errors: 3 }])
+      expect(mockSetErrorCount).toHaveBeenLastCalledWith(3)
+      mockAddEntries.mockClear()
+      deliver([unreadable])
+
+      expect(mockAddEntry).not.toHaveBeenCalled()
+      expect(mockAddEntries.mock.calls.flat(2)).toEqual([])
+      expect(mockSetErrorCount).toHaveBeenCalledExactlyOnceWith(3)
+      expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(
+        'useLogSubscription dropped 1 of 1 log entries',
+        [unreadable]
+      )
+      consoleWarn.mockRestore()
+    })
+
     it('releases the page-back wait even when the page carries no readable line', async () => {
       // Dropping the whole page would leave the console spinning on "Loading".
       await mockPageRequestInFlight()

@@ -1,6 +1,6 @@
 /** The console rows' own selection, exact copy and right-click menu (REQ-3.4.2.7). */
 
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { readSelection, selectedRows, type RowSelection, type SelectedRows } from '@/components/shared/console/row-selection'
 import { formatEntryForCopy } from '@/components/shared/console/log-entry'
 import { copyText } from '@/lib/clipboard'
@@ -42,10 +42,11 @@ export function useRowMenu({ listRef, entries, displaySettings, onDownloadRows }
     return selectedRows(entries, selectionRef.current, displaySettings)
   }
 
-  useEffect(() => {
+  // A layout effect, so the listener goes in the same step as the list it reads.
+  useLayoutEffect(() => {
     if (!enabled) return
     const follow = () => {
-      if (listRef.current) selectionRef.current = readSelection(listRef.current, selectionRef.current)
+      selectionRef.current = readSelection(listRef.current!, selectionRef.current)
     }
     document.addEventListener('selectionchange', follow)
     return () => document.removeEventListener('selectionchange', follow)

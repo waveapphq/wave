@@ -1,12 +1,7 @@
 /** The saved defaults of the runtime and console options and Run Log Level, read once at startup (REQ-4.7.17). */
 
 import { create } from 'zustand'
-import {
-  ADMIN_NOT_ENABLED_MESSAGE,
-  fetchLogLevel,
-  fetchWorkbenchDefaults,
-  type WorkbenchDefaultsApiResponse,
-} from '@/features/settings/api/admin'
+import { fetchLogLevel, fetchWorkbenchDefaults, type WorkbenchDefaultsApiResponse } from '@/features/settings/api/admin'
 import { toFailureDetail } from '@/lib/failure-detail'
 import type { LogLevel } from '@/lib/log-levels'
 import type { DisplaySettings } from '@/types/console'
@@ -86,8 +81,7 @@ export function startWorkbenchDefaultsHydration(report: (reason: string) => void
     .catch((error: unknown) => {
       const reason = toFailureDetail(error).message
       useWorkbenchDefaultsStore.setState({ loadError: reason, hydrated: true })
-      // The capability being switched off is an answer, so nothing went wrong to report.
-      if (reason !== ADMIN_NOT_ENABLED_MESSAGE) report(reason)
+      report(reason)
     })
     .finally(() => {
       hydrationInFlight = undefined

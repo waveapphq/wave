@@ -481,6 +481,20 @@ describe('Log Store', () => {
       expect(idsOf(store.getState().entries)).toEqual(idsOf([...lines(-200, 5000), ...lines(5500, 5000)]))
     })
 
+    it('changes nothing when the lines read for a gap arrive after the gap is gone', async () => {
+      const store = await storeHolding(0, MAX_DISPLAY_ENTRIES)
+      store.getState().setViewedId('line-100')
+      store.getState().addEntries(lines(10_000, 200))
+      expect(store.getState().gapAfterId).toBe('line-4999')
+      store.getState().dropBeforeGap()
+      const held = idsOf(store.getState().entries)
+      expect(held).toEqual(idsOf(lines(5200, 5000)))
+
+      store.getState().fillGap(lines(5000, 200))
+      expect(idsOf(store.getState().entries)).toEqual(held)
+      expect(store.getState().gapAfterId).toBeNull()
+    })
+
     it('changes nothing when the first line in view stays the same', async () => {
       const store = await storeHolding(0, 10)
       store.getState().setViewedId('line-3')
@@ -537,6 +551,27 @@ describe('Log Store', () => {
       store.getState().addEntries(lines(200, 100))
       expect(idsOf(store.getState().entries)).toEqual(idsOf(lines(200, 100)))
       expect(store.getState().gapAfterId).toBeNull()
+    })
+
+    it('keeps the paging state when Errors only is switched on while it is on', async () => {
+      const store = await storeHolding(0, 10)
+      store.getState().setErrorFilterActive(true)
+      store.getState().setPaginationHasMore(true)
+      store.getState().setPaginationCursor('cursor-1')
+      store.getState().setErrorFilterActive(true)
+      expect(store.getState().errorFilterActive).toBe(true)
+      expect(store.getState().pagination).toEqual({ isLoading: false, hasMore: true, cursor: 'cursor-1' })
+    })
+
+    it('takes the lowest level of the server only when none is known or it is lower', async () => {
+      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
+      expect(useLogStore.getState().lowestLevel).toBeNull()
+      useLogStore.getState().setLowestLevel('INFO')
+      expect(useLogStore.getState().lowestLevel).toBe('INFO')
+      useLogStore.getState().setLowestLevel('DEBUG')
+      expect(useLogStore.getState().lowestLevel).toBe('DEBUG')
+      useLogStore.getState().setLowestLevel('WARN')
+      expect(useLogStore.getState().lowestLevel).toBe('DEBUG')
     })
 
     it('replaces the held lines when a new run starts with a full page that leaves lines out', async () => {

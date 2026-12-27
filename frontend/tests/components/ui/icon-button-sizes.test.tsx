@@ -31,6 +31,12 @@ const CONSOLE_HEADER = (
     errorFilterActive={false}
     onErrorFilterChange={nothing}
     onClear={nothing}
+    logActions={{
+      copy: () => ({ text: '', count: 0 }),
+      readCounts: async () => ({ all: 0, visible: 0 }),
+      filtered: false,
+      download: async () => {},
+    }}
     onCollapsedChange={nothing}
   />
 )

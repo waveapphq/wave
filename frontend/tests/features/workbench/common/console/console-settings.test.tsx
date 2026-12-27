@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render as rtlRender, screen } from '@testing-library/react'
 import type { ReactElement } from 'react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 
 // Display settings type
@@ -18,6 +18,10 @@ interface DisplaySettings {
 
 // Manage Defaults in the settings menu opens a page, so every render sits in a router.
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter })
+
+function Path() {
+  return <output data-testid="path">{useLocation().pathname}</output>
+}
 
 describe('ConsoleSettings Component', () => {
   beforeEach(() => {
@@ -606,6 +610,24 @@ describe('ConsoleSettings Component', () => {
         expect(row).toHaveClass('flex', 'justify-between', 'items-center')
       })
     })
+  })
+
+  it('closes the menu and opens the Workbench settings page by Manage Defaults', async () => {
+    const { ConsoleSettings } = await import('../../../../../src/components/shared/console/console-settings')
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    render(
+      <>
+        <ConsoleSettings settings={defaultSettings} onSettingsChange={vi.fn()} />
+        <Path />
+      </>
+    )
+    await user.click(screen.getByRole('button', { name: 'Console settings' }))
+    expect(screen.getByRole('dialog', { name: 'Display Options' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Manage Defaults' }))
+
+    expect(screen.queryByRole('dialog', { name: 'Display Options' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('path')).toHaveTextContent('/settings/general/workbench')
   })
 
   it('restores the defaults, offered only when an option differs from them', async () => {

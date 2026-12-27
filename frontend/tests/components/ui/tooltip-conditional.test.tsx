@@ -718,6 +718,26 @@ describe('ConditionalTooltip - a hint with a link in it', () => {
     await waitFor(() => expect(popup()).toBeNull())
   })
 
+  it('closes when the focus goes from its trigger straight to another control', async () => {
+    focusVisibleWhen(() => true)
+    render(
+      <>
+        <ConditionalTooltip content={<button type="button">Download All</button>} interactive>
+          <button data-testid="trigger" type="button">
+            go
+          </button>
+        </ConditionalTooltip>
+        <button type="button">After</button>
+      </>,
+    )
+    act(() => trigger().focus())
+    expect(popup()).not.toBeNull()
+
+    act(() => screen.getByRole('button', { name: 'After' }).focus())
+    expect(screen.getByRole('button', { name: 'After' })).toHaveFocus()
+    await waitFor(() => expect(popup()).toBeNull())
+  })
+
   it('stays open through a walk in and out by keyboard until the focus goes elsewhere', async () => {
     const user = userEvent.setup()
     const onOpenChange = vi.fn()

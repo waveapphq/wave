@@ -117,12 +117,43 @@ describe('Workbench console', () => {
     expect(screen.getByRole('menuitem', { name: /Download Visible/ })).toHaveTextContent('43 lines')
   })
 
+  it('offers both downloads without a line count when the counts cannot be read', async () => {
+    const lines = serve(4207)
+    show(lines.slice(-100))
+    await pickLevel('WARN')
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    getSessionLogs.mockClear()
+    getSessionLogs.mockRejectedValue(new Error('The log cannot be read'))
+    await press('Download logs')
+    await waitFor(() => expect(getSessionLogs).toHaveBeenCalledWith(expect.objectContaining({ level: 'WARN', limit: 1 })))
+    // Node names an unhandled rejection only after the microtasks are done.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    process.off('unhandledRejection', unhandled)
+    expect(unhandled).not.toHaveBeenCalled()
+    const items = screen.getAllByRole('menuitem')
+    expect(items.map((item) => item.textContent)).toEqual(['Download All', 'Download Visible'])
+    for (const item of items) expect(item).not.toHaveAttribute('aria-disabled')
+  })
+
   it('names a copy that took only what the browser holds', async () => {
     const lines = serve(4207)
     show(lines.slice(-100))
     await press('Copy logs')
     await waitFor(() => expect(note()).toHaveTextContent('Copied the last 100 of 4,207 lines'))
     expect(within(note()!).getAllByText('Download All').length).toBeGreaterThan(0)
+  })
+
+  it('names what was copied when the line counts cannot be read', async () => {
+    const lines = serve(4207)
+    show(lines.slice(-100))
+    getSessionLogs.mockRejectedValue(new Error('The log cannot be read'))
+    await press('Copy logs')
+    await waitFor(() => expect(note()).toHaveTextContent('Copied 100 lines'))
+    expect(note()).not.toHaveTextContent('Download All')
+    expect(vi.mocked(copyText).mock.calls[0][0].split('\n')).toHaveLength(100)
   })
 
   it('takes nothing with Copy logs when Show stands above every line', async () => {

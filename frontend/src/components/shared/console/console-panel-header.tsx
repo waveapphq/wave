@@ -30,7 +30,7 @@ export interface ConsolePanelHeaderProps {
   errorFilterActive: boolean
   onErrorFilterChange: (active: boolean) => void
   onClear: () => void
-  logActions?: ConsoleLogActions
+  logActions: ConsoleLogActions
   collapsed?: boolean
   onCollapsedChange?: (collapsed: boolean) => void
   hasEntries?: boolean
@@ -50,13 +50,6 @@ export interface ConsolePanelHeaderProps {
 
 const keepOptions = (): void => {}
 
-const NO_LOG: ConsoleLogActions = {
-  copy: () => ({ text: '', count: 0 }),
-  readCounts: async () => ({ all: 0, visible: 0 }),
-  filtered: false,
-  download: async () => {},
-}
-
 // ============================================================================
 // Component
 // ============================================================================
@@ -70,7 +63,7 @@ export const ConsolePanelHeader = memo(function ConsolePanelHeader({
   errorFilterActive,
   onErrorFilterChange,
   onClear,
-  logActions = NO_LOG,
+  logActions,
   collapsed = false,
   onCollapsedChange,
   hasEntries = true,

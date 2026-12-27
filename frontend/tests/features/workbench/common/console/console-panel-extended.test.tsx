@@ -16,6 +16,7 @@ import { render as rtlRender, screen, within } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
+import type { ConsoleLogActions } from '@/components/shared/console/console-log-buttons'
 
 // Log level type
 type LogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' | 'FATAL'
@@ -33,6 +34,7 @@ interface ConsolePanelProps {
   onCollapsedChange?: (collapsed: boolean) => void
   hasEntries?: boolean
   onDisplaySettingsChange: () => void
+  logActions: ConsoleLogActions
 }
 
 // Manage Defaults in the settings menu opens a page, so every render sits in a router.
@@ -61,6 +63,12 @@ describe('ConsolePanel Extended', () => {
     onCollapsedChange: vi.fn(),
     hasEntries: true,
     onDisplaySettingsChange: vi.fn(),
+    logActions: {
+      copy: () => ({ text: '', count: 0 }),
+      readCounts: async () => ({ all: 0, visible: 0 }),
+      filtered: false,
+      download: async () => {},
+    },
   }
 
   describe('Level Dropdown', () => {

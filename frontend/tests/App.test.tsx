@@ -51,7 +51,7 @@ vi.mock('@/stores/ssh-host-policy-store', async (importOriginal) => ({
   startSshHostPolicyHydration: sshHostPolicy.startSshHostPolicyHydration,
 }))
 
-// The real start runs, so its read goes through the mocked admin API; a test can make it report instead.
+// The real start runs, so its read goes through the mocked settings API; a test can make it report instead.
 vi.mock('@/stores/workbench-defaults-store', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/stores/workbench-defaults-store')>()
   return { ...actual, startWorkbenchDefaultsHydration: vi.fn(actual.startWorkbenchDefaultsHydration) }

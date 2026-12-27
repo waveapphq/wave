@@ -117,7 +117,8 @@ interface VariantConfig {
   /** Tinted-circle icon treatment (wireframe idiom); plain icon-xl when absent. */
   iconCircleClassName?: string
   defaultConfirmLabel: string
-  defaultTitle: (itemName?: string, itemCount?: number) => string
+  /** Absent where every window names itself. */
+  defaultTitle?: (itemName?: string, itemCount?: number) => string
   /** The title color; the primary accent when absent. */
   titleClassName?: string
 }
@@ -147,14 +148,12 @@ const variantConfigs: Record<ConfirmationDialogVariant, VariantConfig> = {
     iconName: 'trash',
     iconCircleClassName: 'bg-error/10 text-error',
     defaultConfirmLabel: 'Delete',
-    defaultTitle: () => 'Delete files?',
   },
   apply: {
     icon: Settings2,
     iconName: 'settings-2',
     iconCircleClassName: 'bg-primary/10 text-primary',
     defaultConfirmLabel: 'Apply',
-    defaultTitle: () => 'Apply changes?',
   },
   overwrite: {
     icon: AlertTriangle,
@@ -243,7 +242,7 @@ export function ConfirmationDialog({
 
   const config = variantConfigs[variant]
   const IconComponent = config.icon
-  const title = providedTitle ?? config.defaultTitle(itemName, itemCount)
+  const title = providedTitle ?? config.defaultTitle?.(itemName, itemCount)
   const confirmLabel = providedConfirmLabel ?? config.defaultConfirmLabel
 
   // Check if confirm input matches

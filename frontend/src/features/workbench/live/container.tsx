@@ -250,6 +250,11 @@ function changeableSession(sessionId: string | null, runGoes: boolean, isTracked
   return runGoes && !isTracked ? sessionId : null
 }
 
+// The last run has ended and left something the Reset button could clear.
+function hasEndedRun(status: ReturnType<typeof useWorkbenchRun>['status'], isRunning: boolean): boolean {
+  return status !== 'idle' && !isRunning && status !== 'paused'
+}
+
 // The Test the address names is neither open nor failed, and no question about the switch is open.
 function isTestAwaited(named: string | null, openId: string | null, failedId: string | null, asking: boolean): boolean {
   return !!named && named !== openId && named !== failedId && !asking
@@ -472,7 +477,7 @@ export function WorkbenchContainer(): ReactNode {
     [prepareReset, resetWorkbenchRun],
   )
   const runWindows = useRunWindows({
-    canReset: executionActive && !workbenchIsRunning && workbenchStatus !== 'paused',
+    canReset: hasEndedRun(workbenchStatus, workbenchIsRunning),
     fileCount: sessionArtifactWarnCount,
     onReset: handleReset,
   })
