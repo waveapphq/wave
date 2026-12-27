@@ -60,9 +60,7 @@ export function UnsavedChangesDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next) onKeepEditing()
-      }}
+      onOpenChange={() => onKeepEditing()}
     >
       <DialogContent className="max-w-md" data-testid={testIds.dialog}>
         <DialogHeader>

@@ -46,15 +46,14 @@ export function scheduleReconnect(ctx: ClientContext): void {
  */
 function resubscribeAll(ctx: ClientContext): void {
   ctx.subscriptions.forEach((handlers, topic) => {
-    if (handlers.length > 0) {
-      const firstHandler = handlers[0]
-      sendMessage(ctx, {
-        type: 'subscribe',
-        topic,
-        ...(firstHandler.options?.acknowledgment ? { acknowledgment: true } : {}),
-        ...(firstHandler.options?.level ? { level: firstHandler.options.level } : {}),
-      })
-    }
+    // A topic leaves the map with its last handler
+    const { options } = handlers[0]
+    sendMessage(ctx, {
+      type: 'subscribe',
+      topic,
+      ...(options?.acknowledgment ? { acknowledgment: true } : {}),
+      ...(options?.level ? { level: options.level } : {}),
+    })
   })
 }
 
@@ -111,10 +110,8 @@ export function performConnect(ctx: ClientContext, isReconnect: boolean = false)
   }, CONNECTION_TIMEOUT)
 
   ctx.ws.onopen = (): void => {
-    if (ctx.connectionTimeout) {
-      clearTimeout(ctx.connectionTimeout)
-      ctx.connectionTimeout = null
-    }
+    clearTimeout(ctx.connectionTimeout!)
+    ctx.connectionTimeout = null
 
     setState(ctx, 'connected')
     ctx.connectedAt = new Date()

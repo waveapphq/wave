@@ -347,6 +347,16 @@ describe('useEntityFilterHandlers', () => {
       expect(result.current.hasActiveFilters).toBe(false)
     })
 
+    it('compares two arrays of the same length item by item', () => {
+      const defaults: SimpleFilters = { search: '', status: ['passed', 'failed'], tags: [] }
+      const active = (status: string[]) =>
+        renderHook(() => useEntityFilterHandlers({ ...defaults, status }, vi.fn(), defaults)).result.current
+          .hasActiveFilters
+
+      expect(active(['passed', 'failed'])).toBe(false)
+      expect(active(['passed', 'stopped'])).toBe(true)
+    })
+
     it('updates when filters change', () => {
       const onChange = vi.fn()
       let filters: SimpleFilters = { search: '', status: [], tags: [] }

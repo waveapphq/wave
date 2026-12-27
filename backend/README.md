@@ -252,17 +252,15 @@ the WAVE Log Level:
 WAVE_LOG_LEVEL=DEBUG poetry run uvicorn wavecore.api.app:app --reload --reload-exclude "$PWD/data" --reload-exclude "$PWD/tests" --port 8000
 ```
 
-**At Runtime**: Use the log-level endpoints. Unlike the rest of `/admin`, these
-two are always available and do not need `WAVE_ADMIN_ALLOWED`. A change is written
-to the config file and applied at once; when `WAVE_LOG_LEVEL` is set, it still wins
-at the next start. A run in progress outside the Workbench keeps the Run Log Level it
-started with.
+**At Runtime**: Use the `/settings/log-level` endpoints. A change is written to the config
+file and applied at once; when `WAVE_LOG_LEVEL` is set, it still wins at the next start. A run in
+progress outside the Workbench keeps the Run Log Level it started with.
 ```bash
 # Get both levels
-curl http://localhost:8000/admin/log-level
+curl http://localhost:8000/settings/log-level
 
 # Change the WAVE Log Level (level), the Run Log Level (run_level) or both
-curl -X PUT http://localhost:8000/admin/log-level -H "Content-Type: application/json" -d '{"level": "DEBUG", "run_level": "DEBUG"}'
+curl -X PUT http://localhost:8000/settings/log-level -H "Content-Type: application/json" -d '{"level": "DEBUG", "run_level": "DEBUG"}'
 ```
 
 Supported levels: `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`

@@ -29,11 +29,8 @@ export function HistoryBreadcrumbBar({
   const handleNavigate = (href: string) => {
     const drillMatch = /^#drill-(\d+)$/.exec(href)
     if (drillMatch) {
-      const depth = Number(drillMatch[1])
-      if (Number.isFinite(depth) && depth >= 0) {
-        popDrillTo(depth)
-        return
-      }
+      popDrillTo(Number(drillMatch[1]))
+      return
     }
     void navigate(href)
   }

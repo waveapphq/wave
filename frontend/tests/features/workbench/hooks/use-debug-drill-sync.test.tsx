@@ -309,6 +309,36 @@ describe('useDebugDrillSync - library (Shared) Function bodies', () => {
     expect(drillIds()).toEqual([])
   })
 
+  it('reports nothing for a body that fails to load after the pause ended', async () => {
+    const toastError = vi.fn()
+    setStore([sharedFn('inner')])
+    let failBody!: (reason: Error) => void
+    getFunctionMock.mockReturnValue(new Promise((_resolve, reject) => { failBody = reject }))
+    const { rerender } = renderHook<void, SyncProps>((props) => useDebugDrillSync(props), {
+      initialProps: { pausedNodeId: 'bp', isPaused: true, toastError },
+    })
+    rerender({ pausedNodeId: null, isPaused: false, toastError })
+
+    await act(async () => failBody(new Error('library offline')))
+
+    expect(toastError).not.toHaveBeenCalled()
+    expect(drillIds()).toEqual([])
+  })
+
+  it('reports nothing for a body that fails to load when no reporter is given', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    setStore([sharedFn('inner')])
+    getFunctionMock.mockRejectedValue(new Error('library offline'))
+
+    await act(async () => {
+      renderHook(() => useDebugDrillSync({ pausedNodeId: 'bp', isPaused: true }))
+    })
+
+    expect(getFunctionMock).toHaveBeenCalled()
+    expect(consoleError).not.toHaveBeenCalled()
+    expect(drillIds()).toEqual([])
+  })
+
   it('drops a body that resolves after the run already moved on', async () => {
     setStore([sharedFn('inner')])
     let resolveBody: (value: unknown) => void = () => {}

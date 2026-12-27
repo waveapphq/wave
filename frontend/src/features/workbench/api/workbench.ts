@@ -40,6 +40,8 @@ export interface WorkbenchRunParams {
   log_level?: LogLevel
   /** Clears these parts of the earlier runs in the same request, so a refused start clears nothing. */
   reset?: WorkbenchResetChoices
+  /** The id of the tab that runs: its kept secrets fill the draft's masked values (REQ-5.2.7.16). */
+  holder_id?: string
 }
 
 /** What a reset clears beside the run state, which always goes. */

@@ -13,7 +13,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { useDataTable, useSeenNames } from '@/hooks/use-data-table'
-import { query, renderHookAt, step } from '../utils/address-router'
+import { address, query, renderHookAt, step } from '../utils/address-router'
 
 function wrapper({ children }: { children: React.ReactNode }) {
   return <MemoryRouter>{children}</MemoryRouter>
@@ -136,6 +136,20 @@ describe('useDataTable', () => {
       expect(result.current.pageInfo).toMatchObject({ currentPage: 2, pageSize: 25 })
       expect(query(router).get('pageSize')).toBe('25')
       expect(query(router).get('page')).toBe('2')
+    })
+
+    it('a page size change on an address that names a size is one step, and Back shows the address before as it was', async () => {
+      const { result, router } = renderHookAt(() => useDataTable(), '/list?pageSize=10&page=2')
+      expect(result.current.pageInfo).toMatchObject({ currentPage: 2, pageSize: 10 })
+
+      act(() => result.current.onPageSizeChange(50))
+      expect(result.current.pageInfo).toMatchObject({ currentPage: 1, pageSize: 50 })
+      expect(query(router).get('pageSize')).toBe('50')
+
+      await step(router, -1)
+
+      expect(result.current.pageInfo).toMatchObject({ currentPage: 2, pageSize: 10 })
+      expect(address(router)).toBe('/list?pageSize=10&page=2')
     })
 
     it('Back keeps the counts of the list', async () => {

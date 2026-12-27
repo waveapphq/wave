@@ -77,7 +77,7 @@ describe('Admin API', () => {
 
       const result = await fetchLogLevel()
 
-      expect(apiClient.get).toHaveBeenCalledWith('/admin/log-level', {
+      expect(apiClient.get).toHaveBeenCalledWith('/settings/log-level', {
         rawResponse: true,
       })
       expect(result).toEqual({ level: 'INFO', run_level: 'WARN' })
@@ -119,7 +119,7 @@ describe('Admin API', () => {
       await fetchLogLevel()
 
       expect(apiClient.get).toHaveBeenCalledWith(
-        '/admin/log-level',
+        '/settings/log-level',
         expect.any(Object)
       )
     })
@@ -164,7 +164,7 @@ describe('Admin API', () => {
       const result = await setLogLevel({ level: newLevel })
 
       expect(apiClient.put).toHaveBeenCalledWith(
-        '/admin/log-level',
+        '/settings/log-level',
         { level: newLevel },
         { rawResponse: true }
       )
@@ -181,7 +181,7 @@ describe('Admin API', () => {
       await setLogLevel({ level: 'ERROR' })
 
       expect(apiClient.put).toHaveBeenCalledWith(
-        '/admin/log-level',
+        '/settings/log-level',
         { level: 'ERROR' },
         expect.any(Object)
       )
@@ -280,7 +280,7 @@ describe('Admin API', () => {
         expect(result).toEqual({ level, run_level: level })
 
         expect(apiClient.put).toHaveBeenCalledWith(
-          '/admin/log-level',
+          '/settings/log-level',
           { level },
           expect.any(Object)
         )
@@ -360,7 +360,7 @@ describe('Admin API', () => {
 
       const result = await fetchMaskingSettings()
 
-      expect(apiClient.get).toHaveBeenCalledWith('/admin/secret-masking', {
+      expect(apiClient.get).toHaveBeenCalledWith('/settings/secret-masking', {
         rawResponse: true,
       })
       expect(result).toEqual(mockMasking)
@@ -392,7 +392,7 @@ describe('Admin API', () => {
       const result = await setMaskingSettings({ run_output: true })
 
       expect(apiClient.put).toHaveBeenCalledWith(
-        '/admin/secret-masking',
+        '/settings/secret-masking',
         { run_output: true },
         { rawResponse: true }
       )

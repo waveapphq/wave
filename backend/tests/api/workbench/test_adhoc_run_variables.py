@@ -6,6 +6,7 @@ edit set. A variable the session gave no value has none of its own, so it follow
 definition as it stands when the run starts; a value edited after the last run is used.
 """
 
+import asyncio
 import uuid
 from collections.abc import Generator
 from typing import Any
@@ -107,8 +108,11 @@ class _Session:
 
     def function_inputs(self) -> dict[str, Any]:
         """The inputs the last Function run starts from, resolved over the Test state."""
-        start = self._run_function.call_args.args[2]
-        return dict(start.input_values)
+        session_id, run, start = self._run_function.call_args.args
+        session = wb_common._workbench_sessions[session_id]
+        outer = workbench_service._outer_variables(run, start, session)
+        resolved = asyncio.run(workbench_service._resolved_start(run, start, outer, session_id))
+        return dict(resolved.input_values)
 
 
 @pytest.fixture

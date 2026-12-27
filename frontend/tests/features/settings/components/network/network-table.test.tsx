@@ -162,6 +162,22 @@ describe('NetworkTable', () => {
       })
     })
 
+    it('shows every row again and empties the box when Clear search is pressed', async () => {
+      const user = userEvent.setup()
+      renderTable()
+      await user.type(screen.getByPlaceholderText('Search servers…'), 'dave')
+      await waitFor(() => {
+        expect(firstCellTexts()).toEqual(['bravo'])
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Clear search' }))
+
+      await waitFor(() => {
+        expect(firstCellTexts()).toEqual(['alpha', 'bravo', 'charlie'])
+      })
+      expect(screen.getByPlaceholderText('Search servers…')).toHaveValue('')
+    })
+
     it('returns to the first page when the search changes', async () => {
       const user = userEvent.setup()
       renderTable({ data: TWELVE_ROWS })

@@ -39,15 +39,23 @@ class WaveException(Exception):
     message: str = _ERR_INTERNAL
     details: dict[str, Any] | None = None
 
-    def __init__(self, message: str | None = None, details: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        message: str | None = None,
+        details: dict[str, Any] | None = None,
+        *,
+        log_message: str | None = None,
+    ) -> None:
         """Initialize exception.
 
         Args:
             message: Optional custom error message
             details: Optional additional error context
+            log_message: What the server log says instead of a message that quotes file content
         """
         self.message = message or self.message
         self.details = details
+        self.log_message = log_message or self.message
         super().__init__(self.message)
 
 

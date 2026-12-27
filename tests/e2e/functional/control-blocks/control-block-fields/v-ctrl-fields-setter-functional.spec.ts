@@ -233,7 +233,7 @@ let testId = ''
 test.describe('V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field', () => {
   test.beforeEach(async ({ page }) => {
     // A stored secret shows masked only while the unmask settings are off.
-    await page.request.put(`${BACKEND_URL}/admin/secret-masking`, { data: MASKING_ALL_OFF })
+    await page.request.put(`${BACKEND_URL}/settings/secret-masking`, { data: MASKING_ALL_OFF })
   })
 
   test.afterEach(async ({ page }) => {

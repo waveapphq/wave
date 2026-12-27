@@ -1,4 +1,4 @@
-/// <reference types="vitest" />
+/// <reference types="vitest/config" />
 import { defineConfig, type ProxyOptions } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
@@ -156,6 +156,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: './tests/setup.ts',
     restoreMocks: true,
+    // restoreMocks leaves a vi.fn() alone; this clears its calls between tests.
+    mockReset: true,
     unstubGlobals: true,
     include: ['tests/**/*.{test,spec}.{ts,tsx}'],
     // A pinned timezone with stable PDT and PST abbreviations across Node ICU versions.
@@ -166,15 +168,9 @@ export default defineConfig({
     testTimeout: process.env.GITHUB_ACTIONS === 'true' ? 30000 : 10000,
     // Forks isolate test files that reset global singletons such as tree-sitter.
     pool: 'forks',
-    poolOptions: {
-      forks: {
-        singleFork: false,
-        isolate: true,
-      },
-    },
+    isolate: true,
     // Match the 4-core GitHub runner; locally, cores and free memory set the cap.
     maxWorkers: process.env.GITHUB_ACTIONS === 'true' ? 4 : LOCAL_TEST_WORKERS,
-    minWorkers: process.env.GITHUB_ACTIONS === 'true' ? 2 : LOCAL_TEST_WORKERS,
     coverage: {
       provider: 'v8',
       reporter: [
@@ -187,7 +183,6 @@ export default defineConfig({
       reportsDirectory: './coverage',
       include: ['src/**/*.{ts,tsx}', 'scripts/**/*.mjs'],
       exclude: [],
-      all: true,
       thresholds: {
         lines: 100,
         // Some functions have no test that calls them.

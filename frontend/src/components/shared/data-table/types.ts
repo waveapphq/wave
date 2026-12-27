@@ -78,9 +78,7 @@ export interface DataTableProps<TData> {
   onColumnVisibilityChange?: OnChangeFn<VisibilityState>
 
   // --- Client-side pagination ---
-  /** Default page size for client-side pagination (when pageInfo is not provided). */
-  defaultPageSize?: number
-  /** Drives the client-side pages from outside, for a table whose page stands in the address. */
+  /** Splits the rows into pages here, the page and size kept in the address; without it and pageInfo every row shows. */
   paging?: AddressPaging
 
   // --- Drag and drop ---

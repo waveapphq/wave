@@ -12,6 +12,7 @@ import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { workbenchApi } from '@/features/workbench/api/workbench'
 import { useLogStore } from '@/features/workbench/stores/log-store'
 import { keepChosenEnvironment } from '../../../utils/environment-window'
+import { validateTest } from '@/features/tests/api/validation'
 
 // Lightweight apiClient over the global fetch mock (full Response objects are
 // not needed) - mirrors the workbench-page test harness.
@@ -155,7 +156,7 @@ const TWO_ITEMS = {
   ],
 }
 
-function renderContainer() {
+function renderContainer(address = '/workbench') {
   const router = createMemoryRouter(
     [
       {
@@ -172,8 +173,9 @@ function renderContainer() {
         ),
       },
       { path: '/executions/:executionId', element: <div>Execution detail</div> },
+      { path: '/tests', element: <div>Tests list</div> },
     ],
-    { initialEntries: ['/workbench'] }
+    { initialEntries: [address] }
   )
   return { ...render(<RouterProvider router={router} />), router }
 }
@@ -683,6 +685,40 @@ describe('WorkbenchContainer - Session Artifacts chip + sheet wiring (ARTIF-14/1
       callsAfterOpen + 1
     )
     expect(within(sheet).getByText('report.json')).toBeInTheDocument()
+  })
+})
+
+describe('WorkbenchContainer - a Test too broken to load', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ data: {} }) })
+    )
+  })
+
+  afterEach(() => {
+    cleanup()
+    localStorage.clear()
+    useWorkflowStore.getState().reset()
+    vi.unstubAllGlobals()
+  })
+
+  it('Close resets the Workbench and clears the stored draft', async () => {
+    localStorage.clear()
+    vi.mocked(validateTest).mockResolvedValue({
+      fatal: true,
+      errors: [{ path: 'workflow', code: 'INVALID_WORKFLOW', message: 'Workflow is broken', severity: 'error' }],
+      warnings: [],
+    })
+    const user = userEvent.setup()
+    renderContainer('/workbench?editTest=test-456')
+    const dialog = await screen.findByTestId('validation-error-dialog')
+    localStorage.setItem('wave-workbench-draft', JSON.stringify({ nodes: [], edges: [], testId: null }))
+
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+
+    expect(await screen.findByText('Tests list')).toBeInTheDocument()
+    expect(localStorage.getItem('wave-workbench-draft')).toBeNull()
   })
 })
 

@@ -7,6 +7,7 @@ Requirements implemented:
 """
 
 from collections.abc import Collection, Mapping
+from functools import partial
 from typing import Any
 
 from wavecore.controls.assertion_evaluator import (
@@ -167,6 +168,9 @@ class IfElseControl(ControlBase):
         variables = context["variables"]
         logger = context.get("logger")
 
+        # Imported here: the plugins package imports the controls when it loads.
+        from wavecore.plugins._verb_bridge import evaluate_off_loop
+
         branches = params["branches"]
 
         for i, branch in enumerate(branches):
@@ -183,7 +187,7 @@ class IfElseControl(ControlBase):
 
             # if or else_if: evaluate conditions
             conditions = branch.get("conditions", [])
-            result = evaluate_assertions(conditions, variables)
+            result = await evaluate_off_loop(variables, partial(evaluate_assertions, conditions))
 
             if result.passed:
                 display = branch_label or f"{branch_type} (branch {i + 1})"
@@ -442,12 +446,15 @@ class AssertControl(ControlBase):
         variables = context["variables"]
         logger = context.get("logger")
 
+        # Imported here: the plugins package imports the controls when it loads.
+        from wavecore.plugins._verb_bridge import evaluate_off_loop
+
         assertions = params["assertions"]
         mode = params["mode"]
         fail_current_scope = params["fail_current_scope"]
 
         try:
-            result = evaluate_assertions(assertions, variables)
+            result = await evaluate_off_loop(variables, partial(evaluate_assertions, assertions))
         except ExpressionEvaluationError as error:
             # REQ-3.5.1.13: the expression that stopped, with what it read, before the failure.
             if logger and error.assertion_expression is not None:

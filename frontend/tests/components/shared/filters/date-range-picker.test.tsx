@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { DateRangePicker } from '@/components/shared/filters/date-range-picker'
 import type { DateRangeValue } from '@/lib/date-range'
@@ -239,6 +239,56 @@ describe('DateRangePicker - custom Apply flow', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
     const emitted = onChange.mock.calls[0][0] as { kind: string }
     expect(emitted.kind).toBe('custom')
+  })
+})
+
+describe('DateRangePicker - custom view controls', () => {
+  const value: DateRangeValue = {
+    kind: 'custom',
+    from: new Date('2026-04-01T08:15:00').toISOString(),
+    to: new Date('2026-04-05T17:30:00').toISOString(),
+  }
+
+  async function openCustomView(onChange = vi.fn()) {
+    const user = userEvent.setup()
+    setup({ value, onChange })
+    await user.click(screen.getByTestId('filter-date'))
+    await screen.findByRole('button', { name: 'Apply' })
+    return { user, onChange }
+  }
+
+  async function pick(label: string, option: string) {
+    fireEvent.keyDown(screen.getByLabelText(label), { key: 'ArrowDown' })
+    fireEvent.keyDown(await screen.findByRole('option', { name: option }), { key: 'Enter' })
+  }
+
+  it('goes back to the presets', async () => {
+    const { user } = await openCustomView()
+
+    await user.click(screen.getByRole('button', { name: 'Presets' }))
+
+    expect(screen.getByRole('radio', { name: 'All time' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the minutes when an hour is picked', async () => {
+    const { user, onChange } = await openCustomView()
+
+    await pick('From hour', '09')
+    await user.click(screen.getByRole('button', { name: 'Apply' }))
+
+    const { from } = onChange.mock.calls[0][0] as { from: string }
+    expect(from).toBe(new Date('2026-04-01T09:15:00').toISOString())
+  })
+
+  it('keeps the hour when minutes are picked', async () => {
+    const { user, onChange } = await openCustomView()
+
+    await pick('From minute', '45')
+    await user.click(screen.getByRole('button', { name: 'Apply' }))
+
+    const { from } = onChange.mock.calls[0][0] as { from: string }
+    expect(from).toBe(new Date('2026-04-01T08:45:00').toISOString())
   })
 })
 

@@ -11,8 +11,11 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import type { SortingState } from '@tanstack/react-table'
 import { MemoryRouter } from 'react-router-dom'
+import { DataTable } from '@/components/shared/data-table/data-table'
+import { getFunctionsColumns } from '@/features/functions/components/functions-columns'
 import { FunctionsPage, type FunctionsPageProps, type FunctionRow } from '@/features/functions/page'
 
 const mockFunctions: FunctionRow[] = [
@@ -120,6 +123,35 @@ describe('FunctionsPage - columns (FNLIST)', () => {
     expect(rows).toHaveLength(2)
     expect(within(rows[0]).getByTestId('function-name')).toHaveTextContent('send_email')
     expect(within(rows[0]).getByTestId('function-version')).toHaveTextContent('2.1.0')
+  })
+
+  it('the name links to its Function', () => {
+    renderFunctionsPage()
+
+    expect(screen.getByRole('link', { name: 'charge_card' })).toHaveAttribute('href', '/functions/fn-2')
+  })
+
+  it('the Version column sorts by the latest version', () => {
+    const shownVersions = (sorting: SortingState) => {
+      render(
+        <MemoryRouter>
+          <DataTable
+            columns={getFunctionsColumns({ onExport: vi.fn(), onDelete: vi.fn() })}
+            data={mockFunctions}
+            getRowId={(row) => row.id}
+            sorting={sorting}
+            onSortingChange={vi.fn()}
+          />
+        </MemoryRouter>,
+      )
+      const versions = screen.getAllByTestId('function-version').map((cell) => cell.textContent)
+      cleanup()
+      return versions
+    }
+    const [first, second] = shownVersions([])
+    expect(first).toContain('2.1.0')
+
+    expect(shownVersions([{ id: 'version', desc: false }])).toEqual([second, first])
   })
 })
 

@@ -78,7 +78,7 @@ let testId = ''
 test.describe('V-CRED-FIELD-01: credential field status + masking', () => {
   test.beforeEach(async ({ page }) => {
     // Masked baseline (credential_inputs off) so a sealed literal renders write-only.
-    await page.request.put(`${BACKEND_URL}/admin/secret-masking`, { data: MASKING_ALL_OFF })
+    await page.request.put(`${BACKEND_URL}/settings/secret-masking`, { data: MASKING_ALL_OFF })
     testId = await importValidateAndNavigate(page, loadFixture())
     const node = page.locator('[data-testid="workflow-node-ssh-open"]')
     await node.locator('button').first().dblclick()

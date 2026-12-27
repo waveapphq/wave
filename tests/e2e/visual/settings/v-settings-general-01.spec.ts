@@ -72,9 +72,9 @@ const MASKING_ALL_OFF = {
 }
 
 const READ_REASON = 'Log level unreadable: settings-general E2E 7c1d'
-const LOG_LEVEL_ROUTE = apiPathMatcher('/admin/log-level')
-const MASKING_ROUTE = apiPathMatcher('/admin/secret-masking')
-const DEFAULTS_ROUTE = apiPathMatcher('/admin/workbench-defaults')
+const LOG_LEVEL_ROUTE = apiPathMatcher('/settings/log-level')
+const MASKING_ROUTE = apiPathMatcher('/settings/secret-masking')
+const DEFAULTS_ROUTE = apiPathMatcher('/settings/workbench-defaults')
 const GENERAL_ROUTES = (url: URL): boolean => LOG_LEVEL_ROUTE(url) || MASKING_ROUTE(url) || DEFAULTS_ROUTE(url)
 
 interface Levels {
@@ -207,8 +207,8 @@ test.describe('V-SET-GENERAL-01: Settings > General', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
   test.beforeEach(async ({ page, request }) => {
-    const reset = await request.put(`${BACKEND_URL}/admin/secret-masking`, { data: MASKING_ALL_OFF })
-    expect(reset.status(), 'PUT /admin/secret-masking').toBe(200)
+    const reset = await request.put(`${BACKEND_URL}/settings/secret-masking`, { data: MASKING_ALL_OFF })
+    expect(reset.status(), 'PUT /settings/secret-masking').toBe(200)
     writes = await refuseWrites(page)
   })
 
@@ -234,7 +234,7 @@ test.describe('V-SET-GENERAL-01: Settings > General', () => {
     await expectTexts(page, 'Logging')
     await expectHeaderLine(page, 'Logging')
     await expectClean(page)
-    const levels = await readJson<Levels>(request, '/admin/log-level')
+    const levels = await readJson<Levels>(request, '/settings/log-level')
     const wave = select(page, 'WAVE Log Level')
     const run = select(page, 'Run Log Level')
     await expect(wave, 'the select shows the level in force').toHaveText(levels.level)
@@ -249,7 +249,7 @@ test.describe('V-SET-GENERAL-01: Settings > General', () => {
       await expect(select(page, name)).toHaveText(level)
       await expectClean(page)
     }
-    expect(await readJson<Levels>(request, '/admin/log-level'), 'nothing is saved').toMatchObject({
+    expect(await readJson<Levels>(request, '/settings/log-level'), 'nothing is saved').toMatchObject({
       level: levels.level,
       run_level: levels.run_level,
     })
@@ -293,7 +293,7 @@ test.describe('V-SET-GENERAL-01: Settings > General', () => {
     })
 
     await test.step('the Log Level row shows Run Log Level and leads to Logging', async () => {
-      const { run_level: runLevel } = await readJson<Levels>(request, '/admin/log-level')
+      const { run_level: runLevel } = await readJson<Levels>(request, '/settings/log-level')
       await expect(content(page).getByText(runLevel, { exact: true })).toBeVisible()
       await content(page).getByText('Change in Logging', { exact: true }).click()
       await expect(heading(page, 'Logging')).toBeVisible()
@@ -338,7 +338,7 @@ test.describe('V-SET-GENERAL-01: Settings > General', () => {
     expectNear(cueBox.y + cueBox.height / 2, labelBox.y + labelBox.height / 2, 'the cue sits on the label line', CENTER_TOLERANCE_PX)
     expect(cueBox.x, 'the cue follows the label').toBeGreaterThanOrEqual(labelBox.x + labelBox.width)
     await expectDirty(page)
-    expect(await readJson(request, '/admin/secret-masking'), 'nothing is saved').toMatchObject(MASKING_ALL_OFF)
+    expect(await readJson(request, '/settings/secret-masking'), 'nothing is saved').toMatchObject(MASKING_ALL_OFF)
 
     await headerButton(page, 'Cancel').click()
     await expect(cue).toHaveCount(0)

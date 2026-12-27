@@ -114,6 +114,14 @@ describe('buildTemplateExtensions keys', () => {
     expect(event.defaultPrevented).toBe(true)
   })
 
+  it('Cmd+Space opens the suggestions', async () => {
+    const event = press(' ', { code: 'Space', keyCode: 32, metaKey: true })
+    await vi.advanceTimersByTimeAsync(PAST_DELAY_MS)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(completionStatus(view.state)).toBe('active')
+  })
+
   it('Tab with no list is left to the editor', () => {
     const event = press('Tab')
     expect(event.defaultPrevented).toBe(false)

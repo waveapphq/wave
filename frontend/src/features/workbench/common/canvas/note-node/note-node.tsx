@@ -70,11 +70,9 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
   }, [id, isEditing, ingressCount, showAddHandle, proximityCycleDetected, updateNodeInternals])
 
   const autoResize = useCallback(() => {
-    const ta = textareaRef.current
-    if (ta) {
-      ta.style.height = 'auto'
-      ta.style.height = `${ta.scrollHeight}px`
-    }
+    const ta = textareaRef.current!
+    ta.style.height = 'auto'
+    ta.style.height = `${ta.scrollHeight}px`
   }, [])
 
   useEffect(() => {
@@ -152,7 +150,7 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
           cutNodes()
           break
         case 'unlink':
-          if (unlinkNode) unlinkNode(id)
+          unlinkNode(id)
           break
         case 'delete':
           selectNode(id)
@@ -169,13 +167,11 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
     el.setAttribute('role', 'button')
     el.setAttribute('aria-pressed', String(selected))
     const onClickHandler = (e: MouseEvent) => {
-      if (e.target === el || el.contains(e.target as Node)) {
-        const addToSelection = e.ctrlKey || e.metaKey
-        if (addToSelection) {
-          selectNode(id, { addToSelection: true })
-        } else {
-          selectNode(id)
-        }
+      const addToSelection = e.ctrlKey || e.metaKey
+      if (addToSelection) {
+        selectNode(id, { addToSelection: true })
+      } else {
+        selectNode(id)
       }
     }
     const onKeyDownHandler = (e: KeyboardEvent) => {

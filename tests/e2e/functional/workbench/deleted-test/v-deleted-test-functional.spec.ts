@@ -86,7 +86,7 @@ async function openCleanThenDelete(page: Page, label: string): Promise<{ id: str
 
 /** The reveal reads run only while the matching unmask flag is on; this page reads them as on. */
 async function revealFlagsOn(page: Page): Promise<void> {
-  await page.route(apiPathMatcher('/admin/secret-masking'), async (route) => {
+  await page.route(apiPathMatcher('/settings/secret-masking'), async (route) => {
     if (route.request().method() !== 'GET') return route.fallback()
     const response = await route.fetch()
     const body = (await response.json()) as Record<string, any>

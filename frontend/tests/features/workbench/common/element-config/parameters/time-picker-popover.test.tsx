@@ -579,6 +579,18 @@ describe('TimePickerPopover', () => {
       await expectSaved(user, dialog, onSave, 'now-30m')
     })
 
+    it('keeps the last whole amount while the box is cleared', async () => {
+      const user = userEvent.setup()
+      const { onSave } = renderPicker({ initialValue: 'now-15m' })
+      const dialog = await open(user)
+
+      await user.clear(amountBox(dialog))
+      expect(amountBox(dialog)).toHaveValue('')
+      expect(onSave).not.toHaveBeenCalled()
+
+      await expectSaved(user, dialog, onSave, 'now-15m')
+    })
+
     it('saves now for amount 0', async () => {
       const user = userEvent.setup()
       const { onSave } = renderPicker({ initialValue: 'now-15m' })

@@ -27,6 +27,7 @@ import {
   canvasFunctionVariables,
   canvasLocalFunctionBodies,
   canvasVariable,
+  draftLocalFunctionBodies,
   newVariableId,
   storedFunctionBody,
   storedFunctionVariables,
@@ -425,6 +426,24 @@ describe('Function bodies - every Local body and edit-mode draft, at any depth',
     expect(localBody.variables).toEqual([STORED])
     expect((dataOf(localBody.workflow.nodes[0]).localDefinition as Rec).variables).toEqual([STORED])
     expect((dataOf(stored[1]).draft as Rec).variables).toEqual([STORED])
+  })
+
+  it('keeps the ids of the locals of every body through the browser draft and back (REQ-5.2.7.16)', () => {
+    const local = (id: string): WorkflowVariable => ({ ...LOCAL, id })
+    const inner = fnNode('inner', { localDefinition: body([local('var-nested')]) })
+    const nodes = [
+      fnNode('fn', { localDefinition: body([local('var-local')], [inner]) }),
+      fnNode('sh', { functionLifecycle: 'shared', editMode: true, draft: body([local('var-draft')]) }),
+    ]
+
+    const drafted = draftLocalFunctionBodies(nodes)
+
+    const localBody = dataOf(drafted[0]).localDefinition as ReturnType<typeof body>
+    expect(localBody.variables).toEqual([{ id: 'var-local', ...STORED }])
+    expect((dataOf(localBody.workflow.nodes[0]).localDefinition as Rec).variables).toEqual([{ id: 'var-nested', ...STORED }])
+    expect((dataOf(drafted[1]).draft as Rec).variables).toEqual([{ id: 'var-draft', ...STORED }])
+
+    expect(canvasLocalFunctionBodies(drafted, stableId)).toEqual(nodes)
   })
 
   it('maps both the drill stamp and the draft of an edit-mode Shared node', () => {

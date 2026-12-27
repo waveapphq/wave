@@ -3,7 +3,7 @@
  *
  * REQ-3.7.2.6: Log levels (DEBUG, INFO, WARN, ERROR, FATAL)
  *
- * Provides functions to fetch and set backend log level via the admin API.
+ * Provides functions to fetch and set the backend log level and the secret-reveal flags.
  */
 
 import { apiClient } from '@/lib/api'
@@ -74,11 +74,11 @@ function mapAdminError(e: unknown, prefix: string): Error {
 // ============================================================================
 
 /**
- * Fetch both log levels from the admin API
+ * Fetch both log levels
  */
 export async function fetchLogLevel(): Promise<LogLevelApiResponse> {
   try {
-    const response = await apiClient.get<LogLevelApiResponse>('/admin/log-level', {
+    const response = await apiClient.get<LogLevelApiResponse>('/settings/log-level', {
       rawResponse: true,
     })
     return { level: response.data.level, run_level: response.data.run_level }
@@ -92,7 +92,7 @@ export async function fetchLogLevel(): Promise<LogLevelApiResponse> {
  */
 export async function setLogLevel(levels: Partial<LogLevelApiResponse>): Promise<LogLevelApiResponse> {
   try {
-    const response = await apiClient.put<LogLevelApiResponse>('/admin/log-level', levels, {
+    const response = await apiClient.put<LogLevelApiResponse>('/settings/log-level', levels, {
       rawResponse: true,
     })
     return { level: response.data.level, run_level: response.data.run_level }
@@ -129,11 +129,11 @@ export interface MaskingSettings {
 }
 
 /**
- * Fetch the system-wide secret-reveal flags from the admin API
+ * Fetch the system-wide secret-reveal flags
  */
 export async function fetchMaskingSettings(): Promise<MaskingSettingsApiResponse> {
   try {
-    const response = await apiClient.get<MaskingSettingsApiResponse>('/admin/secret-masking', {
+    const response = await apiClient.get<MaskingSettingsApiResponse>('/settings/secret-masking', {
       rawResponse: true,
     })
     return {
@@ -148,14 +148,14 @@ export async function fetchMaskingSettings(): Promise<MaskingSettingsApiResponse
 }
 
 /**
- * Set any subset of the system-wide secret-reveal flags via the admin API
+ * Set any subset of the system-wide secret-reveal flags
  */
 export async function setMaskingSettings(
   partial: MaskingSettingsPartial,
 ): Promise<MaskingSettingsApiResponse> {
   try {
     const response = await apiClient.put<MaskingSettingsApiResponse>(
-      '/admin/secret-masking',
+      '/settings/secret-masking',
       partial,
       { rawResponse: true },
     )
@@ -196,7 +196,7 @@ export interface WorkbenchDefaultsPartial {
   console?: Partial<WorkbenchDefaultsApiResponse['console']>
 }
 
-const WORKBENCH_DEFAULTS_PATH = '/admin/workbench-defaults'
+const WORKBENCH_DEFAULTS_PATH = '/settings/workbench-defaults'
 
 export async function fetchWorkbenchDefaults(): Promise<WorkbenchDefaultsApiResponse> {
   try {

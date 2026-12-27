@@ -1,0 +1,199 @@
+{
+  "name": "Python slow pattern __TOKEN__",
+  "version": "1.0.0",
+  "description": "Two Python Blocks with a slow fail pattern and a Timeout of 2: one records the outcome, one fails the run",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "py-record",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "Slow record",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Slow record",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "print('a' * __LETTERS__ + '!')",
+              "timeout": 2,
+              "stop_on_pattern": true,
+              "fail_pattern": "(a+)+$",
+              "stream_output": false,
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "slow_ok",
+              "error": "slow_error",
+              "reason": "slow_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "py-between",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 200
+        },
+        "data": {
+          "label": "Between",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Between",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'pyslow-between-__TOKEN__'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "py-fail",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 300
+        },
+        "data": {
+          "label": "Slow fail",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Slow fail",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "print('a' * __LETTERS__ + '!')",
+              "timeout": 2,
+              "stop_on_pattern": true,
+              "fail_pattern": "(a+)+$",
+              "stream_output": false,
+              "on_error": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "py-after",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 400
+        },
+        "data": {
+          "label": "After",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "After",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'pyslow-after-__TOKEN__'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "start-node",
+        "target": "py-record",
+        "type": "default"
+      },
+      {
+        "id": "e2",
+        "source": "py-record",
+        "target": "py-between",
+        "type": "default"
+      },
+      {
+        "id": "e3",
+        "source": "py-between",
+        "target": "py-fail",
+        "type": "default"
+      },
+      {
+        "id": "e4",
+        "source": "py-fail",
+        "target": "py-after",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "slow_ok": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "slow_error": {
+      "value": "UNSET",
+      "type": "string",
+      "scope": "test"
+    },
+    "slow_reason": {
+      "value": "UNSET",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

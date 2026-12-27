@@ -27,7 +27,11 @@ from wavecore.api.services.blocks._storage import (
     _validate_required_fields,
     get_block_dependents,
 )
-from wavecore.api.services.shared import next_semantic_version, refuse_unencodable_file
+from wavecore.api.services.shared import (
+    next_semantic_version,
+    refuse_unencodable_file,
+    unparsable_log_text,
+)
 from wavecore.core.utf8_text import load_yaml
 
 
@@ -193,7 +197,10 @@ def import_block(content: bytes, filename: str = "", overwrite: bool = False) ->
     try:
         data = load_yaml(content)
     except yaml.YAMLError as e:
-        raise ValidationException(f"Invalid YAML in '{filename}': {e!s}") from e
+        refused = f"Invalid YAML in '{filename}'"
+        raise ValidationException(
+            f"{refused}: {e!s}", log_message=unparsable_log_text(refused, e)
+        ) from e
     except ValueError as e:
         raise ValidationException(f"Invalid YAML in '{filename}': could not parse file") from e
 

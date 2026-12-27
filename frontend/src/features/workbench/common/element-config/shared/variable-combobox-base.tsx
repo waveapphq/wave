@@ -257,10 +257,10 @@ export function VariableComboboxBase({
   return (
     <SuggestionPopover
       open={listOpen}
-      onOpenChange={(next) => {
-        setOpen(next)
-        // Discard an unmatched free-text filter when the dropdown closes.
-        if (!next) setSearch(null)
+      // The list only ever asks to close; an unmatched free-text filter goes with it.
+      onOpenChange={() => {
+        setOpen(false)
+        setSearch(null)
       }}
       boxRef={inputRef}
       items={filtered}

@@ -273,9 +273,7 @@ export const ConsoleContent = memo(function ConsoleContent({
 
   // Handle jump to bottom
   const handleJumpToBottom = useCallback(() => {
-    if (entries.length > 0) {
-      virtualizer.scrollToIndex(entries.length - 1, { align: 'end' })
-    }
+    virtualizer.scrollToIndex(entries.length - 1, { align: 'end' })
     if (onAutoScrollChange) {
       onAutoScrollChange(true)
     }

@@ -216,3 +216,39 @@ waits for the worker folder to go and counts `wave-worker-*` in the temp folder 
 
 Validation: `/tmp` is noexec; the three Blocks pass with their rows; the worker ran in
 `<home>/.wave-worker-<random>`; after the run it is gone and no worker folder is left.
+
+## Slow pattern - `v-remote-python-slow-pattern-functional.spec.ts`
+
+Proves a slow pattern inside a Remote Execution body on `sshd` ends at the Block's Timeout or at a
+Stop (REQ-3.4.1.2, REQ-3.4.1.10, REQ-3.2.2.4). The pattern is `(a+)+$` on 32 letters and a final
+`!`, a match that takes minutes. Needs `sshd`.
+
+- `fixture-slow-pattern-timeout.json`: three Python Blocks in one body. The first matches the same
+  pattern at once; the second, Timeout 2 with Record and continue, still runs its script during the
+  match; the third, Timeout 2, matches after its script ended and fails the run.
+- `fixture-slow-pattern-stop-python.json` and `fixture-slow-pattern-stop-list.json`: a Python Block
+  or a File I/O List matches in one lane; the other lane waits until this connection's request
+  process has used one second of CPU and logs its pid. The List's folder is made in the SSH user's
+  home and removed by the same lane.
+- `fixture-slow-pattern-gone.json`: the spec puts the pid in, and the Test logs whether that
+  process is gone.
+
+Validation:
+- Both Blocks end about 2 seconds after they start, with `Script timed out after 2 seconds`; the
+  recorded one binds the reason `Timeout`, exit code 137 and the printed line.
+- Stop ends the run as stopped within 10 s, the Block paints stopped, and the process that matched
+  is gone from the host.
+
+## Credential headers in the Trace - `v-remote-http-trace-credentials-integration.spec.ts`
+
+Proves an HTTP Block inside a Remote Execution body on `sshd` masks credential headers in its Trace
+and the console as on WAVE, and still sends the real ones (REQ-3.4.1.4, HTTP-15). Needs `sshd` and
+`http-target`. `fixture-trace-credentials.json` holds five HTTP Blocks in the body: Basic auth
+through a redirect, API key auth, an Authorization header typed by hand through a retry, a cookie
+sent and one received, and a Block that reveals its `X-Api-Key`. The console is set to DEBUG.
+
+Validation:
+- The import validates with zero errors and the run passes; `/echo` got the real Basic and API key
+  headers.
+- The Trace holds the mask for each credential header on every hop, request and response.
+- The console holds none of the values; the revealed key stays readable in its Block's Outputs line.

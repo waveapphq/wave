@@ -187,6 +187,14 @@ describe('mergeOutputList', () => {
     expect(PARAM in merged.values).toBe(false)
   })
 
+  it('writes no list when every seeded row is removed and none was stored', () => {
+    const input = { ...base(), values: { script: 'echo hi' }, hadStoredKey: false }
+    const merged = mergeOutputList(PARAM, [], [row('COUNT', 'Counter')], OUTPUT_NAMES, input)
+
+    expect(merged.values).toEqual({ script: 'echo hi' })
+    expect(merged.outputBindings).toEqual({ stdout: 'OutText' })
+  })
+
   it('writes an empty list when the last row is removed from a stored list', () => {
     const merged = mergeOutputList(PARAM, [], seeded(), OUTPUT_NAMES, base())
 

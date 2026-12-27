@@ -11,7 +11,7 @@
  * fall-through signal, so headerExtra survives collapse); shared card shell.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -20,11 +20,13 @@ import { BranchCard, incompleteBranchReason } from '@/features/workbench/common/
 import type { AssertionItem, LiteralAssertion } from '@/features/workbench/common/config/assertion-builder/types'
 import { SavePressed, leaveField } from '../../../../utils/field-reveal'
 
+type BranchCardProps = React.ComponentProps<typeof BranchCard>
+
 /** `saved`: render as the sheet holds the card once Save was pressed; its alert marker shows only then (FIELDERR-3). */
-function renderCard(overrides: Partial<React.ComponentProps<typeof BranchCard>> = {}, { saved = false } = {}) {
-  const onLabelChange = (overrides.onLabelChange ?? vi.fn()) as ReturnType<typeof vi.fn>
-  const onMove = (overrides.onMove ?? vi.fn()) as ReturnType<typeof vi.fn>
-  const onDelete = (overrides.onDelete ?? vi.fn()) as ReturnType<typeof vi.fn>
+function renderCard(overrides: Partial<BranchCardProps> = {}, { saved = false } = {}) {
+  const onLabelChange = (overrides.onLabelChange ?? vi.fn()) as Mock<BranchCardProps['onLabelChange']>
+  const onMove = (overrides.onMove ?? vi.fn()) as Mock<BranchCardProps['onMove']>
+  const onDelete = (overrides.onDelete ?? vi.fn()) as Mock<BranchCardProps['onDelete']>
   const props = {
     branchId: 'branch_0',
     testIdPrefix: 'branch',

@@ -24,7 +24,7 @@ afterEach(() => {
   vi.resetModules()
 })
 
-// App hydrates the secret-reveal flags, log levels and workbench defaults on init; keep the admin API
+// App hydrates the secret-reveal flags, log levels and workbench defaults on init; keep the settings API
 // mocked so no real fetch fires (test isolation).
 vi.mock('@/features/settings/api/admin', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/settings/api/admin')>()),

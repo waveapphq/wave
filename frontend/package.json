@@ -87,13 +87,13 @@
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.1",
     "@vitejs/plugin-react": "^5.0.4",
-    "@vitest/coverage-v8": "^3.2.4",
-    "@vitest/ui": "^3.2.4",
+    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/ui": "^4.1.12",
     "autoprefixer": "^10.4.22",
     "baseline-browser-mapping": "^2.11.27",
     "eslint": "^10.1.0",
     "eslint-import-resolver-typescript": "^4.4.4",
-    "eslint-plugin-boundaries": "^6.0.1",
+    "eslint-plugin-boundaries": "^7.4.5",
     "globals": "^17.4.0",
     "jsdom": "^27.0.0",
     "postcss": "^8.5.6",
@@ -101,6 +101,11 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.57.2",
     "vite": "^7.1.9",
-    "vitest": "^3.2.4"
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^7.2.1"
+    }
   }
 }

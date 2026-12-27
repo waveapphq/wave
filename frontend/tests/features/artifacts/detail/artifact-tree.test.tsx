@@ -152,6 +152,38 @@ describe('ArtifactTree - node subtree actions', () => {
   })
 })
 
+describe('ArtifactTree - file actions', () => {
+  function nodesWithTwoFiles(): ArtifactTreeNode[] {
+    const leaf = (path: string): ArtifactTreeNode => ({
+      name: path.split('/').pop()!,
+      path,
+      children: [],
+      artifact: makeArtifact(path),
+    })
+    return [
+      {
+        name: 'smoke',
+        path: 'logs/smoke',
+        children: [leaf('logs/smoke/login.log'), leaf('logs/smoke/pay.log')],
+        artifact: null,
+      },
+    ]
+  }
+
+  it.each(['tree', 'flat'] as const)('Download and Delete act on the file of their own row (%s)', async (mode) => {
+    const user = userEvent.setup()
+    const handlers = renderTree({ nodes: nodesWithTwoFiles(), mode })
+    const pay = makeArtifact('logs/smoke/pay.log')
+
+    await user.click(screen.getByRole('button', { name: 'Download pay.log' }))
+    expect(handlers.onDownload).toHaveBeenCalledExactlyOnceWith(pay)
+    expect(handlers.onDelete).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Delete pay.log' }))
+    expect(handlers.onDelete).toHaveBeenCalledExactlyOnceWith(pay)
+  })
+})
+
 describe('ArtifactTree - entity variant (Logs)', () => {
   const handlers = () => ({ onDownload: vi.fn(), onDelete: vi.fn() })
   // jsdom serializes the fail-tint hex (#EF4444) to this rgb form.

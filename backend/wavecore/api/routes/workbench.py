@@ -136,6 +136,8 @@ class WorkbenchRunRequest(BaseModel):
     log_level: LogLevelName | None = None
     # Clears the open canvas by choice and starts in one request; a refused start clears nothing.
     reset: ResetFields | None = None
+    # The tab that runs: its draft's kept secrets fill the masked values (REQ-5.2.7.16).
+    holder_id: str | None = None
 
 
 @router.get("/workbench/session")
@@ -251,6 +253,9 @@ async def start_workbench_run(request: WorkbenchRunRequest) -> JSONResponse:
         )
 
     debug_options_dict = request.debug_options.model_dump() if request.debug_options else None
+    variables, workflow = workbench_service.filled_from_draft(
+        request.test_id, request.holder_id, request.variables, request.workflow
+    )
 
     result = workbench_service.start_workbench_run(
         test_id=request.test_id,
@@ -274,8 +279,8 @@ async def start_workbench_run(request: WorkbenchRunRequest) -> JSONResponse:
             function_node_id=request.scoped_function_node_id,
             function_path=tuple(request.function_path or ()),
         ),
-        workflow=request.workflow,
-        variables=request.variables,
+        workflow=workflow,
+        variables=variables,
         function_variables=[entry.model_dump() for entry in request.function_variables or []],
     )
     return JSONResponse(

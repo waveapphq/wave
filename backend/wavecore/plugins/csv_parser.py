@@ -159,10 +159,12 @@ class CSVParserPlugin(TableParserBase):
         await self.validate(params)
         variables = context.get("variables", {})
         if params["operation"] == "parse":
-            return self._execute_parse(params, variables)
-        return self._execute_serialize(params, variables)
+            return await self._execute_parse(params, variables)
+        return await self._execute_serialize(params, variables)
 
-    def _execute_parse(self, params: dict[str, Any], variables: dict[str, Any]) -> dict[str, Any]:
+    async def _execute_parse(
+        self, params: dict[str, Any], variables: dict[str, Any]
+    ) -> dict[str, Any]:
         csv_content = params["csv_content"]
         delimiter = params.get("delimiter", ",")
         has_header = params.get("has_header", True)
@@ -186,9 +188,7 @@ class CSVParserPlugin(TableParserBase):
                 header, data_rows, column_types == "string", empty_cells
             )
 
-        table = self.apply_transforms(
-            table, params.get("sorts", []), params.get("filters", []), variables
-        )
+        table = await self.transformed(table, params, variables)
         return {
             "table": table,
             "row_count": table.row_count(),
@@ -200,14 +200,11 @@ class CSVParserPlugin(TableParserBase):
             "errors": errors,
         }
 
-    def _execute_serialize(
+    async def _execute_serialize(
         self, params: dict[str, Any], variables: dict[str, Any]
     ) -> dict[str, Any]:
-        table = self.apply_transforms(
-            self._require_table(params["table"], "table"),
-            params.get("sorts", []),
-            params.get("filters", []),
-            variables,
+        table = await self.transformed(
+            self._require_table(params["table"], "table"), params, variables
         )
         delimiter = params.get("delimiter", ",")
         has_header = params.get("has_header", True)

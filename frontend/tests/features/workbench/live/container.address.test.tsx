@@ -510,6 +510,23 @@ describe('a library Function in the address', () => {
     expect(inside()).toEqual([])
     expect(address(router)).toBe('/workbench?editTest=test-1')
   })
+
+  it('keeps its address while its body is still being read and the person enters another Function (REQ-5.2.1.5)', async () => {
+    let answer: (version: unknown) => void = () => {}
+    vi.mocked(getFunctionVersion).mockReturnValue(new Promise((resolve) => { answer = resolve }) as never)
+    const { router } = await openInside()
+    await waitFor(() => expect(getFunctionVersion).toHaveBeenCalledWith('lib-1', '1.0.0'))
+
+    await enter('fn-a')
+    expect(inside()).toEqual(['fn-a'])
+    expect(query(router).get('function')).toBe('fn-a/fn-lib')
+
+    await act(async () => {
+      answer({ definition: { id: 'lib-1', name: 'Send mail', version: '1.0.0', workflow: { nodes: [log('log-9')], edges: [] } } })
+    })
+    await waitFor(() => expect(inside()).toEqual(['fn-a', 'fn-lib']))
+    expect(query(router).get('function')).toBe('fn-a/fn-lib')
+  })
 })
 
 describe('an address whose Test was not opened', () => {

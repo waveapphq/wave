@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import functools
 from collections.abc import Callable, Iterable, Iterator, MutableMapping
 from typing import TYPE_CHECKING, Any, cast
 
@@ -62,6 +64,8 @@ class LazyVariables(MutableMapping[str, Any]):
         self._given_sources: dict[str, tuple[str, str] | str] = {}
         self._on_evaluated = on_evaluated
         self._secret_registry = secret_registry
+        self._keep = self._note_result
+        self.turn = asyncio.Lock()
 
     # ------------------------------------------------------------------
     # MutableMapping core
@@ -219,6 +223,28 @@ class LazyVariables(MutableMapping[str, Any]):
     # Evaluation
     # ------------------------------------------------------------------
 
+    def seen_by(self, hand_back: Callable[..., None]) -> LazyVariables:
+        """The store as it stands now, for one evaluation in a thread (REQ-3.3.1.2).
+
+        What the evaluation realizes comes back to this store through ``hand_back``, on the
+        event loop.
+        """
+        seen = LazyVariables(self._data, expr_map=self._expr_map, tmpl_map=self._tmpl_map)
+        seen._keep = functools.partial(hand_back, self._note_result)
+        return seen
+
+    def _note_result(self, name: str, source: tuple[str, str] | str, result: Any) -> None:
+        """Hold a realized result, unless something else was written to the name meanwhile."""
+        self._register_if_secret(name, result, "realized")
+        if self._expr_map.get(name, self._tmpl_map.get(name)) != source:
+            return
+        self._expr_map.pop(name, None)
+        self._tmpl_map.pop(name, None)
+        self._data[name] = result
+        self._evaluated[name] = source
+        if self._on_evaluated is not None:
+            self._on_evaluated(name, result)
+
     def _register_if_secret(self, name: str, value: Any, source: str) -> None:
         if self._secret_registry is not None:
             self._secret_registry.register_written(name, value, source)
@@ -243,12 +269,8 @@ class LazyVariables(MutableMapping[str, Any]):
             result = evaluate_expression(expression, self)
             check_expression_type(name, result, var_type)
             result = realize_computed_value(result, var_type)
-            del self._expr_map[name]
+            self._keep(name, (expression, var_type), result)
             self._data[name] = result
-            self._evaluated[name] = (expression, var_type)
-            self._register_if_secret(name, result, "realized")
-            if self._on_evaluated is not None:
-                self._on_evaluated(name, result)
             return result
         finally:
             self._evaluating.pop()
@@ -264,12 +286,8 @@ class LazyVariables(MutableMapping[str, Any]):
             # __getitem__ so referenced computed vars realize lazily.
             # A null piece names this variable as its setting (REQ-3.1.3.15).
             result = evaluate_template(source, cast(dict[str, Any], self), setting=name)
-            del self._tmpl_map[name]
+            self._keep(name, source, result)
             self._data[name] = result
-            self._evaluated[name] = source
-            self._register_if_secret(name, result, "realized")
-            if self._on_evaluated is not None:
-                self._on_evaluated(name, result)
             return result
         finally:
             self._evaluating.pop()

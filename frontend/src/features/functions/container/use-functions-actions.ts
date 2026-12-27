@@ -67,8 +67,8 @@ export function useFunctionsActions({
   }, [functionToDelete, loadData, toastError])
 
   const handleBulkDelete = useCallback(() => {
-    if (selectedIds.length > 0) setBulkDeleteDialogOpen(true)
-  }, [selectedIds])
+    setBulkDeleteDialogOpen(true)
+  }, [])
 
   const confirmBulkDelete = useCallback(async () => {
     try {
@@ -93,10 +93,8 @@ export function useFunctionsActions({
   }, [])
 
   const handleBulkExport = useCallback(() => {
-    if (selectedIds.length > 0) {
-      setExportIds(selectedIds)
-      setExportDialogOpen(true)
-    }
+    setExportIds(selectedIds)
+    setExportDialogOpen(true)
   }, [selectedIds])
 
   const exportNames = useMemo(

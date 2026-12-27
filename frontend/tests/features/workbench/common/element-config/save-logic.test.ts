@@ -263,6 +263,18 @@ describe('buildSaveData', () => {
 
   // REQ-3.1.3.16: the per-block reveal set persists in SaveData, like
   // outputSecretFields.
+  it.each(['xml-parser', 'json-parser'])('%s in individual mode with no queries keeps only its fixed outputs', (elementType) => {
+    const saved = buildSaveData({
+      ...baseCtx,
+      elementType,
+      outputParameters: [strOutput],
+      values: { output_mode: 'individual' },
+      outputBindings: { body: 'msg', old_query: 'old_query' },
+    }).data
+
+    expect(saved?.outputBindings).toEqual({ body: 'msg' })
+  })
+
   it('emits unmaskedSecretFields in SaveData', () => {
     const result = buildSaveData({
       ...baseCtx,
@@ -548,6 +560,20 @@ describe('buildSaveData', () => {
       }).data?.values.assertions
 
       expect(saved).toEqual([{ id: 'g-1', type: 'group', items: [UNARY_CLEAN, BINARY] }])
+    })
+
+    it('stores a list whose groups hide nothing as the same list', () => {
+      const assertions = [{ id: 'g-1', type: 'group', items: [BINARY] }]
+
+      const saved = buildSaveData({
+        ...baseCtx,
+        elementType: 'assert',
+        outputBindings: {},
+        versionParameters: getInputParams('assert') ?? [],
+        values: { assertions },
+      }).data?.values.assertions
+
+      expect(saved).toBe(assertions)
     })
   })
 

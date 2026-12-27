@@ -705,7 +705,7 @@ export function SuiteDetailPage(): ReactNode {
                     >
                       <DropdownItem
                         disabled={editSelectedCount === 0}
-                        onSelect={() => { if (editSelectedCount > 0) handleBulkExclude() }}
+                        onSelect={handleBulkExclude}
                         data-testid="bulk-action-exclude"
                         className={editSelectedCount === 0 ? 'text-muted' : 'text-destructive'}
                       >
@@ -732,7 +732,6 @@ export function SuiteDetailPage(): ReactNode {
                   enableSelection={selectionModeActive}
                   rowSelection={editRowSelection}
                   onRowSelectionChange={onEditRowSelectionChange}
-                  defaultPageSize={0}
                   entityName="tests"
                   emptyIcon={<FlaskConical className="h-10 w-10 text-muted-foreground/40" />}
                   emptyMessage="No tests yet. Use Add Tests to include tests in this suite."
@@ -844,9 +843,9 @@ export function SuiteDetailPage(): ReactNode {
         {/* Delete Confirmation Dialog */}
         <Dialog
           open={deleteDialogOpen}
-          onOpenChange={(open) => {
-            setDeleteDialogOpen(open)
-            if (!open) setDeleteError(null)
+          onOpenChange={() => {
+            setDeleteDialogOpen(false)
+            setDeleteError(null)
           }}
         >
           <DialogContent data-testid="delete-confirmation-dialog">

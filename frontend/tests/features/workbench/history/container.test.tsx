@@ -13,7 +13,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, RouterProvider, Routes, Route } from 'react-router-dom'
 import { ThemeProvider } from '@/design-system/theme-provider'
 import { ToastProvider } from '@/components/ui/toast'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
@@ -253,6 +253,31 @@ describe('HistoryWorkbench', () => {
 
     const error = await screen.findByTestId('execution-test-canvas-error')
     expect(error).toHaveTextContent('Failed to load')
+  })
+
+  it('drops the run of a page left before it arrived', async () => {
+    let arrive!: (run: Awaited<ReturnType<typeof getHistoricalTestRun>>) => void
+    vi.mocked(getHistoricalTestRun).mockImplementation((runId) =>
+      runId === 'run-1' ? new Promise((resolve) => { arrive = resolve }) : new Promise(() => {}),
+    )
+    const router = createMemoryRouter([{ path: '/executions/history/:runId', element: <HistoryWorkbench /> }], {
+      initialEntries: ['/executions/history/run-1'],
+    })
+    render(
+      <ThemeProvider>
+        <>
+          <ToastProvider>
+            <RouterProvider router={router} />
+          </ToastProvider>
+        </>
+      </ThemeProvider>,
+    )
+    await act(async () => router.navigate('/executions/history/run-2'))
+    expect(getHistoricalTestRun).toHaveBeenLastCalledWith('run-2')
+
+    await act(async () => arrive(mockApiResponse()))
+
+    expect(screen.getByTestId('execution-test-canvas-loading')).toBeInTheDocument()
   })
 
   it('drops a rejection that lands after the page unmounts', async () => {

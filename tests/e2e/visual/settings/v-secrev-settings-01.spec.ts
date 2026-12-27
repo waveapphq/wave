@@ -15,10 +15,10 @@
  *    cursor).
  * 2. A click on "Reveal secrets in run output" stages it: the switch turns on, the amber
  *    "Revealing" cue shows, Cancel and Save enable. Nothing is stored: GET
- *    /admin/secret-masking still reports every flag off, and a full page reload shows
+ *    /settings/secret-masking still reports every flag off, and a full page reload shows
  *    the switch off again.
  * 3. Cancel drops a staged switch: off, no cue, Cancel and Save disabled and faded.
- * 4. Save writes it: one PUT /admin/secret-masking, no toast, Cancel and Save disabled
+ * 4. Save writes it: one PUT /settings/secret-masking, no toast, Cancel and Save disabled
  *    and faded again, GET reports run_output on and the other three off, and the
  *    on-state persists across a full page reload (backend round-trip).
  * 5. Switching it off and saving writes run_output off; the cue clears and stays
@@ -41,15 +41,15 @@ const MASKING_ALL_OFF = {
 
 type MaskingFlags = typeof MASKING_ALL_OFF
 
-const MASKING_ROUTE = apiPathMatcher('/admin/secret-masking')
+const MASKING_ROUTE = apiPathMatcher('/settings/secret-masking')
 
 async function resetMaskingFlags(page: Page) {
-  await page.request.put(`${BACKEND_URL}/admin/secret-masking`, { data: MASKING_ALL_OFF })
+  await page.request.put(`${BACKEND_URL}/settings/secret-masking`, { data: MASKING_ALL_OFF })
 }
 
 async function storedMaskingFlags(page: Page): Promise<MaskingFlags> {
-  const response = await page.request.get(`${BACKEND_URL}/admin/secret-masking`)
-  expect(response.status(), 'GET /admin/secret-masking').toBe(200)
+  const response = await page.request.get(`${BACKEND_URL}/settings/secret-masking`)
+  expect(response.status(), 'GET /settings/secret-masking').toBe(200)
   const body = (await response.json()) as MaskingFlags
   return {
     run_output: body.run_output,

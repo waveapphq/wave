@@ -18,7 +18,7 @@ import '../../../../utils/tree-sitter-setup'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 vi.mock('@/hooks/use-viewport', () => ({
   useViewport: () => ({
@@ -151,7 +151,7 @@ function block(
 
 /** `saved`: render as the sheet holds the filters once Save was pressed, so every error shows (FIELDERR-3). */
 function renderBuilder(overrides: Partial<React.ComponentProps<typeof FilterBlockBuilder>> = {}, { saved = false } = {}) {
-  const onChange = (overrides.onChange ?? vi.fn()) as ReturnType<typeof vi.fn>
+  const onChange = (overrides.onChange ?? vi.fn()) as Mock<(filters: TableFilterBlock[]) => void>
   const props = {
     filters: [] as TableFilterBlock[],
     columnRefProps: { hasHeader: true },

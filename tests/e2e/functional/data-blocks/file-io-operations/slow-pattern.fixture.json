@@ -1,0 +1,110 @@
+{
+  "name": "File IO slow pattern",
+  "version": "1.0.0",
+  "description": "A File I/O List whose pattern matches one file name slowly, and a bookend Log",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "slow-list",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "Slow list",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Slow list",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "list",
+              "path": "testdata://slow",
+              "pattern": "(a+)+$",
+              "recursive": false,
+              "size": false
+            },
+            "outputBindings": {
+              "entries": "slow_entries",
+              "count": "slow_count"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "list-done",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 200
+        },
+        "data": {
+          "label": "List done",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "List done",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'slow-list-done count=' + str(slow_count)",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "start-node",
+        "target": "slow-list",
+        "type": "default"
+      },
+      {
+        "id": "e2",
+        "source": "slow-list",
+        "target": "list-done",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "slow_entries": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "slow_count": {
+      "value": -1,
+      "type": "integer",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

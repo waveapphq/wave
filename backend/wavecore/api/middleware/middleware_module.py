@@ -23,7 +23,9 @@ from wavecore.api.exceptions import (
     WaveException,
 )
 from wavecore.core.logging.log_safe import log_safe
+from wavecore.core.logging.request_secrets import collect_request_secrets, is_request_secret
 from wavecore.core.nested_walk import Step, run_walk
+from wavecore.core.secrets.sealing import transform_setter_node_secrets
 
 _ERR_INTERNAL = "An internal server error occurred"
 
@@ -183,31 +185,13 @@ def _error_json_response(
     return JSONResponse(status_code=status_code, content=error_response.model_dump())
 
 
-def _handle_validation_error(
-    exc: RequestValidationError, request_id: str, path: str
-) -> JSONResponse:
-    """Handle FastAPI request validation errors."""
-    logger.warning(
-        f"Validation error for request {request_id}: {exc}",
-        extra={"request_id": request_id, "endpoint": path},
-    )
-    return _error_json_response(
-        status_code=status.HTTP_400_BAD_REQUEST,
-        error_code="VALIDATION_ERROR",
-        message="Request validation failed",
-        request_id=request_id,
-        details=_format_validation_errors(exc),
-    )
-
-
 def _handle_wave_exception(
     exc: WaveException, request_id: str, path: str, production: bool
 ) -> JSONResponse:
     """Handle custom WAVE exceptions."""
     logger.error(
-        f"WAVE exception for request {request_id}: {log_safe(exc)}",
+        f"WAVE exception for request {request_id}: {log_safe(exc.log_message)}",
         extra={"request_id": request_id, "endpoint": path, "error_code": exc.error_code},
-        exc_info=True,
     )
     details = _build_dev_details(exc, production, exc.details)
     return _error_json_response(
@@ -284,10 +268,13 @@ async def error_handler_middleware(
     error_response: Response
     try:
         return await call_next(request)
-    except RequestValidationError as exc:
-        error_response = _handle_validation_error(exc, request_id, path)
     except WaveException as exc:
         error_response = _handle_wave_exception(exc, request_id, path, production)
+        if exc.log_message != exc.message:
+            # The logging middleware writes this in place of an answer that quotes file content.
+            request.state.logged_response_body = _error_json_response(
+                exc.status_code, exc.error_code, exc.log_message, request_id
+            ).body
     except HTTPException as exc:
         error_response = _handle_http_exception(exc, request_id, path, production, "HTTP exception")
     except StarletteHTTPException as exc:
@@ -314,6 +301,24 @@ def add_error_handling_middleware(app: FastAPI) -> None:
 _LOGGED_MEDIA_TYPE = "application/json"
 _UNNAMED_MEDIA_TYPE = "unknown"
 
+_REDACTED = "***REDACTED***"
+
+_SENSITIVE_FIELD_PATTERNS = (
+    "password",
+    "passphrase",
+    "token",
+    "secret",
+    "key",
+    "authorization",
+    "cookie",
+    "credential",
+    "ssn",
+)
+
+# An entry flagged secret holds its value here: a variable's value, a Function output's default.
+_SECRET_FLAGS = ("secret", "isSecret")
+_SECRET_VALUE_FIELDS = ("value", "default")
+
 _logging_config: dict[str, Any] = {
     "log_request_body": True,
     "log_response_body": True,
@@ -321,16 +326,7 @@ _logging_config: dict[str, Any] = {
     "log_response_headers": True,
     "max_body_size": 10000,  # 10KB default
     "exclude_paths": [],
-    "sensitive_field_patterns": [
-        "password",
-        "token",
-        "secret",
-        "key",
-        "authorization",
-        "cookie",
-        "credential",
-        "ssn",
-    ],
+    "sensitive_field_patterns": list(_SENSITIVE_FIELD_PATTERNS),
 }
 
 
@@ -346,19 +342,31 @@ def _filter_sensitive_headers(headers: dict[str, str]) -> dict[str, str]:
 
     for key, value in headers.items():
         if key.lower() in sensitive_keys:
-            filtered[key] = "***REDACTED***"
+            filtered[key] = _REDACTED
         else:
             filtered[key] = value
 
     return filtered
 
 
+def _hidden_fields(entry: dict[Any, Any]) -> tuple[str, ...]:
+    """The value fields of an entry flagged secret; none of any other object."""
+    return _SECRET_VALUE_FIELDS if any(entry.get(flag) for flag in _SECRET_FLAGS) else ()
+
+
+def _is_sensitive_field(name: Any) -> bool:
+    patterns: list[str] = _logging_config["sensitive_field_patterns"]
+    return isinstance(name, str) and any(pattern in name.lower() for pattern in patterns)
+
+
 def _filter_sensitive_body(body: Any) -> Any:
-    """Filter sensitive data from request/response body."""
+    """The body with every secret hidden, by its field name, its flag or its Block's declaration."""
     return run_walk(_filtered_step, body)
 
 
 def _filtered_step(body: Any) -> Step[Any]:
+    if is_request_secret(body):
+        return _REDACTED
     if isinstance(body, list):
         items = []
         for item in body:
@@ -367,14 +375,15 @@ def _filtered_step(body: Any) -> Step[Any]:
     if not isinstance(body, dict):
         return body
 
-    sensitive_patterns: list[str] = _logging_config["sensitive_field_patterns"]
+    if isinstance(body.get("nodes"), list):
+        body = transform_setter_node_secrets(body, lambda _: _REDACTED)
+    hidden = _hidden_fields(body)
     filtered: dict[Any, Any] = {}
-    for key, value in body.items():
-        if isinstance(key, str) and any(pattern in key.lower() for pattern in sensitive_patterns):
-            filtered[key] = "***REDACTED***"
+    for name, value in body.items():
+        if name in hidden or _is_sensitive_field(name):
+            filtered[name] = _REDACTED
         else:
-            filtered[key] = yield (value,)
-
+            filtered[name] = yield (value,)
     return filtered
 
 
@@ -430,6 +439,8 @@ def _log_body_bytes(
     """Log a JSON body (request or response) at DEBUG level."""
     if not body or not _logging_config.get(config_key, True):
         return
+    if not logger.isEnabledFor(logging.DEBUG):
+        return
 
     try:
         body_json = json.loads(body)
@@ -457,6 +468,7 @@ class RequestResponseLoggingMiddleware(BaseHTTPMiddleware):
         )
         request.state.correlation_id = correlation_id
         request_correlation_id.set(correlation_id)
+        collect_request_secrets()
 
         start_time = time.time()
 
@@ -548,7 +560,8 @@ class RequestResponseLoggingMiddleware(BaseHTTPMiddleware):
 
         self._log_headers(rid, request, response)
         self._log_request_body(rid, request)
-        _log_body_bytes(rid, "res", response_body, "log_response_body")
+        logged_body = getattr(request.state, "logged_response_body", response_body)
+        _log_body_bytes(rid, "res", logged_body, "log_response_body")
 
     @staticmethod
     def _log_headers(rid: str, request: Request, response: Response) -> None:
@@ -565,6 +578,8 @@ class RequestResponseLoggingMiddleware(BaseHTTPMiddleware):
     def _log_request_body(rid: str, request: Request) -> None:
         """Log the captured request body at DEBUG level."""
         if not _logging_config.get("log_request_body", True):
+            return
+        if not logger.isEnabledFor(logging.DEBUG):
             return
         if request.method in ("GET", "HEAD", "OPTIONS"):
             return
@@ -607,17 +622,7 @@ def add_request_response_logging_middleware(
             "log_response_headers": log_response_headers,
             "max_body_size": max_body_size,
             "exclude_paths": exclude_paths or [],
-            "sensitive_field_patterns": sensitive_field_patterns
-            or [
-                "password",
-                "token",
-                "secret",
-                "key",
-                "authorization",
-                "cookie",
-                "credential",
-                "ssn",
-            ],
+            "sensitive_field_patterns": sensitive_field_patterns or list(_SENSITIVE_FIELD_PATTERNS),
         }
     )
 

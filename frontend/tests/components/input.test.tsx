@@ -14,6 +14,7 @@
  * - States: default, hover, focus, error, disabled
  */
 
+import { useState } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -384,6 +385,30 @@ describe('Input Component', () => {
 
       await user.click(screen.getByRole('button', { name: /clear/i }))
 
+      expect(screen.getByRole('textbox')).toHaveValue('')
+    })
+
+    it('asks the caller of a controlled input for an empty value', async () => {
+      const user = userEvent.setup()
+      const seen: string[] = []
+      function Controlled() {
+        const [value, setValue] = useState('test')
+        return (
+          <Input
+            clearable
+            value={value}
+            onChange={(event) => {
+              seen.push(event.target.value)
+              setValue(event.target.value)
+            }}
+          />
+        )
+      }
+      render(<Controlled />)
+
+      await user.click(screen.getByRole('button', { name: /clear/i }))
+
+      expect(seen.at(-1)).toBe('')
       expect(screen.getByRole('textbox')).toHaveValue('')
     })
 

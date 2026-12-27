@@ -9,7 +9,7 @@
  * SWITCH-2, SWITCH-3, SWITCH-4, SWITCH-8, SWITCH-9, SWITCH-10. REQ-3.5.1.20.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -54,7 +54,7 @@ import {
 import { SavePressed } from '../../../../utils/field-reveal'
 
 describe('CaseBranchEditor', () => {
-  let onBranchesChange: ReturnType<typeof vi.fn>
+  let onBranchesChange: Mock<(branches: CaseBranch[]) => void>
   const defaultVars = [{ name: 'myVar', type: 'string' }]
   const conditions: NonNullable<CaseBranch['conditions']> = [
     {
@@ -374,6 +374,42 @@ describe('CaseBranchEditor', () => {
       const next = lastBranches()
       expect(next).toHaveLength(2)
       expect(next[1]).toEqual({ id: 'branch_1', type: 'default', label: '' })
+    })
+
+    it('continues from the numbered branches beside an id of another form', async () => {
+      const user = userEvent.setup()
+      renderEditor([
+        { id: 'branch_4', type: 'case', label: '', conditions, break: true },
+        { id: 'fallback', type: 'default', label: '' },
+      ])
+
+      await user.click(screen.getByTestId('add-case-button'))
+
+      expect(lastBranches().map((b) => b.id)).toEqual(['branch_4', 'branch_5', 'fallback'])
+    })
+
+    it('takes a label for the default branch', async () => {
+      const user = userEvent.setup()
+      renderEditor([
+        { id: 'branch_0', type: 'case', label: '', conditions, break: true },
+        { id: 'branch_1', type: 'default', label: 'Els' },
+      ])
+
+      await user.type(screen.getByTestId('default-label-branch_1'), 'e')
+
+      expect(lastBranches().map((b) => b.label)).toEqual(['', 'Else'])
+    })
+
+    it('deletes the default branch', async () => {
+      const user = userEvent.setup()
+      renderEditor([
+        { id: 'branch_0', type: 'case', label: '', conditions, break: true },
+        { id: 'branch_1', type: 'default', label: '' },
+      ])
+
+      await user.click(screen.getByTestId('default-delete-branch_1'))
+
+      expect(lastBranches().map((b) => b.id)).toEqual(['branch_0'])
     })
 
     it('disables the add-default button when a default exists', () => {

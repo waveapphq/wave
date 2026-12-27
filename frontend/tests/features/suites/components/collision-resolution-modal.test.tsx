@@ -6,6 +6,7 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import {
   CollisionResolutionModal,
   type GroupedCollision,
@@ -121,5 +122,23 @@ describe('CollisionResolutionModal', () => {
     )
 
     expect(screen.getByText('2 suites')).toBeInTheDocument()
+  })
+
+  it('calls onClose on Escape', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    render(
+      <CollisionResolutionModal
+        open
+        onClose={onClose}
+        description="Conflict detected."
+        entityLabel="suite"
+        conflicts={makeConflicts()}
+      />
+    )
+
+    await user.keyboard('{Escape}')
+
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

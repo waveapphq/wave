@@ -746,7 +746,7 @@ export function RegressionDetailPage(): ReactNode {
                     >
                       <DropdownItem
                         disabled={editSelectedCount === 0}
-                        onSelect={() => { if (editSelectedCount > 0) handleBulkExclude() }}
+                        onSelect={handleBulkExclude}
                         data-testid="bulk-action-exclude"
                         className={editSelectedCount === 0 ? 'text-muted' : 'text-destructive'}
                       >
@@ -773,7 +773,6 @@ export function RegressionDetailPage(): ReactNode {
                   enableSelection={selectionModeActive}
                   rowSelection={editRowSelection}
                   onRowSelectionChange={onEditRowSelectionChange}
-                  defaultPageSize={0}
                   entityName="suites"
                   emptyIcon={<Layers className="h-10 w-10 text-muted-foreground/40" />}
                   emptyMessage="No suites yet. Use Add Suites to include suites in this regression."
@@ -870,9 +869,9 @@ export function RegressionDetailPage(): ReactNode {
         {/* Delete Confirmation Dialog */}
         <Dialog
           open={deleteDialogOpen}
-          onOpenChange={(open) => {
-            setDeleteDialogOpen(open)
-            if (!open) setDeleteError(null)
+          onOpenChange={() => {
+            setDeleteDialogOpen(false)
+            setDeleteError(null)
           }}
         >
           <DialogContent data-testid="delete-confirmation-dialog">
