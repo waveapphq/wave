@@ -15,6 +15,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { EntityPickerModal, type PickerItem } from '@/components/shared/dialogs/entity-picker-modal'
 import type { ReactNode } from 'react'
 
@@ -219,6 +220,18 @@ describe('EntityPickerModal', () => {
     fireEvent.click(screen.getByText('Cancel'))
 
     expect(props.onClose).toHaveBeenCalled()
+    expect(props.onSelect).not.toHaveBeenCalled()
+  })
+
+  it('calls onClose without onSelect on Escape', async () => {
+    const user = userEvent.setup()
+    const { props } = renderModal()
+    await user.click(await screen.findByText('Login Test'))
+    expect(screen.getByTestId('picker-add-btn')).toHaveTextContent('Add Selected (1)')
+
+    await user.keyboard('{Escape}')
+
+    expect(props.onClose).toHaveBeenCalledTimes(1)
     expect(props.onSelect).not.toHaveBeenCalled()
   })
 

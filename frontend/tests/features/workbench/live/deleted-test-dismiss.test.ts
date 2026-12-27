@@ -83,6 +83,18 @@ describe('dismissDeletedTest', () => {
     expect(useWorkflowStore.getState().fitViewRequested).toBe(true)
   })
 
+  it('clears no draft of a Test when no deleted Test is noted', () => {
+    const draft = JSON.stringify({ testId: 'test-open' })
+    localStorage.setItem('wave-workbench-draft:test-open', draft)
+    useDeletedTestStore.getState().clear()
+    useWorkflowStore.getState().setEditingTest('test-open', 'Payment smoke')
+
+    dismissDeletedTest(makeDeps())
+
+    expect(localStorage.getItem('wave-workbench-draft:test-open')).toBe(draft)
+    localStorage.removeItem('wave-workbench-draft:test-open')
+  })
+
   it('reports a failed session clear on the toast without throwing', async () => {
     clearSession.mockRejectedValue(new Error('offline'))
     const deps = makeDeps()

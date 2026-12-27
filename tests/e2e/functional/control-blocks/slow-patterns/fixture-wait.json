@@ -1,0 +1,113 @@
+{
+  "name": "Slow pattern wait",
+  "version": "1.0.0",
+  "description": "A Wait Until whose check matches a slow pattern, and a bookend Log",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "slow-wait",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "Slow wait",
+          "elementType": "wait-until",
+          "nodeType": "control",
+          "category": "timing",
+          "version": "1.0.0",
+          "description": "Slow wait",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "conditions": [
+                {
+                  "id": "slow-wait-check",
+                  "type": "literal",
+                  "variable": "body",
+                  "value_type": "string",
+                  "operator": "matches_regex",
+                  "reference_value": "(a+)+$",
+                  "reference_is_expression": false
+                }
+              ],
+              "timeout": 2000,
+              "check_interval": 100,
+              "message": "slow wait gave up",
+              "mode": "watch",
+              "fail_current_scope": false
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "wait-done",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 200
+        },
+        "data": {
+          "label": "Wait done",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Wait done",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'slow-wait-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "start-node",
+        "target": "slow-wait",
+        "type": "default"
+      },
+      {
+        "id": "e2",
+        "source": "slow-wait",
+        "target": "wait-done",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "body": {
+      "value": "__BODY__",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

@@ -308,6 +308,19 @@ describe('useRunConflictGuard - an open Edit window with unsaved changes holds t
     expect(result.current.isOpen).toBe(false)
   })
 
+  it('a second press on Drop Changes after the question closed runs the held run once', () => {
+    registerWindow('count')
+    const { result } = renderHook(() => useRunConflictGuard())
+    const action = vi.fn()
+    holdRun(result.current, action)
+    act(() => result.current.onDrop())
+    expect(result.current.isOpen).toBe(false)
+
+    act(() => result.current.onDrop())
+
+    expect(action).toHaveBeenCalledTimes(1)
+  })
+
   it('Cancel keeps every window as it is and the run held', () => {
     const edit = registerWindow('count')
     const { result } = renderHook(() => useRunConflictGuard())

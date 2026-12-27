@@ -11,6 +11,7 @@ Endpoints:
 - DELETE /variables/watch/{watch_id}: Unregister watch
 """
 
+from functools import partial
 from typing import Any
 
 from fastapi import APIRouter, Request, Response, status
@@ -18,6 +19,8 @@ from fastapi import APIRouter, Request, Response, status
 from wavecore.api.exceptions import NotFoundException, ValidationException
 from wavecore.api.routes.shared import build_response_meta, read_json_object, validate_uuid
 from wavecore.api.services import variable_service
+from wavecore.plugins._pattern_process import holding_patterns
+from wavecore.plugins._verb_bridge import match_off_loop
 
 _ERR_VARIABLES_REQUIRED = "Field 'variables' is required"
 
@@ -44,7 +47,10 @@ async def evaluate_expression(request: Request) -> dict[str, Any]:
     if "expression" not in body:
         raise ValidationException("Field 'expression' is required")
 
-    result = variable_service.evaluate_expression(body["expression"], body.get("context"))
+    with holding_patterns():
+        result = await match_off_loop(
+            partial(variable_service.evaluate_expression, body["expression"], body.get("context"))
+        )
 
     return {
         "success": True,

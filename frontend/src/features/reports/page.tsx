@@ -239,7 +239,6 @@ export function ReportsPage({
           data={rows}
           loading={loading}
           getRowId={(row) => row.execution.id}
-          getRowLabel={(row) => row.execution.name}
           sorting={sorting}
           onSortingChange={onSortingChange}
           manualSorting

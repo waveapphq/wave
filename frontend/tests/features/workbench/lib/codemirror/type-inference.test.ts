@@ -6,7 +6,10 @@
  * the inline expression editor (CodeMirror) and the modal expression editor.
  */
 
+import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect } from 'vitest'
+import { parseExpression } from '@/features/workbench/lib/ast-visitor/helpers'
+import { inferNodeType } from '@/features/workbench/lib/expression-validation/type-inference'
 import {
   hasRequiredParams,
   WAVE_TO_PYTHON,
@@ -333,5 +336,21 @@ describe('getTypeBeforeDot', () => {
       { name: 'suite', type: 'object', source: 'Suite' },
     ]
     expect(getTypeBeforeDot('suite', vars)).toBe('object')
+  })
+})
+
+describe('inferNodeType - what stays unknown', () => {
+  const TYPES = new Map([['title', 'string']])
+  const typeOf = (expression: string) =>
+    inferNodeType(parseExpression(expression)!.namedChild(0)!.namedChild(0)!, new Set(TYPES.keys()), TYPES)
+
+  it('a method with no known return type on a typed value', () => {
+    expect(typeOf('title.upper()')).toBe('str')
+    expect(typeOf('title.shout()')).toBe('unknown')
+  })
+
+  it('an integer times a value that is no string, list or number', () => {
+    expect(typeOf('2 * "ab"')).toBe('str')
+    expect(typeOf('2 * {"a": 1}')).toBe('unknown')
   })
 })

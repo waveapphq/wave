@@ -782,6 +782,26 @@ describe('BlockValueField - masked secret (REQ-3.1.3.18)', () => {
     expect(nullButton('token')).not.toBeInTheDocument()
   })
 
+  it('a paste on the line of a shown secret changes nothing and shows no hint', async () => {
+    const user = userEvent.setup()
+    const { onChange } = renderField({
+      testId: 'token',
+      label: 'Token',
+      leftIcon: 'lock',
+      value: `${SECRET_ENVELOPE_PREFIX}c2VhbGVk`,
+      revealedText: 'hunter-2',
+      isSet: true,
+    })
+    focusLine(shown('hunter-2'))
+
+    await user.paste('other')
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(shown('hunter-2')).toBeInTheDocument()
+    expect(host()).not.toHaveTextContent('Open the editor to change it.')
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+
   it('after Delete & Edit, is a normal field with the lock icon and expand', () => {
     renderField({ testId: 'token', label: 'Token', leftIcon: 'lock', value: 'typed-now', isSet: true })
     expect(textbox()).toHaveValue('typed-now')

@@ -6,13 +6,31 @@
  * behavior for entries, filters, and collapse state.
  */
 
+import type { ComponentProps } from 'react'
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { useDisplaySettingsStore } from '@/components/shared/console/display-settings-store'
 import { buildLogEntries, HistoryConsole } from '@/features/workbench/history/console'
 import { ThemeProvider } from '@/design-system/theme-provider'
 import type { HistoricalCanvasLog } from '@/features/executions/api/types'
 import type { LogEntry } from '@/types/console'
 import { copyText } from '@/lib/clipboard'
+
+const logAreaProps = vi.hoisted(() => vi.fn())
+
+// The real log area, its props recorded.
+vi.mock('@/components/shared/console/content', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/shared/console/content')>()
+  const { createElement } = await import('react')
+  const Actual = actual.ConsoleContent
+  return {
+    ...actual,
+    ConsoleContent: (props: ComponentProps<typeof Actual>) => {
+      logAreaProps(props)
+      return createElement(Actual, props)
+    },
+  }
+})
 
 vi.mock('@/lib/clipboard', () => ({
   copyText: vi.fn<(text: string) => Promise<boolean>>(async () => true),
@@ -240,5 +258,41 @@ describe('HistoryConsole - filters and interactions', () => {
     // rendered; the handler is invoked indirectly by the component's
     // rerender chain as entries/errorCount recompute.
     expect(triggers[0].textContent).toMatch(/INFO/i)
+  })
+})
+
+describe('HistoryConsole - the log area', () => {
+  it('keeps the last height when a measure gives 0', () => {
+    const callbacks: ResizeObserverCallback[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      vi.fn(function (callback: ResizeObserverCallback) {
+        callbacks.push(callback)
+        return { observe: vi.fn(), disconnect: vi.fn(), unobserve: vi.fn() }
+      }),
+    )
+    const measure = (height: number) =>
+      act(() => callbacks.forEach((run) => run([{ contentRect: { height } } as ResizeObserverEntry], {} as ResizeObserver)))
+    const shownHeight = () => (logAreaProps.mock.lastCall![0] as { containerHeight: number }).containerHeight
+    try {
+      renderConsole([])
+      measure(321)
+      expect(shownHeight()).toBe(321)
+
+      measure(0)
+
+      expect(shownHeight()).toBe(321)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('stores the new width when the source column handle moves', () => {
+    act(() => useDisplaySettingsStore.getState().updateSettings({ sourceWidth: 20 }))
+    renderConsole([makeEntry()])
+
+    fireEvent.keyDown(screen.getByTestId('source-resize-handle'), { key: 'ArrowRight' })
+
+    expect(useDisplaySettingsStore.getState().settings.sourceWidth).toBe(21)
   })
 })

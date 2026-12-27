@@ -8,7 +8,7 @@
  */
 
 import { useState } from 'react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -25,7 +25,7 @@ const testVariables: ComboboxVariable[] = [
 ]
 
 describe('VariableComboboxBase', () => {
-  let onChange: ReturnType<typeof vi.fn>
+  let onChange: Mock<(value: string) => void>
 
   beforeEach(() => {
     onChange = vi.fn()
@@ -613,6 +613,34 @@ describe('VariableComboboxBase', () => {
       // Typing only drives the transient filter; the bound value never changes.
       expect(onChange).not.toHaveBeenCalled()
       expect(input).toHaveValue('al')
+    })
+
+    it('closing the list drops the typed filter', async () => {
+      const user = userEvent.setup()
+      render(
+        <>
+          <VariableComboboxBase
+            value="alpha"
+            onChange={onChange}
+            variables={testVariables}
+            existingOnly
+          />
+          <button type="button">Outside</button>
+        </>
+      )
+      const input = screen.getByRole('combobox')
+      await user.clear(input)
+      await user.type(input, 'zulu')
+      expect(input).toHaveValue('zulu')
+      expect(await screen.findByText('No matching variables')).toBeInTheDocument()
+
+      await user.click(screen.getByText('Outside'))
+
+      await waitFor(() => {
+        expect(screen.queryByText('No matching variables')).not.toBeInTheDocument()
+      })
+      expect(input).toHaveValue('alpha')
+      expect(onChange).not.toHaveBeenCalled()
     })
 
     it('still emits the picked variable on selection', async () => {

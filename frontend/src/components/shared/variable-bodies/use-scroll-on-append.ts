@@ -12,9 +12,9 @@ export function useScrollOnAppend(rowCount: number) {
   useLayoutEffect(() => {
     if (!pendingRef.current) return
     pendingRef.current = false
-    const list = listRef.current
+    const list = listRef.current!
     // A list that does not overflow simply stays where it is.
-    if (list) list.scrollTop = list.scrollHeight
+    list.scrollTop = list.scrollHeight
   }, [rowCount])
 
   return {

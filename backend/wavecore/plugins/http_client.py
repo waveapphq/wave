@@ -16,7 +16,7 @@ import base64
 import datetime
 import socket
 import time
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Collection, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -95,6 +95,16 @@ _FILE_CONTENT_TYPES = [
 _STREAM_CHUNK = 65536
 
 _AUTH_SECRET_FIELDS = {"basic": "auth_password", "bearer": "auth_token", "api_key": "auth_key"}
+_CREDENTIAL_HEADERS = (
+    "authorization",
+    "proxy-authorization",
+    "cookie",
+    "set-cookie",
+    "x-api-key",
+    "x-auth-token",
+    "x-csrf-token",
+    "x-xsrf-token",
+)
 _AUTH_ON = gate("auth_enabled", "true")
 
 _TLS_VERSION_CHOICES = ["1.0", "1.1", "1.2", "1.3"]
@@ -499,6 +509,54 @@ def remote_request(
             parts.append(part)
         request["parts"] = parts
     return request
+
+
+def _reveals_auth_header(auth_mode: str, reveal: Collection[str]) -> bool:
+    """Whether the block reveals the secret field its Auth header is made from."""
+    return _AUTH_SECRET_FIELDS.get(auth_mode, "auth_password") in reveal
+
+
+def _mask_hop_credentials(
+    exchanges: list[dict[str, Any]],
+    reveal: Collection[str],
+    register_secret: Any,
+    *,
+    register_all: bool,
+) -> None:
+    """Register, then mask by name, each hop's credential header values, both ways (HTTP-15).
+
+    ``register_all`` registers every hop header value: the headers or trace output is secret.
+    """
+    headers = [
+        header
+        for exchange in exchanges
+        for side in ("request", "response")
+        for header in exchange[side]["headers"]
+    ]
+    for header in headers:
+        name = header[0].lower()
+        credential = name in _CREDENTIAL_HEADERS
+        if callable(register_secret) and (credential or register_all):
+            register_secret(header[1], name in reveal)
+        if credential and name not in reveal:
+            header[1] = structural_mask(header[1])
+
+
+def mask_remote_trace(
+    trace: dict[str, Any],
+    params: dict[str, Any],
+    unmasked_secret_fields: Collection[str],
+    register_secret: Any,
+    *,
+    register_all: bool,
+) -> None:
+    """The trace a remote host returned, masked as a request sent from WAVE masks its own."""
+    reveal = {name.lower() for name in unmasked_secret_fields}
+    mode = params.get("auth_mode", "basic")
+    if params.get("auth_enabled") and _reveals_auth_header(mode, reveal):
+        named = params.get("auth_header_name") or "X-API-Key"
+        reveal.add(str(named).lower() if mode == "api_key" else "authorization")
+    _mask_hop_credentials(trace["hops"], reveal, register_secret, register_all=register_all)
 
 
 def _validate_positive_number(params: dict[str, Any], name: str, label: str) -> None:
@@ -1035,16 +1093,7 @@ class HTTPClientPlugin(PluginBase):
                 {"name": "sha256", "type": "string"},
                 {"name": "trace", "type": "map"},
             ],
-            "secret_mask_fields": [
-                "authorization",
-                "proxy-authorization",
-                "cookie",
-                "set-cookie",
-                "x-api-key",
-                "x-auth-token",
-                "x-csrf-token",
-                "x-xsrf-token",
-            ],
+            "secret_mask_fields": list(_CREDENTIAL_HEADERS),
             "author": "WAVE Framework",
             "tags": ["http", "https", "network", "api", "rest"],
         }
@@ -1324,7 +1373,7 @@ class HTTPClientPlugin(PluginBase):
         for key in [k for k in req.headers if k.lower() == name.lower()]:
             del req.headers[key]
         req.headers[name] = value
-        revealed = _AUTH_SECRET_FIELDS.get(req.auth_mode, "auth_password") in req.reveal_fields
+        revealed = _reveals_auth_header(req.auth_mode, req.reveal_fields)
         if revealed:
             req.reveal_fields.add(name.lower())
         if callable(req.register_secret):
@@ -1391,43 +1440,6 @@ class HTTPClientPlugin(PluginBase):
         for key, value in headers.items():
             if key.lower() in catalog:
                 register_secret(value, key.lower() in reveal)
-
-    def _register_hop_credentials(
-        self, exchanges: list[dict[str, Any]], req: HTTPRequestConfig
-    ) -> None:
-        """Register every hop's catalog-keyed header values BEFORE any log line renders them.
-
-        A user-marked-secret ``headers`` or ``trace`` output extends this to
-        every hop header value (the same byte-forms the post-execute output
-        registration covers, moved ahead of the emission-time scrub).
-        """
-        if not callable(req.register_secret):
-            return
-        catalog = set(self.metadata["secret_mask_fields"])
-        register_all = req.headers_output_secret or req.trace_output_secret
-        for exchange in exchanges:
-            for name, value in exchange["request"]["headers"]:
-                if name.lower() in catalog or register_all:
-                    req.register_secret(value, name.lower() in req.reveal_fields)
-            for name, value in exchange["response"]["headers"]:
-                if name.lower() in catalog or register_all:
-                    req.register_secret(value, name.lower() in req.reveal_fields)
-
-    def _mask_hop_credentials(
-        self, exchanges: list[dict[str, Any]], req: HTTPRequestConfig
-    ) -> None:
-        """Mask catalog-keyed header values by NAME in the hop structure itself.
-
-        Runs AFTER registration (which needs the raw values); the reveal
-        contract keeps this block's revealed names raw.
-        """
-        catalog = set(self.metadata["secret_mask_fields"])
-        for exchange in exchanges:
-            for headers in (exchange["request"]["headers"], exchange["response"]["headers"]):
-                for header in headers:
-                    lowered = header[0].lower()
-                    if lowered in catalog and lowered not in req.reveal_fields:
-                        header[1] = structural_mask(header[1])
 
     def _log_request(self, req: HTTPRequestConfig) -> None:
         """Log request details at INFO and DEBUG levels."""
@@ -1657,8 +1669,12 @@ class HTTPClientPlugin(PluginBase):
                 exchanges = self._exchanges_from(response)
                 if exchanges:
                     run.attempts.append(exchanges)
-                    self._register_hop_credentials(exchanges, req)
-                    self._mask_hop_credentials(exchanges, req)
+                    _mask_hop_credentials(
+                        exchanges,
+                        req.reveal_fields,
+                        req.register_secret,
+                        register_all=req.headers_output_secret or req.trace_output_secret,
+                    )
                 self._log_response(
                     req.logger, response, response_time, len(response.content), req.url
                 )

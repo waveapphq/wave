@@ -10,9 +10,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import WebSocket
 
+from tests.workbench.browser_draft import MASK, browser_variable, draft
 from wavecore.api.exceptions import ConflictException
 from wavecore.api.services.workbench import ownership
 from wavecore.api.websocket import WebSocketManager
+from wavecore.core.secrets.sealing import unseal_all
 
 
 def _fresh_ws() -> AsyncMock:
@@ -546,8 +548,14 @@ def _person_takes_over() -> None:
 
 
 def _surface(test_id: str | None, *, dirty: bool) -> dict[str, object]:
-    """The frame a holding tab sends of what it shows."""
-    return {"nodes": [], "edges": [], "variables": [], "test_id": test_id, "dirty": dirty}
+    """The frame a holding tab sends of what it shows, its secret variable masked."""
+    return draft([browser_variable("token", MASK, secret=True)], [], test_id=test_id, dirty=dirty)
+
+
+def _served(test_id: str | None, holder_id: str) -> object:
+    """The kept value of the secret variable a save by the tab gets, None when none is kept."""
+    kept = ownership.kept_draft_secrets(test_id, holder_id)
+    return None if kept is None else unseal_all(kept["variables"]["token"]["value"])
 
 
 class TestKeptDraftSecrets:
@@ -598,14 +606,12 @@ class TestKeptDraftSecrets:
             ownership.keep_draft_secrets("s1", KEPT)
 
     def test_the_continued_draft_keeps_them(self) -> None:
-        kept = _stream_holding_kept("test-1")
+        _stream_holding_kept("test-1")
         _person_takes_over()
 
-        ownership.apply_draft(
-            "r1", {"nodes": [], "edges": [], "variables": [], "test_id": "test-1", "dirty": True}
-        )
+        ownership.apply_draft("r1", _surface("test-1", dirty=True))
 
-        assert ownership.kept_draft_secrets("test-1", "r1") == kept
+        assert _served("test-1", "r1") == "sealed"
 
     @pytest.mark.parametrize(
         ("test_id", "dirty"),
@@ -625,17 +631,17 @@ class TestKeptDraftSecrets:
     def test_the_tab_that_claims_after_the_assistant_drops_and_continues_saves_with_them(
         self,
     ) -> None:
-        kept = _stream_holding_kept("test-1")
+        _stream_holding_kept("test-1")
 
         with patch.object(ownership, "_emit"):
             ownership.release("s1", "handoff")
             ownership.claim("r2", "Will")
         ownership.apply_draft("r2", _surface("test-1", dirty=True))
 
-        assert ownership.kept_draft_secrets("test-1", "r2") == kept
+        assert _served("test-1", "r2") == "sealed"
 
     def test_after_the_slot_frees_they_wait_for_the_next_tab_to_show_the_draft(self) -> None:
-        kept = _stream_holding_kept()
+        _stream_holding_kept()
         _person_takes_over()
 
         with patch.object(ownership, "_emit"):
@@ -645,7 +651,7 @@ class TestKeptDraftSecrets:
 
         assert ownership.kept_draft_secrets(None, "r2") is None
         ownership.apply_draft("r2", _surface(None, dirty=True))
-        assert ownership.kept_draft_secrets(None, "r2") == kept
+        assert _served(None, "r2") == "sealed"
 
     @pytest.mark.parametrize(
         ("test_id", "dirty"),

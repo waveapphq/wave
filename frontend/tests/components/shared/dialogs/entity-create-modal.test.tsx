@@ -14,19 +14,20 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
 import { EntityCreateModal } from '@/components/shared/dialogs/entity-create-modal'
 import { MAX_ENTITY_NAME_LENGTH } from '@/lib/field-constraints'
 import { expectRequiredMark, labelOf } from '../../../utils/required-mark'
 import { expectBusyButton } from '../../../utils/busy-button'
 
-function renderModal(loading = false) {
+function renderModal(loading = false, onClose = vi.fn()) {
   return render(
     <EntityCreateModal
       open
       loading={loading}
       allTags={[]}
-      onClose={vi.fn()}
+      onClose={onClose}
       onSubmit={vi.fn()}
       title="Create Suite"
       description="Create a new test suite to organize and run tests together."
@@ -89,5 +90,17 @@ describe('EntityCreateModal - busy', () => {
     renderModal(true)
 
     expectBusyButton(screen.getByTestId('suite-create-submit'), 'Create')
+  })
+})
+
+describe('EntityCreateModal - closing', () => {
+  it('calls onClose on Escape', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    renderModal(false, onClose)
+
+    await user.keyboard('{Escape}')
+
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

@@ -223,6 +223,11 @@ def _credential_slots(
             yield _Slot((*place, _CREDENTIAL, key), key, values, key, _CREDENTIAL, values)
 
 
+def _is_secret(entry: Mapping[str, Any]) -> bool:
+    """A declared entry flagged secret; the browser's form of it says ``isSecret``."""
+    return bool(entry.get("secret") or entry.get("isSecret"))
+
+
 def _declared_slots(
     entries: Any, place: tuple[str, ...], key: str, kind: str, echoed: bool
 ) -> Iterator[_Slot]:
@@ -230,7 +235,7 @@ def _declared_slots(
     for entry in entries if isinstance(entries, list) else []:
         if not isinstance(entry, dict) or key not in entry:
             continue
-        if entry.get("secret") or (echoed and entry[key] == MASK_PLACEHOLDER):
+        if _is_secret(entry) or (echoed and entry[key] == MASK_PLACEHOLDER):
             name = str(entry.get("name", ""))
             yield _Slot((*place, kind, name), name, entry, key, kind, entry)
 
@@ -298,9 +303,9 @@ def _apply(slot: _Slot, transform: _Transform) -> None:
         slot.holder[slot.key] = transform(value)
 
 
-def _transformed[
-    Document
-](document: Document, source: _SlotSource, transform: _Transform) -> Document:
+def _transformed[Document](
+    document: Document, source: _SlotSource, transform: _Transform
+) -> Document:
     result = copy.deepcopy(document)
     for slot in source(result):
         _apply(slot, transform)
@@ -316,7 +321,8 @@ def _mask(slot: _Slot) -> None:
         return
     if slot.kind in _DECLARED and holds_secret_value(slot.value):
         slot.owner.pop("elementTypes", None)
-        slot.owner["masked"] = True
+        if not slot.owner.get("isSecret"):
+            slot.owner["masked"] = True
     _apply(slot, structural_mask)
 
 
@@ -368,28 +374,37 @@ def _restore_companions(slot: _Slot, stored: _Slot, kept: Mapping[tuple[str, ...
             element_types.setdefault(stored_types.key, copy.deepcopy(stored_types.value))
 
 
-def _restore(slot: _Slot, kept: Mapping[tuple[str, ...], _Slot]) -> None:
+def _restore(slot: _Slot, stored: _Slot | None, kept: Mapping[tuple[str, ...], _Slot]) -> None:
     if slot.kind in _DECLARED:
         slot.owner.pop("masked", None)
-    stored = kept.get(slot.place)
     if stored is None:
         return
     if slot.value == MASK_PLACEHOLDER and holds_secret_value(stored.value):
         _restore_companions(slot, stored, kept)
-        if slot.kind in _DECLARED:
+        if slot.kind in _DECLARED and not _is_secret(slot.owner):
             slot.owner["secret"] = True
     slot.holder[slot.key] = _kept(slot.value, stored.value)
 
 
-def _restored[
-    Document
-](submitted: Document, stored: Any, source: _SlotSource, echo_source: _SlotSource) -> Document:
+def _restored[Document](
+    submitted: Document, stored: Any, source: _SlotSource, echo_source: _SlotSource
+) -> Document:
     """``echo_source`` also finds an echoed mask whose secret flag was dropped (REQ-3.1.3.5)."""
     kept = {slot.place: slot for slot in source(stored)}
     result = copy.deepcopy(submitted)
     for slot in echo_source(result):
-        _restore(slot, kept)
+        _restore(slot, kept.get(slot.place), kept)
     return result
+
+
+def _place_by_name(slot: _Slot) -> tuple[str, ...]:
+    return slot.place
+
+
+def _place_by_id(slot: _Slot) -> tuple[str, ...]:
+    """The place of an entry the browser gave an id, which a rename leaves alone."""
+    entry_id = slot.owner.get("id") if slot.kind in _DECLARED else None
+    return slot.place if entry_id is None else (*slot.place[:-1], "id", str(entry_id))
 
 
 def _items(document: Any, source: _SlotSource, kinds: Any) -> list[tuple[str, Any]]:
@@ -551,6 +566,50 @@ def mask_definition_function_secrets(definition: dict[str, Any]) -> dict[str, An
 def read_definition_secrets(definition: dict[str, Any]) -> dict[str, Any]:
     """A read of a Function definition, by the reveal rules a workflow read follows."""
     return _shown(definition, _definition_source())
+
+
+# A person's draft in the browser's form: `variables` is a list with ids, `workflow` the Blocks
+
+
+def _seal_typed(value: Any) -> Any:
+    return value if value == MASK_PLACEHOLDER else seal_value(value)
+
+
+def seal_draft_secrets(draft: dict[str, Any], kept: Any, *, by_id: bool) -> dict[str, Any]:
+    """The draft with every secret sealed, a placeholder filled from the ``kept`` draft's value
+    of the same entry: the one with its id, or its name when ``kept`` is in the stored form."""
+    place_of = _place_by_id if by_id else _place_by_name
+    known = {place_of(slot): slot for slot in _definition_source()(kept)}
+    result = copy.deepcopy(draft)
+    for slot in _definition_source(echoed=True)(result):
+        _restore(slot, known.get(place_of(slot)), known)
+        _apply(slot, _seal_typed)
+    return result
+
+
+def draft_variable_secrets(draft: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """The stored form of a sealed draft's own secret variables that hold a value, by name."""
+    return {
+        slot.name: {
+            "secret": True,
+            **{
+                key: slot.owner[key]
+                for key in ("type", "value", "elementTypes")
+                if key in slot.owner
+            },
+        }
+        for slot in _declared_slots(draft["variables"], (), "value", _LOCAL, False)
+        if slot.value != MASK_PLACEHOLDER
+    }
+
+
+def holds_draft_secrets(draft: Mapping[str, Any]) -> bool:
+    """Whether a sealed draft holds a secret's real value, not only placeholders."""
+    return any(
+        holds_secret_value(slot.value) and not _holds_the_mask(slot)
+        for slot in _definition_source()(draft)
+        if slot.kind in _REPORTED
+    )
 
 
 def own_secret_value(definition: Any, name: str) -> Any:

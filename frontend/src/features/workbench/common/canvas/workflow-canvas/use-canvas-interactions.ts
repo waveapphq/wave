@@ -7,7 +7,7 @@
  * Extracted from canvas.tsx for modularity.
  */
 
-import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { use, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   type Node,
   type NodeChange,
@@ -158,7 +158,6 @@ export function useCanvasInteractions({
   // data-id attribute that RF puts on every node wrapper.
   // We defer chainSelect via requestAnimationFrame so it runs AFTER RF's own
   // click processing (which resets selection to just the clicked node).
-  const pendingChainSelectRef = useRef<string | null>(null)
   useEffect(() => {
     const wrapper = reactFlowWrapperRef.current as HTMLDivElement
 
@@ -170,14 +169,10 @@ export function useCanvasInteractions({
       if (!nodeId || nodeId === START_NODE_ID || nodeId === ONBOARDING_NODE_ID) return
       // Save the pre-click selection and defer chainSelect to after RF finishes
       const preClickSelection = storeApi.getState().selectedNodeIds.slice()
-      pendingChainSelectRef.current = nodeId
       requestAnimationFrame(() => {
-        if (pendingChainSelectRef.current === nodeId) {
-          // Restore pre-click selection first (RF may have cleared it)
-          storeApi.getState().setSelectedNodes(preClickSelection)
-          chainSelect(nodeId)
-          pendingChainSelectRef.current = null
-        }
+        // Restore pre-click selection first (RF may have cleared it)
+        storeApi.getState().setSelectedNodes(preClickSelection)
+        chainSelect(nodeId)
       })
     }
 

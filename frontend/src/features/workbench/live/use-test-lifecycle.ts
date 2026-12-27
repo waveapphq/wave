@@ -16,7 +16,7 @@ import type {
 } from '@/features/workbench/common/canvas/dialogs/validation-error-dialog'
 import { useIsFilledIn } from './use-workbench-address'
 import { convertSystemVariables } from './variable-helpers'
-import { SAVE_RESYNC_OWNER, sanitizeEdgesForSave, sanitizeNodesForSave } from './save-utils'
+import { SAVE_RESYNC_OWNER, sanitizeEdgesForSave, sanitizeNodesForDraft } from './save-utils'
 import { canvasLocalFunctionBodies } from '@/features/workbench/lib/canonical-workflow'
 import { reconcileOutputBindingVariables, useLoadTest, type LoadTestOptions, type LoadTestResult } from './use-load-test'
 import { isTestNotFound, useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
@@ -116,6 +116,8 @@ export interface TestLifecycleResult {
 
   // Loading state
   isLoadingTest: boolean
+  /** False until a page load has the open test, or the draft, and its unsaved edits back on the canvas. */
+  isCanvasInPlace: boolean
 
   // Pending test to load (for switch-test scenario)
   pendingEditTestId: string | null
@@ -244,7 +246,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   )
 
   // Load test hook (handles API calls, validation, variable reconciliation)
-  const { isLoadingTest, loadTest, newerSavedVersion, restoreDraftEdits, keepSavedVersion } = useLoadTest(
+  const { isLoadingTest, isTestInPlace, loadTest, newerSavedVersion, restoreDraftEdits, keepSavedVersion } = useLoadTest(
     clearDraft,
     setValidationErrors,
     setValidationFatal,
@@ -254,6 +256,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
 
   // Track if we've restored draft on mount
   const hasRestoredDraft = useRef(false)
+  const [isDraftSettled, setIsDraftSettled] = useState(false)
   const hasRestoredPersistedTest = useRef(false)
   // Tracks the last recoveredTestId we loaded from. A ref-based marker lets
   // the session-recovery effect re-fire when the viewer follows a
@@ -513,6 +516,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       clearDraft()
       // The blank canvas is final: a later render must not restore the old draft or Test.
       hasRestoredDraft.current = true
+      setIsDraftSettled(true)
       hasRestoredPersistedTest.current = true
       requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
       setIsNewTestMode(true)
@@ -538,6 +542,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     // A New Test visit starts blank; never restore the old draft over it.
     if (searchParams.get('newTest') === 'true') return
     hasRestoredDraft.current = true
+    setIsDraftSettled(true)
     // A mirrored canvas is the holder's work, and this tab's once the mirror ends: never restore over it.
     if (isMirroring) return
     if (!draft) return
@@ -553,6 +558,8 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     // the load path runs.
     reconcileOutputBindingVariables(setVariables)
   }, [draft, setNodes, setEdges, rememberView, requestFitView, setVariables, searchParams, opensEditTest, editingTestId, isLoadingTest, isMirroring, viewOwnsCanvas, isSessionRecoveryComplete, recoveryLoadsTest])
+
+  const awaitsDraft = draft !== null && !isDraftSettled && !editingTestId && !viewOwnsCanvas
 
   // Initial fitView for fresh canvas
   useEffect(() => {
@@ -590,7 +597,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       }
       dirtyDraftTestId.current = editingTestId
       saveDraft({
-        nodes: sanitizeNodesForSave(nodes as WorkflowNode[]),
+        nodes: sanitizeNodesForDraft(nodes as WorkflowNode[]),
         edges: sanitizeEdgesForSave(edges as WorkflowEdge[]),
         viewport,
         testId: editingTestId,
@@ -602,7 +609,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     }
     if (nodes.length > 0 || edges.length > 0 || isDirty || workflowVariables.length > 0) {
       saveDraft({
-        nodes: sanitizeNodesForSave(nodes as WorkflowNode[]),
+        nodes: sanitizeNodesForDraft(nodes as WorkflowNode[]),
         edges: sanitizeEdgesForSave(edges as WorkflowEdge[]),
         viewport,
         testId: null,
@@ -618,6 +625,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     saveDraft,
     clearDraft,
     isLoadingTest,
+    isCanvasInPlace: isTestInPlace && !awaitsDraft,
     pendingEditTestId,
     setPendingEditTestId,
     loadTest,

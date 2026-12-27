@@ -715,6 +715,36 @@ describe('useTestData - the rows other sessions own', () => {
     )
   })
 
+  it('drops the upload state of a Test whose panel is gone when it arrives', async () => {
+    let land!: (state: TestDataUploadState) => void
+    uploadStateMock.mockReturnValueOnce(new Promise((resolve) => { land = resolve }))
+    const { result, rerender } = renderHook((id: string) => useTestData(id, true), { initialProps: TEST_ID })
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    uploadStateMock.mockResolvedValue({ uploads: [SECOND_ROW], interruptions: [] })
+    rerender(OTHER_TEST_ID)
+    await waitFor(() => expect(result.current.uploads.map((row) => row.id)).toEqual([SECOND_ROW.id]))
+
+    await act(async () => land({ uploads: [OTHER_ROW], interruptions: [] }))
+
+    expect(result.current.uploads.map((row) => row.id)).toEqual([SECOND_ROW.id])
+  })
+
+  it('adds one row per canceled upload, however often its cancellation is told', async () => {
+    const { result } = await withRemoteRow()
+    const cancel = ({ id, name, path }: TestDataUploadRow) => emit(TEST_ID, { event: 'upload_canceled', id, name, path })
+    cancel(OTHER_ROW)
+    cancel(OTHER_ROW)
+    emit(TEST_ID, { event: 'uploads_changed', uploads: [], interruptions: [] })
+    expect(result.current.uploads.map((row) => row.id)).toEqual([OTHER_ROW.id])
+
+    cancel(SECOND_ROW)
+
+    expect(result.current.uploads.map((row) => [row.id, row.status])).toEqual([
+      [OTHER_ROW.id, 'canceled'],
+      [SECOND_ROW.id, 'canceled'],
+    ])
+  })
+
   it('ignores a cancellation that belongs to a test it no longer has open', async () => {
     uploadStateMock.mockResolvedValue({ uploads: [OTHER_ROW], interruptions: [] })
     const { result, rerender } = renderHook((id: string) => useTestData(id, true), {

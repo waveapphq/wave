@@ -111,6 +111,31 @@ describe('Workbench API - Debug methods', () => {
       expect(body.variables).toEqual(variables)
     })
 
+    it('forwards the id of the tab that runs as holder_id (REQ-5.2.7.16)', async () => {
+      vi.mocked(apiClient.post).mockResolvedValue({
+        data: {
+          session_id: 'session-1',
+          status: 'running',
+          websocket_topic: 'workbench:session-1',
+          warnings: [],
+        },
+        meta: { requestId: 'req-1' },
+        status: 200,
+      })
+
+      await workbenchApi.startDebugRun({
+        test_id: 'test-1',
+        environment_id: 'env-1',
+        breakpoints: [],
+        debug_options: { pause_on_first_block: false, pause_on_errors: false },
+        holder_id: 'tab-1',
+      })
+
+      const body = vi.mocked(apiClient.post).mock.calls[0][1] as Record<string, unknown>
+      expect(body.test_id).toBe('test-1')
+      expect(body.holder_id).toBe('tab-1')
+    })
+
     it('forwards session_id and skipped_node_ids when provided', async () => {
       vi.mocked(apiClient.post).mockResolvedValue({
         data: {

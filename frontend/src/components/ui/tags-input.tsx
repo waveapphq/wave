@@ -106,8 +106,8 @@ export function TagsInput({
     if (value.includes(tag)) {
       // Remove tag
       onChange(value.filter((t) => t !== tag))
-    } else if (!atMaxTags) {
-      // Add tag (if not at max)
+    } else {
+      // Add tag (its row is disabled at the maximum)
       onChange([...value, tag])
     }
   }

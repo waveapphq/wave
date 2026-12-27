@@ -199,6 +199,12 @@ vi.mock('@/features/tests/api/crud', async (importOriginal) => ({
   fetchTest: mockFetchTest,
 }))
 
+// This tab's id, apart from the run's own session id.
+vi.mock('@/lib/session-identity', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/session-identity')>()),
+  getSessionId: () => 'tab-1',
+}))
+
 import { useWorkbenchRun } from '@/features/workbench/hooks/use-workbench-run/hook'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
@@ -288,6 +294,24 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
           session_id: mockSessionId,
         })
       )
+    })
+
+    it('names this tab as the holder of the run, so its kept secrets fill the draft (REQ-5.2.7.16)', async () => {
+      mockApiPost.mockResolvedValueOnce({
+        session_id: mockSessionId,
+        status: 'running',
+        websocket_topic: mockTopic,
+        warnings: [],
+      })
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+
+      await act(async () => {
+        await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
+      })
+
+      expect(mockApiPost).toHaveBeenCalledTimes(1)
+      expect(mockApiPost).toHaveBeenCalledWith(expect.objectContaining({ session_id: mockSessionId }))
+      expect(mockApiPost).toHaveBeenCalledWith(expect.objectContaining({ holder_id: 'tab-1' }))
     })
 
     it('forces sessionId through null on a fresh full run after a prior session (Run All == Reset+Run)', async () => {
@@ -755,6 +779,22 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         total: 10,
         percentage: 50.0,
       })
+    })
+
+    it('updates no Block when no execution is tracked in the store', async () => {
+      mockStartExecution.mockReturnValueOnce('')
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await startRun(result)
+
+      act(() => {
+        getCapturedWsHandler()?.(
+          { type: 'block_status_changed', block_id: 'block-002', block_name: 'Validate Response', status: 'running' },
+          createEventMetadata(mockTopic)
+        )
+      })
+
+      expect(result.current.currentBlock).toEqual({ blockId: 'block-002', blockName: 'Validate Response' })
+      expect(mockUpdateBlockExecution).not.toHaveBeenCalled()
     })
 
     it('maps block_status_changed "passed" status to "success" in execution store (V-CANVAS-04)', async () => {
@@ -1327,6 +1367,23 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       expect(mockToastError).toHaveBeenCalledWith('skip refused', 'Skip Block Error')
     })
 
+    it('skipBlockAtPause paints no Block when no execution is tracked in the store', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const mockSkip = vi.mocked(workbenchApi.skipBlockAtPause)
+      mockSkip.mockResolvedValueOnce({ session_id: mockSessionId, status: 'paused', skipped_node_id: 'paused-node' })
+      mockStartExecution.mockReturnValueOnce('')
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await startDebugRun(result)
+
+      await act(async () => {
+        await result.current.skipBlockAtPause()
+      })
+
+      expect(mockSkip).toHaveBeenCalledWith(mockSessionId)
+      expect(mockUpdateBlockExecution).not.toHaveBeenCalled()
+      expect(mockToastError).not.toHaveBeenCalled()
+    })
+
     it('skipBlockAtPause no-ops when sessionId is null', async () => {
       const { workbenchApi } = await import('@/features/workbench/api/workbench')
       const mockSkip = vi.mocked(workbenchApi.skipBlockAtPause)
@@ -1594,6 +1651,31 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       // after unsubscribe) and finalize blocks left mid-flight.
       expect(useWorkflowStore.getState().pausedNodeId).toBeNull()
       expect(mockStopRunningBlocks).toHaveBeenCalledWith('mock-exec-id')
+    })
+
+    it('only sets the status when no execution is tracked and nothing is subscribed', async () => {
+      mockStartExecution.mockReturnValueOnce('')
+      mockSubscribeAsync.mockResolvedValue(null as never)
+      mockApiPost.mockResolvedValueOnce({
+        session_id: mockSessionId,
+        status: 'running',
+        websocket_topic: `workbench:${mockSessionId}`,
+        warnings: [],
+      })
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await act(async () => {
+        await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
+      })
+      mockApiPost.mockResolvedValueOnce({ session_id: mockSessionId, status: 'stopped' })
+
+      await act(async () => {
+        await result.current.stopRun()
+      })
+
+      expect(result.current.status).toBe('stopped')
+      expect(mockStopRunningBlocks).not.toHaveBeenCalled()
+      expect(mockUnsubscribe).not.toHaveBeenCalled()
+      expect(mockToastError).not.toHaveBeenCalled()
     })
 
     it('shows error toast on stop failure', async () => {
@@ -2810,6 +2892,48 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         expect(navigateCalls).toEqual([])
         expect(result.current.testId).toBe('test-two')
         expect(result.current.websocketTopic).toBe(childTwoTopic)
+      })
+
+      it('follows the next child with no open run or variable subscription', async () => {
+        mockSubscribe.mockReturnValue(null as never)
+        mockSubscribeAsync.mockResolvedValue(null as never)
+        const result = await renderWithChildOne()
+        const handler = mockSubscribe.mock.calls.concat(mockSubscribeAsync.mock.calls as never).find(([topic]) => topic === childOneTopic)![1]
+        mockApiGetCurrentSession.mockResolvedValue(sessionFixture(childTwoSessionId, 'test-two', childTwoTopic))
+
+        act(() => handler({ type: 'execution_completed', status: 'passed' }, createEventMetadata(childOneTopic)))
+
+        await waitFor(() => expect(result.current.sessionId).toBe(childTwoSessionId))
+        expect(result.current.testId).toBe('test-two')
+        expect(mockUnsubscribe).not.toHaveBeenCalled()
+      })
+
+      it('raises no unhandled rejection when following the next child fails', async () => {
+        const unhandled = vi.fn()
+        process.on('unhandledRejection', unhandled)
+        try {
+          const result = await renderWithChildOne()
+          mockApiGetCurrentSession.mockResolvedValue(sessionFixture(childTwoSessionId, 'test-two', childTwoTopic))
+          const failed = vi.fn(() => { throw new Error('socket closed') })
+          mockSubscribe.mockImplementation(failed)
+          mockSubscribeAsync.mockImplementation(failed)
+
+          act(() => {
+            getCapturedWsHandler()?.(
+              { type: 'execution_completed', status: 'passed' },
+              createEventMetadata(childOneTopic),
+            )
+          })
+          await waitFor(() => expect(failed).toHaveBeenCalled())
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0))
+          })
+
+          expect(unhandled).not.toHaveBeenCalled()
+          expect(result.current.isTransitioningToNextChild).toBe(false)
+        } finally {
+          process.off('unhandledRejection', unhandled)
+        }
       })
 
       it('marks isTransitioningToNextChild while polling for the next child', async () => {

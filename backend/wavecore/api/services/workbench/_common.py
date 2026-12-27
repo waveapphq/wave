@@ -18,6 +18,7 @@ from wavecore.api.services.workbench.block_source import node_source
 from wavecore.core.logging.log_safe import log_safe
 from wavecore.core.secrets import masking_settings
 from wavecore.core.table import Table
+from wavecore.plugins._pattern_process import holding_patterns
 
 logger = logging.getLogger(__name__)
 
@@ -924,7 +925,8 @@ class DebugBlock:
         watch = _FailureWatch(_failure_watch.get())
         token = _failure_watch.set(watch)
         try:
-            attempt.status = await self.run(attempt)
+            with holding_patterns():
+                attempt.status = await self.run(attempt)
         except Exception as exc:
             attempt.error = exc
         finally:

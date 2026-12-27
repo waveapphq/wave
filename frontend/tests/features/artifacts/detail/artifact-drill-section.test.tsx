@@ -79,6 +79,20 @@ describe('ArtifactDrillSection - flat list (no tree)', () => {
     expect(handlers.onDownload).toHaveBeenCalled()
   })
 
+  it('deletes the artifact of the row its Delete is on', async () => {
+    const user = userEvent.setup()
+    const handlers = HANDLERS()
+    const [json, html] = [artifact('report.json'), artifact('report.html')]
+    render(
+      <ArtifactDrillSection title="Reports" artifacts={[json, html]} withTree={false} showRemoved={false} {...handlers} />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Delete report.html' }))
+
+    expect(handlers.onDelete).toHaveBeenCalledExactlyOnceWith(html)
+    expect(handlers.onDownload).not.toHaveBeenCalled()
+  })
+
   it('renders a removed artifact as a muted audit row', () => {
     render(
       <ArtifactDrillSection

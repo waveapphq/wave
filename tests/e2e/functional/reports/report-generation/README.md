@@ -86,3 +86,13 @@ Warning tile color:
 - Step 9: The Warning card carries `rpt-card-muted`, not `rpt-card-warn`;
   its number reads `0` in the same gray as its own label and a different
   color from the WARN log rows the same document still holds.
+
+## V-REPORT-SAVED-FILE-SCRIPT-FUNCTIONAL: scripts in a report
+
+`v-report-saved-file-script-functional.spec.ts` with `fixture-script-text.json`, one Log whose message
+is HTML with a script (REQ-3.7.2.1).
+
+- The report in WAVE and the file saved with Export HTML show that message as text, nothing in it
+  runs, and the theme switch works in both.
+- A script and an image error handler added to the saved file do not run when it is opened, and the
+  theme switch still works.

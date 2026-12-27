@@ -204,7 +204,7 @@ let testId = ''
 test.describe('V-CRED-MAP-GATE-01: K8s Apply Secret Data map credential', () => {
   test.beforeEach(async ({ page }) => {
     // Masked baseline (credential_inputs off) so a sealed map renders write-only.
-    await page.request.put(`${BACKEND_URL}/admin/secret-masking`, { data: MASKING_ALL_OFF })
+    await page.request.put(`${BACKEND_URL}/settings/secret-masking`, { data: MASKING_ALL_OFF })
     testId = await importValidateAndNavigate(page, loadFixture())
   })
 

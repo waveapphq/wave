@@ -426,6 +426,16 @@ describe('parseVersions', () => {
     expect(result).toEqual([])
   })
 
+  it('keeps the text of a version section that has no --- line', () => {
+    const frontmatter = { versions: [{ version: '1.1.0' }, { version: '1.0.0' }] }
+    const body = 'Latest text.\n\n<!-- version: 1.0.0 -->\n\nFirst release text.'
+
+    expect(parseVersions(frontmatter, body).map((version) => version.details)).toEqual([
+      'Latest text.',
+      'First release text.',
+    ])
+  })
+
   it('extracts a single version with body as details', () => {
     const frontmatter = {
       versions: [

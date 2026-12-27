@@ -32,6 +32,8 @@ export interface WorkbenchRunParams {
   variables?: Record<string, unknown>
   /** Current values staged for Function instances, each under its instance path (REQ-3.2.1.6). */
   function_variables?: FunctionVariablesSeed[]
+  /** The id of the tab that runs: its kept secrets fill the draft's masked values (REQ-5.2.7.16). */
+  holder_id?: string
 }
 
 export interface WorkbenchDebugOptions {
@@ -280,6 +282,7 @@ async function startDebugRun(
     debug_options: params.debug_options,
   }
   if (params.session_id !== undefined) body.session_id = params.session_id
+  if (params.holder_id !== undefined) body.holder_id = params.holder_id
   if (params.skipped_node_ids !== undefined) body.skipped_node_ids = params.skipped_node_ids
   if (params.start_node_id !== undefined) body.start_node_id = params.start_node_id
   if (params.single_node_id !== undefined) body.single_node_id = params.single_node_id

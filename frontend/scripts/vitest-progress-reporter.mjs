@@ -41,7 +41,7 @@ export default class VitestProgressReporter {
 
   onTestCaseResult(testCase) {
     const result = testCase.result();
-    if (result.state in this.counts) this.counts[result.state] += 1;
+    this.counts[result.state] += 1;
     if (result.state !== 'failed') return;
     const errors = result.errors.map(describeError).join('\n');
     this.write(`FAIL ${this.path(testCase.module.moduleId)} > ${testCase.fullName}\n${errors}\n`);

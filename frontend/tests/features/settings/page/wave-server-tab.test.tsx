@@ -26,6 +26,7 @@ import type { ServerStatus } from '@/features/settings/api/sessions'
 import { WaveServerTab, type WaveServerTabProps } from '@/features/settings/page/wave-server-tab'
 import { copyText } from '@/lib/clipboard'
 import { rememberOwnSession } from '@/lib/session-identity'
+import { clickAndCatch, whileDialogsFade } from '../../../utils/confirm-dialog-press'
 
 vi.mock('@/lib/clipboard', () => ({
   copyText: vi.fn<(text: string) => Promise<boolean>>(async () => true),
@@ -456,6 +457,23 @@ describe('WaveServerTab', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Disconnect' }))
 
       expect(props.onDisconnect).toHaveBeenCalledWith(OTHER_ID)
+    })
+
+    it('a second press on Disconnect while the dialog fades out disconnects once', async () => {
+      const user = userEvent.setup()
+      const onDisconnect = vi.fn()
+      await whileDialogsFade(async () => {
+        renderTab({ onDisconnect })
+        const otherRow = screen.getByTestId(`server-session-row-${OTHER_ID}`)
+        await user.click(within(otherRow).getByRole('button', { name: 'Disconnect' }))
+        const confirm = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Disconnect' })
+
+        expect(clickAndCatch(confirm)).toEqual([])
+        expect(confirm).toBeInTheDocument()
+        expect(clickAndCatch(confirm)).toEqual([])
+
+        expect(onDisconnect).toHaveBeenCalledExactlyOnceWith(OTHER_ID)
+      })
     })
 
     it('canceling the row disconnect never calls onDisconnect', async () => {

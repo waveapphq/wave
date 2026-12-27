@@ -403,12 +403,11 @@ export function nestedJsonTextType(value: unknown): 'array' | 'map' | null {
   if (!trimmed.startsWith('[') && !trimmed.startsWith('{')) return null
   try {
     const parsed: unknown = JSON.parse(trimmed)
-    if (Array.isArray(parsed)) return 'array'
-    if (parsed !== null && typeof parsed === 'object') return 'map'
+    return Array.isArray(parsed) ? 'array' : 'map'
   } catch {
     // Not valid JSON - a genuine string, kept as a string.
+    return null
   }
-  return null
 }
 
 /** Render type for an array item / map value cell, recognizing a nested array /

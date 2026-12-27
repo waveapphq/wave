@@ -274,6 +274,26 @@ describe('useTestRun.handleDebug', () => {
     expect(setValidationErrors).toHaveBeenCalled()
   })
 
+  it('starts Debug when the page finds an undeclared variable but the validation passes', async () => {
+    const { validateTest } = await import('@/features/tests/api/validation')
+    vi.mocked(validateTest).mockResolvedValue({ errors: [], warnings: [], fatal: false })
+    setupStore({
+      nodeIssues: new Map([
+        ['log-1', [{ code: 'UNRESOLVED_VARIABLE_REFERENCE', paramName: 'message', message: 'names no variable' }]],
+      ]),
+    })
+    const params = makeParams()
+    const { result } = renderHook(() => useTestRun(params))
+
+    await act(async () => {
+      await result.current.handleDebug('current')
+    })
+
+    expect(validateTest).toHaveBeenCalled()
+    expect(params.setShowValidationErrorDialog).not.toHaveBeenCalled()
+    expect(params.startDebugRun).toHaveBeenCalledTimes(1)
+  })
+
   it('blocks the run and surfaces a toast when the validation API throws', async () => {
     // The validation failure is logged for developers.
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})

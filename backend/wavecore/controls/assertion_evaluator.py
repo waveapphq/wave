@@ -21,7 +21,6 @@ A null checked value holds nothing: every operator answers it without an error
 (REQ-3.1.3.25); only a null compare-to value fails the check (REQ-3.1.3.21).
 """
 
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -359,7 +358,10 @@ def _compare_string(actual: str, operator: str, reference: str) -> bool:
     if operator == "ends_with":
         return actual.endswith(reference)
     if operator == "matches_regex":
-        return bool(re.search(reference, actual))
+        # Imported here: the plugins package imports this module when it loads.
+        from wavecore.plugins._pattern_process import pattern_matches
+
+        return pattern_matches(reference, actual)
     raise ValueError(f"Unknown operator '{operator}' for type 'string'")
 
 

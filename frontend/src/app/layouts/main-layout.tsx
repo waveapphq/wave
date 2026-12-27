@@ -50,16 +50,11 @@ type BreadcrumbEntry = { label: string; href?: string }
  * renders during the brief render of the `/new` redirect target.
  */
 function buildResourceBreadcrumb(
-  pathname: string,
   basePath: string,
   label: string,
   newLabel: string,
 ): BreadcrumbEntry[] {
-  const items: BreadcrumbEntry[] = [{ label, href: basePath }]
-  if (pathname === `${basePath}/new`) {
-    items.push({ label: newLabel })
-  }
-  return items
+  return [{ label, href: basePath }, { label: newLabel }]
 }
 
 /**
@@ -80,12 +75,12 @@ function RouteBreadcrumb(): ReactNode {
 
     // Suites - reachable only on the brief /suites/new redirect transition
     if (pathname.startsWith('/suites')) {
-      return buildResourceBreadcrumb(pathname, '/suites', 'Suites', 'New Suite')
+      return buildResourceBreadcrumb('/suites', 'Suites', 'New Suite')
     }
 
     // Regressions - reachable only on the brief /regressions/new redirect transition
     if (pathname.startsWith('/regressions')) {
-      return buildResourceBreadcrumb(pathname, '/regressions', 'Regressions', 'New Regression')
+      return buildResourceBreadcrumb('/regressions', 'Regressions', 'New Regression')
     }
 
     // Note: /workbench and /executions detail routes hide this breadcrumb

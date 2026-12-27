@@ -196,12 +196,13 @@ export interface BlockFieldState {
 
 /** The standing of a widget used on its own: set once it holds a value, no default, no null. */
 function standaloneField(value: unknown, onChange: (value: unknown) => void): BlockFieldState {
+  const write = (next: undefined | null) => () => onChange(next)
   return {
     isSet: value !== undefined,
     nullable: false,
     readOnly: false,
-    onUnset: () => onChange(undefined),
-    onNull: () => onChange(null),
+    onUnset: write(undefined),
+    onNull: write(null),
   }
 }
 
@@ -802,7 +803,7 @@ export function RecordListInput({
         value={items(effectiveValue)}
         hasEditor
         expressionEntries={[...expressionRows].map(String)}
-        onChange={(next) => onChange(Array.isArray(next) ? recordRows(next) : next)}
+        onChange={(next) => onChange(recordRows(next as unknown[]))}
         onExpand={sheet.show}
       />
       {sheet.open && (

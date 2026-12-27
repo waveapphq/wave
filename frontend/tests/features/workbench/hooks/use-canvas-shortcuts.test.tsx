@@ -14,18 +14,18 @@
  * - Select All: Ctrl+A (Windows/Linux), Cmd+A (macOS)
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { renderHook } from '@testing-library/react'
 import { useCanvasShortcuts } from '@/features/workbench/hooks/use-canvas-shortcuts'
 
 describe('REQ-4.2.5 Canvas Keyboard Shortcuts', () => {
   describe('useCanvasShortcuts Hook', () => {
-    let copyCallback: ReturnType<typeof vi.fn>
-    let cutCallback: ReturnType<typeof vi.fn>
-    let pasteCallback: ReturnType<typeof vi.fn>
-    let duplicateCallback: ReturnType<typeof vi.fn>
-    let selectAllCallback: ReturnType<typeof vi.fn>
+    let copyCallback: Mock<() => void>
+    let cutCallback: Mock<() => void>
+    let pasteCallback: Mock<() => void>
+    let duplicateCallback: Mock<() => void>
+    let selectAllCallback: Mock<() => void>
 
     beforeEach(() => {
       copyCallback = vi.fn()

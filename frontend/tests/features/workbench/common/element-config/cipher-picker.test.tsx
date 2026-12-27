@@ -20,7 +20,7 @@
  */
 import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, cleanup, render, screen, within, waitFor, fireEvent } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen, within, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import {
@@ -29,6 +29,7 @@ import {
   moveCipherInFamily,
   heldName,
 } from '@/features/workbench/common/element-config/cipher-picker/cipher-picker-sheet'
+import { useTlsCapabilities } from '@/features/workbench/common/element-config/cipher-picker/tls-inventory'
 import { ParameterTable } from '@/features/workbench/common/element-config/parameters/parameter-table'
 import { fetchTlsCapabilities } from '@/services/tls-capabilities'
 import type { Parameter } from '@/features/workbench/common/element-config/parameters/parameter-table-types'
@@ -1157,5 +1158,20 @@ describe('CipherPickerSheet - sections kept for the browser session (REQ-5.2.1.5
     renderSheet()
     await ready()
     expect(section('tls12')).toHaveAttribute('aria-expanded', 'true')
+  })
+})
+
+describe('useTlsCapabilities - a read left behind', () => {
+  it('sets no error when the read fails after its picker is gone', async () => {
+    let fail!: (reason: Error) => void
+    mockedFetch.mockReturnValue(new Promise((_resolve, reject) => { fail = reject }))
+    const { result, rerender } = renderHook(({ shown }) => useTlsCapabilities(shown), {
+      initialProps: { shown: true },
+    })
+    rerender({ shown: false })
+
+    await act(async () => fail(new Error('Service Unavailable')))
+
+    expect(result.current).toEqual({ capabilities: null, error: null })
   })
 })

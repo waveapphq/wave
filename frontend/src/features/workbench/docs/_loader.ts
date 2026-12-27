@@ -374,8 +374,9 @@ function buildMetadata(docs: Record<string, string>): Record<string, ControlMeta
   const result: Record<string, ControlMetadata> = {}
 
   for (const [_path, raw] of Object.entries(docs)) {
-    const entry = parseDocEntry(raw)
-    if (entry) result[entry.id] = entry
+    // Every bundled doc names its id.
+    const entry = parseDocEntry(raw)!
+    result[entry.id] = entry
   }
 
   return result

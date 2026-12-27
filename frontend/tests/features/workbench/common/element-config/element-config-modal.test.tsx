@@ -7,7 +7,7 @@
 
 import '../../../../utils/tree-sitter-setup'
 import '@/features/workbench/common/element-config'
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { render, screen, waitFor, within, act, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
@@ -389,6 +389,10 @@ const originalVariables = mockWorkflowStore.variables
 function changeDescription() {
   fireEvent.change(screen.getByTestId('element-description-input'), { target: { value: 'changed' } })
 }
+
+type ElementConfigModalProps = React.ComponentProps<
+  typeof import('@/features/workbench/common/element-config').ElementConfigModal
+>
 
 const SETTINGS_NOTE = 'Save is disabled: the settings have errors'
 
@@ -4676,7 +4680,7 @@ describe('ElementConfigModal Component', () => {
       outputBindings: {},
     }
 
-    async function renameAndSave(onSave: ReturnType<typeof vi.fn>) {
+    async function renameAndSave(onSave: Mock<ElementConfigModalProps['onSave']>) {
       const user = userEvent.setup({ delay: null })
       const { ElementConfigModal } = await import('@/features/workbench/common/element-config')
       render(

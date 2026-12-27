@@ -250,13 +250,11 @@ export const ConsoleContent = memo(function ConsoleContent({
       const newFirstId = entries[0].id
       const isPrepend = prevFirstId !== null && prevFirstId !== newFirstId
       if (isPrepend) {
-        const scrollEl = parentRef.current
-        if (scrollEl) {
-          const added = nextLength - prevLength
-          const shift = added * itemHeight
-          const nudge = Math.max(itemHeight * 2, 32)
-          scrollEl.scrollTop = Math.max(scrollEl.scrollTop + shift - nudge, nudge)
-        }
+        const scrollEl = parentRef.current!
+        const added = nextLength - prevLength
+        const shift = added * itemHeight
+        const nudge = Math.max(itemHeight * 2, 32)
+        scrollEl.scrollTop = Math.max(scrollEl.scrollTop + shift - nudge, nudge)
       } else if (autoScrollEnabled) {
         virtualizer.scrollToIndex(nextLength - 1, { align: 'end' })
       }
@@ -267,9 +265,7 @@ export const ConsoleContent = memo(function ConsoleContent({
 
   // Handle jump to bottom
   const handleJumpToBottom = useCallback(() => {
-    if (entries.length > 0) {
-      virtualizer.scrollToIndex(entries.length - 1, { align: 'end' })
-    }
+    virtualizer.scrollToIndex(entries.length - 1, { align: 'end' })
     if (onAutoScrollChange) {
       onAutoScrollChange(true)
     }

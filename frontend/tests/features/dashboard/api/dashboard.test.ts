@@ -151,6 +151,15 @@ describe('Dashboard API', () => {
       expect(result.context).toContain('Edited 1d ago')
     })
 
+    it.each([
+      ['suite', 'Suite · 3 tests'],
+      ['regression', 'Regression · 3 tests'],
+    ])('shows only the type and test count of a %s with no edited time', (type, context) => {
+      const item: ApiActivityItem = { id: 'item-1', type, name: 'Nightly', timestamp: '', testCount: 3 }
+
+      expect(transformActivity(item).context).toBe(context)
+    })
+
     it('handles unknown entity type', () => {
       const item: ApiActivityItem = {
         id: 'unknown-1',

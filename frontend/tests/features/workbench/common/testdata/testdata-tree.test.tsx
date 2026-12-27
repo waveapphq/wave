@@ -214,6 +214,20 @@ describe('TestDataTree - manage mode row actions', () => {
     )
   })
 
+  it('reports Rename and Delete of a folder from its kebab', async () => {
+    const user = userEvent.setup()
+    const handlers = renderTree()
+    const payloads = expect.objectContaining({ path: 'payloads', kind: 'dir' })
+
+    await user.click(screen.getByRole('button', { name: 'More actions for payloads' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Rename' }))
+    expect(handlers.onRename).toHaveBeenCalledExactlyOnceWith(payloads)
+
+    await user.click(screen.getByRole('button', { name: 'More actions for payloads' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    expect(handlers.onDelete).toHaveBeenCalledExactlyOnceWith(payloads)
+  })
+
   it('selects the file the user clicks', async () => {
     const user = userEvent.setup()
     const handlers = renderTree()

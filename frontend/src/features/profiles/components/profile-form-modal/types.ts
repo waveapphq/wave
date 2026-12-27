@@ -44,6 +44,8 @@ export interface Parameter {
   values: Record<string, string>
   /** An array / map value's element types, keyed by environment ID (REQ-3.1.3.19). */
   elementTypes?: Record<string, ElementTypes>
+  /** Environments whose stored secret has no typed wrapper. */
+  rawSecretEnvironments?: string[]
 }
 
 /** The parameter with one environment's element types set, or removed when undefined. */
@@ -81,6 +83,8 @@ export interface ProfileFormData {
   description: string
   tags: string[]
   parameters: Parameter[]
+  /** Names of the secret fields the type declares, set on submit. */
+  declaredSecretNames?: ReadonlySet<string>
 }
 
 /** Schema field for profile type parameters */

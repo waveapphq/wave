@@ -48,8 +48,7 @@ NO_FETCH = {"PYTHON": "true"}
 
 # podman that keeps images and containers in images.json beside the call log: `build -t` adds
 # an image after STUB_BUILD_SECONDS, `rmi` refuses an image a container uses, as podman does.
-PODMAN_STORE = (
-    """
+PODMAN_STORE = """
 import fcntl
 import hashlib
 
@@ -116,9 +115,7 @@ if ARGS[:1] == ["rmi"]:
         sys.exit(2)
     state(lambda data: data["images"].pop(name))
     sys.exit(0)
-"""
-    + PODMAN_BODY
-)
+""" + PODMAN_BODY
 
 # The podman calls that remove, rename or overwrite an image.
 IMAGE_CHANGES = [["rmi"], ["tag"], ["untag"], ["image", "rm"], ["image", "prune"]]

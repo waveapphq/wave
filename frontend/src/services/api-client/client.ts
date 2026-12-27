@@ -285,10 +285,8 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
       if ('response' in result || !isRetryableError(result.error)) return result
       if (attempt >= maxAttempts - 1) return result
 
-      // Wait before retry if we have more attempts
-      if (config.retry) {
-        await sleep(calculateRetryDelay(attempt, config.retry))
-      }
+      // Only a retry config allows a further attempt
+      await sleep(calculateRetryDelay(attempt, config.retry!))
       return attemptRequest(attempt + 1)
     }
 

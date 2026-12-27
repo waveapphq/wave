@@ -307,6 +307,19 @@ describe('ConsoleContent Component', () => {
       expect(container).toBeInTheDocument()
     })
 
+    it('leaves the scroll position alone when a line is appended with auto-scroll off', async () => {
+      const { ConsoleContent } = await import('../../../../../src/components/shared/console/content')
+      const entries = createEntries(50)
+      const props = { displaySettings: defaultSettings, containerHeight: 200, autoScrollEnabled: false }
+      const { rerender } = render(<ConsoleContent {...props} entries={entries} />)
+      const scrollTo = vi.fn()
+      Object.defineProperty(screen.getByRole('log'), 'scrollTo', { value: scrollTo })
+
+      rerender(<ConsoleContent {...props} entries={createEntries(51)} />)
+
+      expect(scrollTo).not.toHaveBeenCalled()
+    })
+
     it('pauses auto-scroll when user scrolls up', async () => {
       const { ConsoleContent } = await import('../../../../../src/components/shared/console/content')
       const entries = createEntries(20)
@@ -437,6 +450,25 @@ describe('ConsoleContent Component', () => {
       await user.click(button)
 
       expect(onAutoScrollChange).toHaveBeenCalledWith(true)
+    })
+
+    it('scrolls to the bottom when nothing listens for auto-scroll', async () => {
+      const { ConsoleContent } = await import('../../../../../src/components/shared/console/content')
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      render(
+        <ConsoleContent
+          entries={createEntries(50)}
+          displaySettings={defaultSettings}
+          containerHeight={200}
+          autoScrollEnabled={false}
+        />
+      )
+      const scrollTo = vi.fn()
+      Object.defineProperty(screen.getByRole('log'), 'scrollTo', { value: scrollTo })
+
+      await user.click(screen.getByRole('button', { name: /jump to bottom/i }))
+
+      expect(scrollTo).toHaveBeenCalled()
     })
 
     it('button floats at bottom-center of log area', async () => {
@@ -900,6 +932,53 @@ describe('ConsoleContent Component', () => {
       expect(copyEvent.defaultPrevented).toBe(false)
       expect(clipboardData.setData).not.toHaveBeenCalled()
     })
+
+    it('copies only the shown entries the selection covers', async () => {
+      const { ConsoleContent } = await import('../../../../../src/components/shared/console/content')
+      render(
+        <ConsoleContent entries={createEntries(3)} displaySettings={defaultSettings} containerHeight={200} />
+      )
+      window
+        .getSelection()!
+        .setBaseAndExtent(
+          screen.getByTestId('log-entry-log-0'),
+          0,
+          screen.getByTestId('log-entry-log-1'),
+          1
+        )
+
+      const clipboardData = { setData: vi.fn() }
+      const copyEvent = new Event('copy', { bubbles: true, cancelable: true })
+      Object.defineProperty(copyEvent, 'clipboardData', { value: clipboardData })
+      screen.getByRole('log').dispatchEvent(copyEvent)
+
+      expect(clipboardData.setData).toHaveBeenCalledTimes(1)
+      const copied = clipboardData.setData.mock.calls[0][1] as string
+      expect(copied.split('\n')).toEqual([
+        expect.stringContaining('Message 0'),
+        expect.stringContaining('Message 1'),
+      ])
+    })
+
+    it('leaves the browser copy alone when the selection covers no entry', async () => {
+      const { ConsoleContent } = await import('../../../../../src/components/shared/console/content')
+      render(
+        <>
+          <p data-testid="outside">Outside text</p>
+          <ConsoleContent entries={createEntries(3)} displaySettings={defaultSettings} containerHeight={200} />
+        </>
+      )
+      window.getSelection()!.selectAllChildren(screen.getByTestId('outside'))
+      expect(window.getSelection()!.isCollapsed).toBe(false)
+
+      const clipboardData = { setData: vi.fn() }
+      const copyEvent = new Event('copy', { bubbles: true, cancelable: true })
+      Object.defineProperty(copyEvent, 'clipboardData', { value: clipboardData })
+      screen.getByRole('log').dispatchEvent(copyEvent)
+
+      expect(copyEvent.defaultPrevented).toBe(false)
+      expect(clipboardData.setData).not.toHaveBeenCalled()
+    })
   })
 
   describe('Performance', () => {
@@ -1343,6 +1422,14 @@ describe('ConsoleContent Component', () => {
       await dragHandleBy(CHAR_PX * 15)
 
       expect(onSourceWidthChange).toHaveBeenLastCalledWith(35)
+    })
+
+    it('reports no width while a drag stays within the same character', async () => {
+      const onSourceWidthChange = await renderConsole(NARROW_CONSOLE_PX, 20)
+
+      await dragHandleBy(CHAR_PX / 4)
+
+      expect(onSourceWidthChange).not.toHaveBeenCalled()
     })
 
     it('stops a drag at 50 characters on a narrow console', async () => {

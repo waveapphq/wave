@@ -51,8 +51,8 @@ const REVEAL = {
 
 // API
 
-const LOG_LEVEL_ROUTE = apiPathMatcher('/admin/log-level')
-const MASKING_ROUTE = apiPathMatcher('/admin/secret-masking')
+const LOG_LEVEL_ROUTE = apiPathMatcher('/settings/log-level')
+const MASKING_ROUTE = apiPathMatcher('/settings/secret-masking')
 
 interface MaskingFlags {
   run_output: boolean
@@ -69,14 +69,14 @@ const MASKING_ALL_OFF: MaskingFlags = {
 }
 
 async function readLevel(request: APIRequestContext): Promise<string> {
-  const response = await request.get(`${BACKEND_URL}/admin/log-level`)
-  expect(response.status(), 'GET /admin/log-level').toBe(200)
+  const response = await request.get(`${BACKEND_URL}/settings/log-level`)
+  expect(response.status(), 'GET /settings/log-level').toBe(200)
   return ((await response.json()) as { level: string }).level
 }
 
 async function readFlags(request: APIRequestContext): Promise<MaskingFlags> {
-  const response = await request.get(`${BACKEND_URL}/admin/secret-masking`)
-  expect(response.status(), 'GET /admin/secret-masking').toBe(200)
+  const response = await request.get(`${BACKEND_URL}/settings/secret-masking`)
+  expect(response.status(), 'GET /settings/secret-masking').toBe(200)
   const body = (await response.json()) as MaskingFlags
   return {
     run_output: body.run_output,
@@ -323,11 +323,11 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
   })
 
   test.afterEach(async ({ request }) => {
-    const flags = await request.put(`${BACKEND_URL}/admin/secret-masking`, { data: MASKING_ALL_OFF })
-    const level = await request.put(`${BACKEND_URL}/admin/log-level`, { data: { level: levelAtStart } })
+    const flags = await request.put(`${BACKEND_URL}/settings/secret-masking`, { data: MASKING_ALL_OFF })
+    const level = await request.put(`${BACKEND_URL}/settings/log-level`, { data: { level: levelAtStart } })
     removeMarker(configFile)
-    expect(flags.status(), 'PUT /admin/secret-masking puts the four flags back').toBe(200)
-    expect(level.status(), 'PUT /admin/log-level puts the level back').toBe(200)
+    expect(flags.status(), 'PUT /settings/secret-masking puts the four flags back').toBe(200)
+    expect(level.status(), 'PUT /settings/log-level puts the level back').toBe(200)
     expect(readConfigText(configFile), 'the marker is out of the file').not.toContain(MARKER_KEY)
   })
 
@@ -555,7 +555,7 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
     await expect(levelSelect(page)).toHaveText(levelAtStart)
 
     for (const level of ['DEBUG', STAGED_LEVEL]) {
-      await test.step(`Save ${level}: GET /admin/log-level reads it and a reloaded page shows it`, async () => {
+      await test.step(`Save ${level}: GET /settings/log-level reads it and a reloaded page shows it`, async () => {
         await choose(page, levelSelect(page), level)
         await savePage(page, ['level'])
         expect(await readLevel(page.request)).toBe(level)
@@ -748,10 +748,10 @@ test.describe('V-INSTANCE-CONFIG-FUNCTIONAL: Settings > General and the config f
   })
 
   test("(13) opening General brings the app's reveal flags in line with the server", async ({ page }) => {
-    const seeded = await page.request.put(`${BACKEND_URL}/admin/secret-masking`, {
+    const seeded = await page.request.put(`${BACKEND_URL}/settings/secret-masking`, {
       data: { test_variables: true },
     })
-    expect(seeded.status(), 'PUT /admin/secret-masking').toBe(200)
+    expect(seeded.status(), 'PUT /settings/secret-masking').toBe(200)
     await page.request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => undefined)
     const testId = await importFixtureTest(page, loadFixture())
     created.push(testId)

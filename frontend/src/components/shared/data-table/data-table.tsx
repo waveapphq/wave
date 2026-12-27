@@ -426,14 +426,13 @@ function buildTableOptions<TData>(opts: {
   manualSorting: boolean
   enableRowSelection: boolean | ((row: Row<TData>) => boolean)
   clientSidePagination: boolean
-  pageSize: number
   sorting: SortingState
   rowSelection: RowSelectionState
   columnVisibility: VisibilityState
   expansionEnabled: boolean
   expanded: ExpandedState
 }) {
-  const { props, manualSorting, enableRowSelection, clientSidePagination, pageSize, expansionEnabled } = opts
+  const { props, manualSorting, enableRowSelection, clientSidePagination, expansionEnabled } = opts
   return {
     data: props.data,
     columns: props.columns,
@@ -461,10 +460,7 @@ function buildTableOptions<TData>(opts: {
       getRowCanExpand: props.getRowCanExpand,
       onExpandedChange: props.onExpandedChange as OnChangeFn<ExpandedState>,
     }),
-    ...(clientSidePagination && {
-      getPaginationRowModel: getPaginationRowModel(),
-      initialState: { pagination: { pageSize } },
-    }),
+    ...(clientSidePagination && { getPaginationRowModel: getPaginationRowModel() }),
   }
 }
 
@@ -482,20 +478,18 @@ function usePagination(
   pageInfo: DataTableProps<unknown>['pageInfo'],
   onPageChange: ((page: number) => void) | undefined,
   onPageSizeChange: ((size: number) => void) | undefined,
-  clientSidePagination: boolean,
   totalItems: number,
   paging: AddressPaging | undefined,
 ) {
-  const effectivePageInfo = pageInfo ?? (clientSidePagination ? {
+  const effectivePageInfo = pageInfo ?? (paging ? {
     currentPage: table.getState().pagination.pageIndex + 1,
     pageSize: table.getState().pagination.pageSize,
     totalItems,
     totalPages: table.getPageCount(),
   } : undefined)
 
-  const ownPageChange = paging?.onPageChange ?? ((page: number) => table.setPageIndex(page - 1))
-  const handlePageChange = pageInfo ? onPageChange : ownPageChange
-  const handlePageSizeChange = pageInfo ? onPageSizeChange : (paging?.onPageSizeChange ?? ((size: number) => table.setPageSize(size)))
+  const handlePageChange = pageInfo ? onPageChange : paging?.onPageChange
+  const handlePageSizeChange = pageInfo ? onPageSizeChange : paging?.onPageSizeChange
 
   return { effectivePageInfo, handlePageChange, handlePageSizeChange }
 }
@@ -511,7 +505,6 @@ export function DataTable<TData>({
   onPageChange,
   onPageSizeChange,
   entityName,
-  defaultPageSize = 25,
   paging,
   enableDnD = false,
   onReorder,
@@ -537,7 +530,6 @@ export function DataTable<TData>({
   className,
   'data-testid': dataTestId,
 }: Readonly<DataTableProps<TData>>): ReactNode {
-  const clientSidePagination = !pageInfo && defaultPageSize > 0
   const expansionEnabled = getSubRows !== undefined
 
   const stableSorting = useMemo(() => sorting ?? [], [sorting])
@@ -556,7 +548,7 @@ export function DataTable<TData>({
 
   const table = useReactTable({ ...buildTableOptions({
     props: { data, columns, enableSorting, onSortingChange: handleSortingChange, onRowSelectionChange, onColumnVisibilityChange, getRowId, getSubRows, getRowCanExpand, onExpandedChange },
-    manualSorting, enableRowSelection, clientSidePagination, pageSize: defaultPageSize,
+    manualSorting, enableRowSelection, clientSidePagination: paging !== undefined,
     sorting: stableSorting, rowSelection: stableRowSelection, columnVisibility: stableColumnVisibility,
     expansionEnabled, expanded: stableExpanded,
   }), autoResetPageIndex: paging === undefined })
@@ -566,7 +558,7 @@ export function DataTable<TData>({
   const headerGroups = table.getHeaderGroups()
   const selectedCount = Object.keys(rowSelection ?? {}).length
 
-  const pagination = usePagination(table, pageInfo, onPageChange, onPageSizeChange, clientSidePagination, data.length, paging)
+  const pagination = usePagination(table, pageInfo, onPageChange, onPageSizeChange, data.length, paging)
 
   const allSelected = rows.length > 0 && table.getIsAllPageRowsSelected()
 

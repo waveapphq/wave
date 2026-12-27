@@ -34,7 +34,7 @@ from wavecore.api.services.block_schema import block_schema
 from wavecore.api.services.environments import service as environment_service
 from wavecore.api.services.network import proxy as network_proxy
 from wavecore.api.services.tests import service as test_service
-from wavecore.api.services.workbench import _common
+from wavecore.api.services.workbench import _common, ownership
 from wavecore.api.services.workbench._common import (
     DEFAULT_USER_ID,
     WorkbenchStatus,
@@ -75,6 +75,7 @@ from wavecore.core.execution.plugin_executor import VALUE_TYPE_CHECKS, resolve_b
 from wavecore.core.expressions.errors import ExpressionEvaluationError
 from wavecore.core.functions.declarations import declared_value_of
 from wavecore.core.functions.executor import BodyEntry, ScopedStart
+from wavecore.core.logging.request_secrets import note_request_secret
 from wavecore.core.namespace_base import is_engine_injected
 from wavecore.core.secrets import masking_settings
 from wavecore.core.secrets.masking import MASK_PLACEHOLDER, mask_wire_values, structural_mask
@@ -103,7 +104,9 @@ from wavecore.core.variables.usage import (
 from wavecore.core.variables.value_checks import ValueProblem, declared_value_problem
 from wavecore.core.variables.wire_form import wire_values
 from wavecore.plugins._file_ops import from_shown, shown
+from wavecore.plugins._pattern_process import holding_patterns
 from wavecore.plugins._tls_material import names_key_file
+from wavecore.plugins._verb_bridge import evaluate_off_loop
 
 logger = logging.getLogger(__name__)
 
@@ -770,6 +773,23 @@ def _restore_and_unseal_run_inputs(
     return variables, workflow
 
 
+def filled_from_draft(
+    test_id: str,
+    holder_id: str | None,
+    variables: dict[str, Any] | None,
+    workflow: dict[str, Any] | None,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """The masked secrets of a run's body filled from the draft the running tab holds and
+    continues (REQ-5.2.7.16)."""
+    kept = ownership.kept_draft_secrets(test_id, holder_id)
+    if kept is None or variables is None:
+        return variables, workflow
+    return (
+        shared.restore_masked_secrets(variables, unseal_all(kept["variables"])),
+        restore_masked_workflow_secrets(workflow, kept.get("workflow")),
+    )
+
+
 def _resolve_run_body(
     test: dict[str, Any],
     workflow: dict[str, Any] | None,
@@ -804,6 +824,8 @@ def _apply_run_overrides(
         declaration = merged[name]
         value = _override_value(declaration, submitted)
         if isinstance(declaration, dict):
+            if declaration.get("secret"):
+                note_request_secret(value)
             merged[name] = {**declaration, "value": value}
         else:
             merged[name] = value
@@ -865,6 +887,8 @@ def _checked_seed(
 def _checked_entry(
     scope: "ScopeAt", name: str, entry: Mapping[str, Any], secret: Collection[str]
 ) -> dict[str, Any]:
+    if name in secret:
+        note_request_secret(entry.get("value"))
     _check_declared(scope, name, str(entry.get("type")))
     try:
         declared_start(entry)
@@ -872,6 +896,16 @@ def _checked_entry(
         raise ValidationException(str(exc)) from exc
     _refuse_value_problem(name, declared_value_of(entry, "value"))
     return {**entry, "secret": True} if name in secret else dict(entry)
+
+
+def _note_staged_secrets(
+    workflow: dict[str, Any], seed: Mapping[tuple[str, ...], Mapping[str, Any]], owner_id: str
+) -> None:
+    """Keep staged secret values out of the server log, also when the run is refused."""
+    for path, variables in seed.items():
+        definition = _instance_definition(workflow, path, owner_id)
+        for name in declared_secret_names(definition or {}) & variables.keys():
+            note_request_secret(variables[name].get("value"))
 
 
 def _run_seed(
@@ -1068,6 +1102,9 @@ def start_workbench_run(
         variables, workflow, raw_disk_variables, raw_disk_workflow
     )
 
+    staged = _seed_of(function_variables)
+    _note_staged_secrets(workflow or raw_disk_workflow or {}, staged, test_id)
+
     # A tracked run in progress never refuses the Tests it starts itself.
     if lineage == RunLineage():
         _guard_own_start(user_id)
@@ -1090,7 +1127,7 @@ def start_workbench_run(
     previous = _inheritable_session(user_id, test_id) if target.is_adhoc else None
     seed = _run_seed(
         {"nodes": nodes, "edges": edges},
-        _seed_of(function_variables),
+        staged,
         _unstarted_seed(previous),
         test_id,
     )
@@ -1347,7 +1384,12 @@ def _set_fields(node_fields: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _resolved_start(
+def _not_given(flagged: Collection[str], given: Collection[str]) -> set[str]:
+    """The flagged places of the inputs that hold no Current value."""
+    return {key for key in flagged if key.split(".")[0] not in given}
+
+
+async def _resolved_start(
     run: _FunctionRun, start: ScopedStart, outer: Any, session_id: str
 ) -> ScopedStart:
     """The values a run alone starts its inputs from: the Function Block's fields resolved over
@@ -1366,20 +1408,20 @@ def _resolved_start(
         if field["name"] in values
     ]
     try:
-        resolved = resolve_block_fields(
-            values,
-            fields,
-            expression_fields={
-                key for key in node_fields["expression_fields"] if key.split(".")[0] not in current
-            },
-            template_fields={
-                key for key in node_fields["template_fields"] if key.split(".")[0] not in current
-            },
-            element_types={},
-            variables=outer if outer is not None else {},
-            session_id=session_id,
-            exact_numbers=True,
-        )
+        with holding_patterns():
+            resolved = await evaluate_off_loop(
+                outer if outer is not None else {},
+                lambda seen: resolve_block_fields(
+                    values,
+                    fields,
+                    expression_fields=_not_given(node_fields["expression_fields"], current),
+                    template_fields=_not_given(node_fields["template_fields"], current),
+                    element_types={},
+                    variables=seen,
+                    session_id=session_id,
+                    exact_numbers=True,
+                ),
+            )
     except (ExpressionEvaluationError, ValueError) as exc:
         return start.changed(refusal=str(exc))
     return start.changed(input_values=resolved)
@@ -1517,12 +1559,7 @@ def _stage_scoped_function_session(
 
     log_streaming_service.register_secret_registry(session_id, session_data["secret_registry"])
 
-    start = _resolved_start(
-        run,
-        _in_session(start, session_id, run.path),
-        _outer_variables(run, start, session_data),
-        session_id,
-    )
+    start = _in_session(start, session_id, run.path)
     task = asyncio.create_task(_run_scoped_function(session_id, run, start))
     task.add_done_callback(_log_task_exception)
     _active_tasks[session_id] = task
@@ -1567,6 +1604,12 @@ def _start_scoped_function_run(
     function_variables: Iterable[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Start a drilled-in run of one Function instance, at any depth (REQ-3.2.1.1, REQ-3.2.1.5)."""
+    stored_workflow = test_service.get_test_workflow_raw(test_id)
+    staged = _seed_of(function_variables)
+    _note_staged_secrets(
+        workflow if workflow is not None else stored_workflow or {}, staged, test_id
+    )
+
     _guard_own_start(user_id)
 
     test = test_service.get_test(test_id)
@@ -1578,13 +1621,12 @@ def _start_scoped_function_run(
         raise NotFoundException(f"Environment with ID '{environment_id}' not found")
 
     source = _run_load_workflow(
-        workflow if workflow is not None else (test.get("workflow") or {}),
-        test_service.get_test_workflow_raw(test_id),
+        workflow if workflow is not None else (test.get("workflow") or {}), stored_workflow
     )
     canvases = resolve_function_canvases(source, scope.function_path, test_id)
     run = _plan_function_run(canvases, scope, adhoc or BodyEntry(), test_id)
     previous = _inheritable_session(user_id, test_id)
-    seed = _run_seed(source, _seed_of(function_variables), _unstarted_seed(previous), test_id)
+    seed = _run_seed(source, staged, _unstarted_seed(previous), test_id)
     test_variables = _test_variables_of_function_run(test_id, workflow, variables, previous)
     held = previous is not None and previous.get("variables") is not None
     start = _function_start(run, previous, test_variables.maps.literals if held else None)
@@ -1629,6 +1671,40 @@ def _test_variables_of_function_run(
 _STANDALONE_FUNCTION_NODE_ID = "fn-standalone"
 
 
+def _standalone_node(function_def: Mapping[str, Any], function_name: str) -> dict[str, Any]:
+    """The one Block a standalone run's body holds: the Function as a local one."""
+    return {
+        "id": _STANDALONE_FUNCTION_NODE_ID,
+        "type": "workflowNode",
+        "data": {
+            "nodeType": "function",
+            "functionLifecycle": "local",
+            "localDefinition": dict(function_def),
+            "label": function_name,
+        },
+    }
+
+
+def _standalone_seed(
+    variables: Mapping[str, Any] | None,
+    function_variables: Iterable[Mapping[str, Any]] | None,
+) -> dict[tuple[str, ...], dict[str, Any]]:
+    return _seed_of(
+        [{"variables": variables}, *(function_variables or ())], (_STANDALONE_FUNCTION_NODE_ID,)
+    )
+
+
+def note_standalone_secrets(
+    function_def: Mapping[str, Any],
+    function_id: str,
+    variables: Mapping[str, Any] | None,
+    function_variables: Iterable[Mapping[str, Any]] | None,
+) -> None:
+    """Keep a standalone run's staged secrets out of the server log, also when it is refused."""
+    body = {"nodes": [_standalone_node(function_def, "")]}
+    _note_staged_secrets(body, _standalone_seed(variables, function_variables), function_id)
+
+
 def start_standalone_function_run(
     *,
     function_def: dict[str, Any],
@@ -1644,18 +1720,9 @@ def start_standalone_function_run(
     """Run a single Function in isolation (library-View standalone run)."""
     _guard_own_start(user_id)
 
-    function_node: dict[str, Any] = {
-        "id": _STANDALONE_FUNCTION_NODE_ID,
-        "type": "workflowNode",
-        "data": {
-            "nodeType": "function",
-            "functionLifecycle": "local",
-            "localDefinition": dict(function_def),
-            "label": function_name,
-        },
-    }
+    function_node = _standalone_node(function_def, function_name)
     root = (_STANDALONE_FUNCTION_NODE_ID,)
-    staged = _seed_of([{"variables": variables}, *(function_variables or ())], root)
+    staged = _standalone_seed(variables, function_variables)
     seed = _checked_seed({"nodes": [function_node]}, staged, function_id)
     run = _FunctionRun(
         [FunctionCanvas([function_node], [])], function_node, root, _STANDALONE_FUNCTION_NODE_ID
@@ -1737,6 +1804,7 @@ async def _invoke_scoped_function(
     """Run the Function body, record its result and broadcast the end of the run."""
     from wavecore.core.functions.executor import execute_scoped_function
 
+    start = await _resolved_start(run, start, _outer_variables(run, start, session), session_id)
     if run.entry is None:
         _log_unused_parameters(session_id, function_def, run.target_id)
     with function_instance(run.path):
@@ -2465,6 +2533,8 @@ def set_variable_override(
     session = _get_session(session_id)
     if session is None:
         raise NotFoundException(f"Workbench session '{session_id}' not found")
+    if _is_masked_name(session, name):
+        note_request_secret(value)
 
     if session.get("status") == WorkbenchStatus.RUNNING.value:
         raise ConflictException(f"Cannot override variable '{name}' while the session is running")

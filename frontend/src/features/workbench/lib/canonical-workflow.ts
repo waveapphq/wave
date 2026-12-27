@@ -226,7 +226,7 @@ export function storedFunctionVariables(variables: readonly WorkflowVariable[]):
   return variables.map((v) => ({ name: v.name, ...storedVariableEntry(v) }))
 }
 
-/** A Function body's stored `variables` list as canvas variables. */
+/** A Function body's stored `variables` list as canvas variables; an entry of the browser draft keeps its own id. */
 export function canvasFunctionVariables(
   stored: unknown,
   makeId: (name: string) => string = newVariableId,
@@ -234,12 +234,15 @@ export function canvasFunctionVariables(
   if (!Array.isArray(stored)) return []
   return stored
     .filter((entry): entry is Rec & { name: string; type: string } => isRec(entry) && typeof entry.name === 'string')
-    .map((entry) => canvasVariable(makeId(entry.name), entry.name, entry))
+    .map((entry) => canvasVariable(typeof entry.id === 'string' ? entry.id : makeId(entry.name), entry.name, entry))
 }
 
 type VariablesMap = (variables: unknown[]) => unknown[]
 
 const toStoredVariables: VariablesMap = (variables) => storedFunctionVariables(variables as WorkflowVariable[])
+/** The ids stay, so WAVE still finds the secrets it keeps for these locals after a reload (REQ-5.2.7.16). */
+const toDraftVariables: VariablesMap = (variables) =>
+  (variables as WorkflowVariable[]).map((v) => ({ id: v.id, name: v.name, ...storedVariableEntry(v) }))
 const toCanvasVariables: VariablesMap = (variables) => canvasFunctionVariables(variables)
 
 /** One Function body's locals and every nested body's locals passed through `mapVariables`. */
@@ -265,6 +268,11 @@ function mapLocalFunctionVariables<T>(nodes: readonly T[], mapVariables: Variabl
 /** Nodes as a Test stores them: every Local Function's locals in the stored shape. */
 export function storedLocalFunctionBodies<T>(nodes: readonly T[]): T[] {
   return mapLocalFunctionVariables(nodes, toStoredVariables)
+}
+
+/** Nodes as the browser draft holds them: every Local Function's locals in the stored shape with their canvas ids. */
+export function draftLocalFunctionBodies<T>(nodes: readonly T[]): T[] {
+  return mapLocalFunctionVariables(nodes, toDraftVariables)
 }
 
 /** Nodes as the canvas holds them: every Local Function's locals with an id and `isSecret`. */

@@ -325,6 +325,47 @@ describe('ConsolePanel Extended', () => {
       expect(onCollapsedChange).toHaveBeenCalledWith(false)
       expect(onErrorFilterChange).toHaveBeenCalledWith(true)
     })
+    it('turns the error filter on when the panel cannot collapse', async () => {
+      const { ConsolePanelHeader } = await import('../../../../../src/components/shared/console/console-panel-header')
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      const onErrorFilterChange = vi.fn()
+
+      render(
+        <ConsolePanelHeader
+          {...defaultProps}
+          errorCount={1}
+          onCollapsedChange={undefined}
+          onErrorFilterChange={onErrorFilterChange}
+        />
+      )
+
+      await user.click(screen.getByTestId('error-badge'))
+
+      expect(onErrorFilterChange).toHaveBeenCalledExactlyOnceWith(true)
+    })
+
+    it('badge ignores a key other than Enter and Space', async () => {
+      const { ConsolePanelHeader } = await import('../../../../../src/components/shared/console/console-panel-header')
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      const onCollapsedChange = vi.fn()
+      const onErrorFilterChange = vi.fn()
+
+      render(
+        <ConsolePanelHeader
+          {...defaultProps}
+          collapsed={true}
+          errorCount={1}
+          onCollapsedChange={onCollapsedChange}
+          onErrorFilterChange={onErrorFilterChange}
+        />
+      )
+
+      screen.getByTestId('error-badge').focus()
+      await user.keyboard('{ArrowDown}')
+
+      expect(onCollapsedChange).not.toHaveBeenCalled()
+      expect(onErrorFilterChange).not.toHaveBeenCalled()
+    })
   })
 
   describe('Errors Only Filter Chip', () => {

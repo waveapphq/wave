@@ -5,7 +5,7 @@
  * parameter values between environments with tag-based recommendations.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { act, render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CopyValuesModal } from '@/features/profiles/components/profile-form-modal/copy-values-modal'
@@ -63,8 +63,8 @@ interface RenderModalProps {
   currentEnvId?: string
   environments?: Environment[]
   hasValues?: (envId: string) => boolean
-  onClose?: ReturnType<typeof vi.fn>
-  onConfirm?: ReturnType<typeof vi.fn>
+  onClose?: Mock<() => void>
+  onConfirm?: Mock<(sourceEnvId: string) => void>
 }
 
 function renderModal(props: RenderModalProps = {}) {

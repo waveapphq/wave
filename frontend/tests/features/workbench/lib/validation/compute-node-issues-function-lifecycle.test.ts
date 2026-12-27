@@ -137,3 +137,32 @@ describe('computeNodeIssues - lifecycle independence', () => {
     expect(requiredIssues(node)).toEqual([])
   })
 })
+
+describe('computeNodeIssues - an input and an output of one name', () => {
+  it("binds against the input's type", () => {
+    const inner = {
+      id: 'http-1',
+      type: 'workflowNode',
+      position: { x: 0, y: 0 },
+      data: {
+        elementType: 'http-client',
+        nodeType: 'plugin',
+        label: 'Call',
+        config: { values: { url: 'http://shop.lab' }, outputBindings: { body: 'result' } },
+      },
+    }
+    const node = localFunctionNode({
+      localDefinition: {
+        inputs: [{ name: 'result', type: 'integer' }],
+        outputs: [{ name: 'result', type: 'string' }],
+        workflow: { nodes: [inner], edges: [] },
+      },
+    })
+
+    const issues = computeNodeIssues([node] as unknown as Nodes, []).get('http-1') ?? []
+
+    expect(issues.map((issue) => issue.message)).toContain(
+      "Output 'body' (type string) cannot bind to variable 'result' (type integer)",
+    )
+  })
+})

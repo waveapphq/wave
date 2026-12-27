@@ -161,22 +161,18 @@ export function LibraryCard({
   onDragStart,
 }: Readonly<LibraryCardProps>) {
   const handleDragStart = (event: DragEvent<HTMLDivElement>) => {
-    if (event.dataTransfer) {
-      // The canvas drop handler (`use-canvas-drop.ts`) listens on the
-      // shared `application/wave-block` MIME type and routes payloads with
-      // `type: 'function-published'` to `buildPublishedFunctionNode`.
-      event.dataTransfer.setData(
-        'application/wave-block',
-        JSON.stringify({
-          type: 'function-published',
-          functionId: fn.id,
-          name: fn.name,
-          version: fn.latest_version,
-          source: 'library-modal',
-        }),
-      )
-      event.dataTransfer.effectAllowed = 'move'
-    }
+    // `use-canvas-drop.ts` routes this payload by its `type`.
+    event.dataTransfer.setData(
+      'application/wave-block',
+      JSON.stringify({
+        type: 'function-published',
+        functionId: fn.id,
+        name: fn.name,
+        version: fn.latest_version,
+        source: 'library-modal',
+      }),
+    )
+    event.dataTransfer.effectAllowed = 'move'
     onDragStart?.(fn, event)
   }
 

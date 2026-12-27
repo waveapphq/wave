@@ -115,8 +115,7 @@ export function isAttributeAccess(node: Parser.SyntaxNode): boolean {
  */
 export function extractForClauseVariables(node: Parser.SyntaxNode): string[] {
   const variables: string[] = []
-  const left = node.childForFieldName('left')
-  if (left) collectPatternNames(left, variables)
+  collectPatternNames(node.childForFieldName('left')!, variables)
   return variables
 }
 

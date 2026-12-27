@@ -1,4 +1,4 @@
-/** Global store of the system secret-reveal flags; hydrated from the admin API, masked by default. */
+/** Global store of the system secret-reveal flags; hydrated from the settings API, masked by default. */
 
 import { create } from 'zustand'
 import { ADMIN_NOT_ENABLED_MESSAGE, fetchMaskingSettings } from '@/features/settings/api/admin'

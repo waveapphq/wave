@@ -34,9 +34,7 @@ export function EditModeNotice({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next) onDismiss()
-      }}
+      onOpenChange={() => onDismiss()}
     >
       <DialogContent data-testid={testId} hideCloseButton>
         <DialogHeader>
