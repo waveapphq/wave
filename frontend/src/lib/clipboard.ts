@@ -22,12 +22,22 @@ interface LegacyCommandDocument {
 }
 
 function legacyCopy(text: string): boolean {
+  // First in line, so no other copy handler can put the page's selection there.
+  const putText = (event: ClipboardEvent) => {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    event.clipboardData!.setData('text/plain', text)
+  }
+  const selection = getSelection()!
+  const { anchorNode, anchorOffset, focusNode, focusOffset } = selection
+  // Some browsers send no copy event while nothing is selected.
   const textarea = document.createElement('textarea')
   textarea.value = text
   textarea.setAttribute('readonly', '')
   textarea.style.position = 'fixed'
   textarea.style.opacity = '0'
   document.body.appendChild(textarea)
+  globalThis.addEventListener('copy', putText, { capture: true })
   let copied: boolean
   try {
     textarea.select()
@@ -35,6 +45,8 @@ function legacyCopy(text: string): boolean {
   } catch {
     copied = false
   }
+  globalThis.removeEventListener('copy', putText, { capture: true })
   textarea.remove()
+  if (anchorNode && focusNode) selection.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset)
   return copied
 }
