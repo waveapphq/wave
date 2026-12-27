@@ -19,12 +19,18 @@ import { UnsavedChangesNavigationGuard } from '@/components/shared/unsaved-chang
 import { useFailureToast } from '@/hooks/use-failure-toast'
 import { validateEnvironmentImport, importEnvironments } from '@/features/settings/api/environments/import-export'
 import {
+  isGeneralSection,
   isNetworkSection,
   isProxySection,
+  type GeneralSection,
   type SettingsSection,
 } from '@/features/settings/components/settings-nav'
 import { useEnvironmentsState } from './use-environments-state'
-import { useGeneralSettings } from './use-general-settings'
+import { useLoggingSettings } from '@/features/settings/container/use-logging-settings'
+import { useWorkbenchDefaults } from '@/features/settings/container/use-workbench-defaults'
+import { useTimeZoneSetting } from '@/features/settings/container/use-time-zone-setting'
+import { useSecretMaskingSettings } from '@/features/settings/container/use-secret-masking-settings'
+import { ApplyDefaultsDialog } from '@/features/settings/components/apply-defaults-dialog'
 import { useMcpSettings } from './use-mcp-settings'
 import { usePeriodicBackup } from './use-periodic-backup'
 import { useServerSessions } from './use-server-sessions'
@@ -43,7 +49,7 @@ interface GuardedPage {
 }
 
 type GuardedSection =
-  | 'general'
+  | GeneralSection
   | 'network-ssh-hosts'
   | 'network-certificates'
   | 'network-proxy-setup'
@@ -58,7 +64,10 @@ const UNGUARDED: GuardedPage = { dirty: false, saving: false, save: NOOP, cancel
 /** The staged page the unsaved-changes guard follows; a section without staged edits holds nothing (NET-1). */
 function guardedPage(section: SettingsSection, pages: GuardedPages): GuardedPage {
   switch (section) {
-    case 'general':
+    case 'general-logging':
+    case 'general-workbench':
+    case 'general-time-zone':
+    case 'general-secret-masking':
     case 'network-ssh-hosts':
     case 'network-certificates':
     case 'network-proxy-setup':
@@ -70,9 +79,9 @@ function guardedPage(section: SettingsSection, pages: GuardedPages): GuardedPage
   }
 }
 
-/** /settings for General, /settings/network/{page} or /settings/network/proxy/{page} for a Network page, /settings/{section} otherwise. */
+/** /settings/general/{page} for a General page, /settings/network/{page} or /settings/network/proxy/{page} for a Network page, /settings/{section} otherwise. */
 function settingsPath(section: SettingsSection): string {
-  if (section === 'general') return '/settings'
+  if (isGeneralSection(section)) return `/settings/general/${section.slice('general-'.length)}`
   if (isProxySection(section)) {
     return `/settings/network/proxy/${section.slice('network-proxy-'.length)}`
   }
@@ -82,8 +91,12 @@ function settingsPath(section: SettingsSection): string {
 
 /** Every Settings address, the bare group addresses included; any other is mistyped. */
 const SECTION_BY_PATH: Readonly<Record<string, SettingsSection>> = {
-  '/settings': 'general',
-  '/settings/general': 'general',
+  '/settings': 'general-logging',
+  '/settings/general': 'general-logging',
+  '/settings/general/logging': 'general-logging',
+  '/settings/general/workbench': 'general-workbench',
+  '/settings/general/time-zone': 'general-time-zone',
+  '/settings/general/secret-masking': 'general-secret-masking',
   '/settings/environments': 'environments',
   '/settings/variables': 'variables',
   '/settings/network': 'network-ssh-hosts',
@@ -120,7 +133,12 @@ function SettingsSections({ activeSection }: Readonly<{ activeSection: SettingsS
   const sysState = useSystemInfo()
   const serverState = useServerSessions(activeSection === 'server')
   // The staged pages run on every render; one with staged edits is left only through Save or Discard (SETTINGS-18).
-  const general = useGeneralSettings(activeSection === 'general')
+  const logging = useLoggingSettings(activeSection === 'general-logging')
+  const workbench = useWorkbenchDefaults(activeSection === 'general-workbench')
+  const timeZone = useTimeZoneSetting()
+  const masking = useSecretMaskingSettings(activeSection === 'general-secret-masking')
+  // Only the page that is showing can ask.
+  const applyDialog = logging.applyDialog ?? workbench.applyDialog
   const sshHosts = useSshHosts(activeSection === 'network-ssh-hosts')
   const certificates = useCertificates(activeSection === 'network-certificates')
   const proxy = useProxySettings(activeSection === 'network-proxy-setup')
@@ -129,7 +147,10 @@ function SettingsSections({ activeSection }: Readonly<{ activeSection: SettingsS
   const mcpState = useMcpSettings(activeSection === 'mcp')
   const periodicBackup = usePeriodicBackup(activeSection === 'backup')
   const guarded = guardedPage(activeSection, {
-    general,
+    'general-logging': { ...logging, confirming: logging.applyDialog !== undefined },
+    'general-workbench': { ...workbench, confirming: workbench.applyDialog !== undefined },
+    'general-time-zone': timeZone,
+    'general-secret-masking': masking,
     'network-ssh-hosts': sshHosts,
     'network-certificates': certificates,
     'network-proxy-setup': proxy,
@@ -166,6 +187,7 @@ function SettingsSections({ activeSection }: Readonly<{ activeSection: SettingsS
         onDiscard={guarded.cancel}
         confirming={guarded.confirming}
       />
+      {applyDialog ? <ApplyDefaultsDialog {...applyDialog} /> : null}
       <SettingsPageComponent
         environments={envState.environments}
         environmentsPageInfo={envState.environmentsPageInfo}
@@ -180,7 +202,10 @@ function SettingsSections({ activeSection }: Readonly<{ activeSection: SettingsS
         systemInfo={sysState.systemInfo}
         systemInfoLoading={sysState.systemInfoLoading}
         systemInfoError={sysState.systemInfoError}
-        general={general}
+        logging={logging}
+        workbench={workbench}
+        timeZone={timeZone}
+        masking={masking}
         periodicBackup={periodicBackup}
         mcpSettings={mcpState.settings}
         mcpStatus={mcpState.status}

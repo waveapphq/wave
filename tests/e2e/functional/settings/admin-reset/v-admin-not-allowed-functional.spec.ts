@@ -101,7 +101,7 @@ test.describe('V-ADMIN-NOT-ALLOWED-FUNCTIONAL: a WAVE that does not allow admin 
 
     await select.click()
     await page.getByRole('option', { name: 'ERROR', exact: true }).click()
-    const save = page.getByTestId('general-tab').getByRole('button', { name: 'Save', exact: true })
+    const save = page.getByTestId('general-logging-tab').getByRole('button', { name: 'Save', exact: true })
     await save.click()
     await expect(save).toBeDisabled()
 

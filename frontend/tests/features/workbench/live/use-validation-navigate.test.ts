@@ -48,6 +48,7 @@ const storeFns = {
   popDrillTo: vi.fn(),
   popDrillOne: vi.fn(),
   editingTestId: 'test-1' as string | null,
+  functionViewMode: null as { functionId: string; version: string; editable: boolean } | null,
 }
 
 function setupStore(overrides: Partial<typeof storeFns> = {}) {
@@ -167,5 +168,50 @@ describe('useValidation - navigateToIssue', () => {
     expect(store.pushDrill).not.toHaveBeenCalled()
     expect(store.setSelectedNodes).not.toHaveBeenCalled()
     expect(store.requestFitView).not.toHaveBeenCalled()
+  })
+  describe('in a Function opened on its own', () => {
+    const functionViewMode = { functionId: 'fn-1', version: '1.0.0', editable: true }
+
+    function click(issue: ValidationError, depthIndex?: number) {
+      const store = setupStore({ functionViewMode })
+      const { result } = renderHook(() => useValidation(vi.fn()), { wrapper })
+      act(() => result.current.navigateToIssue(issue, depthIndex))
+      return store
+    }
+
+    it('opens each enclosing Function in order from the open body and selects the Block', () => {
+      const store = click(NESTED_ISSUE)
+      expect(store.popDrillTo.mock.calls).toEqual([[1]])
+      expect(store.pushDrill.mock.calls).toEqual([['outer-1'], ['inner-1']])
+      expect(store.popDrillTo.mock.invocationCallOrder[0]).toBeLessThan(store.pushDrill.mock.invocationCallOrder[0])
+      expect(store.setSelectedNodes.mock.calls).toEqual([[['log-1']]])
+    })
+
+    it('opens the Function of a clicked segment and selects nothing', () => {
+      const store = click(NESTED_ISSUE, 1)
+      expect(store.popDrillTo.mock.calls).toEqual([[1]])
+      expect(store.pushDrill.mock.calls).toEqual([['outer-1'], ['inner-1']])
+      expect(store.setSelectedNodes).not.toHaveBeenCalled()
+    })
+
+    const IN_ONE_FUNCTION: ValidationError = {
+      ...NESTED_ISSUE,
+      functionPath: [{ label: 'Inner_Fn', nodeId: 'f1' }],
+      node_id: 'leaf',
+    }
+
+    it('never leaves the open body for a Block one Function down', () => {
+      const store = click(IN_ONE_FUNCTION)
+      expect(store.popDrillTo).toHaveBeenCalledExactlyOnceWith(1)
+      expect(store.pushDrill).toHaveBeenCalledExactlyOnceWith('f1')
+      expect(store.setSelectedNodes).toHaveBeenCalledExactlyOnceWith(['leaf'])
+    })
+
+    it('opens the first Function of the trail alone when its segment is clicked', () => {
+      const store = click(IN_ONE_FUNCTION, 0)
+      expect(store.popDrillTo).toHaveBeenCalledExactlyOnceWith(1)
+      expect(store.pushDrill).toHaveBeenCalledExactlyOnceWith('f1')
+      expect(store.setSelectedNodes).not.toHaveBeenCalled()
+    })
   })
 })

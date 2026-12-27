@@ -17,6 +17,7 @@ from wavecore.plugins._file_paths import (
     has_plugin_scheme,
     resolve_plugin_path,
     scheme_relative_path,
+    with_tls_files,
 )
 from wavecore.plugins._ports import check_port
 from wavecore.plugins._shared_params import (
@@ -250,7 +251,7 @@ def needs_wheels(params: dict[str, Any]) -> bool:
 def prepare(params: dict[str, Any], context: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """Settle on WAVE what only WAVE can: files, the SQLite path and the tunnel's TLS name."""
     folders = _folders(context)
-    core = read_wave_files(params, *folders, plain_paths=True)
+    core = with_tls_files(read_wave_files(params, *folders, plain_paths=True), *folders)
     database_type = _sql_core.database_type_of(params)
     if database_type == "sqlite":
         core.update(_sqlite_file(str(params.get("file") or "").strip(), folders))
@@ -499,9 +500,10 @@ class SQLClientPlugin(PluginBase):
                     "type": "string",
                     "show_when": _TLS,
                     "description": (
-                        "CA certificate (file path, variable reference, or PEM string); a "
-                        "relative path starts at the home folder of the account the block runs "
-                        "as. When set, it is the only certificate this block trusts"
+                        "CA certificate: a path, a testdata:// or artifact:// file, a variable "
+                        "reference or PEM text; a relative path starts at the home folder of the "
+                        "account the block runs as. When set, it is the only certificate this "
+                        "block trusts"
                     ),
                 },
                 {
@@ -509,9 +511,9 @@ class SQLClientPlugin(PluginBase):
                     "type": "string",
                     "show_when": _TLS,
                     "description": (
-                        "Client certificate for mutual TLS (file path, variable reference, or "
-                        "PEM string); a relative path starts at the home folder of the account "
-                        "the block runs as"
+                        "Client certificate for mutual TLS: a path, a testdata:// or artifact:// "
+                        "file, a variable reference or PEM text; a relative path starts at the "
+                        "home folder of the account the block runs as"
                     ),
                 },
                 {
@@ -520,8 +522,9 @@ class SQLClientPlugin(PluginBase):
                     "secret": True,
                     "show_when": _TLS,
                     "description": (
-                        "Private key for the client certificate (file path or PEM string); a "
-                        "relative path starts at the home folder of the account the block runs as"
+                        "Private key for the client certificate: a path, a testdata:// or "
+                        "artifact:// file or PEM text; a relative path starts at the home folder "
+                        "of the account the block runs as"
                     ),
                 },
                 {

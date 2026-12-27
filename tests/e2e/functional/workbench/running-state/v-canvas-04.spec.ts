@@ -5,6 +5,7 @@ import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad, waitForCanvasToolbar } from '../../../helpers/canvas'
 import { exec } from '../../../helpers/exec'
 import { BACKEND_PORT } from '../../../helpers/config'
+import { resetChoice, resetWindow } from '../../../helpers/run-windows'
 import { holdsFor, selectEnvironment } from '../../../helpers/workbench'
 
 // Test ID from seed script - deterministic for navigation
@@ -202,9 +203,13 @@ test.describe('V-CANVAS-04: Running State Visualization', () => {
     await expect(resetButton).toBeEnabled()
     await resetButton.click()
 
-    // A zero-artifact session resets INSTANTLY - no confirmation dialog of any kind (only artifact-holding sessions confirm via Reset Session?).
+    // The Reset window opens after every run; with no files it lists no Files row.
+    const win = resetWindow(page)
+    await expect(win).toBeVisible()
+    await expect(resetChoice(page, 'Files')).toHaveCount(0)
+    await win.getByRole('button', { name: 'Reset', exact: true }).click()
+    await expect(win).toHaveCount(0)
     await expect(statusIndicator).toHaveAttribute('data-status', 'idle')
-    await expect(page.getByRole('alertdialog')).toHaveCount(0)
 
     // Verify node no longer has execution status
     const workflowNode = page.locator('[data-testid="workflow-node-log-node-1"]')

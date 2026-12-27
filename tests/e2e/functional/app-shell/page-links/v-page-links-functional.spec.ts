@@ -541,7 +541,7 @@ test.describe('V-PAGE-LINKS: a control that only opens a page', () => {
   })
 
   test('with unsaved Settings a plain click on a menu entry asks, and a Ctrl click opens the page without asking', async ({ page }) => {
-    await page.goto('/settings')
+    await page.goto('/settings/general/secret-masking')
     const toggle = testId(page, 'masking-test-variables-toggle')
     await toggle.click()
     const entry = testId(page, 'settings-nav-about')
@@ -551,7 +551,7 @@ test.describe('V-PAGE-LINKS: a control that only opens a page', () => {
     await expect(question, 'a plain click asks').toBeVisible()
     await question.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(question).toHaveCount(0)
-    expect(pathOf(page)).toBe('/settings')
+    expect(pathOf(page)).toBe('/settings/general/secret-masking')
 
     const newTab = page.context().waitForEvent('page', { timeout: 10_000 }).then((tab) => tab, () => null)
     await entry.click({ modifiers: ['ControlOrMeta'] })

@@ -81,7 +81,7 @@ describe('SettingsNav', () => {
   describe('Section Items (SETTINGS-2)', () => {
     it('renders General section item', () => {
       renderSettingsNav()
-      expect(screen.getByRole('link', { name: /General/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /General/i })).toBeInTheDocument()
     })
 
     it('renders Environments section item', () => {
@@ -130,14 +130,6 @@ describe('SettingsNav', () => {
   })
 
   describe('Active State (SETTINGS-3)', () => {
-    it('General is highlighted when active', () => {
-      renderSettingsNav({ activeSection: 'general' })
-      const generalButton = screen.getByRole('link', { name: /General/i })
-      // Uses inline style for $blue10 per SETTINGS-3
-      expect(generalButton).toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' })
-      expect(generalButton).toHaveStyle({ color: 'rgb(255, 255, 255)' })
-    })
-
     it('Environments is highlighted when active', () => {
       renderSettingsNav({ activeSection: 'environments' })
       const environmentsButton = screen.getByRole('link', { name: /Environments/i })
@@ -175,8 +167,8 @@ describe('SettingsNav', () => {
 
     it('inactive sections have default background', () => {
       renderSettingsNav({ activeSection: 'environments' })
-      const generalButton = screen.getByRole('link', { name: /General/i })
-      expect(generalButton).not.toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' })
+      const aboutButton = screen.getByRole('link', { name: /About/i })
+      expect(aboutButton).not.toHaveStyle({ backgroundColor: 'rgb(37, 99, 235)' })
     })
 
     it('only one section is active at a time', () => {
@@ -190,16 +182,6 @@ describe('SettingsNav', () => {
   })
 
   describe('Click Handlers', () => {
-    it('General is a link to its page general (REQ-5.2.1.5)', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-
-      renderSettingsNav()
-      await user.click(screen.getByRole('link', { name: /General/i }))
-
-      expect(where()).toBe('/at/general')
-    })
-
     it('Environments is a link to its page environments (REQ-5.2.1.5)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
@@ -264,9 +246,9 @@ describe('SettingsNav', () => {
   describe('Keyboard Navigation', () => {
     it('entries are focusable', () => {
       renderSettingsNav()
-      const generalButton = screen.getByRole('link', { name: /General/i })
-      generalButton.focus()
-      expect(generalButton).toHaveFocus()
+      const environmentsButton = screen.getByRole('link', { name: /Environments/i })
+      environmentsButton.focus()
+      expect(environmentsButton).toHaveFocus()
     })
 
     it('Enter opens the entry', async () => {
@@ -274,11 +256,11 @@ describe('SettingsNav', () => {
       const user = userEvent.setup()
 
       renderSettingsNav()
-      const generalButton = screen.getByRole('link', { name: /General/i })
-      generalButton.focus()
+      const environmentsButton = screen.getByRole('link', { name: /Environments/i })
+      environmentsButton.focus()
       await user.keyboard('{Enter}')
 
-      expect(where()).toBe('/at/general')
+      expect(where()).toBe('/at/environments')
     })
 
     it('Tab moves between entries', async () => {
@@ -286,11 +268,11 @@ describe('SettingsNav', () => {
       const user = userEvent.setup()
 
       renderSettingsNav()
-      const generalButton = screen.getByRole('link', { name: /General/i })
-      generalButton.focus()
+      const environmentsButton = screen.getByRole('link', { name: /Environments/i })
+      environmentsButton.focus()
       await user.tab()
 
-      expect(screen.getByRole('link', { name: /Environments/i })).toHaveFocus()
+      expect(screen.getByRole('link', { name: /Variables/i })).toHaveFocus()
     })
   })
 
@@ -303,8 +285,8 @@ describe('SettingsNav', () => {
 
     it('inactive sections do not have aria-current', () => {
       renderSettingsNav({ activeSection: 'environments' })
-      const generalButton = screen.getByRole('link', { name: /General/i })
-      expect(generalButton).not.toHaveAttribute('aria-current')
+      const aboutButton = screen.getByRole('link', { name: /About/i })
+      expect(aboutButton).not.toHaveAttribute('aria-current')
     })
 
     it('group headers have type="button" to prevent form submission', () => {
@@ -319,7 +301,7 @@ describe('SettingsNav', () => {
   describe('Icons', () => {
     it('General section has settings icon', () => {
       renderSettingsNav()
-      const generalButton = screen.getByRole('link', { name: /General/i })
+      const generalButton = screen.getByRole('button', { name: /General/i })
       expect(generalButton.querySelector('[data-testid="icon-settings"]')).toBeInTheDocument()
     })
 
@@ -372,6 +354,43 @@ describe('SettingsNav', () => {
       entries().forEach((button) => {
         expect(button).toHaveClass('w-full')
       })
+    })
+  })
+
+  describe('General group (SETTINGS-2)', () => {
+    const PAGES = [
+      ['Logging', 'general-logging'],
+      ['Workbench', 'general-workbench'],
+      ['Time Zone', 'general-time-zone'],
+      ['Secret Masking', 'general-secret-masking'],
+    ] as const
+    const generalButton = () => screen.getByRole('button', { name: 'General' })
+    const generalGroup = () => within(screen.getByRole('group', { name: 'General' }))
+
+    it('is open on one of its pages and lists the four in order', () => {
+      renderSettingsNav({ activeSection: 'general-logging' })
+      expect(generalButton()).toHaveAttribute('aria-expanded', 'true')
+      expect(generalGroup().getAllByRole('link').map((b) => b.textContent)).toEqual(PAGES.map(([name]) => name))
+    })
+
+    it.each(PAGES)('marks %s current and opens it on a click', async (name, id) => {
+      renderSettingsNav({ activeSection: id })
+      const page = generalGroup().getByRole('link', { name })
+      expect(page).toHaveAttribute('aria-current', 'page')
+      expect(generalButton()).not.toHaveAttribute('aria-current')
+      await userEvent.click(page)
+      expect(where()).toBe(`/at/${id}`)
+    })
+
+    it('has no page of its own: a click only closes and opens it, kept when Settings is left', async () => {
+      const { unmount } = renderSettingsNav({ activeSection: 'general-logging' })
+      expect(generalButton()).toHaveAttribute('aria-expanded', 'true')
+      await userEvent.click(generalButton())
+      expect(screen.queryByRole('group', { name: 'General' })).not.toBeInTheDocument()
+      expect(where()).toBe('/start')
+      unmount()
+      renderSettingsNav({ activeSection: 'general-logging' })
+      expect(generalButton()).toHaveAttribute('aria-expanded', 'false')
     })
   })
 
@@ -549,7 +568,7 @@ describe('SettingsNav', () => {
     })
 
     it('expands when the active section moves to a Network page', () => {
-      const { rerender } = renderSettingsNav({ activeSection: 'general' })
+      const { rerender } = renderSettingsNav({ activeSection: 'general-logging' })
       expect(networkButton()).toHaveAttribute('aria-expanded', 'false')
 
       rerender(navOn('network-certificates'))
@@ -572,7 +591,7 @@ describe('SettingsNav', () => {
 
     it('stays expanded after the user expands it and moves to another section', async () => {
       const user = userEvent.setup()
-      const { rerender } = renderSettingsNav({ activeSection: 'general' })
+      const { rerender } = renderSettingsNav({ activeSection: 'general-logging' })
 
       await user.click(networkButton())
       rerender(navOn('mcp'))
@@ -582,7 +601,7 @@ describe('SettingsNav', () => {
 
     it('keeps the user expanding it when Settings is left and opened again', async () => {
       const user = userEvent.setup()
-      const { unmount } = renderSettingsNav({ activeSection: 'general' })
+      const { unmount } = renderSettingsNav({ activeSection: 'general-logging' })
 
       await user.click(networkButton())
       unmount()
@@ -606,7 +625,7 @@ describe('SettingsNav', () => {
       const { unmount } = renderSettingsNav({ activeSection: 'network-certificates' })
 
       unmount()
-      renderSettingsNav({ activeSection: 'general' })
+      renderSettingsNav({ activeSection: 'general-logging' })
 
       expect(networkButton()).toHaveAttribute('aria-expanded', 'true')
     })
@@ -880,7 +899,7 @@ describe('SettingsNav', () => {
       })
 
       it('opens Network and Proxy when the active section moves to a Proxy page from outside Network', () => {
-        const { rerender } = renderSettingsNav({ activeSection: 'general' })
+        const { rerender } = renderSettingsNav({ activeSection: 'general-logging' })
         expect(networkButton()).toHaveAttribute('aria-expanded', 'false')
 
         rerender(navOn('network-proxy-setup'))
@@ -952,7 +971,7 @@ describe('SettingsNav', () => {
         const { unmount } = renderSettingsNav({ activeSection: 'network-proxy-blocks' })
 
         unmount()
-        renderSettingsNav({ activeSection: 'general' })
+        renderSettingsNav({ activeSection: 'general-logging' })
 
         expect(networkButton()).toHaveAttribute('aria-expanded', 'true')
         expect(proxyButton()).toHaveAttribute('aria-expanded', 'true')
@@ -1035,7 +1054,10 @@ describe('SettingsNav', () => {
     const PROXY_SECTIONS: SettingsSection[] = ['network-proxy-setup', 'network-proxy-blocks']
     const OTHER_NETWORK_SECTIONS: SettingsSection[] = ['network-ssh-hosts', 'network-certificates']
     const SECTIONS_OUTSIDE_NETWORK: SettingsSection[] = [
-      'general',
+      'general-logging',
+      'general-workbench',
+      'general-time-zone',
+      'general-secret-masking',
       'environments',
       'variables',
       'mcp',

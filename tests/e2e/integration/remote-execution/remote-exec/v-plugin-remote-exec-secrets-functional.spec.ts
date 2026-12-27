@@ -24,8 +24,9 @@
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { waitForLogText, getLogTexts } from '../../../helpers/log-reader'
+import { waitForLogText, getLogTexts, setConsoleMinimumLevel } from '../../../helpers/log-reader'
 import { getActiveSessionId, getSessionVariables, injectServiceHost } from '../../../helpers/fixture-import'
+import { setLogLevel } from '../../../helpers/runtime-options'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { openSessionEventCollector } from '../../../helpers/ws-events'
@@ -109,6 +110,9 @@ test.describe('V-PLUGIN-REMOTE-EXEC-SECRETS-FUNCTIONAL', () => {
       await waitForCanvasLoad(page)
 
       await selectEnvironment(page)
+      // The Inputs and Outputs echoes are DEBUG lines; the console itself is read at INFO.
+      await setLogLevel(page, 'DEBUG')
+      await setConsoleMinimumLevel(page, 'INFO')
       await page.locator('[data-testid="run-button"]').click()
       const status = page.locator('[data-testid="workflow-status"]')
       await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 10_000 })

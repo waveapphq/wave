@@ -163,6 +163,20 @@ describe('Groups and limits', () => {
   })
 })
 
+describe('A toast that came and left at once', () => {
+  it('draws no card and leaves the open toasts alone', async () => {
+    show(['success', 'Saved'], ['error', 'Run failed'])
+    act(() => {
+      api.toast({ id: 'brief', variant: 'info', message: 'Undone: Add block' })
+      api.dismiss('brief')
+    })
+    expect(screen.queryByText('Undone: Add block')).not.toBeInTheDocument()
+    expect(toastTexts()).toEqual(['Saved', 'Run failed'])
+    await wait(MOVES)
+    expect(toastTexts()).toEqual(['Saved', 'Run failed'])
+  })
+})
+
 describe('The same error or warning again', () => {
   it.each([
     ['error', 'alert'],

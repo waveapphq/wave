@@ -62,7 +62,6 @@ function useDiscardAndStay() {
     setValidationFatal: vi.fn(),
     setValidationMode: vi.fn(),
     setShowValidationErrorDialog: vi.fn(),
-    closeFunctionView: vi.fn(),
   })
 }
 

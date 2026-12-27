@@ -85,6 +85,8 @@ vi.mock('@/features/workbench/api/workbench', () => ({
     updateSkippedNodes: vi.fn(),
     updateWorkbenchBreakpoints: vi.fn(),
     updateDebugOptions: vi.fn(),
+    updateLogLevel: vi.fn(async () => undefined),
+    getSessionLogs: vi.fn(async () => ({ lines: [], lowest_level: 'INFO', all: 0, visible: 0, errors: 0 })),
     continueExecution: vi.fn(),
     skipBlockAtPause: vi.fn(),
     stepOver: vi.fn(),

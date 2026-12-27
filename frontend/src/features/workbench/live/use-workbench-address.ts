@@ -4,7 +4,7 @@ import { useCallback, useContext, useEffect, useRef } from 'react'
 import { UNSAFE_DataRouterContext as DataRouterContext, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 
 import { isFunctionAbsent } from '@/features/functions/api/functions-api'
-import { fetchSharedBody, sharedDraftBody } from '@/features/functions/canvas/shared-function-body'
+import { fetchSharedBody, sharedDraftBody, type SharedFunctionBody } from '@/features/functions/canvas/shared-function-body'
 import { openScope, takeFollowedScope, type DrillSegment } from '@/features/functions/canvas/use-drill-handler'
 import { reportFunctionBodyFailure } from '@/features/functions/lib/function-body-report'
 import { entityOf, placeOf, placeSearch, readPlace, type WorkbenchPlace } from '@/features/workbench/lib/workbench-place'
@@ -21,28 +21,42 @@ export function useIsFilledIn(): boolean {
   return type !== 'POP' && (state as typeof OWN_ENTRY | null)?.workbenchPlace === true
 }
 
+/** The body of a library Function, or nothing when it cannot be read. */
+async function readSharedBody(
+  functionId: string,
+  version: string | undefined,
+  onFailure: (reason: unknown) => void,
+): Promise<SharedFunctionBody | null> {
+  try {
+    return await fetchSharedBody(functionId, version)
+  } catch (error_) {
+    // A library Function that is gone opens the level above it, with no message.
+    if (!isFunctionAbsent(error_)) onFailure(error_)
+    return null
+  }
+}
+
 /** The segments that open these Functions, up to the deepest one that is left. */
 async function resolveScope(
   nodes: NodeType[],
   ids: string[],
   onFailure: (reason: unknown) => void,
 ): Promise<DrillSegment[]> {
-  const [id, ...rest] = ids
-  const node = nodes.find((entry) => entry.id === id)
-  if (node?.data.nodeType !== 'function') return []
-  const shared = node.data.functionLifecycle === 'shared'
-  let body = node.data.localDefinition ?? sharedDraftBody(node.data)
-  if (!body && shared && node.data.functionId) {
-    try {
-      body = await fetchSharedBody(node.data.functionId, node.data.functionVersion)
-    } catch (error_) {
-      // A library Function that is gone opens the level above it, with no message.
-      if (!isFunctionAbsent(error_)) onFailure(error_)
+  const segments: DrillSegment[] = []
+  let level = nodes
+  for (const id of ids) {
+    const node = level.find((entry) => entry.id === id)
+    if (node?.data.nodeType !== 'function') break
+    const shared = node.data.functionLifecycle === 'shared'
+    let body = node.data.localDefinition ?? sharedDraftBody(node.data)
+    if (!body && shared && node.data.functionId) {
+      body = await readSharedBody(node.data.functionId, node.data.functionVersion, onFailure)
     }
+    if (!body) break
+    segments.push(shared ? { nodeId: id, shared, body } : { nodeId: id })
+    level = body.workflow.nodes
   }
-  if (!body) return []
-  const segment: DrillSegment = shared ? { nodeId: id, shared, body } : { nodeId: id }
-  return [segment, ...(await resolveScope(body.workflow.nodes, rest, onFailure))]
+  return segments
 }
 
 export interface UseWorkbenchAddressParams {

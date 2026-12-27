@@ -83,8 +83,3 @@ def start_function_run(
         variables=variables,
         function_variables=function_variables,
     )
-
-
-def sweep_scratch(session_id: str) -> None:
-    """Tear down a standalone-run session (library-View sweep). Idempotent."""
-    workbench_service.clear_standalone_function_session(session_id)

@@ -1,14 +1,18 @@
 /** Session recovery of a paused Debug run brings back its breakpoints and paused Block (REQ-3.2.2.3). */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { cleanup, renderHook, waitFor } from '@testing-library/react'
 
 vi.mock('@/features/workbench/api/workbench', () => ({ workbenchApi: { getCurrentSession: vi.fn() } }))
 
 import {
   hydrateWorkbenchSession,
   takeRecoveredRunMarks,
+  useSessionRecovery,
   type SessionRecoveryDeps,
 } from '@/features/workbench/hooks/use-workbench-run/session-recovery'
+import { workbenchApi } from '@/features/workbench/api/workbench'
+import { useCanvasOptionsStore } from '@/features/workbench/stores/canvas-options-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
 function makeDeps(): SessionRecoveryDeps {
@@ -114,5 +118,55 @@ describe('takeRecoveredRunMarks - the load of the recovered test', () => {
     await hydrateWorkbenchSession(makeDeps(), { ...PAUSED_SESSION, status: 'passed', paused_node_id: null } as never)
 
     expect(takeRecoveredRunMarks('test-1')).toBeNull()
+  })
+})
+
+describe('a run that another tab may have started as Debug', () => {
+  const debugsRun = () => useCanvasOptionsStore.getState().debugsRun
+  const recover = (session: { status: string; breakpoints: string[]; debugs_run: boolean }) =>
+    hydrateWorkbenchSession(makeDeps(), { ...PAUSED_SESSION, ...session } as never)
+
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    useCanvasOptionsStore.getState().clear()
+  })
+
+  afterEach(() => {
+    cleanup()
+    useCanvasOptionsStore.getState().clear()
+  })
+
+  describe.each(['running', 'paused'])('%s', (status) => {
+    it('is a Debug run when it holds breakpoints', async () => {
+      await recover({ status, breakpoints: ['block-b'], debugs_run: true })
+      expect(debugsRun()).toBe(true)
+    })
+
+    it('is a Debug run when it holds none and the server calls it one', async () => {
+      await recover({ status, breakpoints: [], debugs_run: true })
+      expect(debugsRun()).toBe(true)
+    })
+
+    it('is a plain Run when the server calls it none, whatever the tab ran before', async () => {
+      useCanvasOptionsStore.getState().setDebugsRun(true)
+      await recover({ status, breakpoints: [], debugs_run: false })
+      expect(debugsRun()).toBe(false)
+    })
+  })
+
+  it.each([
+    ['running', 'Debug', true],
+    ['paused', 'Debug', true],
+    ['running', 'plain', false],
+    ['paused', 'plain', false],
+  ])('a page load takes a %s %s run for what the server says, in a browser that never saw it', async (status, _run, debugs) => {
+    const session = { ...PAUSED_SESSION, status, breakpoints: [], paused_node_id: null, debugs_run: debugs }
+    vi.mocked(workbenchApi.getCurrentSession).mockResolvedValueOnce(session as never)
+    const deps = makeDeps()
+    renderHook(() => useSessionRecovery(deps))
+    await waitFor(() => expect(deps.setIsSessionRecoveryComplete).toHaveBeenCalledWith(true))
+    expect(deps.setStatus).toHaveBeenCalledWith(status)
+    expect(debugsRun()).toBe(debugs)
   })
 })

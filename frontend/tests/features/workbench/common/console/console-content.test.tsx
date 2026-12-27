@@ -14,6 +14,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { ConsoleContent as Content } from '@/components/shared/console/content'
+import { DEFAULT_DISPLAY_SETTINGS } from '@/components/shared/console/display-settings-store'
+import { copyText } from '@/lib/clipboard'
+
+vi.mock('@/lib/clipboard', () => ({ copyText: vi.fn(async () => true) }))
 
 // Log entry type
 type LogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR' | 'FATAL'
@@ -1566,5 +1571,330 @@ describe('ConsoleContent Component', () => {
         'focus-visible:[outline-offset:-2px]'
       )
     })
+  })
+})
+
+const viewHeight = 200
+const rowHeight = 26
+
+/** The layout jsdom lacks: a view of a fixed height over rows of a fixed height. */
+function heightOf(element: HTMLElement): number {
+  if (element.getAttribute('role') === 'log') return viewHeight
+  return 'index' in element.dataset ? rowHeight : 0
+}
+
+function mockLayout() {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return heightOf(this)
+  })
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, 0, 400, heightOf(this))
+  })
+}
+
+/** Lets the list scroll over the height of its rows. */
+function makeScrollable(list: HTMLElement) {
+  Object.defineProperty(list, 'clientHeight', { get: () => viewHeight })
+  Object.defineProperty(list, 'scrollHeight', {
+    get: () => Math.max(viewHeight, Number.parseFloat((list.firstElementChild as HTMLElement).style.height) || 0),
+  })
+  list.scrollTo = ((options: ScrollToOptions) => {
+    list.scrollTop = options.top!
+  }) as typeof list.scrollTo
+}
+
+describe('ConsoleContent - first lines in an empty console', () => {
+  const firstPage = Array.from({ length: 100 }, (_, n) => ({
+    id: `line-${n}`,
+    timestamp: '2026-12-22T06:38:50.324Z',
+    level: 'INFO' as const,
+    message: `Order ${n} collected`,
+    source: 'Log',
+    sequence: n,
+  }))
+
+  beforeEach(mockLayout)
+  afterEach(() => vi.restoreAllMocks())
+
+  const consoleWith = (entries: typeof firstPage) => (
+    <Content entries={entries} displaySettings={DEFAULT_DISPLAY_SETTINGS} containerHeight={viewHeight} autoScrollEnabled />
+  )
+
+  it('shows the newest line when the first page of lines arrives with auto-scroll on', () => {
+    const { rerender } = render(consoleWith([]))
+    const list = screen.getByRole('log')
+    makeScrollable(list)
+    expect(screen.getByText('No logs to display')).toBeInTheDocument()
+
+    rerender(consoleWith(firstPage))
+    expect(list.scrollHeight).toBeGreaterThan(viewHeight)
+    // The browser reports a scroll after the update, not within it.
+    fireEvent.scroll(list)
+
+    expect(screen.getByText('Order 99 collected')).toBeInTheDocument()
+    expect(list.scrollTop).toBe(list.scrollHeight - viewHeight)
+    expect(screen.queryByText('Order 0 collected')).not.toBeInTheDocument()
+  })
+})
+
+describe('ConsoleContent - reading back (REQ-3.4.2.7)', () => {
+  const lines = (from: number, count: number) =>
+    Array.from({ length: count }, (_, n) => ({
+      id: `line-${from + n}`,
+      timestamp: '2026-12-22T06:38:50.324Z',
+      level: 'INFO' as const,
+      message: `Order ${from + n} collected`,
+      source: 'Log',
+      sequence: from + n,
+    }))
+
+  beforeEach(mockLayout)
+  afterEach(() => vi.restoreAllMocks())
+
+  /** The console over 100 lines, with what each scroll reports. */
+  function show(hasNewer: boolean) {
+    const reports = { onLoadNewer: vi.fn(), onViewedChange: vi.fn(), onAutoScrollChange: vi.fn() }
+    render(
+      <Content
+        entries={lines(0, 100)}
+        displaySettings={DEFAULT_DISPLAY_SETTINGS}
+        containerHeight={viewHeight}
+        autoScrollEnabled={false}
+        hasNewer={hasNewer}
+        {...reports}
+      />,
+    )
+    const list = screen.getByRole('log')
+    makeScrollable(list)
+    const end = list.scrollHeight - viewHeight
+    expect(end).toBeGreaterThan(viewHeight * 2)
+    return { ...reports, end, scrollTo: (scrollTop: number) => fireEvent.scroll(list, { target: { scrollTop } }) }
+  }
+
+  it('asks for the newer lines from one view before the end of the loaded ones', () => {
+    const { onLoadNewer, onAutoScrollChange, end, scrollTo } = show(true)
+    scrollTo(end - viewHeight - 1)
+    expect(onLoadNewer).not.toHaveBeenCalled()
+    scrollTo(end - viewHeight + 1)
+    expect(onLoadNewer).toHaveBeenCalledTimes(1)
+    scrollTo(end)
+    expect(onLoadNewer).toHaveBeenCalledTimes(2)
+    expect(onAutoScrollChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('names the first row in view while the user reads back, and none at the newest line', () => {
+    const { onViewedChange, end, scrollTo } = show(false)
+    scrollTo(rowHeight * 40)
+    expect(onViewedChange).toHaveBeenLastCalledWith('line-40')
+    scrollTo(end)
+    expect(onViewedChange).toHaveBeenLastCalledWith(null)
+  })
+
+  it('still names the first row in view at the end of the loaded lines while newer ones wait', () => {
+    const { onLoadNewer, onViewedChange, onAutoScrollChange, end, scrollTo } = show(true)
+    scrollTo(end)
+    expect(onLoadNewer).toHaveBeenCalledTimes(1)
+    expect(onAutoScrollChange).toHaveBeenLastCalledWith(false)
+    expect(onViewedChange).toHaveBeenLastCalledWith(`line-${Math.floor(end / rowHeight)}`)
+  })
+
+  it('asks for no newer lines at the top of the list', () => {
+    const { onLoadNewer, onViewedChange, scrollTo } = show(true)
+    scrollTo(0)
+    expect(onViewedChange).toHaveBeenLastCalledWith('line-0')
+    expect(onLoadNewer).not.toHaveBeenCalled()
+  })
+
+  /** Swaps every row of a console with auto-scroll off, as a change of Show can, and returns where the view then stands. */
+  function swapRows(before: ReturnType<typeof lines>, after: ReturnType<typeof lines>, scrollTop: number): number {
+    const consoleWith = (entries: typeof before) => (
+      <Content
+        entries={entries}
+        displaySettings={DEFAULT_DISPLAY_SETTINGS}
+        containerHeight={viewHeight}
+        autoScrollEnabled={false}
+      />
+    )
+    const { rerender } = render(consoleWith(before))
+    const list = screen.getByRole('log')
+    makeScrollable(list)
+    fireEvent.scroll(list, { target: { scrollTop } })
+    rerender(consoleWith(after))
+    expect(screen.queryByText(before[0].message)).not.toBeInTheDocument()
+    return list.scrollTop
+  }
+
+  it('leaves the view where it is when a change of Show swaps every row', () => {
+    expect(swapRows(lines(0, 100), lines(200, 100), 520)).toBe(520)
+    expect(screen.getByText('Order 220 collected')).toBeInTheDocument()
+  })
+
+  it('shows a short list in place of another one with no line in common', () => {
+    expect(swapRows(lines(1, 2), lines(8, 2), 10)).toBe(10)
+    expect(screen.getByText('Order 8 collected')).toBeInTheDocument()
+    expect(screen.getByText('Order 9 collected')).toBeInTheDocument()
+  })
+})
+
+describe('ConsoleContent - copy in a report', () => {
+  const row = {
+    id: 'row-0',
+    timestamp: '2026-12-22T06:38:50.324Z',
+    level: 'INFO' as const,
+    message: 'alpha one',
+    source: 'Log',
+    sequence: 0,
+  }
+  const show = (entries: (typeof row)[]) =>
+    render(
+      <>
+        <p>Logs of the run</p>
+        <Content entries={entries} displaySettings={DEFAULT_DISPLAY_SETTINGS} containerHeight={viewHeight} />
+      </>,
+    )
+
+  /** Selects the content of an element and fires the copy of Ctrl+C on the list. */
+  function copySelectionOf(element: HTMLElement) {
+    globalThis.getSelection()!.selectAllChildren(element)
+    expect(globalThis.getSelection()!.isCollapsed).toBe(false)
+    const setData = vi.fn()
+    const event = new Event('copy', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: { setData } })
+    screen.getByRole('log').dispatchEvent(event)
+    return { prevented: event.defaultPrevented, setData }
+  }
+
+  afterEach(() => globalThis.getSelection()!.removeAllRanges())
+
+  it('leaves the copy of a selection that touches no row to the browser', () => {
+    show([row])
+    const { prevented, setData } = copySelectionOf(screen.getByText('Logs of the run'))
+    expect(prevented).toBe(false)
+    expect(setData).not.toHaveBeenCalled()
+  })
+
+  it('leaves the copy of the empty console text to the browser', () => {
+    show([])
+    const { prevented, setData } = copySelectionOf(screen.getByText('No logs to display'))
+    expect(prevented).toBe(false)
+    expect(setData).not.toHaveBeenCalled()
+  })
+})
+
+describe('ConsoleContent - the selection and the right-click menu', () => {
+  const rows = ['alpha one', 'beta two', 'gamma three'].map((message, n) => ({
+    id: `row-${n}`,
+    timestamp: '2026-12-22T06:38:50.324Z',
+    level: 'INFO' as const,
+    message,
+    source: 'Log',
+    sequence: n,
+  }))
+  const onlyMessages = { ...DEFAULT_DISPLAY_SETTINGS, showTimestamps: false, showLevel: false, showSource: false }
+
+  function show(displaySettings = onlyMessages) {
+    const onDownloadRows = vi.fn()
+    render(
+      <Content
+        entries={rows}
+        displaySettings={displaySettings}
+        containerHeight={400}
+        onDownloadRows={onDownloadRows}
+      />,
+    )
+    return onDownloadRows
+  }
+
+  const messageOf = (n: number) =>
+    screen.getByTestId(`log-entry-row-${n}`).querySelector('[data-testid="log-entry-message"]')!.firstChild!
+
+  function select(from: [number, number], to: [number, number]) {
+    act(() => {
+      globalThis.getSelection()!.setBaseAndExtent(messageOf(from[0]), from[1], messageOf(to[0]), to[1])
+    })
+  }
+
+  /** What Ctrl+C puts on the clipboard: the handler's text, else what the browser copies itself. */
+  function copied(): string {
+    const setData = vi.fn()
+    const event = new Event('copy', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: { setData } })
+    screen.getByRole('log').dispatchEvent(event)
+    return event.defaultPrevented ? (setData.mock.calls[0][1] as string) : String(globalThis.getSelection())
+  }
+
+  const menuItems = () => screen.getAllByRole('menuitem').map((item) => item.textContent)
+  const rightClick = (n: number) => fireEvent.contextMenu(messageOf(n).parentElement!)
+  const pick = (name: string) => fireEvent.click(screen.getByRole('menuitem', { name }))
+
+  beforeEach(() => {
+    vi.mocked(copyText).mockClear()
+    globalThis.getSelection()!.removeAllRanges()
+  })
+
+  it('copies the selected part of one line only', () => {
+    show()
+    select([0, 2], [0, 7])
+    expect(copied()).toBe('pha o')
+  })
+
+  it('copies a selection over several lines from its first to its last character', () => {
+    show()
+    select([0, 6], [2, 5])
+    expect(copied()).toBe('one\nbeta two\ngamma')
+  })
+
+  it('offers the clicked row when nothing is selected', () => {
+    const onDownloadRows = show()
+    rightClick(1)
+    expect(menuItems()).toEqual(['Copy Selection', 'Copy Row', 'Download Row'])
+    expect(screen.getByRole('menuitem', { name: 'Copy Selection' })).toHaveAttribute('aria-disabled', 'true')
+    pick('Copy Row')
+    expect(copyText).toHaveBeenCalledWith('beta two')
+    rightClick(1)
+    pick('Download Row')
+    expect(onDownloadRows).toHaveBeenCalledWith([expect.objectContaining({ id: 'row-1' })])
+  })
+
+  it('copies the selection inside one row', () => {
+    show()
+    select([1, 0], [1, 4])
+    rightClick(1)
+    expect(menuItems()).toEqual(['Copy Selection', 'Copy Row', 'Download Row'])
+    pick('Copy Selection')
+    expect(copyText).toHaveBeenCalledWith('beta')
+  })
+
+  it('offers the rows a selection covers, whole and with their columns', () => {
+    const onDownloadRows = show({ ...onlyMessages, showLevel: true, showSource: true })
+    select([0, 6], [1, 4])
+    rightClick(0)
+    expect(menuItems()).toEqual(['Copy Selection', 'Copy Rows', 'Download Rows'])
+    pick('Copy Rows')
+    expect(copyText).toHaveBeenCalledWith('INFO  [Log] alpha one\nINFO  [Log] beta two')
+    select([0, 6], [1, 4])
+    rightClick(0)
+    pick('Download Rows')
+    expect(onDownloadRows.mock.calls[0][0].map((row: { id: string }) => row.id)).toEqual(['row-0', 'row-1'])
+  })
+
+  it('drops a selection the click falls outside of and takes the clicked row', () => {
+    show()
+    select([0, 0], [1, 4])
+    rightClick(2)
+    expect(menuItems()).toEqual(['Copy Selection', 'Copy Row', 'Download Row'])
+    expect(globalThis.getSelection()!.isCollapsed).toBe(true)
+    pick('Copy Row')
+    expect(copyText).toHaveBeenCalledWith('gamma three')
+  })
+
+  it('opens on the selection by Shift+F10 and stays closed without one', () => {
+    show()
+    const press = () => fireEvent.keyDown(screen.getByRole('log'), { key: 'F10', shiftKey: true })
+    press()
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    select([0, 0], [1, 4])
+    press()
+    expect(menuItems()).toEqual(['Copy Selection', 'Copy Rows', 'Download Rows'])
   })
 })

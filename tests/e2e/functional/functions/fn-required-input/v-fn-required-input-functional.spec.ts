@@ -92,8 +92,6 @@ const TYPED_DEFAULTS: Partial<Record<InputType, string>> = {
 
 const statusBadge = (page: Page): Locator => page.locator('[data-testid="workflow-status"]')
 
-/** Standalone run sessions this test started, swept after it. */
-const sessionIds: string[] = []
 /** Current-value writes sent to a live session, kept for the report. */
 const overridePatches: string[] = []
 
@@ -112,7 +110,6 @@ async function runAndRead(
   await page.locator('[data-testid="run-button"]').click()
   const sent = (await runRequest).postDataJSON() as Record<string, unknown>
   const draft = (sent.draft ?? null) as Record<string, unknown> | null
-  sessionIds.push(String(sent.session_id ?? ''))
   test.info().annotations.push({
     type: `${label}-request`,
     description: JSON.stringify({
@@ -215,9 +212,6 @@ test.describe('V-FN-REQUIRED-INPUT (functional): Required inputs and running a F
 
   test.afterEach(async ({ request }) => {
     overridePatches.splice(0)
-    for (const sid of sessionIds.splice(0)) {
-      if (sid) await request.delete(`${BACKEND_URL}/functions/view-session/${sid}`).catch(() => undefined)
-    }
     await request.delete(`${BACKEND_URL}/workbench/session`).catch(() => undefined)
     if (testId) await request.delete(`${BACKEND_URL}/tests/${testId}`).catch(() => undefined)
     if (fn) await request.delete(`${BACKEND_URL}/functions/${fn.functionId}?cascade=true`).catch(() => undefined)

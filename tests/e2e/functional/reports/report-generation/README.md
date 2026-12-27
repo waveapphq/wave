@@ -70,7 +70,8 @@ Warning tile color:
   path `Error_Log` and message; log table merges the `SYSTEM` Source and the
   Log block's Source `Log : Startup_Log` (EXEC-25);
   `Nested iteration log` appears twice; every entry carries its level; the
-  level filter hides DEBUG at INFO and leaves only ERROR/FATAL at ERROR with
+  Log Block at DEBUG left no line, since the run wrote from INFO on; the
+  level filter hides INFO at WARN and leaves only ERROR/FATAL at ERROR with
   the live entry count tracking visible rows; the columns selector hides the
   Time column; the theme switch toggles the `dark` class.
 - Step 6: Both POSTs return 200 with path `report.html`; the session

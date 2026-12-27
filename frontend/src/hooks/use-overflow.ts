@@ -1,4 +1,4 @@
-/** Whether an element's content is wider than the element, measured per `contentToken` and on resize. */
+/** Whether an element's content is wider than the element, measured per `contentToken`, on resize and after fonts load. */
 
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
@@ -6,8 +6,9 @@ export interface OverflowOptions {
   keepNaturalWidth?: boolean
 }
 
+/** `target` is a ref, or the element itself where the caller swaps it. */
 export function useOverflow(
-  ref: RefObject<HTMLElement | null>,
+  target: RefObject<HTMLElement | null> | HTMLElement | null,
   contentToken: string,
   { keepNaturalWidth = false }: OverflowOptions = {},
 ): boolean {
@@ -15,10 +16,12 @@ export function useOverflow(
   const naturalWidthRef = useRef(0)
 
   useLayoutEffect(() => {
-    const el = ref.current
+    const el = target && 'current' in target ? target.current : target
     if (!el) return
+    let watching = true
     let overflowing = false
     const measure = () => {
+      if (!watching) return
       if (!keepNaturalWidth || !overflowing) naturalWidthRef.current = el.scrollWidth
       overflowing = naturalWidthRef.current > el.clientWidth + 1
       const overflows = overflowing
@@ -29,8 +32,15 @@ export function useOverflow(
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(el)
-    return () => observer.disconnect()
-  }, [ref, contentToken, keepNaturalWidth])
+    // A font swap changes the text width without resizing the element.
+    globalThis.addEventListener('resize', measure)
+    document.fonts?.ready.then(measure, measure)
+    return () => {
+      watching = false
+      observer.disconnect()
+      globalThis.removeEventListener('resize', measure)
+    }
+  }, [target, contentToken, keepNaturalWidth])
 
   return measured.token === contentToken && measured.overflows
 }

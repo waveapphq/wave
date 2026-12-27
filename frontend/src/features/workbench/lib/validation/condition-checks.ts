@@ -9,6 +9,7 @@ import {
   type LiteralAssertion,
 } from '@/features/workbench/common/config/assertion-builder/types'
 import { numberValueProblem, type NumberProblem, type NumberType } from '@/lib/number-rule'
+import { nestedItems, nothingInside } from '@/lib/nested-walk'
 import { literalNumberProblem } from '@/lib/number-bounds'
 
 export type CompareType = NumberType | 'string'
@@ -108,14 +109,16 @@ function rowsOf(items: readonly AssertionItem[]): ConditionRow[] {
   return items.filter((item): item is ConditionRow => item.type !== 'operator')
 }
 
-function rowComplete(row: ConditionRow): boolean {
-  return row.type === 'group' ? conditionListComplete(row.items) : conditionRowProblem(row) === null
-}
-
 /** At least one row, no row problem at any depth and no empty group. */
 export function conditionListComplete(items: readonly AssertionItem[]): boolean {
+  const rowsIn = (row: ConditionRow) => (row.type === 'group' ? rowsOf(row.items) : nothingInside())
   const rows = rowsOf(items)
-  return rows.length > 0 && rows.every(rowComplete)
+  if (rows.length === 0) return false
+  for (const row of nestedItems(rows, rowsIn)) {
+    const complete = row.type === 'group' ? rowsIn(row).length > 0 : conditionRowProblem(row) === null
+    if (!complete) return false
+  }
+  return true
 }
 
 /** One condition list of a Block: its items, its place under `config.values`, and whether it tests a filter cell. */

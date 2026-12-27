@@ -3,6 +3,7 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, CA_CERT_PEM, HTTP_TARGET_HOST, PROXY_PORT } from '../../../helpers/config'
+import { generalNavItem, generalUrl } from '../../../helpers/general-settings'
 import { escapeRegExp } from '../../../helpers/log-reader'
 import { resetNetworkSettings } from '../../../helpers/network-settings'
 
@@ -198,10 +199,10 @@ async function openFromMenu(page: Page, target: NetworkPage): Promise<void> {
   await target.waitLoaded(page)
 }
 
-/** Lands on General by URL, then opens the page in-app, so browser Back has General behind it. */
-async function openFromGeneral(page: Page, target: NetworkPage): Promise<void> {
+/** Lands on Logging by URL, then opens the page in-app, so browser Back has Logging behind it. */
+async function openFromLogging(page: Page, target: NetworkPage): Promise<void> {
   await page.goto('/settings')
-  await expect(page.getByTestId('settings-nav-general')).toHaveAttribute('aria-current', 'page')
+  await expect(generalNavItem(page, 'Logging')).toHaveAttribute('aria-current', 'page')
   await openFromMenu(page, target)
 }
 
@@ -337,8 +338,8 @@ interface Exit {
 
 const SECTION_EXIT: Exit = {
   title: 'another Settings section',
-  target: /\/settings$/,
-  leave: (page) => page.getByTestId('settings-nav-general').click(),
+  target: generalUrl('Logging'),
+  leave: (page) => generalNavItem(page, 'Logging').click(),
 }
 
 const EXITS: Exit[] = [
@@ -577,7 +578,7 @@ test.describe('V-NET-PAGES-FUNCTIONAL: Settings > Network pages', () => {
     for (const exit of exits) {
       test(`4. ${target.title}: ${exit.title} with a staged change asks first; Cancel keeps, Discard drops, Save stores`, async ({ page }) => {
         const change = await kind.prepare()
-        await openFromGeneral(page, target)
+        await openFromLogging(page, target)
         await change.expectNotShown(page)
         await change.stage(page)
 
@@ -613,7 +614,7 @@ test.describe('V-NET-PAGES-FUNCTIONAL: Settings > Network pages', () => {
     }
 
     test(`4. ${target.title}: a clean page leaves at once by every exit`, async ({ page }) => {
-      await openFromGeneral(page, target)
+      await openFromLogging(page, target)
       await expectActionsDisabled(page, target)
       for (const exit of exits) {
         await exit.leave(page)
@@ -641,9 +642,9 @@ test.describe('V-NET-PAGES-FUNCTIONAL: Settings > Network pages', () => {
         await sidebarLink(page, 'Settings').click()
         await expect(page).toHaveURL(/\/settings$/)
       }
-      const reloadOnGeneral = async () => {
+      const reloadOnLogging = async () => {
         await page.reload()
-        await expect(page.getByTestId('settings-nav-general')).toHaveAttribute('aria-current', 'page')
+        await expect(generalNavItem(page, 'Logging')).toHaveAttribute('aria-current', 'page')
       }
 
       await page.goto(group.page.path)
@@ -658,14 +659,14 @@ test.describe('V-NET-PAGES-FUNCTIONAL: Settings > Network pages', () => {
       await expectClosed()
       await leaveSettingsAndReturn()
       await expectClosed()
-      await reloadOnGeneral()
+      await reloadOnLogging()
       await expectClosed()
 
       await trigger.click()
       await expectOpen()
       await leaveSettingsAndReturn()
       await expectOpen()
-      await reloadOnGeneral()
+      await reloadOnLogging()
       await expectOpen()
     })
   }

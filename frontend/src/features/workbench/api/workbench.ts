@@ -7,6 +7,8 @@
 
 import { apiClient, getApiBaseUrl } from '@/lib/api'
 import { downloadFromUrl } from '@/lib/download-file'
+import type { LogLevel } from '@/lib/log-levels'
+import type { LogCounts, LogEntry } from '@/types/console'
 import type { ElementTypes } from '@/lib/variable-validation'
 import type { FunctionVariablesSeed } from '@/types/function-variables'
 
@@ -32,8 +34,38 @@ export interface WorkbenchRunParams {
   variables?: Record<string, unknown>
   /** Current values staged for Function instances, each under its instance path (REQ-3.2.1.6). */
   function_variables?: FunctionVariablesSeed[]
+  /** What pauses a plain Run; a Debug run always sends its own. */
+  debug_options?: WorkbenchDebugOptions
+  /** What the run writes; the server's Run Log Level without it. */
+  log_level?: LogLevel
+  /** Clears these parts of the earlier runs in the same request, so a refused start clears nothing. */
+  reset?: WorkbenchResetChoices
   /** The id of the tab that runs: its kept secrets fill the draft's masked values (REQ-5.2.7.16). */
   holder_id?: string
+}
+
+/** What a reset clears beside the run state, which always goes. */
+export interface WorkbenchResetChoices {
+  console_logs: boolean
+  variable_values: boolean
+  input_values: boolean
+  files: boolean
+}
+
+/** A page of the open canvas's log, over every run since `from`. */
+export interface SessionLogsQuery {
+  level: LogLevel
+  errorsOnly: boolean
+  systemLogs: boolean
+  /** The place Clear console left; 0 at first. */
+  from: number
+  offset: number
+  /** At most 500. */
+  limit: number
+}
+
+export interface SessionLogsPage extends LogCounts {
+  lines: LogEntry[]
 }
 
 export interface WorkbenchDebugOptions {
@@ -44,6 +76,8 @@ export interface WorkbenchDebugOptions {
 export interface WorkbenchDebugRunParams extends WorkbenchRunParams {
   breakpoints: string[]
   debug_options: WorkbenchDebugOptions
+  /** The run was started as Debug, so it takes breakpoints; a plain Run leaves it out. */
+  debugs_run?: boolean
   /** Ad-hoc Run/Debug from Here: engine entry-point override. Mutually exclusive with single_node_id. */
   start_node_id?: string
   /** Ad-hoc Run/Debug Current: bound traversal to the target node's structural sub-tree. */
@@ -142,6 +176,8 @@ export interface WorkbenchSessionResponse {
   variable_scopes?: Array<string | null>
   /** A Debug run's breakpoints, by Block id (REQ-3.2.2.3). */
   breakpoints?: string[]
+  /** The run was started as Debug, with or without breakpoints. */
+  debugs_run?: boolean
   /** The Block a paused Debug run waits at, else null. */
   paused_node_id?: string | null
 }
@@ -230,11 +266,13 @@ async function getCurrentSession(): Promise<WorkbenchSessionResponse | null> {
 }
 
 /**
- * Clear/reset the current user's session.
+ * Clear/reset the current user's session: the chosen parts, or everything without choices.
  * Idempotent - succeeds even if no session exists.
  */
-async function clearSession(): Promise<WorkbenchClearResponse> {
-  const response = await apiClient.delete<WorkbenchClearResponse>('/workbench/session')
+async function clearSession(choices?: WorkbenchResetChoices): Promise<WorkbenchClearResponse> {
+  const response = await (choices
+    ? apiClient.delete<WorkbenchClearResponse, WorkbenchResetChoices>('/workbench/session', choices)
+    : apiClient.delete<WorkbenchClearResponse>('/workbench/session'))
   return response.data
 }
 
@@ -275,33 +313,7 @@ async function startDebugRun(
   if (params.start_node_id !== undefined && params.single_node_id !== undefined) {
     throw new Error('start_node_id and single_node_id are mutually exclusive')
   }
-  const body: Record<string, unknown> = {
-    test_id: params.test_id,
-    environment_id: params.environment_id,
-    breakpoints: params.breakpoints,
-    debug_options: params.debug_options,
-  }
-  if (params.session_id !== undefined) body.session_id = params.session_id
-  if (params.holder_id !== undefined) body.holder_id = params.holder_id
-  if (params.skipped_node_ids !== undefined) body.skipped_node_ids = params.skipped_node_ids
-  if (params.start_node_id !== undefined) body.start_node_id = params.start_node_id
-  if (params.single_node_id !== undefined) body.single_node_id = params.single_node_id
-  if (params.block_draft !== undefined) body.block_draft = params.block_draft
-  // Drilled-in Debug Scope on a Function: forward the scope payload to the
-  // BE so it dispatches via `_start_scoped_function_run` (with debug
-  // options honored) instead of treating it as a whole-test debug run.
-  // The hand-rolled body builder above was dropping these fields, which is
-  // why Run Scope worked (the run path posts the params object directly)
-  // but Debug Scope started from the test root.
-  if (params.scope_mode !== undefined) body.scope_mode = params.scope_mode
-  if (params.scoped_function_node_id !== undefined) {
-    body.scoped_function_node_id = params.scoped_function_node_id
-  }
-  if (params.function_path !== undefined) body.function_path = params.function_path
-  if (params.workflow !== undefined) body.workflow = params.workflow
-  if (params.variables !== undefined) body.variables = params.variables
-  if (params.function_variables !== undefined) body.function_variables = params.function_variables
-  const response = await apiClient.post<WorkbenchRunResponse>('/workbench/run', body)
+  const response = await apiClient.post<WorkbenchRunResponse>('/workbench/run', params)
   return response.data
 }
 
@@ -331,6 +343,25 @@ async function updateDebugOptions(
     `/workbench/${sessionId}/debug-options`,
     patch,
   )
+  return response.data
+}
+
+/** Changes what a run that goes writes, from its next line on. */
+async function updateLogLevel(sessionId: string, level: LogLevel): Promise<void> {
+  await apiClient.patch(`/workbench/${sessionId}/log-level`, { level })
+}
+
+/** Reads a filtered page of the open canvas's log with the counts of every line. */
+async function getSessionLogs(query: SessionLogsQuery): Promise<SessionLogsPage> {
+  const params = new URLSearchParams({
+    level: query.level,
+    errors_only: String(query.errorsOnly),
+    system_logs: String(query.systemLogs),
+    from: String(query.from),
+    offset: String(query.offset),
+    limit: String(query.limit),
+  })
+  const response = await apiClient.get<SessionLogsPage>(`/workbench/session/logs?${params.toString()}`)
   return response.data
 }
 
@@ -468,6 +499,8 @@ export const workbenchApi = {
   startDebugRun,
   updateWorkbenchBreakpoints,
   updateDebugOptions,
+  updateLogLevel,
+  getSessionLogs,
   continueExecution,
   skipBlockAtPause,
   stepOver,

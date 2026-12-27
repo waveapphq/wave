@@ -136,20 +136,15 @@ class TestAggregator:
     def test_clean_payload_returns_empty(self) -> None:
         from wavecore.api.services.functions._storage import validate_function_for_save
 
-        log_node = _make_workflow_node(
-            "log-1",
-            element_type="log",
-            values={"message": "x", "level": "INFO"},
-            output_bindings={"line": "r"},
-        )
-        log_node["data"]["expressionFields"] = ["message"]
+        setter = _setter_block("set-1", {"r": "x"})
+        setter["data"]["expressionFields"] = ["variables.r"]
         payload = make_function_payload(
             name="clean",
             inputs=[make_input("x", "string", required=True)],
             outputs=[make_output("r", "string")],
             workflow={
-                "nodes": [log_node],
-                "edges": [_edge("start-node", "log-1")],
+                "nodes": [setter],
+                "edges": [_edge("start-node", "set-1")],
             },
         )
         issues = validate_function_for_save(payload)
@@ -1488,13 +1483,13 @@ class TestOutputProducer:
             workflow={
                 "nodes": [
                     _make_workflow_node(
-                        "log-1",
-                        element_type="log",
-                        values={"message": "'x'", "level": "INFO"},
-                        output_bindings={"line": "result"},
+                        "script-1",
+                        element_type="shell-script",
+                        values={"script": "echo x"},
+                        output_bindings={"stdout": "result"},
                     ),
                 ],
-                "edges": [_edge("start-node", "log-1")],
+                "edges": [_edge("start-node", "script-1")],
             },
         )
         issues = _validate_output_producer(payload)
@@ -1518,14 +1513,14 @@ class TestScopeDiscipline:
             workflow={
                 "nodes": [
                     _make_workflow_node(
-                        "log-1",
-                        element_type="log",
-                        values={"message": "'mutating'", "level": "INFO"},
+                        "script-1",
+                        element_type="shell-script",
+                        values={"script": "echo mutating"},
                         # Binding writes back into the declared input "x".
-                        output_bindings={"line": "x"},
+                        output_bindings={"stdout": "x"},
                     ),
                 ],
-                "edges": [_edge("start-node", "log-1")],
+                "edges": [_edge("start-node", "script-1")],
             },
         )
         issues = _find(_validate_scope_discipline(payload), "INPUT_WRITE_FORBIDDEN")
@@ -1534,7 +1529,7 @@ class TestScopeDiscipline:
             r"^Writes to declared input 'x'; inputs are read-only$",
             _issue_field(issues[0], "message"),
         )
-        assert _issue_field(issues[0], "node_label") == "log-1"
+        assert _issue_field(issues[0], "node_label") == "script-1"
 
     def test_external_scope_read_produces_external_scope_read_forbidden(self) -> None:
         from wavecore.api.services.functions._storage import _validate_scope_discipline
@@ -2393,10 +2388,10 @@ class TestFunctionFlowSaveChecks:
             ),
             pytest.param(
                 _make_workflow_node(
-                    "log-1",
-                    element_type="log",
-                    values={"message": "'hi'", "level": "INFO"},
-                    output_bindings={"line": "nope"},
+                    "script-1",
+                    element_type="shell-script",
+                    values={"script": "echo hi"},
+                    output_bindings={"stdout": "nope"},
                 ),
                 id="output-target",
             ),
@@ -2425,7 +2420,12 @@ class TestFunctionFlowSaveChecks:
                 element_type="log",
                 values={"message": "Hi {{ who }}", "level": "INFO"},
                 template_fields=["message"],
-                output_bindings={"line": "out"},
+            ),
+            _make_workflow_node(
+                "script-1",
+                element_type="shell-script",
+                values={"script": "echo hi"},
+                output_bindings={"stdout": "out"},
             ),
             _setter_block("set-1", {"seen": "v"}),
             _local_function_block(

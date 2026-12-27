@@ -7,6 +7,7 @@
 
 import React, { Component, type ReactNode, useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { nestedItems } from '@/lib/nested-walk'
 import { isSSR } from '@/lib/ssr'
 
 // CSS keyframes need to be injected
@@ -110,6 +111,7 @@ interface RouteErrorBoundaryState {
 
 // Internal React lazy component status values
 const LAZY_UNINITIALIZED = -1
+const LAZY_REJECTED = 2
 
 // WeakMap to cache original factory functions for lazy components
 const lazyFactoryCache = new WeakMap<object, () => Promise<{ default: React.ComponentType }>>()
@@ -125,56 +127,42 @@ interface LazyComponentType {
   $$typeof?: symbol
 }
 
-/**
- * Cache the factory function from a lazy component before it fails
- * Called when children are first rendered
- */
-function cacheLazyFactory(element: ReactNode): void {
-  if (!React.isValidElement(element)) return
+type RouteElement = React.ReactElement<{ children?: ReactNode }>
 
-  const elementType = element.type as LazyComponentType
-  if (elementType?._payload) {
-    const payload = elementType._payload
-    // Only cache if status is uninitialized and result is a function (the factory)
-    if (payload._status === LAZY_UNINITIALIZED && typeof payload._result === 'function') {
-      lazyFactoryCache.set(elementType, payload._result as () => Promise<{ default: React.ComponentType }>)
-    }
-  }
+function childElements(node: ReactNode): RouteElement[] {
+  const elements: RouteElement[] = []
+  React.Children.forEach(node, (child) => {
+    if (React.isValidElement<{ children?: ReactNode }>(child)) elements.push(child)
+  })
+  return elements
+}
 
-  // Recursively cache children
-  const props = element.props as { children?: ReactNode }
-  if (props?.children) {
-    React.Children.forEach(props.children, cacheLazyFactory)
+/** The lazy component types under the children, at any depth. */
+function* lazyTypes(children: ReactNode): Generator<LazyComponentType & { _payload: LazyPayload }> {
+  for (const element of nestedItems(childElements(children), (parent) => childElements(parent.props.children))) {
+    const type = element.type as LazyComponentType
+    if (type._payload) yield type as LazyComponentType & { _payload: LazyPayload }
   }
 }
 
-/**
- * Reset React.lazy component's internal cache to allow retry
- * This traverses the element tree and resets any lazy components found
- */
-function resetLazyComponentCache(element: ReactNode): void {
-  if (!React.isValidElement(element)) return
-
-  // Check if this element's type is a lazy component
-  const elementType = element.type as LazyComponentType
-  if (elementType?._payload && typeof elementType._payload._status === 'number') {
-    const payload = elementType._payload
-    // Only reset if in error state (status 2 = Rejected)
-    if (payload._status === 2) {
-      // Get the original factory from cache
-      const originalFactory = lazyFactoryCache.get(elementType)
-      if (originalFactory) {
-        // Reset to uninitialized state with original factory
-        payload._status = LAZY_UNINITIALIZED
-        payload._result = originalFactory
-      }
+/** Keeps the factory of each lazy component before its load can fail. */
+function cacheLazyFactories(children: ReactNode): void {
+  for (const type of lazyTypes(children)) {
+    const { _status, _result } = type._payload
+    if (_status === LAZY_UNINITIALIZED && typeof _result === 'function') {
+      lazyFactoryCache.set(type, _result as () => Promise<{ default: React.ComponentType }>)
     }
   }
+}
 
-  // Recursively check children
-  const props = element.props as { children?: ReactNode }
-  if (props?.children) {
-    React.Children.forEach(props.children, resetLazyComponentCache)
+/** Puts each lazy component whose load failed back to its start, so a retry loads it again. */
+function resetFailedLazyTypes(children: ReactNode): void {
+  for (const type of lazyTypes(children)) {
+    const originalFactory = type._payload._status === LAZY_REJECTED ? lazyFactoryCache.get(type) : undefined
+    if (originalFactory) {
+      type._payload._status = LAZY_UNINITIALIZED
+      type._payload._result = originalFactory
+    }
   }
 }
 
@@ -209,7 +197,7 @@ export class RouteErrorBoundary extends Component<
 
   handleRetry = (): void => {
     // Reset lazy component cache so they will re-attempt loading
-    resetLazyComponentCache(this.props.children)
+    resetFailedLazyTypes(this.props.children)
     // Increment retryKey to force re-mounting of children (including lazy components)
     this.setState((state) => ({ hasError: false, error: null, retryKey: state.retryKey + 1 }))
   }
@@ -217,7 +205,7 @@ export class RouteErrorBoundary extends Component<
   render(): ReactNode {
     // Cache lazy component factories on first render (before any errors)
     if (!this.factoriesCached) {
-      cacheLazyFactory(this.props.children)
+      cacheLazyFactories(this.props.children)
       this.factoriesCached = true
     }
 

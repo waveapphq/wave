@@ -189,12 +189,15 @@ def _named(block: _Block, author: AuthorQuery) -> list[str]:
 
 def _field_values(node: Any) -> list[str]:
     """The `field` values inside a Custom (JSON) aggregation."""
-    if not isinstance(node, dict):
-        return []
-    own = node.get("field")
-    names = [own] if isinstance(own, str) else []
-    for child in node.values():
-        names += _field_values(child)
+    names: list[str] = []
+    waiting = [node]
+    while waiting:
+        current = waiting.pop()
+        if isinstance(current, dict):
+            own = current.get("field")
+            if isinstance(own, str):
+                names.append(own)
+            waiting.extend(reversed(current.values()))
     return names
 
 

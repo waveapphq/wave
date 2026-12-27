@@ -19,11 +19,19 @@ import { ToastProvider } from '@/components/ui/toast'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import * as historyContainer from '@/features/workbench/history/container'
 import { HistoryWorkbench } from '@/features/workbench/history/container'
-import { getHistoricalTestRun } from '@/features/executions/api/executions'
+import { fetchExecution, getHistoricalTestRun } from '@/features/executions/api/executions'
+import { fetchTest } from '@/features/tests/api/crud'
+import { downloadBlob } from '@/lib/download-blob'
 
 vi.mock('@/features/executions/api/executions', () => ({
   getHistoricalTestRun: vi.fn(),
+  fetchExecution: vi.fn(),
 }))
+vi.mock('@/features/tests/api/crud', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  fetchTest: vi.fn(),
+}))
+vi.mock('@/lib/download-blob', () => ({ downloadBlob: vi.fn() }))
 
 const historyFits = vi.hoisted(() => [] as Array<{ options: unknown; canvasReady: boolean }>)
 const historyStores = vi.hoisted(() => [] as Array<ReturnType<typeof import('@/features/workbench/stores/workflow-store').createWorkflowStore>>)
@@ -456,5 +464,67 @@ describe('ExecutionTestCanvasPage - a run whose answer carries no ids', () => {
     })
 
     expect(await screen.findByText('executions list')).toBeInTheDocument()
+  })
+})
+
+describe('HistoryWorkbench - the name of a downloaded log (REQ-3.4.2.7)', () => {
+  const LINE = { id: 'l-1', timestamp: '2026-04-18T10:00:01Z', level: 'INFO', message: 'hello', source: 'Log' }
+  const noTest = () => Promise.reject(new Error('Test not found'))
+
+  it.each([
+    ['the Test of a Suite run', 'suite', 'Nightly', async () => ({ name: 'Login smoke' }), /^Login-smoke-\d{4}-/],
+    ['the execution once the Test is deleted', 'suite', 'Nightly', noTest, /^Nightly-\d{4}-/],
+    ['a Test run on its own whose Test is deleted', 'test', 'Login smoke', noTest, /^Login-smoke-\d{4}-/],
+  ])('is the name of %s', async (_case, entityType, name, readTest, fileName) => {
+    vi.clearAllMocks()
+    vi.mocked(getHistoricalTestRun).mockResolvedValue(mockApiResponse({ logs: [LINE] }))
+    vi.mocked(fetchExecution).mockResolvedValue({ data: { entity_type: entityType, name } } as never)
+    vi.mocked(fetchTest).mockImplementation(readTest as never)
+    renderPage()
+    const button = await screen.findByRole('button', { name: 'Download logs' })
+
+    act(() => button.click())
+
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledOnce())
+    expect(fetchTest).toHaveBeenCalledWith('test-1')
+    expect(vi.mocked(downloadBlob).mock.calls[0][1]).toMatch(fileName)
+  })
+  type Execution = { entity_type: string; name: string }
+
+  /** The name of the file Download logs saves for a run of a Test, deleted when its ID is null. */
+  async function downloadName(test_id: string | null, execution: Execution | null): Promise<string> {
+    vi.clearAllMocks()
+    vi.mocked(getHistoricalTestRun).mockResolvedValue(mockApiResponse({ logs: [LINE], test_id: test_id as string }))
+    vi.mocked(fetchTest).mockImplementation(noTest)
+    if (execution) vi.mocked(fetchExecution).mockResolvedValue({ data: execution } as never)
+    else vi.mocked(fetchExecution).mockRejectedValue(new Error('Execution not found'))
+    renderPage()
+    const button = await screen.findByRole('button', { name: 'Download logs' })
+    act(() => button.click())
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledOnce())
+    expect(fetchExecution).toHaveBeenCalledWith('exec-1')
+    return vi.mocked(downloadBlob).mock.calls[0][1]
+  }
+
+  it('is the name of the Suite and reads no Test for a run whose Test ID is gone', async () => {
+    expect(await downloadName(null, { entity_type: 'suite', name: 'Nightly' })).toMatch(/^Nightly-\d{4}-/)
+    expect(fetchTest).not.toHaveBeenCalled()
+  })
+
+  it('is the name of the Regression when the read of the Test fails', async () => {
+    expect(await downloadName('test-1', { entity_type: 'regression', name: 'Release check' })).toMatch(
+      /^Release-check-\d{4}-/,
+    )
+    expect(fetchTest).toHaveBeenCalledWith('test-1')
+  })
+
+  it('is console when neither the execution nor the Test can be read', async () => {
+    expect(await downloadName('test-1', null)).toMatch(/^console-\d{4}-/)
+    expect(fetchTest).toHaveBeenCalledWith('test-1')
+  })
+
+  it('is console when the Test ID is gone and the execution cannot be read', async () => {
+    expect(await downloadName(null, null)).toMatch(/^console-\d{4}-/)
+    expect(fetchTest).not.toHaveBeenCalled()
   })
 })

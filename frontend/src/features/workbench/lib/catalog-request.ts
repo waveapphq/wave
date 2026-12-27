@@ -2,6 +2,7 @@
  * The request every catalog pull (Get Tables, Get fields) sends and its cache keys (SQL-12, OS-13).
  */
 
+import { foldNested, nothingInside } from '@/lib/nested-walk'
 import { isSealedSecret } from '@/lib/secret-envelope'
 import type { ElementTypes } from '@/lib/variable-validation'
 
@@ -70,18 +71,27 @@ export function byCodeUnits(left: string, right: string): number {
   return Number(left > right) - Number(left < right)
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function sortedKeys(record: Record<string, unknown>): string[] {
+  return Object.keys(record).sort(byCodeUnits)
+}
+
 /** The value with the keys of every object sorted, at every depth. */
 export function sortedDeep(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortedDeep)
-  if (value !== null && typeof value === 'object') {
-    const record = value as Record<string, unknown>
-    return Object.fromEntries(
-      Object.keys(record)
-        .sort(byCodeUnits)
-        .map((key) => [key, sortedDeep(record[key])]),
-    )
-  }
-  return value
+  return foldNested<unknown, unknown>(
+    value,
+    (item) => {
+      if (Array.isArray(item)) return item as unknown[]
+      return isRecord(item) ? sortedKeys(item).map((key) => item[key]) : nothingInside()
+    },
+    (item, inner) => {
+      if (Array.isArray(item)) return inner
+      return isRecord(item) ? Object.fromEntries(sortedKeys(item).map((key, index) => [key, inner[index]])) : item
+    },
+  )
 }
 
 /** Stable cache key of a pull: equal requests give equal keys, whatever their key order. */

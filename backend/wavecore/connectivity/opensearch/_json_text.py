@@ -52,14 +52,31 @@ def loads(text: str) -> Any:
 
 def dumps(value: Any) -> str:
     """Compact JSON with non-ASCII text kept and each `Decimal` written as its exact digits."""
-    if isinstance(value, Decimal):
-        return format(value, "f")
-    if isinstance(value, dict):
-        members = ",".join(f"{_text(str(key))}:{dumps(child)}" for key, child in value.items())
-        return f"{{{members}}}"
-    if isinstance(value, list):
-        return f"[{','.join(dumps(child) for child in value)}]"
-    return _text(value)
+    parts: list[str] = []
+    # Each entry is a value still to write, or text already written.
+    waiting: list[tuple[bool, Any]] = [(False, value)]
+    while waiting:
+        written, item = waiting.pop()
+        if written:
+            parts.append(item)
+        elif isinstance(item, dict | list):
+            waiting.extend(reversed(_pieces(item)))
+        else:
+            parts.append(format(item, "f") if isinstance(item, Decimal) else _text(item))
+    return "".join(parts)
+
+
+def _pieces(item: dict[Any, Any] | list[Any]) -> list[tuple[bool, Any]]:
+    """An object or a list in the order it is written: text (True) and values still to write."""
+    opener, closer = ("{", "}") if isinstance(item, dict) else ("[", "]")
+    pieces: list[tuple[bool, Any]] = [(True, opener)]
+    for index, entry in enumerate(item):
+        lead = "," if index else ""
+        if isinstance(item, dict):
+            lead, entry = f"{lead}{_text(str(entry))}:", item[entry]
+        pieces += [(True, lead), (False, entry)]
+    pieces.append((True, closer))
+    return pieces
 
 
 def _text(value: Any) -> str:
@@ -67,11 +84,36 @@ def _text(value: Any) -> str:
 
 
 def _plain(node: JsonNode) -> Any:
-    if node.kind == "object":
-        return {key: _plain(child) for key, child in node.value.items()}
-    if node.kind == "array":
-        return [_plain(child) for child in node.value]
-    return node.value
+    top: list[Any] = [None]
+    waiting: list[tuple[Any, Any, JsonNode]] = [(top, 0, node)]
+    while waiting:
+        holder, place, current = waiting.pop()
+        value = current.value
+        if current.kind == "object":
+            value = dict.fromkeys(current.value)
+            waiting.extend((value, key, child) for key, child in current.value.items())
+        elif current.kind == "array":
+            value = [None] * len(current.value)
+            waiting.extend((value, index, child) for index, child in enumerate(current.value))
+        holder[place] = value
+    return top[0]
+
+
+class _Open:
+    """A list or an object whose end is not read yet."""
+
+    def __init__(self, kind: str, start: int) -> None:
+        self.kind = kind
+        self.start = start
+        self.closer = "}" if kind == "object" else "]"
+        self.held: list[JsonNode] = []
+        self.keys: dict[str, tuple[int, int]] = {}
+
+    def closed(self, pos: int) -> JsonNode:
+        if self.kind == "array":
+            return JsonNode("array", self.held, self.start, pos + 1)
+        members = dict(zip(self.keys, self.held, strict=True))
+        return JsonNode("object", members, self.start, pos + 1, self.keys)
 
 
 class _Reader:
@@ -95,11 +137,57 @@ class _Reader:
         return self.text.startswith(token, pos)
 
     def value(self, pos: int) -> JsonNode:
-        pos = self.skip(pos)
-        if self.at(pos, "{"):
-            return self.object(pos)
-        if self.at(pos, "["):
-            return self.array(pos)
+        """The value at `pos`; the lists and objects still open wait on a stack."""
+        opened: list[_Open] = []
+        while True:
+            node, pos = self.begun(opened, self.skip(pos))
+            if node is not None:
+                node, pos = self.ended(opened, node)
+                if not opened:
+                    return node
+
+    def begun(self, opened: list[_Open], pos: int) -> tuple[JsonNode | None, int]:
+        """The whole value at `pos`, or None and its first entry's place once it is opened."""
+        if not (self.at(pos, "{") or self.at(pos, "[")):
+            leaf = self.leaf(pos)
+            return leaf, leaf.end
+        current = _Open("object" if self.at(pos, "{") else "array", pos)
+        pos = self.skip(pos + 1)
+        if self.at(pos, current.closer):
+            return current.closed(pos), pos
+        opened.append(current)
+        return None, self.entry(current, pos)
+
+    def ended(self, opened: list[_Open], node: JsonNode) -> tuple[JsonNode, int]:
+        """Closes each list and object that ends after `node`; the last value and the next place."""
+        pos = node.end
+        while opened:
+            current = opened[-1]
+            current.held.append(node)
+            pos = self.skip(node.end)
+            if self.at(pos, ","):
+                return node, self.entry(current, self.skip(pos + 1))
+            if not self.at(pos, current.closer):
+                raise self.fault(f"Expected , or {current.closer}", pos)
+            node = opened.pop().closed(pos)
+        return node, pos
+
+    def entry(self, current: _Open, pos: int) -> int:
+        """Where the next value of a list or an object starts, after its key in an object."""
+        if current.kind == "array":
+            return pos
+        if not self.at(pos, '"'):
+            raise self.fault("Expected a string key", pos)
+        key = self.string(pos)
+        if key.value in current.keys:
+            raise self.fault(f'Duplicate key "{key.value}"', pos)
+        pos = self.skip(key.end)
+        if not self.at(pos, ":"):
+            raise self.fault("Expected :", pos)
+        current.keys[key.value] = (key.start, key.end)
+        return pos + 1
+
+    def leaf(self, pos: int) -> JsonNode:
         if self.at(pos, '"'):
             return self.string(pos)
         number = _NUMBER.match(self.text, pos)
@@ -124,43 +212,3 @@ class _Reader:
             escape = raw[bad.start() : bad.start() + 2]
             raise self.fault(f"Invalid escape {escape}", pos + bad.start())
         return JsonNode("string", json.loads(raw, strict=False), pos, match.end())
-
-    def object(self, start: int) -> JsonNode:
-        members: dict[str, JsonNode] = {}
-        keys: dict[str, tuple[int, int]] = {}
-        pos = self.skip(start + 1)
-        if self.at(pos, "}"):
-            return JsonNode("object", members, start, pos + 1, keys)
-        while True:
-            if not self.at(pos, '"'):
-                raise self.fault("Expected a string key", pos)
-            key = self.string(pos)
-            if key.value in members:
-                raise self.fault(f'Duplicate key "{key.value}"', pos)
-            pos = self.skip(key.end)
-            if not self.at(pos, ":"):
-                raise self.fault("Expected :", pos)
-            member = self.value(pos + 1)
-            members[key.value] = member
-            keys[key.value] = (key.start, key.end)
-            pos = self.skip(member.end)
-            if self.at(pos, "}"):
-                return JsonNode("object", members, start, pos + 1, keys)
-            if not self.at(pos, ","):
-                raise self.fault("Expected , or }", pos)
-            pos = self.skip(pos + 1)
-
-    def array(self, start: int) -> JsonNode:
-        items: list[JsonNode] = []
-        pos = self.skip(start + 1)
-        if self.at(pos, "]"):
-            return JsonNode("array", items, start, pos + 1)
-        while True:
-            item = self.value(pos)
-            items.append(item)
-            pos = self.skip(item.end)
-            if self.at(pos, "]"):
-                return JsonNode("array", items, start, pos + 1)
-            if not self.at(pos, ","):
-                raise self.fault("Expected , or ]", pos)
-            pos = self.skip(pos + 1)

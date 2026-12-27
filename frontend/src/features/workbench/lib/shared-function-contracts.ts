@@ -4,6 +4,7 @@
  */
 
 import type { VersionDescriptor } from '@/features/functions/api/types'
+import { allNodes, rewriteNodes } from '@/features/workbench/lib/node-tree'
 import { writeNewChoiceInputs } from '@/features/workbench/lib/saved-block-fields'
 
 interface ContractNode {
@@ -26,23 +27,13 @@ function pinnedShared(data: Record<string, unknown>): PinnedShared | null {
   return { functionId, functionVersion }
 }
 
-function innerNodes<N extends ContractNode>(node: N): N[] | null {
-  const body = node.data.localDefinition as { workflow?: { nodes?: N[] } } | undefined
-  return Array.isArray(body?.workflow?.nodes) ? body.workflow.nodes : null
-}
-
 /** Every library Function a pinned Shared instance at any depth refers to, once each. */
 export function sharedFunctionIds<N extends ContractNode>(nodes: readonly N[]): string[] {
   const ids = new Set<string>()
-  const visit = (scope: readonly N[]): void => {
-    for (const node of scope) {
-      const pinned = pinnedShared(node.data)
-      if (pinned) ids.add(pinned.functionId)
-      const inner = innerNodes(node)
-      if (inner) visit(inner)
-    }
+  for (const node of allNodes(nodes)) {
+    const pinned = pinnedShared(node.data)
+    if (pinned) ids.add(pinned.functionId)
   }
-  visit(nodes)
   return [...ids]
 }
 
@@ -52,19 +43,14 @@ export function sharedFunctionIds<N extends ContractNode>(nodes: readonly N[]): 
  */
 export function unresolvedSharedPins<N extends ContractNode>(nodes: readonly N[]): PinnedShared[] {
   const pins = new Map<string, PinnedShared>()
-  const visit = (scope: readonly N[]): void => {
-    for (const node of scope) {
-      const pinned = pinnedShared(node.data)
-      const resolved =
-        node.data.resolvedInputs !== undefined ||
-        node.data.resolvedOutputs !== undefined ||
-        node.data.missingVersion === true
-      if (pinned && !resolved) pins.set(`${pinned.functionId}@${pinned.functionVersion}`, pinned)
-      const inner = innerNodes(node)
-      if (inner) visit(inner)
-    }
+  for (const node of allNodes(nodes)) {
+    const pinned = pinnedShared(node.data)
+    const resolved =
+      node.data.resolvedInputs !== undefined ||
+      node.data.resolvedOutputs !== undefined ||
+      node.data.missingVersion === true
+    if (pinned && !resolved) pins.set(`${pinned.functionId}@${pinned.functionVersion}`, pinned)
   }
-  visit(nodes)
   return [...pins.values()]
 }
 
@@ -101,23 +87,8 @@ export function stampSharedFunctionContracts<N extends ContractNode>(
   nodes: N[],
   versions: VersionsByFunction,
 ): N[] {
-  let changed = false
-  const next = nodes.map((node) => {
-    let data = node.data
-    const patch = contractPatch(data, versions)
-    if (patch) data = { ...data, ...patch }
-    const inner = innerNodes(node)
-    const innerNext = inner ? stampSharedFunctionContracts(inner, versions) : inner
-    if (innerNext !== inner) {
-      const body = data.localDefinition as { workflow: Record<string, unknown> }
-      data = {
-        ...data,
-        localDefinition: { ...body, workflow: { ...body.workflow, nodes: innerNext } },
-      }
-    }
-    if (data === node.data) return node
-    changed = true
-    return { ...node, data }
+  return rewriteNodes(nodes, (node) => {
+    const patch = contractPatch(node.data, versions)
+    return patch ? { ...node, data: { ...node.data, ...patch } } : node
   })
-  return changed ? next : nodes
 }

@@ -18,7 +18,7 @@
  */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
-import { dragPaletteItemToCanvas, waitForCanvasLoad } from '../../helpers/canvas'
+import { dragPaletteItemToCanvas, pointBelow, waitForCanvasLoad } from '../../helpers/canvas'
 import { BACKEND_PORT } from '../../helpers/config'
 
 test.describe('V-CANVAS-03: Right-Click Context Menus', () => {
@@ -76,16 +76,10 @@ test.describe('V-CANVAS-03: Right-Click Context Menus', () => {
     // Wait for search filter to render the palette item before dragging
     await expect(ifElseItem).toBeVisible({ timeout: 5000 })
 
-    const canvas = page.locator('[data-testid="workflow-canvas"]')
-    const canvasBox = await canvas.boundingBox()
-    const startNode = page.locator('[data-testid="start-node"]')
-    const startNodeBox = await startNode.boundingBox()
+    // Below Start's dot and to the side, near enough to link, so the edge stays clear of the Block
+    const point = await pointBelow(page, page.locator('[data-testid="start-node"] .react-flow__handle'), undefined, 40)
 
-    // Drop below Start node within auto-connect threshold
-    const dropX = startNodeBox!.x - canvasBox!.x + startNodeBox!.width / 2
-    const dropY = startNodeBox!.y - canvasBox!.y + startNodeBox!.height + 60
-
-    await dragPaletteItemToCanvas(page, 'if', { x: dropX, y: dropY })
+    await dragPaletteItemToCanvas(page, 'if', point)
     // Wait for the node to actually appear (drag-drop can fail silently under load)
     await expect(page.locator('[data-testid^="workflow-node-"][data-nodetype]').first()).toBeVisible({ timeout: 5000 })
   }

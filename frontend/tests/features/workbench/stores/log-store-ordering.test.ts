@@ -181,8 +181,9 @@ describe('log store ordering - invariants that must survive', () => {
     expect(messages(useLogStore.getState().entries)).toEqual(['line-0', 'line-1'])
   })
 
-  it('still counts errors after an out-of-order insertion', async () => {
+  it('keeps the error count of the server after an out-of-order insertion', async () => {
     const useLogStore = await freshStore()
+    useLogStore.getState().setErrorCount(2)
 
     useLogStore.getState().addEntry(entry('a', { message: 'boom', level: 'ERROR', sequence: 2 }))
     useLogStore.getState().addEntry(entry('b', { message: 'quiet', sequence: 0 }))
@@ -193,6 +194,7 @@ describe('log store ordering - invariants that must survive', () => {
 
   it('still filters by level after reordering', async () => {
     const useLogStore = await freshStore()
+    useLogStore.getState().setMinLevel('INFO')
     useLogStore.getState().addEntry(entry('a', { message: 'debug', level: 'DEBUG', sequence: 1 }))
     useLogStore.getState().addEntry(entry('b', { message: 'error', level: 'ERROR', sequence: 0 }))
 

@@ -7,7 +7,7 @@ REQ-3.1.2.4, REQ-3.1.3.13, REQ-3.5.4.3, REQ-3.5.1.2, REQ-3.5.1.3.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -17,6 +17,7 @@ from wavecore.core.execution.plugin_executor import (
     template_read_only_violation,
 )
 from wavecore.core.functions.references import nested_function_workflows
+from wavecore.core.nested_walk import Below, walk_in_order
 from wavecore.core.variables.usage import SiteKind, block_sites
 
 READ_ONLY_CODE = "EXPRESSION_CHANGES_DATA"
@@ -410,18 +411,22 @@ class RemovedWire:
 
 def put_flow_wires_on_lanes(flow: Any) -> list[RemovedWire]:
     """The lane rule on a Function flow and on every Function body inside it; the wires removed."""
+    return list(walk_in_order(_flow_wires, flow, ()))
+
+
+def _flow_wires(flow: Any, holders: tuple[Any, ...]) -> Iterator[RemovedWire | Below]:
     nodes = flow.get("nodes") if isinstance(flow, dict) else None
     if not isinstance(nodes, list):
-        return []
-    removed: list[RemovedWire] = []
+        return
     edges = flow.get("edges")
     if isinstance(edges, list):
         kept = put_wait_until_wires_on_lanes(nodes, edges)
         kept_ids = {id(edge) for edge in kept}
-        removed = [RemovedWire(edge, ()) for edge in edges if id(edge) not in kept_ids]
+        yield from [RemovedWire(edge, holders) for edge in edges if id(edge) not in kept_ids]
         flow["edges"] = kept
-    removed.extend(put_body_wires_on_lanes(nodes))
-    return removed
+    for node in nodes:
+        for body in nested_function_workflows(node):
+            yield Below((body, (*holders, node)))
 
 
 def put_body_wires_on_lanes(nodes: Iterable[Any]) -> list[RemovedWire]:

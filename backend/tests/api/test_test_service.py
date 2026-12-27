@@ -9196,13 +9196,13 @@ def _repair_nodes() -> list[dict[str, Any]]:
         {
             "id": "say",
             "data": {
-                "elementType": "log",
+                "elementType": "shell-script",
                 "nodeType": "plugin",
-                "templateFields": ["message"],
+                "templateFields": ["script"],
                 "expressionFields": ["args.0"],
                 "config": {
-                    "values": {"message": "Hi {{ bad-name }} and {{other}}", "args": ["bad-name"]},
-                    "outputBindings": {"line": "bad-name"},
+                    "values": {"script": "Hi {{ bad-name }} and {{other}}", "args": ["bad-name"]},
+                    "outputBindings": {"stdout": "bad-name"},
                 },
             },
         },
@@ -9260,10 +9260,10 @@ class TestInvalidVariableRepairRewritesEverySite:
         assert rows[0]["variable"] == fixed
         assert rows[2]["reference_value"] == fixed
         assert say["config"]["values"] == {
-            "message": "Hi {{ " + fixed + " }} and {{other}}",
+            "script": "Hi {{ " + fixed + " }} and {{other}}",
             "args": [fixed],
         }
-        assert say["config"]["outputBindings"] == {"line": fixed}
+        assert say["config"]["outputBindings"] == {"stdout": fixed}
         assert setter["config"]["values"]["variables"] == {fixed: "'v'", "keep": "k"}
         assert setter["expressionFields"] == [f"variables.{fixed}"]
         assert setter["templateFields"] == ["variables.keep"]
@@ -9306,12 +9306,12 @@ class TestInvalidVariableRepairRewritesEverySite:
             {
                 "id": "n",
                 "data": {
-                    "elementType": "log",
+                    "elementType": "shell-script",
                     "nodeType": "plugin",
-                    "expressionFields": ["message"],
+                    "expressionFields": ["script"],
                     "config": {
-                        "values": {"message": "bad-name + 1"},
-                        "outputBindings": {"line": "xbad-namey"},
+                        "values": {"script": "bad-name + 1"},
+                        "outputBindings": {"stdout": "xbad-namey"},
                     },
                 },
             }
@@ -9319,7 +9319,7 @@ class TestInvalidVariableRepairRewritesEverySite:
 
         found = test_service._sites_naming(nodes, "bad-name")
 
-        assert [site.setting for _node, site in found] == ["message"]
+        assert [site.setting for _node, site in found] == ["script"]
 
 
 class TestConflictingBindingsRemoval:
@@ -9330,17 +9330,17 @@ class TestConflictingBindingsRemoval:
             {
                 "id": "n",
                 "data": {
-                    "elementType": "log",
+                    "elementType": "shell-script",
                     "nodeType": "plugin",
-                    "expressionFields": ["message"],
-                    "config": {"values": {"message": "v"}, "outputBindings": {"line": "v"}},
+                    "expressionFields": ["script"],
+                    "config": {"values": {"script": "v"}, "outputBindings": {"stdout": "v"}},
                 },
             }
         ]
 
         test_service._remove_conflicting_bindings(test_service._sites_naming(nodes, "v"))
 
-        assert nodes[0]["data"]["config"] == {"values": {"message": "v"}, "outputBindings": {}}
+        assert nodes[0]["data"]["config"] == {"values": {"script": "v"}, "outputBindings": {}}
 
 
 # ----------------------------------------------------------------------------

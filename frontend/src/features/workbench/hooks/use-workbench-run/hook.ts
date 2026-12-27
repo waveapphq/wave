@@ -13,18 +13,20 @@
 
 import { startTransition, useState, useCallback, useContext, useEffect, useRef, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { workbenchApi, type WorkbenchRunResponse } from '@/features/workbench/api/workbench'
+import { workbenchApi, type WorkbenchDebugOptions, type WorkbenchRunResponse } from '@/features/workbench/api/workbench'
 import { randomUUID } from '@/lib/uuid'
 import { getSessionId } from '@/lib/session-identity'
 import { runFunctionStandalone } from '@/features/functions/api/functions-api'
 import { apiClient } from '@/lib/api'
 import { useWebSocketStore } from '@/features/workbench/stores/websocket-store'
 import { useExecutionStore } from '@/features/workbench/stores/execution-store'
+import { useCanvasOptionsStore, type ResetChoices } from '@/features/workbench/stores/canvas-options-store'
 import { useLogStore } from '@/features/workbench/stores/log-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useToast } from '@/components/ui/toast'
 import type { Subscription } from '@/services/websocket-client/types'
 import type {
+  DebugOptionsClient,
   WorkbenchStatus,
   CurrentBlock,
   Progress,
@@ -41,7 +43,7 @@ import { WorkbenchRunSharedContext } from './shared-context'
 import { usePageBlock } from '@/hooks/use-page-block'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { runBlockingRead } from '@/hooks/use-blocking-reads'
-import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
+import { clearWorkbenchSession, forgetCanvas, onCanvasClosed, resetRequest } from '@/features/workbench/lib/clear-session'
 import { alreadyReported } from '@/lib/already-reported'
 import { RUN_NOT_STARTED_TITLE } from '@/hooks/use-failure-toast'
 import { fetchExecution } from '@/features/executions/api/executions'
@@ -56,6 +58,10 @@ const NEXT_TEST_FAILED_READS = 20
 const TERMINAL_STATUSES: ReadonlySet<string> = new Set(['passed', 'failed', 'stopped', 'skipped'])
 
 const SECOND_RUN_REFUSAL = 'Another run is in progress.'
+
+function debugOptionsRequest(options: DebugOptionsClient): WorkbenchDebugOptions {
+  return { pause_on_first_block: options.pauseOnFirstBlock, pause_on_errors: options.pauseOnErrors }
+}
 
 /** The server's refusal of a second run of the same person (REQ-5.2.7.10). */
 function isSecondRunRefusal(err: unknown): boolean {
@@ -636,6 +642,19 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
     [toast]
   )
 
+  // The lines a reset takes with the run it starts are the ones held when the run was asked for.
+  const noteResetLines = useCallback((choices: ResetChoices | undefined): (() => void) => {
+    if (!choices) return () => {}
+    const { entries } = useLogStore.getState()
+    const last = entries.at(-1)
+    return () => {
+      if (!choices.consoleLogs) return
+      const cleared = { place: 0, errors: 0, until: last ? Date.parse(last.timestamp) : Number.NEGATIVE_INFINITY }
+      useLogStore.getState().startOver(cleared)
+      useCanvasOptionsStore.getState().setClearedConsole(cleared)
+    }
+  }, [])
+
   // Shared pre-run setup: connects WS, generates session id, subscribes.
   // Returns the generated session id so callers can pass it to the API.
   //
@@ -697,6 +716,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
       }
 
       setError(null)
+      const dropResetLines = noteResetLines(params.reset)
 
       try {
         // Run Scope is ad-hoc: it keeps the canvas state the session holds (REQ-3.2.1.5).
@@ -714,14 +734,18 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
           workflow: params.workflow,
           variables: params.variables,
           function_variables: params.function_variables,
+          log_level: params.logLevel,
+          reset: params.reset && resetRequest(params.reset),
+          ...(params.debugOptions?.pauseOnErrors ? { debug_options: debugOptionsRequest(params.debugOptions) } : undefined),
           holder_id: getSessionId(),
         })
+        dropResetLines()
         applyRunResponse(response, params.environmentId)
       } catch (err) {
         handleRunFailure(err, params.testId)
       }
     },
-    [status, prepareRun, applyRunResponse, handleRunFailure]
+    [status, prepareRun, applyRunResponse, handleRunFailure, noteResetLines]
   )
 
   const stopRun = useCallback(async () => {
@@ -769,6 +793,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
       }
 
       setError(null)
+      const dropResetLines = noteResetLines(params.reset)
 
       try {
         const isAdHoc =
@@ -780,12 +805,12 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
           session_id: newSessionId,
           skipped_node_ids: params.skippedNodeIds,
           breakpoints: params.breakpoints,
-          debug_options: {
-            pause_on_first_block: params.debugOptions.pauseOnFirstBlock,
-            pause_on_errors: params.debugOptions.pauseOnErrors,
-          },
+          debug_options: debugOptionsRequest(params.debugOptions),
           holder_id: getSessionId(),
         }
+        if (params.debugsRun !== undefined) apiParams.debugs_run = params.debugsRun
+        if (params.logLevel !== undefined) apiParams.log_level = params.logLevel
+        if (params.reset !== undefined) apiParams.reset = resetRequest(params.reset)
         if (params.startNodeId !== undefined) apiParams.start_node_id = params.startNodeId
         if (params.singleNodeId !== undefined) apiParams.single_node_id = params.singleNodeId
         if (params.blockDraft !== undefined) apiParams.block_draft = params.blockDraft
@@ -802,13 +827,14 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
         if (params.function_variables !== undefined) apiParams.function_variables = params.function_variables
         adhocRunRef.current = isAdHoc
         const response = await workbenchApi.startDebugRun(apiParams)
+        dropResetLines()
         applyRunResponse(response, params.environmentId)
       } catch (err) {
         adhocRunRef.current = false
         handleRunFailure(err, params.testId)
       }
     },
-    [status, prepareRun, applyRunResponse, handleRunFailure]
+    [status, prepareRun, applyRunResponse, handleRunFailure, noteResetLines]
   )
 
   // Library-View standalone run/debug (no parent Test): subscribe to the WS
@@ -819,6 +845,7 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
         return
       }
       setError(null)
+      const dropResetLines = noteResetLines(params.reset)
       try {
         const newSessionId = await prepareRun(params.functionId)
         const response = await runFunctionStandalone(params.functionId, {
@@ -827,16 +854,20 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
           environmentId: params.environmentId,
           sessionId: newSessionId,
           debug: params.debug,
+          debugsRun: params.debugsRun,
           variables: params.variables,
           function_variables: params.function_variables,
+          logLevel: params.logLevel,
+          reset: params.reset && resetRequest(params.reset),
         })
+        dropResetLines()
         // Same session shape as /workbench/run; its warning entries are typed more loosely.
         applyRunResponse(response as unknown as WorkbenchRunResponse, params.environmentId)
       } catch (err) {
         handleRunFailure(err)
       }
     },
-    [status, prepareRun, applyRunResponse, handleRunFailure]
+    [status, prepareRun, applyRunResponse, handleRunFailure, noteResetLines]
   )
 
   const continueExecution = useCallback(async () => {
@@ -992,8 +1023,8 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
     }
   }, [sessionId, toast])
 
-  const reset = useCallback(() => {
-    // Reset all state FIRST (synchronous) so UI updates immediately
+  /** Forgets the run this page shows; the server is not asked. */
+  const dropRunState = useCallback(() => {
     stopFollowing()
     setStatus('idle')
     setSessionId(null)
@@ -1027,17 +1058,31 @@ export function useWorkbenchRun({ onRunStarted }: UseWorkbenchRunOptions = {}): 
     currentBlockIdRef.current = null
     executionIdTrackedRef.current = null
     parentExecutionIdRef.current = null
+  }, [clearExecution, setStatus, stopFollowing])
 
-    // Wipe the console log panel. Logs accumulate across runs so the user
-    // sees an incremental-dev history; Reset is the explicit "start fresh"
-    // gesture that throws it away.
-    useLogStore.getState().clearLogs()
+  // A canvas closed by another part of the page leaves no run here either (REQ-5.2.1.23).
+  useEffect(() => onCanvasClosed(dropRunState), [dropRunState])
+
+  const reset = useCallback((choices?: ResetChoices) => {
+    // Reset all state FIRST (synchronous) so UI updates immediately
+    dropRunState()
+
+    // Runs of the open canvas share one console, which only a reset with its lines picked, or the close, empties.
+    const options = useCanvasOptionsStore.getState()
+    if (!choices) forgetCanvas()
+    else {
+      options.setKept({ keepsFiles: !choices.files, keepsLines: !choices.consoleLogs })
+      if (choices.consoleLogs) {
+        useLogStore.getState().clearLogs()
+        options.setClearedConsole(null)
+      }
+    }
 
     // Clear the backend session so session recovery cannot restore this run.
     // The local wipe is the user's explicit gesture and stands either way, so a
     // failure is reported rather than gating it.
-    clearWorkbenchSession(toast.error).catch(alreadyReported)
-  }, [clearExecution, toast, stopFollowing])
+    clearWorkbenchSession(toast.error, choices).catch(alreadyReported)
+  }, [dropRunState, toast])
 
   // ===========================================================================
   // Session Recovery on Mount

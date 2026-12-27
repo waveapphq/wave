@@ -8,11 +8,12 @@
  * REQ-3.3.2.6: OpenSearch query editor
  */
 
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useCallback, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Check, CircleAlert, Database, Loader2, RefreshCw, Square } from 'lucide-react'
 
 import { Button, type ButtonProps } from '@/components/ui/button'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
+import { useOverflow } from '@/hooks/use-overflow'
 import { pluralize } from '@/lib/pluralize'
 import { cn } from '@/lib/utils'
 import { CatalogPopover, type CatalogItem, type CatalogPopoverNouns } from './catalog-popover'
@@ -122,14 +123,7 @@ type LabelRef = (node: HTMLSpanElement | null) => void
 /** Whether the label is cut short; the tooltip then carries it whole. */
 function useLabelClipped(label: string): [LabelRef, boolean] {
   const [node, setNode] = useState<HTMLSpanElement | null>(null)
-  const [clipped, setClipped] = useState(false)
-  useLayoutEffect(() => {
-    if (!node) return
-    const observer = new ResizeObserver(() => setClipped(node.scrollWidth > node.clientWidth))
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [node, label])
-  return [setNode, clipped]
+  return [setNode, useOverflow(node, label)]
 }
 
 /** The label is the button's own child, so nothing between them keeps it from shrinking. */

@@ -40,6 +40,7 @@ from wavecore.connectivity.sql._split import CODE, OTHER, lex, session_state_wor
 from wavecore.connectivity.sql.dialects import Handle, dialect, oracle
 from wavecore.plugins._file_ops import refuse_wave_scheme
 from wavecore.plugins._held_run import Live, Stopped, held
+from wavecore.plugins._tls_material import is_pem
 
 # The bundle worker names the remote host before it dispatches a SQL block.
 REMOTE_HOST: str | None = None
@@ -93,6 +94,12 @@ def _text(params: dict[str, Any], name: str) -> str:
     return "" if value is None else str(value).strip()
 
 
+def _tls_file(params: dict[str, Any], name: str) -> str | None:
+    """A TLS row's path trimmed; PEM text stays as written, its last line end included."""
+    value = str(params.get(name) or "")
+    return value if is_pem(value) else value.strip() or None
+
+
 def database_type_of(params: dict[str, Any]) -> str:
     """The block's database type; a blank row is PostgreSQL (SQL-8)."""
     return str(params.get("database_type") or "postgresql")
@@ -142,9 +149,9 @@ class _Block:
             "file_read_only": params.get("file_read_only") is True,
             "tls": network and _flag(params, "tls", self.module.TLS_DEFAULT),
             "verify_ssl": _flag(params, "verify_ssl", True),
-            "ca_cert": _text(params, "ca_cert") or None,
-            "client_cert": _text(params, "client_cert") or None,
-            "client_key": _text(params, "client_key") or None,
+            "ca_cert": _tls_file(params, "ca_cert"),
+            "client_cert": _tls_file(params, "client_cert"),
+            "client_key": _tls_file(params, "client_key"),
             "driver_options": options,
             "server_name": _text(params, "server_name") or host,
         }

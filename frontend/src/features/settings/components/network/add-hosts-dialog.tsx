@@ -515,7 +515,7 @@ function AddHostsSession({ open, onOpenChange, stagedHosts, onAdd }: Readonly<Ad
             onDetect={detect.run}
           />
         ) : (
-          <div className="relative h-44 overflow-hidden rounded-md border">
+          <div className="relative h-44 overflow-hidden rounded-md border has-[.cm-focused]:ring-1 has-[.cm-focused]:ring-ring">
             <FillCodeMirror
               value={paste.text}
               onChange={paste.setText}

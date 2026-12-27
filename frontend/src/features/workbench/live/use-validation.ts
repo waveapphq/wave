@@ -281,7 +281,16 @@ export function useValidation(
         const nodeId = segments[i]?.nodeId
         if (nodeId) pathSegments.push({ nodeId })
       }
-      drillToPath(pathSegments, targetIsSegment ? undefined : error.node_id)
+      const leaf = targetIsSegment ? undefined : error.node_id
+      const store = useWorkflowStore.getState()
+      if (store.functionViewMode) {
+        // The library Function's own body stays open; its trail starts inside it.
+        store.popDrillTo(1)
+        for (const { nodeId } of pathSegments) store.pushDrill(nodeId)
+        if (leaf) store.setSelectedNodes([leaf])
+        return
+      }
+      drillToPath(pathSegments, leaf)
     },
     [],
   )

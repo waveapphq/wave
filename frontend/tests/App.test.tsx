@@ -3,9 +3,11 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import App from '../src/app/App'
 import '@/features/dashboard/container/container'
+import * as admin from '@/features/settings/api/admin'
 import { fetchMaskingSettings } from '@/features/settings/api/admin'
 import { fetchHostKeyPolicy } from '@/features/settings/api/ssh-hosts'
 import { useSshHostPolicyStore } from '@/stores/ssh-host-policy-store'
+import { startWorkbenchDefaultsHydration, useWorkbenchDefaultsStore } from '@/stores/workbench-defaults-store'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
 import { _resetConnectionMonitor, reportSuccess, useConnectionMonitor } from '@/services/connection-monitor'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
@@ -20,6 +22,11 @@ vi.mock('@/features/settings/api/admin', async (importOriginal) => ({
     shared_variables: false,
   }),
   setMaskingSettings: vi.fn(),
+  fetchLogLevel: vi.fn(async () => ({ level: 'INFO', run_level: 'INFO' })),
+  fetchWorkbenchDefaults: vi.fn(async () => ({
+    runtime_options: { reset_state_on_run: false, pause_on_errors: false, pause_on_first_block: false },
+    console: { timestamps: true, level: true, source: true, system_logs: true, text_size: 12 },
+  })),
 }))
 
 // The dashboard is the start page; its read stays pending so no real fetch fires.
@@ -43,6 +50,12 @@ vi.mock('@/stores/ssh-host-policy-store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/stores/ssh-host-policy-store')>()),
   startSshHostPolicyHydration: sshHostPolicy.startSshHostPolicyHydration,
 }))
+
+// The real start runs, so its read goes through the mocked settings API; a test can make it report instead.
+vi.mock('@/stores/workbench-defaults-store', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/stores/workbench-defaults-store')>()
+  return { ...actual, startWorkbenchDefaultsHydration: vi.fn(actual.startWorkbenchDefaultsHydration) }
+})
 
 describe('App', () => {
   beforeEach(() => {
@@ -106,6 +119,14 @@ describe('App', () => {
     expect(fetchMaskingSettings).toHaveBeenCalled()
   })
 
+  it('reads the Workbench defaults and Run Log Level at startup', async () => {
+    render(<App />)
+
+    await waitFor(() => expect(fetchMaskingSettings).toHaveBeenCalled())
+    expect(admin.fetchLogLevel).toHaveBeenCalledTimes(1)
+    expect(admin.fetchWorkbenchDefaults).toHaveBeenCalledTimes(1)
+  })
+
   it('reports a host key policy hydrate failure in a toast with its reason', async () => {
     sshHostPolicy.startSshHostPolicyHydration.mockImplementationOnce((report) => {
       report('Host key policy store unreachable')
@@ -115,6 +136,27 @@ describe('App', () => {
 
     expect(await screen.findByText('Could Not Load Host Key Policy')).toBeInTheDocument()
     expect(screen.getByText('Host key policy store unreachable')).toBeInTheDocument()
+  })
+
+  it('reports a failed read of the Workbench defaults in a toast with its reason', async () => {
+    vi.mocked(admin.fetchWorkbenchDefaults).mockRejectedValueOnce(new Error('Config file unreadable'))
+
+    render(<App />)
+
+    expect(await screen.findByText('Could Not Load Workbench Defaults')).toBeInTheDocument()
+    expect(screen.getByText('Config file unreadable')).toBeInTheDocument()
+    useWorkbenchDefaultsStore.setState({ loadError: undefined, hydrated: false })
+  })
+
+  it('shows the reason the Workbench defaults hydration reports', async () => {
+    vi.mocked(startWorkbenchDefaultsHydration).mockImplementationOnce((report) => {
+      report('Workbench defaults store unreachable')
+    })
+
+    render(<App />)
+
+    const title = await screen.findByText('Could Not Load Workbench Defaults')
+    expect(title.closest('[role="alert"]')).toHaveTextContent('Workbench defaults store unreachable')
   })
 
   it('shows no host key policy toast while the hydration reports nothing', async () => {

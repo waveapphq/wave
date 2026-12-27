@@ -304,6 +304,24 @@ describe('ProfileFormModal', () => {
       expect(view.props.onClose).not.toHaveBeenCalled()
       expect(screen.getByRole('textbox', { name: /description/i })).toHaveValue('Reporting replica')
     })
+
+    it.each([
+      ['Create Profile', { mode: 'create' as const }],
+      ['Edit Profile', { mode: 'edit' as const, profile: mockProfile }],
+    ])('keeps %s open with the typed values when the page outside it is clicked', async (title, props) => {
+      const user = userEvent.setup()
+      const view = renderProfileFormModal(props)
+      const description = screen.getByRole('textbox', { name: /description/i })
+      await user.clear(description)
+      await user.type(description, 'Reporting replica')
+
+      await user.click(screen.getByTestId('dialog-overlay'))
+
+      expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).not.toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: title })).toBeInTheDocument()
+      expect(view.props.onClose).not.toHaveBeenCalled()
+      expect(screen.getByRole('textbox', { name: /description/i })).toHaveValue('Reporting replica')
+    })
   })
 
   describe('Metadata Section - Name/Description Side-by-Side (PROFILE-28)', () => {

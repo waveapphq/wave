@@ -81,6 +81,7 @@ const KNOWN_ROUTES = [
   /^\/executions\/[^/]+\/live$/,
   /^\/executions\/history\/[^/]+$/,
   /^\/settings(\/(general|environments|variables|network|mcp|server|backup|about))?$/,
+  /^\/settings\/general\/(logging|workbench|time-zone|secret-masking)$/,
   /^\/settings\/network\/(ssh-hosts|certificates|proxy)$/,
   /^\/settings\/network\/proxy\/(setup|blocks)$/,
   /^\/workbench$/,

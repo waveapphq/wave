@@ -4,9 +4,9 @@ import { randomUUID } from 'node:crypto'
 import fs from 'fs'
 import path from 'path'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
-import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { validateTest } from '../../../helpers/fn-seed'
-import { pollFor } from '../../../helpers/poll'
+import { clearSettledWorkbenchSession, runTrackedTest } from '../../../helpers/k8s-run'
 
 const GENERATION_TIMEOUT_MS = 30_000
 
@@ -18,16 +18,6 @@ function loadFixture(): Record<string, any> {
   return JSON.parse(raw)
 }
 
-async function getEnvironmentId(request: APIRequestContext): Promise<string> {
-  const response = await request.get(`${BACKEND_URL}/environments/`)
-  expect(response.ok()).toBeTruthy()
-  const body = await response.json()
-  const envs = Array.isArray(body) ? body : (body.data ?? [])
-  const env = envs.find((e: Record<string, unknown>) => e.name === E2E_ENV_NAME)
-  expect(env, `E2E environment "${E2E_ENV_NAME}" not found`).toBeTruthy()
-  return env.id as string
-}
-
 async function importFixture(request: APIRequestContext): Promise<{ id: string; name: string }> {
   const fixture = loadFixture()
   const name = `${fixture.name as string} ${Date.now()}-${randomUUID().slice(0, 5)}`
@@ -37,41 +27,6 @@ async function importFixture(request: APIRequestContext): Promise<{ id: string; 
   const body = await response.json()
   const data = (body.data ?? body) as Record<string, unknown>
   return { id: data.id as string, name }
-}
-
-async function startTrackedExecution(
-  request: APIRequestContext,
-  testId: string,
-  environmentId: string,
-): Promise<string> {
-  const response = await request.post(`${BACKEND_URL}/executions`, {
-    data: { type: 'test', id: testId, environment_id: environmentId },
-  })
-  expect(
-    response.ok(),
-    `POST /executions failed: ${response.status()} ${await response.text()}`,
-  ).toBeTruthy()
-  const body = await response.json()
-  const data = (body.data ?? body) as Record<string, unknown>
-  return data.id as string
-}
-
-async function pollUntilTerminal(
-  request: APIRequestContext,
-  executionId: string,
-  timeoutMs = 30_000,
-): Promise<string> {
-  return pollFor(async () => {
-    const response = await request.get(`${BACKEND_URL}/executions/${executionId}`)
-    expect(response.ok()).toBeTruthy()
-    const body = await response.json()
-    const data = (body.data ?? body) as Record<string, unknown>
-    const status = data.status as string
-    if (status === 'passed' || status === 'failed' || status === 'stopped') {
-      return status
-    }
-    return undefined
-  }, { timeout: timeoutMs, intervals: [200], message: `Execution ${executionId} did not reach terminal state within ${timeoutMs}ms` })
 }
 
 async function gotoReportsListRow(page: Page, testName: string) {
@@ -90,14 +45,14 @@ test.describe('V-REPORT-02: In-app report viewer', () => {
     test.setTimeout(120_000)
 
     await ensureEnvironment(request)
-    const environmentId = await getEnvironmentId(request)
     const { id: testId, name: testName } = await importFixture(request)
 
     const validation = await validateTest(request, testId, 'run')
     expect(validation.errors, 'fixture must pass validation with zero errors').toHaveLength(0)
 
-    const executionId = await startTrackedExecution(request, testId, environmentId)
-    const finalStatus = await pollUntilTerminal(request, executionId)
+    // Another spec's run may still be going, and a second one is refused until it ends.
+    await clearSettledWorkbenchSession(request)
+    const { executionId, verdict: finalStatus } = await runTrackedTest(request, testId, 60_000)
     expect(finalStatus, 'seeded execution must pass').toBe('passed')
 
     await test.step('1. Reports list shows the finished execution as "Not generated"', async () => {
@@ -184,42 +139,55 @@ test.describe('V-REPORT-02: In-app report viewer', () => {
       await expect(errorCard).toContainText('ERROR')
     })
 
-    await test.step('4. Logs level filter: INFO default hides DEBUG; DEBUG shows it; count updates', async () => {
+    await test.step('4. Logs level filter: INFO shows every written line, WARN hides the INFO ones; count updates', async () => {
       const logs = page.getByTestId('report-logs')
+      const count = page.getByTestId('report-logs-count')
       await expect(
         page.getByTestId('report-logs-level'),
         'Level dropdown defaults to INFO',
       ).toContainText('INFO')
-      await expect(
-        logs.getByText('Viewer debug diagnostics'),
-        'DEBUG entry is filtered out at INFO',
-      ).toHaveCount(0)
-
-      const countText = await page.getByTestId('report-logs-count').textContent()
-      const match = /^(\d+) of (\d+) entries$/.exec(countText?.trim() ?? '')
-      expect(match, `count reads "N of M entries", got "${countText}"`).toBeTruthy()
-      const [, visibleAtInfo, total] = match as RegExpExecArray
-      expect(
-        Number(visibleAtInfo),
-        'INFO threshold must hide at least the DEBUG entry',
-      ).toBeLessThan(Number(total))
+      await expect(count, 'the run wrote from INFO on, so INFO shows all of it').toHaveText(
+        /^(\d+) of \1 entries$/,
+      )
+      await expect(logs.getByText('Viewer debug diagnostics'), 'no DEBUG line was written').toHaveCount(0)
+      const total = Number(/^(\d+) of/.exec((await count.textContent())!.trim())![1])
 
       await page.getByTestId('report-logs-level').click()
-      await page.getByRole('option', { name: 'DEBUG' }).click()
+      await page.getByRole('option', { name: 'WARN' }).click()
+      await expect(count).not.toHaveText(`${total} of ${total} entries`)
+      const shown = Number(new RegExp(`^(\\d+) of ${total} entries$`).exec((await count.textContent())!.trim())![1])
+      expect(shown, 'WARN keeps the ERROR line').toBeGreaterThan(0)
+      expect(shown, 'WARN hides the INFO lines').toBeLessThan(total)
 
-      await expect(
-        page.getByTestId('report-logs-count'),
-        'At DEBUG every entry is visible and the live count tracks it',
-      ).toHaveText(`${total} of ${total} entries`)
+      await page.getByTestId('report-logs-level').click()
+      await page.getByRole('option', { name: 'INFO' }).click()
+      await expect(count).toHaveText(`${total} of ${total} entries`)
+    })
 
-      // The virtualized list auto-scrolls to the tail; scroll back up so
-      // the early DEBUG entry is rendered before asserting on it.
-      await logs.hover()
-      await page.mouse.wheel(0, -5000)
-      await expect(
-        logs.getByText('Viewer debug diagnostics').first(),
-        'DEBUG entry visible after switching the threshold to DEBUG',
-      ).toBeVisible()
+    await test.step('4b. The Logs panel is today\'s: Level and Columns, no download, no Show, no right-click menu', async () => {
+      const logs = page.getByTestId('report-logs')
+      await expect(page.getByTestId('report-logs-columns')).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Download logs', exact: true })).toHaveCount(0)
+      await expect(page.getByRole('combobox', { name: 'Show', exact: true })).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Console settings', exact: true })).toHaveCount(0)
+      await logs.getByTestId('log-entry-message').first().click({ button: 'right' })
+      await expect(page.getByRole('menu')).toHaveCount(0)
+    })
+
+    await test.step('4c. A column hidden in the Logs panel stays hidden after a reload', async () => {
+      const logs = page.getByTestId('report-logs')
+      await expect(logs.locator('.log-timestamp').first()).toBeVisible()
+      await page.getByTestId('report-logs-columns').click()
+      const time = page.getByRole('menuitemcheckbox', { name: 'Time' })
+      await time.click()
+      await expect(time).toHaveAttribute('aria-checked', 'false')
+      await page.keyboard.press('Escape')
+      await expect(logs.locator('.log-timestamp')).toHaveCount(0)
+
+      await page.reload()
+      await expect(logs.getByTestId('log-entry-message').first()).toBeVisible({ timeout: GENERATION_TIMEOUT_MS })
+      await expect(logs.locator('.log-timestamp'), 'the column choice is remembered').toHaveCount(0)
+      await expect(logs.locator('.level-badge').first()).toBeVisible()
     })
 
     await test.step('5. Reports list row flips to "Generated" with the View action', async () => {

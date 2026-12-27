@@ -1,7 +1,8 @@
 /** V-PLUGIN-SHELL-PYTHON-SECRETS-FUNCTIONAL: Shell Script / Python marked-output canary (SHRUN-6, SHRUN-8, REQ-3.1.3.5). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { getLogTexts, setConsoleMinimumLevel } from '../../../helpers/log-reader'
+import { setLogLevel } from '../../../helpers/runtime-options'
 import {
   importValidateAndNavigate,
   getActiveSessionId,
@@ -53,6 +54,9 @@ test.describe('V-PLUGIN-SHELL-PYTHON-SECRETS-FUNCTIONAL', () => {
 
     // The leading Delay holds the run so the collector subscribes before any output flows.
     await selectEnvironment(page)
+    // The echoes are DEBUG lines; the console itself is read at INFO.
+    await setLogLevel(page, 'DEBUG')
+    await setConsoleMinimumLevel(page, 'INFO')
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 10_000 })

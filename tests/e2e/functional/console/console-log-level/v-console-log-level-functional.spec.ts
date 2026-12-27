@@ -4,6 +4,7 @@ import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { getLogTexts } from '../../../helpers/log-reader'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { setShow } from '../../../helpers/console-panel'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { randomUUID } from 'node:crypto'
 import fs from 'fs'
@@ -30,13 +31,8 @@ async function runCurrent(page: Page, nodeId: string) {
   await expect(page.locator('[data-testid="workflow-status"]')).toHaveAttribute('data-status', 'passed', { timeout: 20_000 })
 }
 
-async function setLogLevel(page: Page, level: 'INFO' | 'WARN') {
-  await page.locator('[aria-label="Minimum log level"]').click()
-  await page.getByRole('option', { name: level, exact: true }).click()
-}
-
 test.describe('Console log-level accumulation (H)', () => {
-  test('changing the log level filters, never wipes, accumulated entries', async ({ page }) => {
+  test('changing Show filters, never wipes, accumulated entries', async ({ page }) => {
     const fixture = loadFixture()
 
     await page.request.delete(`http://localhost:${BACKEND_PORT}/workbench/session/`).catch(() => {})
@@ -66,7 +62,7 @@ test.describe('Console log-level accumulation (H)', () => {
     })
 
     await test.step('WARN: only the WARN marker shows, INFO markers filtered out (not wiped)', async () => {
-      await setLogLevel(page, 'WARN')
+      await setShow(page, 'WARN')
       await expect
         .poll(async () => (await getLogTexts(page)).some((t) => t.includes(A)), { timeout: 5_000 })
         .toBe(false)
@@ -77,7 +73,7 @@ test.describe('Console log-level accumulation (H)', () => {
     })
 
     await test.step('back to INFO: every earlier run reappears (entries were kept)', async () => {
-      await setLogLevel(page, 'INFO')
+      await setShow(page, 'INFO')
       await expect
         .poll(async () => (await getLogTexts(page)).some((t) => t.includes(A)), { timeout: 5_000 })
         .toBe(true)

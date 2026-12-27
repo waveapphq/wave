@@ -261,6 +261,7 @@ export function ExecutionDetailPage() {
             consoleContent={
               <ExecutionConsole
                 executionId={execution.id}
+                name={execution.name}
                 testId="execution-console"
                 collapsed={consoleCollapsed}
                 onCollapsedChange={handleConsoleCollapsedChange}

@@ -173,19 +173,15 @@ _TRUST_DESCRIPTIONS = {
         "Verify the server certificate: against CA Certificate when it is set, otherwise "
         "against the certificates WAVE trusts (Settings > Network > Certificates)"
     ),
-    "ca_cert": (
-        "CA certificate (file path, variable reference, or PEM string); a relative path "
-        "starts at the home folder of the account the block runs as. When set, it is the "
-        "only certificate this block trusts"
-    ),
-    "client_cert": (
-        "Client certificate for mutual TLS (file path, variable reference, or PEM string); "
-        "a relative path starts at the home folder of the account the block runs as"
-    ),
-    "client_key": (
-        "Private key for the client certificate (file path or PEM string); a relative path "
-        "starts at the home folder of the account the block runs as"
-    ),
+}
+
+
+# What the three TLS file rows say beside the forms of a file they take (REQ-4.5.16).
+RELATIVE_PATH = "a relative path starts at the home folder of the account the block runs as"
+TLS_FILE_ROWS = {
+    "ca_cert": ("CA certificate", RELATIVE_PATH, "it is the only certificate this block trusts"),
+    "client_cert": ("Client certificate for mutual TLS", RELATIVE_PATH),
+    "client_key": ("Private key for the client certificate", RELATIVE_PATH),
 }
 
 
@@ -334,6 +330,11 @@ class TestSqlParameters:
     def test_the_trust_rows_state_the_trust_rule(self, name: str, description: str) -> None:
         """REQ-4.5.16."""
         assert _parameters()[name]["description"] == description
+
+    @pytest.mark.parametrize("name", TLS_FILE_ROWS)
+    def test_the_tls_file_rows_state_what_they_hold(self, name: str) -> None:
+        description = _parameters()[name]["description"]
+        assert [part for part in TLS_FILE_ROWS[name] if part not in description] == []
 
     @pytest.mark.parametrize("name", PARAM_ORDER)
     def test_no_frontend_only_key(self, name: str) -> None:

@@ -15,6 +15,7 @@ import {
   type NumberType,
 } from '@/lib/number-rule'
 import { compareValueState, conditionListsOf } from './condition-checks'
+import { nestedItems } from '@/lib/nested-walk'
 import { literalNumber, numberBoundError, type BoundedParam } from '@/lib/number-bounds'
 
 export type ControlFindingCode =
@@ -111,6 +112,29 @@ function literalFindings(row: LiteralAssertion, at: string, inFilter: boolean): 
   return compared === null ? found : [...found, compared]
 }
 
+/** One item of a condition list with its place and the join finding it carries, if any. */
+interface PlacedItem {
+  item: unknown
+  at: string
+  join: ControlFinding | null
+}
+
+/** The items of one list in order; only its first join break is reported. */
+function placedItems(items: readonly unknown[], place: string): PlacedItem[] {
+  let joinFound = false
+  return items.map((item, index) => {
+    const join = joinFound ? null : joinBreak(items, index, place)
+    joinFound ||= join !== null
+    return { item, at: `${place}.${index}`, join }
+  })
+}
+
+function groupItems(item: unknown): unknown[] | null {
+  if (!isRec(item) || item.type !== 'group') return null
+  return Array.isArray(item.items) ? item.items : []
+}
+
+/** The findings of one item itself, a group's own being that it is empty. */
 function itemFindings(item: unknown, at: string, inFilter: boolean): ControlFinding[] {
   if (!isRec(item)) return []
   if (item.type === 'literal') return literalFindings(item as unknown as LiteralAssertion, at, inFilter)
@@ -118,24 +142,16 @@ function itemFindings(item: unknown, at: string, inFilter: boolean): ControlFind
     if (item.expression === undefined || item.expression === null) return [missing(`${at}.expression`)]
     return isBlankText(item.expression) ? [empty(`${at}.expression`)] : []
   }
-  if (item.type !== 'group') return []
-  const items = Array.isArray(item.items) ? item.items : []
-  return items.length === 0 ? [empty(`${at}.items`)] : listFindings(items, `${at}.items`, inFilter)
+  return groupItems(item)?.length === 0 ? [empty(`${at}.items`)] : []
 }
 
-/** Every finding of one condition list in list order, with one join finding at its first break. */
+/** Every finding of one condition list and the groups inside it, in list order. */
 function listFindings(items: readonly unknown[], place: string, inFilter: boolean): ControlFinding[] {
-  const found: ControlFinding[] = []
-  let joinFound = false
-  items.forEach((item, index) => {
-    const join = joinFound ? null : joinBreak(items, index, place)
-    if (join !== null) {
-      found.push(join)
-      joinFound = true
-    }
-    found.push(...itemFindings(item, `${place}.${index}`, inFilter))
+  const inGroup = ({ item, at }: PlacedItem) => placedItems(groupItems(item) ?? [], `${at}.items`)
+  return [...nestedItems(placedItems(items, place), inGroup)].flatMap(({ item, at, join }) => {
+    const own = itemFindings(item, at, inFilter)
+    return join === null ? own : [join, ...own]
   })
-  return found
 }
 
 // --- Branches ---

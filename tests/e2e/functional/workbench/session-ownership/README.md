@@ -22,8 +22,8 @@ the others mirror read-only.
 ## Specs
 
 - `v-sess-mirror-functional.spec.ts` - live canvas + variable mirroring, the
-  read-only lock (canvas `data-readonly`, environment selector, debug gear,
-  Run, Debug, Variable Manager create + row mutation), the holder liveness
+  read-only lock (canvas `data-readonly`, environment selector, Runtime
+  Options, Run, Debug, Variable Manager create + row mutation), the holder liveness
   signal and the "N watching" pill, and the assistant-held See connection
   deep-link.
 - `v-sess-takeover-functional.spec.ts` - request / approve / deny, force

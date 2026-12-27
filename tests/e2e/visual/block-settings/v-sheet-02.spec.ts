@@ -48,12 +48,14 @@ test.describe('V-SHEET-02: library sheet on the DraggableSheet primitive', () =>
   }) => {
     // Seed a function so the library is non-empty (an empty library renders
     // EMPTY_COPY with no search input); S1 must not rely on cross-test pollution.
-    await publishLibraryFunction(request, {
-      name: `sheet02s1_${randomUUID().slice(0, 6)}`,
+    // The library loads its first page by name: the leading 0 keeps the card on it.
+    const fn = await publishLibraryFunction(request, {
+      name: `0sheet02s1_${randomUUID().slice(0, 6)}`,
     })
     await openWorkbench(page)
     await openLibraryFromPalette(page)
     const library = page.locator(LIBRARY)
+    const card = library.locator('[data-testid="library-card"]').filter({ hasText: fn.name })
 
     // The shared resize handle is part of the sheet shell.
     await expect(library.locator('[data-testid="dialog-resize-handle"]')).toBeAttached()
@@ -64,6 +66,9 @@ test.describe('V-SHEET-02: library sheet on the DraggableSheet primitive', () =>
     ).toBeVisible({ timeout: 10_000 })
     await expect(library.locator('[data-testid="functions-library-refresh-button"]')).toBeVisible()
     await expect(library.locator(HANDLE)).toBeVisible()
+
+    // The sheet is as high as its content, so its box holds only once the cards are in.
+    await expect(card).toBeVisible({ timeout: 10_000 })
 
     // Drag via the header handle (primitive-owned drag + clamping).
     const before = await library.boundingBox()
@@ -83,6 +88,7 @@ test.describe('V-SHEET-02: library sheet on the DraggableSheet primitive', () =>
     await library.locator('button[aria-label="Close"]').click()
     await expect(library).toHaveCount(0)
     await openLibraryFromPalette(page)
+    await expect(card).toBeVisible({ timeout: 10_000 })
     const reopened = await page.locator(LIBRARY).boundingBox()
     expect(Math.abs(reopened!.x - after!.x)).toBeLessThanOrEqual(2)
     expect(Math.abs(reopened!.y - after!.y)).toBeLessThanOrEqual(2)

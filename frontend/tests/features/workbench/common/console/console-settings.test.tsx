@@ -1,19 +1,9 @@
-/**
- * ConsoleSettings Component Tests - REQ-3.4.2.7
- *
- * Tests for the console settings popover that provides display options
- * for log entries (timestamps, level, source, truncation).
- *
- * Design Reference:
- * - Settings button (gear icon) opens display options popover
- * - Show Timestamps toggle (default: ON)
- * - Show Level toggle (default: ON)
- * - Show Source toggle (default: ON)
- * - Source column width is resizable via drag handle in console content
- */
+/** The console's Display Options menu (REQ-3.4.2.7). */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render as rtlRender, screen } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import userEvent from '@testing-library/user-event'
 
 // Display settings type
@@ -24,6 +14,13 @@ interface DisplaySettings {
   sourceWidth: number
   showSystemLogs: boolean
   fontSize: number
+}
+
+// Manage Defaults in the settings menu opens a page, so every render sits in a router.
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: MemoryRouter })
+
+function Path() {
+  return <output data-testid="path">{useLocation().pathname}</output>
 }
 
 describe('ConsoleSettings Component', () => {
@@ -107,7 +104,7 @@ describe('ConsoleSettings Component', () => {
   })
 
   describe('Popover Content', () => {
-    it('displays settings title', async () => {
+    it('is named after its menu', async () => {
       const { ConsoleSettings } = await import('../../../../../src/components/shared/console/console-settings')
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
 
@@ -120,7 +117,7 @@ describe('ConsoleSettings Component', () => {
 
       await user.click(screen.getByRole('button'))
 
-      expect(screen.getByText('Display Options')).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'Display Options' })).toBeInTheDocument()
     })
 
     it('displays all four setting toggles', async () => {
@@ -136,10 +133,13 @@ describe('ConsoleSettings Component', () => {
 
       await user.click(screen.getByRole('button'))
 
-      expect(screen.getByLabelText('Show Timestamps')).toBeInTheDocument()
-      expect(screen.getByLabelText('Show Level')).toBeInTheDocument()
-      expect(screen.getByLabelText('Show Source')).toBeInTheDocument()
-      // Source width is resizable via drag handle
+      expect(screen.getByLabelText('Timestamps')).toBeInTheDocument()
+      expect(screen.getByLabelText('Level')).toBeInTheDocument()
+      expect(screen.getByLabelText('Source')).toBeInTheDocument()
+      expect(screen.getByLabelText('System Logs')).toBeInTheDocument()
+      expect(screen.getByText('Columns')).toBeInTheDocument()
+      expect(screen.getByText('Lines')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Manage Defaults' })).toBeInTheDocument()
     })
 
     it('closes popover when clicking outside', async () => {
@@ -187,7 +187,7 @@ describe('ConsoleSettings Component', () => {
     })
   })
 
-  describe('Show Timestamps Toggle', () => {
+  describe('Timestamps Toggle', () => {
     it('reflects current setting state', async () => {
       const { ConsoleSettings } = await import('../../../../../src/components/shared/console/console-settings')
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
@@ -201,7 +201,7 @@ describe('ConsoleSettings Component', () => {
 
       await user.click(screen.getByRole('button'))
 
-      const toggle = screen.getByLabelText('Show Timestamps')
+      const toggle = screen.getByLabelText('Timestamps')
       expect(toggle).toHaveAttribute('data-state', 'checked')
     })
 
@@ -218,7 +218,7 @@ describe('ConsoleSettings Component', () => {
       )
 
       await user.click(screen.getByRole('button'))
-      await user.click(screen.getByLabelText('Show Timestamps'))
+      await user.click(screen.getByLabelText('Timestamps'))
 
       expect(onSettingsChange).toHaveBeenCalledWith({ showTimestamps: false })
     })
@@ -236,13 +236,13 @@ describe('ConsoleSettings Component', () => {
       )
 
       await user.click(screen.getByRole('button'))
-      await user.click(screen.getByLabelText('Show Timestamps'))
+      await user.click(screen.getByLabelText('Timestamps'))
 
       expect(onSettingsChange).toHaveBeenCalledWith({ showTimestamps: true })
     })
   })
 
-  describe('Show Level Toggle', () => {
+  describe('Level Toggle', () => {
     it('reflects current setting state', async () => {
       const { ConsoleSettings } = await import('../../../../../src/components/shared/console/console-settings')
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
@@ -256,7 +256,7 @@ describe('ConsoleSettings Component', () => {
 
       await user.click(screen.getByRole('button'))
 
-      const toggle = screen.getByLabelText('Show Level')
+      const toggle = screen.getByLabelText('Level')
       expect(toggle).toHaveAttribute('data-state', 'unchecked')
     })
 
@@ -273,13 +273,13 @@ describe('ConsoleSettings Component', () => {
       )
 
       await user.click(screen.getByRole('button'))
-      await user.click(screen.getByLabelText('Show Level'))
+      await user.click(screen.getByLabelText('Level'))
 
       expect(onSettingsChange).toHaveBeenCalledWith({ showLevel: false })
     })
   })
 
-  describe('Show Source Toggle', () => {
+  describe('Source Toggle', () => {
     it('reflects current setting state', async () => {
       const { ConsoleSettings } = await import('../../../../../src/components/shared/console/console-settings')
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
@@ -293,7 +293,7 @@ describe('ConsoleSettings Component', () => {
 
       await user.click(screen.getByRole('button'))
 
-      const toggle = screen.getByLabelText('Show Source')
+      const toggle = screen.getByLabelText('Source')
       expect(toggle).toHaveAttribute('data-state', 'checked')
     })
 
@@ -310,13 +310,13 @@ describe('ConsoleSettings Component', () => {
       )
 
       await user.click(screen.getByRole('button'))
-      await user.click(screen.getByLabelText('Show Source'))
+      await user.click(screen.getByLabelText('Source'))
 
       expect(onSettingsChange).toHaveBeenCalledWith({ showSource: false })
     })
   })
 
-  describe('Show System Logs Toggle', () => {
+  describe('System Logs Toggle', () => {
     it('reflects current setting state', async () => {
       const { ConsoleSettings } = await import('../../../../../src/components/shared/console/console-settings')
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
@@ -330,7 +330,7 @@ describe('ConsoleSettings Component', () => {
 
       await user.click(screen.getByRole('button'))
 
-      const toggle = screen.getByLabelText('Show System Logs')
+      const toggle = screen.getByLabelText('System Logs')
       expect(toggle).toHaveAttribute('data-state', 'checked')
     })
 
@@ -347,7 +347,7 @@ describe('ConsoleSettings Component', () => {
       )
 
       await user.click(screen.getByRole('button'))
-      await user.click(screen.getByLabelText('Show System Logs'))
+      await user.click(screen.getByLabelText('System Logs'))
 
       expect(onSettingsChange).toHaveBeenCalledWith({ showSystemLogs: false })
     })
@@ -365,7 +365,7 @@ describe('ConsoleSettings Component', () => {
       )
 
       await user.click(screen.getByRole('button'))
-      await user.click(screen.getByLabelText('Show System Logs'))
+      await user.click(screen.getByLabelText('System Logs'))
 
       expect(onSettingsChange).toHaveBeenCalledWith({ showSystemLogs: true })
     })
@@ -402,7 +402,7 @@ describe('ConsoleSettings Component', () => {
 
       await user.click(screen.getByRole('button'))
 
-      const toggle = screen.getByLabelText('Show Timestamps')
+      const toggle = screen.getByLabelText('Timestamps')
       toggle.focus()
       await user.keyboard(' ') // Space to toggle
 
@@ -500,7 +500,7 @@ describe('ConsoleSettings Component', () => {
       await user.click(screen.getByRole('button', { name: /settings/i }))
 
       expect(screen.getByText('Text Size')).toBeInTheDocument()
-      expect(screen.getByTestId('font-size-display')).toHaveTextContent('12')
+      expect(screen.getByText('12')).toBeInTheDocument()
     })
 
     it('increases font size when plus button clicked', async () => {
@@ -586,31 +586,11 @@ describe('ConsoleSettings Component', () => {
 
       await user.click(screen.getByRole('button', { name: /settings/i }))
 
-      expect(screen.getByTestId('font-size-display')).toHaveTextContent('14')
+      expect(screen.getByText('14')).toBeInTheDocument()
     })
   })
 
   describe('Styling', () => {
-    it('applies consistent spacing to toggle rows', async () => {
-      const { ConsoleSettings } = await import('../../../../../src/components/shared/console/console-settings')
-      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-
-      render(
-        <ConsoleSettings
-          settings={defaultSettings}
-          onSettingsChange={vi.fn()}
-        />
-      )
-
-      await user.click(screen.getByRole('button'))
-
-      // All toggle rows should have consistent styling
-      const labels = screen.getAllByText(/Show/)
-      labels.forEach((label) => {
-        expect(label.parentElement).toHaveClass('settings-row')
-      })
-    })
-
     it('labels are properly aligned with switches', async () => {
       const { ConsoleSettings } = await import('../../../../../src/components/shared/console/console-settings')
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
@@ -630,5 +610,38 @@ describe('ConsoleSettings Component', () => {
         expect(row).toHaveClass('flex', 'justify-between', 'items-center')
       })
     })
+  })
+
+  it('closes the menu and opens the Workbench settings page by Manage Defaults', async () => {
+    const { ConsoleSettings } = await import('../../../../../src/components/shared/console/console-settings')
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+
+    render(
+      <>
+        <ConsoleSettings settings={defaultSettings} onSettingsChange={vi.fn()} />
+        <Path />
+      </>
+    )
+    await user.click(screen.getByRole('button', { name: 'Console settings' }))
+    expect(screen.getByRole('dialog', { name: 'Display Options' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Manage Defaults' }))
+
+    expect(screen.queryByRole('dialog', { name: 'Display Options' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('path')).toHaveTextContent('/settings/general/workbench')
+  })
+
+  it('restores the defaults, offered only when an option differs from them', async () => {
+    const { ConsoleSettings } = await import('../../../../../src/components/shared/console/console-settings')
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const onRestoreDefaults = vi.fn()
+    const props = { settings: { ...defaultSettings, fontSize: 14 }, onSettingsChange: vi.fn(), onRestoreDefaults }
+
+    const { rerender } = render(<ConsoleSettings {...props} changed />)
+    await user.click(screen.getByRole('button', { name: 'Console settings' }))
+    await user.click(screen.getByRole('button', { name: 'Restore Defaults' }))
+    expect(onRestoreDefaults).toHaveBeenCalledTimes(1)
+
+    rerender(<ConsoleSettings {...props} changed={false} />)
+    expect(screen.queryByRole('button', { name: 'Restore Defaults' })).not.toBeInTheDocument()
   })
 })

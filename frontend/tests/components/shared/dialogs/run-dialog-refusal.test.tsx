@@ -1,6 +1,6 @@
 /** A start that fails from the Suite and Regression Run dialogs shows on the row of their buttons (REQ-5.2.7.10). */
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -8,6 +8,9 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 vi.mock('@/features/executions/api/executions', () => ({ startExecution: vi.fn() }))
 vi.mock('@/features/suites/api/crud', () => ({ fetchSuiteTests: vi.fn() }))
 vi.mock('@/features/regressions/api/crud', () => ({ fetchRegressionSuitesWithTests: vi.fn() }))
+vi.mock('@/features/workbench/api/workbench', () => ({
+  workbenchApi: { listSessionArtifacts: vi.fn(async () => ({ items: [] })) },
+}))
 
 import { startExecution } from '@/features/executions/api/executions'
 import { fetchSuiteTests } from '@/features/suites/api/crud'
@@ -17,6 +20,7 @@ import { SuiteRunDialogView } from '@/features/suites/components/suite-run-dialo
 import { useRegressionRunDialog } from '@/features/regressions/hooks/use-regression-run-dialog'
 import { RegressionRunDialogView } from '@/features/regressions/components/regression-run-dialog-view'
 import { ToastContainer, ToastProvider } from '@/components/ui/toast'
+import { moveSeparatorsAway } from '../../../utils/separator-box'
 
 const RUN_BUSY = 'Another run is in progress.'
 const ENVIRONMENTS = [
@@ -52,8 +56,12 @@ const footer = () => within(screen.getByTestId('run-dialog-footer'))
 const refusal = () => footer().queryByRole('alert')
 const runButton = () => footer().getByRole('button', { name: 'Run' })
 
+let separators: ReturnType<typeof moveSeparatorsAway>
+afterEach(() => separators.mockRestore())
+
 beforeEach(() => {
   vi.clearAllMocks()
+  separators = moveSeparatorsAway()
   vi.mocked(fetchSuiteTests).mockResolvedValue(TESTS as unknown as Awaited<ReturnType<typeof fetchSuiteTests>>)
   vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue([
     { id: 's1', name: 'Auth', tests: TESTS },

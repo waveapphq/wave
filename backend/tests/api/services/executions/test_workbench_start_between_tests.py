@@ -78,6 +78,7 @@ DEBUG = {"pause_on_first_block": False, "pause_on_errors": True}
 # What each way to start a run from the Workbench adds to the plain Run request.
 TEST_STARTS: dict[str, dict[str, Any]] = {
     "run": {},
+    "run-with-runtime-options": {"debug_options": DEBUG, "log_level": "DEBUG"},
     "debug": {"breakpoints": [], "debug_options": DEBUG},
     "run-current": {"single_node_id": "say"},
     "run-from-here": {"start_node_id": "say"},

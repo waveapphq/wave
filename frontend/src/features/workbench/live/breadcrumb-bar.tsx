@@ -61,7 +61,8 @@ export function LiveBreadcrumbBar({
       onBack={drillPath.length > rootDepth ? popOne : undefined}
       onReset={onReset}
       onOpenArtifacts={onOpenArtifacts}
-      onOpenTestData={onOpenTestData}
+      // A Function opened on its own has no test data (TDATA-3).
+      onOpenTestData={functionViewMode ? undefined : onOpenTestData}
       onNavigate={handleNavigate}
     />
   )

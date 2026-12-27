@@ -82,6 +82,7 @@ from wavecore.api.routes.variables.expression_routes import (
 )
 from wavecore.api.routes.variables.routes import router as variables_router
 from wavecore.api.routes.workbench import router as workbench_router
+from wavecore.api.routes.workbench_defaults import router as workbench_defaults_router
 
 # Configure unified logging format (REQ-3.7.2.5, REQ-3.7.2.6, REQ-5.2.3.5)
 from wavecore.core.logging.formatter import configure_unified_logging
@@ -251,6 +252,7 @@ app.include_router(reports_router)
 app.include_router(dashboard_router)
 app.include_router(admin_bulk_router)
 app.include_router(settings_router)
+app.include_router(workbench_defaults_router)
 app.include_router(admin_router)
 app.include_router(workbench_router)
 app.include_router(python_tools_router)
@@ -491,6 +493,11 @@ async def shutdown_event() -> None:
     from wavecore.api.services.workbench._common import _clear_sessions
 
     await _clear_sessions()
+
+    # Free the console lines still held and stop the tasks that send them
+    from wavecore.api.services import log_streaming_service
+
+    log_streaming_service.free_all()
 
     # Stop the liveness sweep tasks
     await _cancel_liveness_tasks()

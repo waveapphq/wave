@@ -332,7 +332,6 @@ test.describe('Report Generation E2E', () => {
 
       // Each level carries its level cell (REQ-3.7.2.6).
       for (const [level, message] of [
-        ['DEBUG', 'Report debug diagnostics'],
         ['INFO', 'Report run started'],
         ['WARN', 'Report warning threshold'],
         ['ERROR', 'Report simulated error'],
@@ -343,6 +342,12 @@ test.describe('Report Generation E2E', () => {
         await expect(row, `log row "${message}" must be present`).toBeVisible()
         await expect(row).toHaveAttribute('data-level', level)
       }
+
+      // The run wrote from INFO on, so a Log Block at DEBUG left no line.
+      await expect(page.locator('#rpt-logbody .rpt-row[data-level="DEBUG"]')).toHaveCount(0)
+      await expect(
+        logRows.filter({ has: page.locator('td.rpt-col-msg', { hasText: 'Report debug diagnostics' }) }),
+      ).toHaveCount(0)
 
       // Two loop iterations = two log entries, while the timeline keeps one row.
       await expect(
@@ -356,13 +361,11 @@ test.describe('Report Generation E2E', () => {
 
     // STEP 10: Level filter (REQ-3.7.2.8)
     await test.step('Level filter hides lower levels and updates the entry count', async () => {
-      const debugRow = page
-        .locator('#rpt-logbody .rpt-row[data-level="DEBUG"]')
-        .first()
-      await expect(debugRow).toBeVisible()
+      const infoRow = page.locator('#rpt-logbody .rpt-row[data-level="INFO"]').first()
+      await expect(infoRow).toBeVisible()
 
-      await page.locator('#rpt-level').selectOption('INFO')
-      await expect(debugRow).toBeHidden()
+      await page.locator('#rpt-level').selectOption('WARN')
+      await expect(infoRow).toBeHidden()
       await expectLogCountMatchesVisibleRows(page)
 
       await page.locator('#rpt-level').selectOption('ERROR')
@@ -378,7 +381,7 @@ test.describe('Report Generation E2E', () => {
       await expectLogCountMatchesVisibleRows(page)
 
       await page.locator('#rpt-level').selectOption('DEBUG')
-      await expect(debugRow).toBeVisible()
+      await expect(infoRow).toBeVisible()
       await expectLogCountMatchesVisibleRows(page)
     })
 

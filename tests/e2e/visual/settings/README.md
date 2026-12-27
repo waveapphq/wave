@@ -57,7 +57,7 @@ A clean database: the spec runs in the empty-DB project, after the global reset.
 - **Local only:** one row, Local, Description "-", Usage "0 profiles"; "Showing 1-1 of 1 environments"
 - **No empty state:** no "No environments yet" text and no "Create your first environment" button
 - **No match:** the search shows "No environments match your filters"
-- **Section nav:** seven sections plus the Network toggle; About opens
+- **Section nav:** six sections plus the General and Network toggles; About opens
 
 # V-ENV-LOCAL-01: the built-in Local Environment and Manage Environments
 

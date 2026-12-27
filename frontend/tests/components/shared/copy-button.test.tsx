@@ -322,3 +322,61 @@ describe('CopyButton - a caller that owns the cue', () => {
     expect(button.querySelector('.lucide-copy')).toBeInTheDocument()
   })
 })
+
+describe('CopyButton - text built on the click', () => {
+  it('builds the text only when it is pressed, then says what was copied', async () => {
+    const build = vi.fn(() => 'two\nlines')
+    const props = { ariaLabel: 'Copy logs', value: build, copiedTooltip: 'Copied 2 lines', announcement: 'Copied 2 lines' }
+    render(<CopyButton {...(props as unknown as Parameters<typeof CopyButton>[0])} />)
+    expect(build).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy logs' }))
+    expect(build).toHaveBeenCalledTimes(1)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Copied 2 lines')
+  })
+})
+
+describe('CopyButton - a hint that holds a control', () => {
+  async function copyWithControl() {
+    render(
+      <CopyButton
+        value="line"
+        ariaLabel="Copy logs"
+        copiedTooltip={<button type="button">Download All</button>}
+        copiedTooltipLabel="Copied the last 10,000 of 12,000 lines. Download All"
+      />,
+    )
+    vi.useFakeTimers()
+    const button = screen.getByRole('button', { name: 'Copy logs' })
+    await clickCopy(button)
+    expect(button.querySelector('.lucide-check')).toBeInTheDocument()
+    return { button, control: screen.getByRole('button', { name: 'Download All' }) }
+  }
+
+  it('stays after the check is gone while the pointer is in it, and closes when the pointer leaves', async () => {
+    const { button, control } = await copyWithControl()
+    fireEvent.pointerEnter(control)
+    await act(async () => {
+      vi.advanceTimersByTime(COPY_RESET_MS)
+    })
+
+    expect(button.querySelector('.lucide-copy')).toBeInTheDocument()
+    expect(button.querySelector('.lucide-check')).not.toBeInTheDocument()
+    expect(control).toBeInTheDocument()
+
+    fireEvent.pointerLeave(control)
+    expect(control).not.toBeInTheDocument()
+  })
+
+  it('closes with the check at once on Escape and on no other key', async () => {
+    const { button, control } = await copyWithControl()
+
+    fireEvent.keyDown(document.body, { key: 'a' })
+    expect(button.querySelector('.lucide-check')).toBeInTheDocument()
+    expect(control).toBeInTheDocument()
+
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(button.querySelector('.lucide-copy')).toBeInTheDocument()
+    expect(button.querySelector('.lucide-check')).not.toBeInTheDocument()
+    expect(control).not.toBeInTheDocument()
+  })
+})

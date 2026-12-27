@@ -19,6 +19,7 @@ from wavecore.api.services.catalog_jobs import (
     pulled_rows,
     sockets_of,
     start_job,
+    wave_folders,
 )
 from wavecore.api.services.catalog_route import DIRECT, PullRoute, forwarded, route_for
 from wavecore.connectivity.opensearch._auth import authorization
@@ -27,6 +28,7 @@ from wavecore.connectivity.opensearch._fields import listed_fields, read_field_l
 from wavecore.connectivity.opensearch._rest import Client, _shutdown_socket
 from wavecore.connectivity.opensearch._url import ClusterUrl, parse_cluster_url
 from wavecore.core.number_rule import parse_number
+from wavecore.plugins._file_paths import has_plugin_scheme, with_tls_files
 from wavecore.plugins._held_run import Live
 from wavecore.plugins.opensearch import OpenSearchPlugin
 
@@ -73,7 +75,11 @@ def start(
         _shutdown_socket,
         lambda: OpenSearchFailure(timeout_message(READ_BOUND), TIMEOUT),
     )
-    key = connection_key({**rows, "route": route.key})
+    by_test = any(has_plugin_scheme(str(rows[row])) for row in _TRUST_FILES)
+    folders = wave_folders(test_id)
+    keyed = {**rows, "route": route.key}
+    key = connection_key({**keyed, "folders": folders} if by_test else keyed)
+    rows = with_tls_files(rows, *folders)
     return start_job(key, lambda job: _pull(job, rows, route), _cancel_read, live, refresh)
 
 

@@ -29,6 +29,8 @@ vi.mock('@/lib/api', () => ({
 
 import { apiClient } from '@/lib/api'
 
+import * as executionsApi from '@/features/executions/api/executions'
+
 import {
   fetchExecutions,
   fetchExecution,
@@ -827,6 +829,26 @@ describe('Executions API', () => {
 
       const body = vi.mocked(apiClient.post).mock.calls.at(-1)?.[1] as Record<string, unknown>
       expect(body).not.toHaveProperty('selected_tests')
+    })
+  })
+})
+
+describe('execution log read (REQ-3.4.2.7)', () => {
+  it('asks for the filtered lines and gets the counts of every line', async () => {
+    const page = { entries: [], prev_cursor: null, lowest_level: 'INFO', all: 4207, visible: 38, errors: 2 }
+    vi.mocked(apiClient.get).mockResolvedValue({ data: page, meta: { requestId: 'r' }, status: 200 })
+    expect(executionsApi).toHaveProperty('getExecutionLogs')
+    const query = { level: 'WARN', errorsOnly: false, systemLogs: false, from: 3, before: 'c-9', limit: 1000 } as const
+    await expect(executionsApi.getExecutionLogs('exec-1', query)).resolves.toEqual(page)
+    const url = new URL(vi.mocked(apiClient.get).mock.lastCall![0], 'http://wave')
+    expect(url.pathname).toBe('/executions/exec-1/logs')
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      level: 'WARN',
+      errors_only: 'false',
+      system_logs: 'false',
+      from: '3',
+      before: 'c-9',
+      limit: '1000',
     })
   })
 })

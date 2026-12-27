@@ -9,13 +9,12 @@
  * Pass Criteria:
  * 1. Toolbar height is 44px
  * 2. Left group: Close (×), Save, Undo, Redo buttons with 8px gap
- * 3. Right group: Environment selector, Debug options gear, Debug button, Run button
+ * 3. Right group: Environment selector, Debug button, Runtime Options, Run button
  * 4. Close button hidden when in draft state (nothing to close)
  * 5. Environment selector shows placeholder text when unselected
  * 6. Run/Debug buttons use split button pattern (primary + dropdown)
  * 7. Button states: Save/Undo/Redo disabled (no changes/history), Run/Debug enabled with no env selected (opens the env popup)
- * 8. Debug options popover contains pause checkboxes
- * 9. Right group buttons in correct order: Env → Gear → Debug → Run
+ * 8, 9. Runtime Options opens its menu with the three options; right group buttons in correct order: Env → Debug → Runtime Options → Run
  */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
@@ -88,7 +87,7 @@ test.describe('V-CANVAS-01b: Canvas Toolbar', () => {
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
-    // 3. Right group: Environment selector, Debug options gear, Debug button, Run button
+    // 3. Right group: Environment selector, Debug button, Runtime Options, Run button
     const rightGroup = page.locator('[data-testid="toolbar-right-group"]')
     await expect(rightGroup, 'Right button group should be visible').toBeVisible()
 
@@ -96,9 +95,8 @@ test.describe('V-CANVAS-01b: Canvas Toolbar', () => {
     const envSelector = rightGroup.locator('[data-testid="environment-selector"]')
     await expect(envSelector, 'Environment selector should be visible').toBeVisible()
 
-    // Debug options gear
-    const debugGear = rightGroup.locator('[data-testid="debug-options-gear"]')
-    await expect(debugGear, 'Debug options gear should be visible').toBeVisible()
+    const options = rightGroup.getByRole('button', { name: 'Runtime Options', exact: true })
+    await expect(options, 'Runtime Options should be visible').toBeVisible()
 
     // Debug button
     const debugButton = rightGroup.locator('[data-testid="debug-button"]')
@@ -201,9 +199,9 @@ test.describe('V-CANVAS-01b: Canvas Toolbar', () => {
     const envSelector = page.locator('[data-testid="environment-selector"]')
     await expect(envSelector, 'Environment selector should be enabled').toBeEnabled()
 
-    // Debug gear ENABLED - can configure debug options
-    const debugGear = page.locator('[data-testid="debug-options-gear"]')
-    await expect(debugGear, 'Debug gear should be enabled').toBeEnabled()
+    // Runtime Options ENABLED - the options can be set before the first run
+    const options = page.getByRole('button', { name: 'Runtime Options', exact: true })
+    await expect(options, 'Runtime Options should be enabled').toBeEnabled()
 
     // Debug button ENABLED - shows env dialog if no environment selected (V-CANVAS-14)
     const debugButton = page.locator('[data-testid="debug-button"]')
@@ -214,36 +212,20 @@ test.describe('V-CANVAS-01b: Canvas Toolbar', () => {
     await expect(runButton, 'Run button should be enabled (shows env dialog if no env)').toBeEnabled()
   })
 
-  test('V-CANVAS-01b-S7: debug options popover opens on gear click', async ({
+  test('V-CANVAS-01b-S7: Runtime Options opens its menu', async ({
     page,
   }) => {
     await page.goto('/tests/new')
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
-    // Click debug options gear (per DEBUG-1 to DEBUG-8)
-    const debugGear = page.locator('[data-testid="debug-options-gear"]')
-    await debugGear.click()
+    await page.getByRole('button', { name: 'Runtime Options', exact: true }).click()
+    const menu = page.getByRole('dialog', { name: 'Runtime Options', exact: true })
+    await expect(menu, 'a click on the button opens the menu').toBeVisible()
 
-    // Debug options popover should appear
-    const debugPopover = page.locator('[data-testid="debug-options-popover"]')
-    await expect(
-      debugPopover,
-      'Debug options popover should be visible after clicking gear'
-    ).toBeVisible()
-
-    // Popover should contain checkboxes for debug options
-    const pauseOnFirstCheckbox = debugPopover.locator('[data-testid="pause-on-first-checkbox"]')
-    await expect(
-      pauseOnFirstCheckbox,
-      'Pause on first block checkbox should be visible'
-    ).toBeVisible()
-
-    const pauseOnErrorsCheckbox = debugPopover.locator('[data-testid="pause-on-errors-checkbox"]')
-    await expect(
-      pauseOnErrorsCheckbox,
-      'Pause on errors checkbox should be visible'
-    ).toBeVisible()
+    for (const name of ['Reset State on Run', 'Pause on Errors', 'Pause on First Block']) {
+      await expect(menu.getByRole('checkbox', { name, exact: true }), `${name} should be visible`).toBeVisible()
+    }
   })
 
   test('V-CANVAS-01b-S8: right group buttons in correct left-to-right order', async ({
@@ -253,36 +235,36 @@ test.describe('V-CANVAS-01b: Canvas Toolbar', () => {
     await waitForCanvasLoad(page)
     await waitForCanvasToolbar(page)
 
-    // 9. Right group buttons in correct order: Env → Gear → Debug → Run
+    // 9. Right group buttons in correct order: Env → Debug → Runtime Options → Run
     const envSelector = page.locator('[data-testid="environment-selector"]')
-    const debugGear = page.locator('[data-testid="debug-options-gear"]')
+    const options = page.getByRole('button', { name: 'Runtime Options', exact: true })
     const debugButton = page.locator('[data-testid="debug-button"]')
     const runButton = page.locator('[data-testid="run-button"]')
 
     const envBox = await envSelector.boundingBox()
-    const gearBox = await debugGear.boundingBox()
+    const optionsBox = await options.boundingBox()
     const debugBox = await debugButton.boundingBox()
     const runBox = await runButton.boundingBox()
 
     expect(envBox, 'Env selector should have bounding box').not.toBeNull()
-    expect(gearBox, 'Debug gear should have bounding box').not.toBeNull()
+    expect(optionsBox, 'Runtime Options should have bounding box').not.toBeNull()
     expect(debugBox, 'Debug button should have bounding box').not.toBeNull()
     expect(runBox, 'Run button should have bounding box').not.toBeNull()
 
-    // Verify left-to-right order: Env < Gear < Debug < Run
+    // Verify left-to-right order: Env < Debug < Runtime Options < Run
     expect(
       envBox!.x,
       'Environment selector should be leftmost in right group'
-    ).toBeLessThan(gearBox!.x)
-
-    expect(
-      gearBox!.x,
-      'Debug gear should be after environment selector'
     ).toBeLessThan(debugBox!.x)
 
     expect(
       debugBox!.x,
-      'Debug button should be after debug gear'
+      'Runtime Options should be after Debug'
+    ).toBeLessThan(optionsBox!.x)
+
+    expect(
+      optionsBox!.x,
+      'Run button should be after Runtime Options'
     ).toBeLessThan(runBox!.x)
   })
 })

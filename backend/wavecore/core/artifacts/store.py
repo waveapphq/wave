@@ -89,21 +89,20 @@ def _validate_compression(compression: str) -> None:
         )
 
 
-def _detect_circular_reference(data: Any, seen: set[int] | None = None) -> None:
-    if seen is None:
-        seen = set()
-    if id(data) in seen:
-        raise ValueError("Circular reference detected")
-    if isinstance(data, dict):
-        seen.add(id(data))
-        for value in data.values():
-            _detect_circular_reference(value, seen)
-        seen.remove(id(data))
-    elif isinstance(data, list):
-        seen.add(id(data))
-        for item in data:
-            _detect_circular_reference(item, seen)
-        seen.remove(id(data))
+def _detect_circular_reference(data: Any) -> None:
+    around: set[int] = set()
+    waiting: list[tuple[Any, bool]] = [(data, False)]
+    while waiting:
+        value, left = waiting.pop()
+        if left:
+            around.remove(id(value))
+        elif isinstance(value, dict | list):
+            if id(value) in around:
+                raise ValueError("Circular reference detected")
+            around.add(id(value))
+            waiting.append((value, True))
+            children = value.values() if isinstance(value, dict) else value
+            waiting.extend((child, False) for child in children)
 
 
 def _split_name(name: str, default_ext: str) -> tuple[Path, str, str]:

@@ -1,7 +1,7 @@
 """Stage-1 recipe validation against the live catalogs."""
 
 import re
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, NamedTuple
@@ -38,6 +38,7 @@ from wavecore.core.functions.declarations import (
     name_collisions,
     name_reason,
 )
+from wavecore.core.nested_walk import Below, visit_in_order
 from wavecore.core.number_rule import (
     MAX_FLOAT_SIG_DIGITS,
     MAX_INTEGER_DIGITS,
@@ -820,6 +821,9 @@ class _Validator:
 
     def _check_condition_list(self, conditions: Any, step_path: str) -> None:
         """One condition or a list of them (REQ-3.5.1.5)."""
+        visit_in_order(self._condition_list_step, conditions, step_path)
+
+    def _condition_list_step(self, conditions: Any, step_path: str) -> Iterator[Below]:
         items = conditions if isinstance(conditions, list) else [conditions]
         if _misplaced_marker(items):
             self.findings.append(
@@ -831,7 +835,9 @@ class _Validator:
                 )
             )
         for item in items:
-            if not _is_marker(item):
+            if isinstance(item, dict) and isinstance(item.get("group"), list):
+                yield Below((item["group"], step_path))
+            elif not _is_marker(item):
                 self._check_condition_item(item, step_path)
 
     def _check_condition_item(self, item: Any, step_path: str) -> None:
@@ -839,9 +845,6 @@ class _Validator:
             self._check_expression(item, step_path)
             return
         if isinstance(item, dict) and "group" in item:
-            if isinstance(item["group"], list):
-                self._check_condition_list(item["group"], step_path)
-                return
             self.findings.append(
                 finding(
                     step_path,
@@ -916,6 +919,9 @@ class _Validator:
 
     def _check_too_deep(self, value: Any, path: str, place: str) -> None:
         """Plain data below the entries of a setting or a Setter row holds no value mode."""
+        visit_in_order(self._too_deep_step, value, path, place)
+
+    def _too_deep_step(self, value: Any, path: str, place: str) -> Iterator[Below]:
         if not isinstance(value, dict | list):
             return
         for child in _entries(value, path, place):
@@ -923,7 +929,7 @@ class _Validator:
             if kind in ("expr", "template"):
                 self._too_deep(child.place, child.path)
             elif kind == "plain":
-                self._check_too_deep(child.value, child.path, child.place)
+                yield Below((child.value, child.path, child.place))
 
     def _malformed(self, keyword: str, reason: str, step_path: str) -> None:
         self.findings.append(
@@ -2097,25 +2103,26 @@ class _Validator:
             return str(label)
         return self.catalog[CONTROL_FIELDS[keyword].control_id].name
 
-    def _walk_children(
-        self, keyword: str, value: Any, step_path: str, loop_stack: list[str]
-    ) -> None:
-        is_loop = keyword in _LOOP_KEYWORDS
-        if is_loop:
-            loop_stack.append(self._loop_label(keyword, value))
-        for prefix, child_steps in child_sections(keyword, value):
-            self._walk_flow(child_steps, f"{step_path}.{prefix}", loop_stack)
-        if is_loop:
-            loop_stack.pop()
+    def _walk_flow(self, steps: list[Any], path_prefix: str) -> None:
+        """Check every step of a flow and of the flows below it."""
+        visit_in_order(self._flow_step, steps, path_prefix, [])
 
-    def _walk_flow(self, steps: list[Any], path_prefix: str, loop_stack: list[str]) -> None:
+    def _flow_step(
+        self, steps: list[Any], path_prefix: str, loop_stack: list[str]
+    ) -> Iterator[Below]:
         for index, step in enumerate(steps):
             step_path = f"{path_prefix}[{index}]"
             keyword = next(key for key in step if key in _STEP_KEYWORD_SET)
             value = step[keyword]
             if not self._check_step(keyword, step, value, step_path, loop_stack):
                 continue
-            self._walk_children(keyword, value, step_path, loop_stack)
+            is_loop = keyword in _LOOP_KEYWORDS
+            if is_loop:
+                loop_stack.append(self._loop_label(keyword, value))
+            for prefix, child_steps in child_sections(keyword, value):
+                yield Below((child_steps, f"{step_path}.{prefix}", loop_stack))
+            if is_loop:
+                loop_stack.pop()
 
     def _check_functions(self) -> None:
         seen: set[str] = set()
@@ -2197,11 +2204,11 @@ class _Validator:
         for entry in self.doc.functions:
             name = str(entry.get("name") or "")
             self._declared_types = _function_scope_types(entry)
-            self._walk_flow(entry.get("flow") or [], f"functions[{name}].flow", [])
-            self._walk_flow(entry.get("notes") or [], f"functions[{name}].notes", [])
+            self._walk_flow(entry.get("flow") or [], f"functions[{name}].flow")
+            self._walk_flow(entry.get("notes") or [], f"functions[{name}].notes")
         self._declared_types = _scope_types(self.doc.variables)
-        self._walk_flow(self.doc.flow, "flow", [])
-        self._walk_flow(self.doc.notes, "notes", [])
+        self._walk_flow(self.doc.flow, "flow")
+        self._walk_flow(self.doc.notes, "notes")
         return self.findings
 
 

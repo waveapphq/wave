@@ -332,10 +332,12 @@ class TestHTTPPluginMetadata:
 
         params = {p["name"]: p for p in HTTPClientPlugin().metadata["parameters"]}
 
-        assert params["ca_cert"]["description"] == (
-            "CA certificate (file path, variable reference, or PEM string); a relative path "
-            "starts at the home folder of the account the block runs as. When set, it is the "
-            "only certificate this block trusts"
+        description = params["ca_cert"]["description"]
+        assert description.startswith("CA certificate")
+        assert "it is the only certificate this block trusts" in description
+        assert (
+            "a relative path starts at the home folder of the account the block runs as"
+            in description
         )
 
     def test_client_cert_description_says_where_a_relative_path_starts(self):
@@ -343,9 +345,11 @@ class TestHTTPPluginMetadata:
 
         params = {p["name"]: p for p in HTTPClientPlugin().metadata["parameters"]}
 
-        assert params["client_cert"]["description"] == (
-            "Client certificate for mutual TLS (file path, variable reference, or PEM string); "
+        description = params["client_cert"]["description"]
+        assert description.startswith("Client certificate for mutual TLS")
+        assert (
             "a relative path starts at the home folder of the account the block runs as"
+            in description
         )
 
     def test_client_key_description_says_where_a_relative_path_starts(self):
@@ -353,9 +357,11 @@ class TestHTTPPluginMetadata:
 
         params = {p["name"]: p for p in HTTPClientPlugin().metadata["parameters"]}
 
-        assert params["client_key"]["description"] == (
-            "Private key for the client certificate (file path or PEM string); a relative path "
-            "starts at the home folder of the account the block runs as"
+        description = params["client_key"]["description"]
+        assert description.startswith("Private key for the client certificate")
+        assert (
+            "a relative path starts at the home folder of the account the block runs as"
+            in description
         )
 
     def test_cipher_suites_description_says_unset_offers_every_suite_of_the_range(self):

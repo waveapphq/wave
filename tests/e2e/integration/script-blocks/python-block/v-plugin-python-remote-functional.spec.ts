@@ -56,7 +56,7 @@ import path from 'path'
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { getActiveSessionId, getSessionVariables } from '../../../helpers/fixture-import'
-import { elapsedMs, getLogRows, type LogRow } from '../../../helpers/log-reader'
+import { elapsedMs, getLogRows, setConsoleMinimumLevel, type LogRow } from '../../../helpers/log-reader'
 import { expectNodeStatus, expectNodesSuccess, finishRun, startRun } from '../../../helpers/k8s-run'
 import { openSessionEventCollector } from '../../../helpers/ws-events'
 import { expectNoSecret, SECRET_MASK } from '../../../helpers/secret-canary'
@@ -135,18 +135,6 @@ function rowWith(rows: readonly LogRow[], message: string): LogRow {
   const hit = rows.find((row) => row.message === message)
   expect(hit, `the console must carry the line "${message}".\n${dump(rows)}`).toBeTruthy()
   return hit as LogRow
-}
-
-/** Drop the console to DEBUG before the run, so the mapped DEBUG record renders too. */
-async function setConsoleDebug(page: Page): Promise<void> {
-  const panel = page.locator('[data-testid="console-panel"]').first()
-  if ((await panel.getAttribute('data-state')) === 'collapsed') {
-    await page
-      .locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
-      .click()
-  }
-  await page.locator('button[aria-label="Minimum log level"]').click()
-  await page.getByRole('option', { name: 'DEBUG' }).click()
 }
 
 function cell(variables: SessionVariables, name: string): { value: unknown; type: string } {
@@ -293,7 +281,7 @@ test.describe('V-PLUGIN-PYTHON-REMOTE-FUNCTIONAL: a Python block inside a Remote
       await expectRemoteLocusBadges(page)
     })
 
-    await setConsoleDebug(page)
+    await setConsoleMinimumLevel(page, 'DEBUG')
     const status = await startRun(page)
     await finishRun(page, status, BOOKEND, 240_000)
     const rows = await getLogRows(page)

@@ -54,7 +54,7 @@ export function StringEditBody({
     <div data-testid="scalar-edit-body" className="h-full">
       <div
         data-testid="string-edit-editor"
-        className="relative h-full overflow-hidden rounded-md border"
+        className="relative h-full overflow-hidden rounded-md border has-[.cm-focused]:ring-1 has-[.cm-focused]:ring-ring"
       >
         <StringCodeMirror
           value={value}

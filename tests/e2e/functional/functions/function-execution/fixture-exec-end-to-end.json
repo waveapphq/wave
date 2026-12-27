@@ -1,7 +1,7 @@
 {
   "name": "V-CANVAS-FN-EXEC-01 fixture",
   "version": "1.0.0",
-  "description": "Test: start -> Function_1(start -> Log_inner) -> Log_after. Function declares output `result` of type string; inner Log binds `line` to `result`; the outer Function instance binds `result` -> caller-scope variable `caller_var`. End-to-end run should: surface inner Log message line, mark Function as passed, propagate `caller_var = 'function ran'`.",
+  "description": "Test: start -> Function_1(start -> Log_inner -> Set_result) -> Log_after. Function declares output `result` of type string; a Variable Setter writes `result`; the outer Function instance binds `result` -> caller-scope variable `caller_var`. End-to-end run should: surface inner Log message line, mark Function as passed, propagate `caller_var = 'function ran'`.",
   "variables": {
     "caller_var": { "type": "string", "value": "" }
   },
@@ -28,7 +28,7 @@
           },
           "localDefinition": {
             "name": "Function_1",
-            "description": "Logs a line and surfaces it as the result output.",
+            "description": "Logs a line and sets the result output.",
             "workflow": {
               "nodes": [
                 {
@@ -45,14 +45,34 @@
                     "templateFields": [],
                     "config": {
                       "values": { "message": "'function ran'", "level": "INFO" },
-                      "outputBindings": { "line": "result" },
+                      "outputBindings": {},
+                      "profileBindings": []
+                    }
+                  }
+                },
+                {
+                  "id": "inner-set",
+                  "type": "workflowNode",
+                  "position": { "x": 200, "y": 340 },
+                  "data": {
+                    "label": "Set_result",
+                    "elementType": "variable-setter",
+                    "nodeType": "control",
+                    "category": "variables",
+                    "version": "1.0.0",
+                    "expressionFields": [],
+                    "templateFields": [],
+                    "config": {
+                      "values": { "variables": { "result": "function ran" } },
+                      "outputBindings": {},
                       "profileBindings": []
                     }
                   }
                 }
               ],
               "edges": [
-                { "id": "e-start-inner", "source": "start-node", "target": "inner-log" }
+                { "id": "e-start-inner", "source": "start-node", "target": "inner-log" },
+                { "id": "e-inner-set", "source": "inner-log", "target": "inner-set" }
               ]
             },
             "inputs": [],

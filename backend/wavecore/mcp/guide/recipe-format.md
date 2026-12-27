@@ -173,13 +173,18 @@ A block setting that names a file takes one of three forms:
   A path that is `~` or starts with `~/` means that home folder wherever the
   block runs. `..` is followed in every form.
 
+The CA Certificate, Client Certificate and Client Key of the SQL, HTTP and
+OpenSearch blocks (`ca_cert`, `client_cert`, `client_key`) take the same three
+forms, or the PEM text itself.
+
 For the Python block's Script File, the Netcat block's payload File, the SQL
 block's SQL File and Load table Table, and the HTTP block's File body
 (`file_source`) and multipart file parts (a `parts` entry
 `{kind: file, name: <field>, source: <file>}`, beside text parts
 `{kind: text, name: <field>, value: <text>}`), a `testdata://` or `artifact://`
 file is read on WAVE and sent along, so it works inside a Remote Execution body;
-every other remotable block, and the SQL block's SQLite File, still fails at run
+every other remotable block, the SQL block's SQLite File and the three
+certificate and key settings still fail at run
 time with `testdata:// paths are not available on the remote host` (or
 `artifact://`). A block that is not remotable (Shell Script, Shell Exec, Excel,
 SFTP) runs on WAVE even inside a body, so both schemes work for it.

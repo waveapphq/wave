@@ -264,7 +264,7 @@ test.describe('V-CANVAS-01: Canvas Integration', () => {
     // Note: breadcrumb-back-arrow is hidden in draft mode (no parent to return to)
     const enabledElements = [
       '[data-testid="environment-selector"]',
-      '[data-testid="debug-options-gear"]',
+      'role=button[name="Runtime Options"s]',
     ]
 
     for (const selector of enabledElements) {

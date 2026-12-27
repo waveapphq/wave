@@ -286,6 +286,16 @@ describe('checkPythonScript - operator types', () => {
     ])
   })
 
+  it('reads a number after a minus sign as that number, and one after ~ as no known type', () => {
+    expect(messages('-5 + "a"')).toEqual(["Cannot use '+' with int and str - use str() to convert"])
+    expect(messages('~5 + "a"')).toEqual([])
+  })
+
+  it('checks an Input Variable against a signed number, and not against one after ~', () => {
+    expect(messages('label + -5', TYPED_INPUTS)).toEqual(["Cannot use '+' with str and int - use str() to convert"])
+    expect(messages('label + ~5', TYPED_INPUTS)).toEqual([])
+  })
+
   it('hints at str() for str + int, either way round', () => {
     expect(messages('"a" + 1\n1 + label', TYPED_INPUTS)).toEqual([
       "Cannot use '+' with str and int - use str() to convert",

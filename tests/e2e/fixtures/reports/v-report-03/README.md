@@ -2,9 +2,9 @@
 
 Verify the live workbench session-artifact surface: the breadcrumb Artifacts
 chip with its count badge, the floating Session Artifacts sheet (populated
-rows, header meta, footer note, empty state), per-row hard delete without a
-confirm, the artifact-guarded Reset Session confirmation (instant at zero
-artifacts), and the artifact-loss callout inside the workbench close dialog.
+rows, header meta, footer note, empty state), per-row hard delete that asks
+once, the Reset window (no Files row at zero artifacts), and the two file rows
+inside the workbench close dialog.
 
 ## Prerequisites
 
@@ -27,11 +27,11 @@ artifacts), and the artifact-loss callout inside the workbench close dialog.
    open `/workbench?editTest=<id>`.
 2. Run via the workbench Run button; wait for terminal `passed`.
 3. Open the Session Artifacts sheet from the breadcrumb chip.
-4. Delete one row (no confirm expected).
+4. Delete one row and confirm the delete.
 5. Click Reset: cancel the `Reset Session?` dialog, then reset again via the
    canvas context menu and confirm.
 6. Re-run, then click the workbench close (X) button and cancel.
-7. Delete every remaining artifact, then Reset again (instant, no dialog).
+7. Delete every remaining artifact, then Reset again.
 
 ## Validation
 
@@ -42,17 +42,18 @@ artifacts), and the artifact-loss callout inside the workbench close dialog.
   name, the `output` folder subtitle on the nested row only, formatted
   sizes, download + delete actions; the temporary-lifecycle footer note is
   present.
-- **Step 4:** Row disappears with NO confirmation dialog, badge decrements
-  to `1`, the backend listing no longer returns the deleted path (hard
+- **Step 4:** One confirmation dialog, `Delete "data.json"?`, and the row
+  stays until Delete is pressed; then the row disappears, the badge decrements
+  to `1` and the backend listing no longer returns the deleted path (hard
   delete).
-- **Step 5:** ONE `Reset Session?` alertdialog: exact description,
-  exact singular callout copy, red-tinted `rotate-ccw` icon circle and a
-  non-transparent amber callout background, Cancel keeps run state +
+- **Step 5:** ONE `Reset Session?` alertdialog: Run State locked
+  on, Console Logs, Variable Values and Files on, no Input Values, the
+  singular file text, red-tinted `rotate-ccw` icon circle, Cancel keeps run state +
   artifacts; confirming from the canvas context menu resets: status `idle`,
   badge gone, sheet shows the empty state, backend session cleared. The
   `Reset Workflow?` dialog appears nowhere.
 - **Step 6:** The close dialog (`Active Execution State`) carries the
-  plural callout and the `Reset and Close` action; Cancel preserves the
+  `artifact://` and `testdata://` rows and the `Reset and Close` action; Cancel preserves the
   artifacts.
-- **Step 7:** With zero artifacts Reset is INSTANT from the breadcrumb link
-  (no dialog of any kind) - warn suppression (zero path).
+- **Step 7:** With zero artifacts the Reset window has no Files row; Reset
+  brings the status back to `idle`.

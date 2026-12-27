@@ -3,6 +3,7 @@
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { expectRuntimeOptions, setRuntimeOption } from '../../../helpers/runtime-options'
 import fs from 'fs'
 import path from 'path'
 
@@ -36,13 +37,6 @@ async function importAndNavigate(page: Page, fixture: Record<string, unknown>): 
   return testId
 }
 
-async function openDebugOptionsPopover(page: Page) {
-  await page.locator('[data-testid="debug-options-gear"]').click()
-  const popover = page.locator('[data-testid="debug-options-popover"]')
-  await expect(popover).toBeVisible()
-  return popover
-}
-
 async function toggleBreakpoint(page: Page, nodeId: string): Promise<void> {
   const node = page.locator(`[data-testid="workflow-node-${nodeId}"]`)
   await expect(node).toBeVisible()
@@ -54,41 +48,20 @@ async function toggleBreakpoint(page: Page, nodeId: string): Promise<void> {
 }
 
 test.describe('V-DBG-PERSISTENCE: Debug - Reload Semantics', () => {
-  test('(m) debug options persist across reload; breakpoints do NOT', async ({ page }) => {
-    const testId = await importAndNavigate(page, loadFixture())
+  test('(m) runtime options hold for the open Test across a reload; breakpoints do NOT', async ({ page }) => {
+    await importAndNavigate(page, loadFixture())
 
-    // Step 1: tick "Pause on first block".
-    let popover = await openDebugOptionsPopover(page)
-    const firstCheckbox = popover.locator('[data-testid="pause-on-first-checkbox"]')
-    const initial = await firstCheckbox.getAttribute('data-state')
-    if (initial !== 'checked') {
-      await firstCheckbox.click()
-    }
-    await expect(firstCheckbox).toHaveAttribute('data-state', 'checked')
-    await page.keyboard.press('Escape')
-    await expect(popover).not.toBeVisible()
+    await setRuntimeOption(page, 'Pause on First Block', true)
 
-    // Step 2: set a breakpoint on log-2.
     await toggleBreakpoint(page, 'log-2')
     await expect(
       page.locator('[data-testid="workflow-node-log-2"] [data-testid="node-breakpoint-dot"]'),
     ).toBeVisible()
 
-    // Step 3: reload the page.
     await page.reload()
     await waitForCanvasLoad(page)
-    // testId is only referenced for documentation; silence the unused linter
-    // warning in Playwright's type checker.
-    void testId
 
-    // Debug options popover still shows "Pause on first block" ticked.
-    popover = await openDebugOptionsPopover(page)
-    await expect(popover.locator('[data-testid="pause-on-first-checkbox"]')).toHaveAttribute(
-      'data-state',
-      'checked',
-    )
-    await page.keyboard.press('Escape')
-    await expect(popover).not.toBeVisible()
+    await expectRuntimeOptions(page, { 'Pause on First Block': true, 'Pause on Errors': false })
 
     // Breakpoint on log-2 is gone (breakpoints are in-memory only).
     await expect(

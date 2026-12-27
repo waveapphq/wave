@@ -15,6 +15,7 @@
  */
 
 import { forwardRef, type HTMLAttributes, type ReactNode } from 'react'
+import { nestedItems, nothingInside } from '@/lib/nested-walk'
 import { XIcon } from './icon'
 
 export type BadgeVariant = 'default' | 'primary' | 'success' | 'warning' | 'error' | 'info'
@@ -48,6 +49,12 @@ const dotColorClasses: Record<BadgeVariant, string> = {
   warning: 'bg-warning',
   error: 'bg-error',
   info: 'bg-info',
+}
+
+/** The text among the children, for the name of the remove button. */
+function textContent(children: ReactNode): string {
+  const parts = nestedItems<ReactNode>([children], (node) => (Array.isArray(node) ? (node as ReactNode[]) : nothingInside()))
+  return [...parts].filter((node) => typeof node === 'string' || typeof node === 'number').join('')
 }
 
 export const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
@@ -85,15 +92,7 @@ export const Badge = forwardRef<HTMLSpanElement, BadgeProps>(
       baseClasses.push(className)
     }
 
-    // Extract text content for accessible label on remove button
-    const getTextContent = (node: ReactNode): string => {
-      if (typeof node === 'string') return node
-      if (typeof node === 'number') return String(node)
-      if (Array.isArray(node)) return node.map(getTextContent).join('')
-      return ''
-    }
-
-    const badgeText = getTextContent(children)
+    const badgeText = textContent(children)
 
     return (
       <span ref={ref} className={baseClasses.join(' ')} {...props}>

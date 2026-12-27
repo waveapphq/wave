@@ -24,6 +24,7 @@ from wavecore.api.exceptions import (
 )
 from wavecore.core.logging.log_safe import log_safe
 from wavecore.core.logging.request_secrets import collect_request_secrets, is_request_secret
+from wavecore.core.nested_walk import Step, run_walk
 from wavecore.core.secrets.sealing import transform_setter_node_secrets
 
 _ERR_INTERNAL = "An internal server error occurred"
@@ -360,24 +361,30 @@ def _is_sensitive_field(name: Any) -> bool:
 
 def _filter_sensitive_body(body: Any) -> Any:
     """The body with every secret hidden, by its field name, its flag or its Block's declaration."""
+    return run_walk(_filtered_step, body)
+
+
+def _filtered_step(body: Any) -> Step[Any]:
     if is_request_secret(body):
         return _REDACTED
     if isinstance(body, list):
-        return [_filter_sensitive_body(item) for item in body]
+        items = []
+        for item in body:
+            items.append((yield (item,)))
+        return items
     if not isinstance(body, dict):
         return body
 
     if isinstance(body.get("nodes"), list):
         body = transform_setter_node_secrets(body, lambda _: _REDACTED)
     hidden = _hidden_fields(body)
-    return {
-        name: (
-            _REDACTED
-            if name in hidden or _is_sensitive_field(name)
-            else _filter_sensitive_body(value)
-        )
-        for name, value in body.items()
-    }
+    filtered: dict[Any, Any] = {}
+    for name, value in body.items():
+        if name in hidden or _is_sensitive_field(name):
+            filtered[name] = _REDACTED
+        else:
+            filtered[name] = yield (value,)
+    return filtered
 
 
 def _truncate_body(body: Any, max_size: int) -> Any:

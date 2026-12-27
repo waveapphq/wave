@@ -20,7 +20,7 @@ vi.mock('@/hooks/use-viewport', () => ({
 let capturedOnOpenChange: ((isOpen: boolean) => void) | undefined
 
 // Mock @radix-ui/react-dialog to render children directly without portal/overlay complexity
-vi.mock('@radix-ui/react-dialog', () => {
+vi.mock('@radix-ui/react-dialog', async (importOriginal) => {
   const DialogPrimitive = {
     Root: ({ children, open, onOpenChange }: { children?: React.ReactNode; open?: boolean; onOpenChange?: (isOpen: boolean) => void }) => {
       capturedOnOpenChange = onOpenChange
@@ -28,7 +28,12 @@ vi.mock('@radix-ui/react-dialog', () => {
     },
     Portal: ({ children }: { children?: React.ReactNode }) => <div data-testid="dialog-portal">{children}</div>,
     Overlay: (props: React.ComponentProps<'div'>) => <div data-testid="dialog-overlay" {...props} />,
-    Content: ({ children, ...props }: React.ComponentProps<'div'>) => <div data-testid="dialog-content" {...props}>{children}</div>,
+    Content: ({
+      children,
+      onPointerDownOutside: _onPointerDownOutside,
+      onEscapeKeyDown: _onEscapeKeyDown,
+      ...props
+    }: React.ComponentProps<'div'> & { onPointerDownOutside?: unknown; onEscapeKeyDown?: unknown }) => <div data-testid="dialog-content" {...props}>{children}</div>,
     Title: ({ children, ...props }: React.ComponentProps<'h2'>) => <h2 {...props}>{children}</h2>,
     Description: ({ children, ...props }: React.ComponentProps<'p'>) => <p {...props}>{children}</p>,
     Close: ({ children, asChild, ...props }: React.HTMLAttributes<HTMLElement> & { asChild?: boolean }) => {
@@ -39,7 +44,7 @@ vi.mock('@radix-ui/react-dialog', () => {
       return <button data-testid="dialog-close" {...props}>{children}</button>
     },
   }
-  return { __esModule: true, default: DialogPrimitive, ...DialogPrimitive }
+  return { ...(await importOriginal<object>()), ...DialogPrimitive }
 })
 
 // ============================================================================

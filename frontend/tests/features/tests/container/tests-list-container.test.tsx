@@ -173,7 +173,7 @@ vi.mock('@/features/tests/container/use-test-dialogs', async (importOriginal) =>
 })
 
 // Helper to render TestsListContainer in a router context
-function renderTestsListContainer(entry = '/tests') {
+function renderTestsListContainer(entry = '/tests', state: unknown = null) {
   // Create modal root for portals
   let modalRoot = document.getElementById('modal-root')
   if (!modalRoot) {
@@ -201,7 +201,8 @@ function renderTestsListContainer(entry = '/tests') {
       element: <div data-testid="workbench-page">Workbench Page</div>,
     },
   ]
-  const router = createMemoryRouter(routes, { initialEntries: [entry] })
+  const { pathname, search } = new URL(entry, 'http://localhost')
+  const router = createMemoryRouter(routes, { initialEntries: [{ pathname, search, state }] })
   return {
     ...render(<RouterProvider router={router} />),
     router,
@@ -238,6 +239,17 @@ describe('TestsListContainer', () => {
     if (modalRoot) {
       document.body.removeChild(modalRoot)
     }
+  })
+
+  it('opens the New Test window when the address asks for it, and a reload does not', async () => {
+    const { router, unmount } = renderTestsListContainer('/tests', { newTest: true })
+    expect(await screen.findByRole('heading', { name: 'New Test' })).toBeInTheDocument()
+    await waitFor(() => expect(router.state.location.state).toBeNull())
+    unmount()
+
+    renderTestsListContainer('/tests', router.state.location.state)
+    expect(await screen.findByTestId('tests-page')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'New Test' })).not.toBeInTheDocument()
   })
 
   // ===========================================================================

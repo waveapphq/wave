@@ -16,8 +16,8 @@
  * Run: ./scripts/e2e/e2e-targeted-local.sh integration/http/http-tls/v-http-tls-mtls-functional.spec.ts
  */
 
-import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogCopyTexts, waitForLogText } from '../../../helpers/log-reader'
+import { test, expect } from '../../../helpers/playwright-fixtures'
+import { getLogCopyTexts, setConsoleMinimumLevel, waitForLogText } from '../../../helpers/log-reader'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { selectEnvironment } from '../../../helpers/workbench'
 import {
@@ -48,24 +48,13 @@ function loadFixture(name: string): Record<string, any> {
   return fixture
 }
 
-async function setConsoleDebug(page: Page): Promise<void> {
-  const panel = page.locator('[data-testid="console-panel"]').first()
-  if ((await panel.getAttribute('data-state')) === 'collapsed') {
-    await page
-      .locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
-      .click()
-  }
-  await page.locator('button[aria-label="Minimum log level"]').click()
-  await page.getByRole('option', { name: 'DEBUG' }).click()
-}
-
 test.describe('HTTP mutual TLS client identity (real wire)', () => {
   test('mTLS across versions binds the client DN and masks the client key', async ({ page }) => {
     const fixture = loadFixture('fixture-mtls.json')
     const canary = keyCanary(TLS_LAB_CLIENT_KEY_PEM)
 
     await importValidateAndNavigate(page, fixture, { injectHttp: true })
-    await setConsoleDebug(page)
+    await setConsoleMinimumLevel(page, 'DEBUG')
 
     await selectEnvironment(page)
     await page.locator('[data-testid="run-button"]').click()

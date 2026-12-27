@@ -88,6 +88,7 @@ vi.mock('@/features/workbench/api/workbench', () => ({
     stepInto: vi.fn(),
     repeatStep: vi.fn(),
     getSessionVariables: vi.fn(async () => ({})),
+    getSessionLogs: vi.fn(async () => ({ lines: [], lowest_level: 'INFO', all: 0, visible: 0, errors: 0 })),
     setVariableOverride: vi.fn(),
     listSessionArtifacts: vi.fn(async () => ({ items: [] })),
     deleteSessionArtifact: vi.fn(async () => undefined),

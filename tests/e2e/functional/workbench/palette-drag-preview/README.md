@@ -13,5 +13,5 @@ No service. Each test seeds an empty Test via POST `/tests` and sets the canvas 
 
 ## Validation
 
-- Mid-drag, the preview (`palette-drag-preview`, `aria-hidden`) is 240 px wide at zoom 1, opacity 0.5, scaled 1.02, with its top left at the pointer, and follows the pointer.
+- Mid-drag, the preview (`palette-drag-preview`, `aria-hidden`) is 240 px wide at zoom 1, opacity 0.5, scaled 1.02, with its center at the pointer, and follows the pointer.
 - After a drop one Block is added and no preview is left; after a canceled drag nothing is added and no preview is left.

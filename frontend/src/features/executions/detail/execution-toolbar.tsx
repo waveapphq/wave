@@ -26,6 +26,8 @@ import { SplitButton } from '@/components/shared/split-button'
 import { RunDialog, type StartFailure } from '@/components/shared/dialogs/run-dialog'
 import { useEnvironments } from '@/hooks/use-environments'
 import { useFailureToast } from '@/hooks/use-failure-toast'
+import { useReplaceFilesGuard } from '@/features/workbench/hooks/use-replace-files-guard'
+import { ReplaceFilesDialog } from '@/features/workbench/common/canvas/dialogs/replace-files-dialog'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
 import { toFailureDetail } from '@/lib/failure-detail'
 import {
@@ -153,7 +155,8 @@ export function ExecutionToolbar({
     }
   }
 
-  const handleTestRerun = (): Promise<StartFailure> => {
+  const { requestStart, dialog: filesDialog } = useReplaceFilesGuard()
+  const startTestRerun = (): Promise<StartFailure> => {
     // Run stays disabled until an Environment is picked.
     const environmentId = testRerunEnv.selectedEnvironmentId!
     setTestRerunStarting(true)
@@ -174,6 +177,8 @@ export function ExecutionToolbar({
       .catch((err: unknown) => toFailureDetail(err).message)
       .finally(() => setTestRerunStarting(false))
   }
+
+  const handleTestRerun = (): Promise<StartFailure> => requestStart(startTestRerun)
 
   const terminal = isTerminalStatus(execution.status)
 
@@ -269,6 +274,8 @@ export function ExecutionToolbar({
         onCancel={() => setDeleteDialogOpen(false)}
         onConfirm={handleDelete}
       />
+
+      <ReplaceFilesDialog {...filesDialog} />
 
       {testRerunOpen && execution.entity_type === 'test' && (
         <RunDialog

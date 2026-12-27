@@ -281,7 +281,7 @@ export function PublishEditModeDialog({
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               rows={2}
-              className="w-full px-2 py-1.5 text-sm rounded border border-input bg-background"
+              className="w-full px-2 py-1.5 text-sm rounded border border-input bg-background focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             />
           </div>
 
@@ -310,7 +310,7 @@ export function PublishEditModeDialog({
               value={details}
               onChange={(event) => setDetails(event.target.value)}
               rows={3}
-              className="w-full px-2 py-1.5 text-sm rounded border border-input bg-background"
+              className="w-full px-2 py-1.5 text-sm rounded border border-input bg-background focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             />
           </div>
 
@@ -329,7 +329,7 @@ export function PublishEditModeDialog({
               onChange={(event) => setChangelog(event.target.value)}
               rows={3}
               required
-              className="w-full px-2 py-1.5 text-sm rounded border border-input bg-background"
+              className="w-full px-2 py-1.5 text-sm rounded border border-input bg-background focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             />
           </div>
         </div>

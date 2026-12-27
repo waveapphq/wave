@@ -3,9 +3,8 @@
  *
  * Contract for the debug-related store state and actions:
  *  - pausedNodeId (string | null) + setPausedNodeId
- *  - debugOptions ({pauseOnFirstBlock, pauseOnErrors}) + setDebugOptions
  *  - getBreakpointList() selector returning array form of the Set
- *  - clearBreakpointsOnTestClose() action
+ *  - clearBreakpointsOnTestClose() and clearBreakpoints() actions
  *
  * The store is imported inside each test via dynamic import because the
  * afterEach below resets the modules, so each test gets a fresh store.
@@ -67,81 +66,6 @@ describe('Workflow Store - Debug Additions', () => {
       useWorkflowStore.getState().reset()
       expect(useWorkflowStore.getState().pausedNodeId).toBeNull()
     })
-  })
-
-  describe('debugOptions', () => {
-    it('starts with both pauseOnFirstBlock and pauseOnErrors set to false', async () => {
-      const { useWorkflowStore } = await import(
-        '../../../../src/features/workbench/stores/workflow-store'
-      )
-      expect(useWorkflowStore.getState().debugOptions).toEqual({
-        pauseOnFirstBlock: false,
-        pauseOnErrors: false,
-      })
-    })
-
-    it('exposes a setDebugOptions action', async () => {
-      const { useWorkflowStore } = await import(
-        '../../../../src/features/workbench/stores/workflow-store'
-      )
-      expect(typeof useWorkflowStore.getState().setDebugOptions).toBe('function')
-    })
-
-    it('setDebugOptions replaces the full object', async () => {
-      const { useWorkflowStore } = await import(
-        '../../../../src/features/workbench/stores/workflow-store'
-      )
-      useWorkflowStore.getState().setDebugOptions({
-        pauseOnFirstBlock: true,
-        pauseOnErrors: true,
-      })
-      expect(useWorkflowStore.getState().debugOptions).toEqual({
-        pauseOnFirstBlock: true,
-        pauseOnErrors: true,
-      })
-    })
-
-    it('setDebugOptions persists to localStorage under key wave.workbench.debugOptions', async () => {
-      const { useWorkflowStore } = await import(
-        '../../../../src/features/workbench/stores/workflow-store'
-      )
-      useWorkflowStore.getState().setDebugOptions({
-        pauseOnFirstBlock: true,
-        pauseOnErrors: false,
-      })
-      const raw = localStorage.getItem('wave.workbench.debugOptions')
-      expect(raw).not.toBeNull()
-      expect(JSON.parse(raw as string)).toEqual({
-        pauseOnFirstBlock: true,
-        pauseOnErrors: false,
-      })
-    })
-
-    it('rehydrates debugOptions from localStorage on store init', async () => {
-      localStorage.setItem(
-        'wave.workbench.debugOptions',
-        JSON.stringify({ pauseOnFirstBlock: true, pauseOnErrors: true })
-      )
-      const { useWorkflowStore } = await import(
-        '../../../../src/features/workbench/stores/workflow-store'
-      )
-      expect(useWorkflowStore.getState().debugOptions).toEqual({
-        pauseOnFirstBlock: true,
-        pauseOnErrors: true,
-      })
-    })
-
-    it('falls back to defaults when localStorage contains malformed JSON', async () => {
-      localStorage.setItem('wave.workbench.debugOptions', 'not-json{{')
-      const { useWorkflowStore } = await import(
-        '../../../../src/features/workbench/stores/workflow-store'
-      )
-      expect(useWorkflowStore.getState().debugOptions).toEqual({
-        pauseOnFirstBlock: false,
-        pauseOnErrors: false,
-      })
-    })
-
   })
 
   describe('getBreakpointList selector', () => {

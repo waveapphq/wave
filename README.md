@@ -247,7 +247,7 @@ Each of these has its own page. You can export all of them, and import all of th
 - System variables, set in Settings
 - Import and export with validation and conflict handling, except Executions, which export only.
 - Admin mode, which logs a reason and can reset the data you pick
-- Change the log level while WAVE runs
+- Two log levels, both changed while WAVE runs: WAVE Log Level for WAVE's own log, and Run Log Level for what Tests, Suites, Regressions and Functions write when they run
 
 </details>
 

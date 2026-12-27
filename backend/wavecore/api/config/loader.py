@@ -204,6 +204,7 @@ class LoggingConfig(ConfigSection):
         """Initialize logging configuration with defaults."""
         defaults = {
             "level": "INFO",
+            "run_level": "INFO",
             "format": "%(asctime)s - %(name)s - %(levelname)s - %(message)s",
             "output_dest": "stdout",
             "rotation_policy": "daily",
@@ -280,6 +281,7 @@ class Config:
     network: ConfigSection
     mcp: ConfigSection
     backup: ConfigSection
+    workbench: ConfigSection
 
     def __init__(self, config_file: str | None = None) -> None:
         """Load the given config file, or the located one, and refuse it when unusable."""
@@ -705,13 +707,17 @@ class Config:
         Returns:
             Section as dictionary
         """
-        result = {}
-        for key, value in section._data.items():
-            if isinstance(value, ConfigSection):
-                result[key] = Config._section_to_dict(value)
-            else:
-                # A copy, so a change to the result never reaches the running config.
-                result[key] = copy.deepcopy(value)
+        result: dict[str, Any] = {}
+        waiting = [(section, result)]
+        while waiting:
+            current, written = waiting.pop()
+            for key, value in current._data.items():
+                if isinstance(value, ConfigSection):
+                    written[key] = {}
+                    waiting.append((value, written[key]))
+                else:
+                    # A copy, so a change to the result never reaches the running config.
+                    written[key] = copy.deepcopy(value)
         return result
 
 

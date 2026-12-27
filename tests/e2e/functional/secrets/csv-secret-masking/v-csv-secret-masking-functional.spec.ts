@@ -1,7 +1,8 @@
 /** V-CSV-SECRET-MASKING-FUNCTIONAL: secret-masking guards (REQ-3.1.3.5, REQ-4.5.3). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { getLogTexts, setConsoleMinimumLevel } from '../../../helpers/log-reader'
+import { setLogLevel } from '../../../helpers/runtime-options'
 import { importValidateAndNavigate, getActiveSessionId } from '../../../helpers/fixture-import'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { openSessionEventCollector } from '../../../helpers/ws-events'
@@ -38,6 +39,9 @@ test.describe('V-CSV-SECRET-MASKING-FUNCTIONAL', () => {
     // The leading Delay holds the run while we grab the session and subscribe, so
     // the DEBUG Inputs echoes for the CSV/Log nodes flow into the collector.
     await selectEnvironment(page)
+    // The echoes are DEBUG lines; the console itself is read at INFO.
+    await setLogLevel(page, 'DEBUG')
+    await setConsoleMinimumLevel(page, 'INFO')
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 10_000 })

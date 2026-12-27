@@ -9,6 +9,7 @@ import {
   PROXY_AUTH_USER,
   PROXY_PORT,
 } from '../../../helpers/config'
+import { openGeneralFromMenu } from '../../../helpers/general-settings'
 import { configSection, readConfigText, stackPaths } from '../../../helpers/config-file'
 import { resetNetworkSettings } from '../../../helpers/network-settings'
 
@@ -784,8 +785,7 @@ test.describe('V-NET-PROXY-FUNCTIONAL (pages): Settings > Network > Proxy > Setu
     await expectSections(page, left)
 
     await test.step('after another Settings page', async () => {
-      await page.getByTestId('settings-nav-general').click()
-      await expect(page).toHaveURL(/\/settings$/)
+      await openGeneralFromMenu(page, 'Logging')
       await expect(blocksTab(page)).toHaveCount(0)
       await openBlocksFromMenu(page)
       await expectSections(page, left)

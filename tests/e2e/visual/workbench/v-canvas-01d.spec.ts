@@ -10,7 +10,7 @@
  * 3. Panel spans full canvas area width (between side panels)
  * 4. Collapse/expand toggle works
  * 5. Header shows "Console" title with icon
- * 6. Level dropdown visible in header
+ * 6. Show dropdown visible in header
  * 7. Settings button (gear icon) visible in header
  * 8. Clear button visible in header
  * 9. Copy button visible in header
@@ -196,19 +196,19 @@ test.describe('V-CANVAS-01d: Console Panel with Streaming Logs', () => {
     await expect(consoleIcon, 'Console icon should be visible').toBeVisible()
   })
 
-  test('V-CANVAS-01d-S7: Level dropdown visible in header', async ({ page }) => {
+  test('V-CANVAS-01d-S7: Show dropdown visible in header', async ({ page }) => {
     await page.goto('/workbench')
     await waitForCanvasLoad(page)
 
     const header = page.locator('[data-testid="console-panel-header"]')
     await expect(header).toBeVisible()
 
-    // Level label should be visible
-    await expect(header.getByText('Level:')).toBeVisible()
+    // Show label should be visible
+    await expect(header.getByText('Show:', { exact: true })).toBeVisible()
 
-    // Level dropdown trigger should be visible
-    const levelDropdown = header.locator('button[aria-label="Minimum log level"]')
-    await expect(levelDropdown, 'Level dropdown should be visible').toBeVisible()
+    // Show dropdown trigger should be visible
+    const showDropdown = header.getByRole('combobox', { name: 'Show', exact: true })
+    await expect(showDropdown, 'Show dropdown should be visible').toBeVisible()
   })
 
   test('V-CANVAS-01d-S8: Settings button (gear icon) visible in header', async ({ page }) => {

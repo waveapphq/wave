@@ -98,6 +98,10 @@ describe('isKnownRoute', () => {
     '/profiles',
     '/settings',
     '/settings/general',
+    '/settings/general/logging',
+    '/settings/general/workbench',
+    '/settings/general/time-zone',
+    '/settings/general/secret-masking',
     '/settings/environments',
     '/settings/variables',
     '/settings/network',
@@ -122,6 +126,10 @@ describe('isKnownRoute', () => {
     expect(isKnownRoute('/blocks/abc')).toBe(false)
   })
 
+  it('does not recognize a further part under a General page', () => {
+    expect(isKnownRoute('/settings/general/logging/x')).toBe(false)
+  })
+
   it('does not recognize a further part under a Proxy page', () => {
     expect(isKnownRoute('/settings/network/proxy/setup/x')).toBe(false)
   })
@@ -129,6 +137,7 @@ describe('isKnownRoute', () => {
   it.each([
     '/settings/enviroments',
     '/settings/mcpx',
+    '/settings/general/foo',
     '/settings/network/foo',
     '/settings/network/proxy/foo',
   ])('does not recognize the mistyped Settings address %s (REQ-5.2.1.5)', (route) => {

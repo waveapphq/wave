@@ -382,7 +382,7 @@ function NullValueField({
         className={cn(
           BOX_CLASS,
           NULL_LOOK_CLASS,
-          'cursor-not-allowed caret-transparent opacity-50 selection:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+          'cursor-not-allowed caret-transparent opacity-50 selection:bg-transparent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
         )}
       />
     </ConditionalTooltip>
@@ -754,30 +754,12 @@ function itemEntries(entries: ReadonlySet<string>, index: number): Set<string> {
   return new Set([...entries].filter((entry) => entry.startsWith(prefix)).map((entry) => entry.slice(prefix.length)))
 }
 
-/** One list item: `{{ expr }}` when it is {x}, a map with its own {x} keys drawn bare, else its literal JSON. */
-function itemParts(item: unknown, index: number, type: ValueType, entries: ReadonlySet<string>): LinePart[] {
-  if (entries.has(String(index))) return [{ text: `{{ ${String(item)} }}`, expression: true }]
-  const own = isPlainObject(item) ? itemEntries(entries, index) : null
-  if (own !== null && own.size > 0) {
-    return [
-      { text: '{', expression: false },
-      ...joinedParts(entryParts(item as Record<string, unknown>, undefined, own)),
-      { text: '}', expression: false },
-    ]
-  }
-  return [{ text: serializeArrayForCode([item], [type], 'line').slice(1, -1), expression: false }]
-}
-
-/** One entry of a list or map line: its literal JSON, or `{{ expr }}` for an {x} entry. */
-function entryParts(
-  value: unknown[] | Record<string, unknown>,
+/** The entries of a map line: each key with its literal JSON, or `{{ expr }}` for an {x} entry. */
+function mapParts(
+  value: Record<string, unknown>,
   elementTypes: ElementTypes | undefined,
   entries: ReadonlySet<string>,
 ): LinePart[][] {
-  if (Array.isArray(value)) {
-    const types = resolveArrayTypes(value, elementTypes)
-    return value.map((item, index) => itemParts(item, index, types[index], entries))
-  }
   const types = resolveMapTypes(value, elementTypes)
   return Object.keys(value).map((key) =>
     entries.has(key)
@@ -792,6 +774,31 @@ function entryParts(
           },
         ],
   )
+}
+
+/** One list item: `{{ expr }}` when it is {x}, a map with its own {x} keys drawn bare, else its literal JSON. */
+function itemParts(item: unknown, index: number, type: ValueType, entries: ReadonlySet<string>): LinePart[] {
+  if (entries.has(String(index))) return [{ text: `{{ ${String(item)} }}`, expression: true }]
+  const own = isPlainObject(item) ? itemEntries(entries, index) : null
+  if (own !== null && own.size > 0) {
+    return [
+      { text: '{', expression: false },
+      ...joinedParts(mapParts(item as Record<string, unknown>, undefined, own)),
+      { text: '}', expression: false },
+    ]
+  }
+  return [{ text: serializeArrayForCode([item], [type], 'line').slice(1, -1), expression: false }]
+}
+
+/** One entry of a list or map line: its literal JSON, or `{{ expr }}` for an {x} entry. */
+function entryParts(
+  value: unknown[] | Record<string, unknown>,
+  elementTypes: ElementTypes | undefined,
+  entries: ReadonlySet<string>,
+): LinePart[][] {
+  if (!Array.isArray(value)) return mapParts(value, elementTypes, entries)
+  const types = resolveArrayTypes(value, elementTypes)
+  return value.map((item, index) => itemParts(item, index, types[index], entries))
 }
 
 /** One-line JSON of a list or map whose {x} entries draw as `{{ expr }}`, split into colored parts (FIELD-6). */

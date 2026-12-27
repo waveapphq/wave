@@ -12,7 +12,7 @@ import logging
 import os
 import sys
 import traceback
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from decimal import Decimal
 from typing import Any
 
@@ -80,32 +80,49 @@ class _Table:
         }
 
 
+def _mapped(value: Any, form: Callable[[Any], Any]) -> Any:
+    """A copy of nested maps and lists; one that `form` gives back unchanged is walked into."""
+    top: list[Any] = [None]
+    waiting: list[tuple[Any, Any, Any]] = [(top, 0, value)]
+    while waiting:
+        holder, place, item = waiting.pop()
+        made = form(item)
+        if made is item and isinstance(item, dict):
+            made = {str(key): None for key in item}
+            waiting.extend(reversed([(made, str(key), child) for key, child in item.items()]))
+        elif made is item and isinstance(item, list):
+            made = [None] * len(item)
+            waiting.extend(reversed([(made, index, child) for index, child in enumerate(item)]))
+        holder[place] = made
+    return top[0]
+
+
 def _decode(value: Any) -> Any:
     """One typed value from WAVE as the Python object the script reads (PYRUN-5)."""
-    if isinstance(value, dict):
-        kind = value.get(TYPE_KEY)
-        if kind == "decimal":
-            return Decimal(value["value"])
-        if kind == "table":
-            return _Table(value["columns"], value["types"], value["rows"])
-        return {key: _decode(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_decode(item) for item in value]
+    return _mapped(value, _decoded)
+
+
+def _decoded(value: Any) -> Any:
+    kind = value.get(TYPE_KEY) if isinstance(value, dict) else None
+    if kind == "decimal":
+        return Decimal(value["value"])
+    if kind == "table":
+        return _Table(value["columns"], value["types"], value["rows"])
     return value
 
 
 def _encode(value: Any) -> Any:
     """One script global as the typed value WAVE reads back (PYRUN-6)."""
+    return _mapped(value, _encoded)
+
+
+def _encoded(value: Any) -> Any:
     if isinstance(value, _Table):
         return value._envelope()
     if isinstance(value, Decimal):
         return {TYPE_KEY: "decimal", "value": str(value)}
     if isinstance(value, float):
         return {TYPE_KEY: "decimal", "value": repr(value)}
-    if isinstance(value, dict):
-        return {str(key): _encode(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_encode(item) for item in value]
     return value
 
 

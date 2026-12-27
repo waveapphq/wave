@@ -29,6 +29,7 @@ import {
   canvasLocalFunctionBodies,
   storedFunctionBody,
 } from '@/features/workbench/lib/canonical-workflow'
+import { bodyNodes } from '@/features/workbench/lib/node-tree'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import {
   ValidationErrorDialog,
@@ -37,9 +38,11 @@ import {
 import { refusedBlockFindings } from '@/features/workbench/live/save-utils'
 import { runBlockingRead } from '@/hooks/use-blocking-reads'
 import { usePageBlock } from '@/hooks/use-page-block'
+import { nestedItems } from '@/lib/nested-walk'
 
 import { ToastContext } from '@/components/ui/toast'
 
+import { findNodeDeepById } from './inner-workflow'
 import { MakeLocalDialog } from './make-local-dialog'
 import { PublishDialog } from './publish-dialog'
 import { DropChangesDialog } from './drop-changes-dialog'
@@ -55,27 +58,6 @@ type ActiveNode = {
   id: string
   data: Record<string, unknown>
 } & Record<string, unknown>
-
-/** Deep-search for a node by id (top-level + nested localDefinition.workflow.nodes).
- *  Returns the actual node reference (not wrapped) to keep zustand identity stable. */
-function findNodeAnywhere(
-  nodes: { id: string; data?: Record<string, unknown> }[],
-  id: string,
-): ActiveNode | null {
-  for (const node of nodes) {
-    if (node.id === id) {
-      return node as ActiveNode
-    }
-    const localDef = node.data?.localDefinition as
-      | { workflow?: { nodes: { id: string; data?: Record<string, unknown> }[] } }
-      | undefined
-    if (localDef?.workflow?.nodes) {
-      const inner = findNodeAnywhere(localDef.workflow.nodes, id)
-      if (inner) return inner
-    }
-  }
-  return null
-}
 
 function readLocalDefinition(activeNode: ActiveNode): {
   inputs: FunctionInput[]
@@ -107,20 +89,21 @@ function readLocalDefinition(activeNode: ActiveNode): {
   }
 }
 
-/** The Function Blocks from the root down to `id`, the Block itself last; empty when it is not on the canvas. */
-function functionChain(
-  nodes: { id: string; data?: Record<string, unknown> }[],
-  id: string,
-): ActiveNode[] {
-  for (const node of nodes) {
-    if (node.id === id) return [node as ActiveNode]
-    const localDef = node.data?.localDefinition as
-      | { workflow?: { nodes: { id: string; data?: Record<string, unknown> }[] } }
-      | undefined
-    const inner = localDef?.workflow?.nodes ? functionChain(localDef.workflow.nodes, id) : []
-    if (inner.length > 0) return [node as ActiveNode, ...inner]
+/** The Function Blocks from the root down to `id`, the Block itself last. */
+function functionChain(nodes: ActiveNode[], id: string): ActiveNode[] {
+  interface Link {
+    node: ActiveNode
+    around: Link | null
   }
-  return []
+  const linksIn = (list: ActiveNode[], around: Link | null) => list.map((node): Link => ({ node, around }))
+  const links = [...nestedItems(linksIn(nodes, null), (open) => linksIn(bodyNodes(open.node) ?? [], open))]
+  const chain: ActiveNode[] = []
+  let current: Link | null | undefined = links.find((link) => link.node.id === id)
+  while (current) {
+    chain.push(current.node)
+    current = current.around
+  }
+  return chain.reverse()
 }
 
 /** The Blocks a refusal names; each of its rows is an error. */
@@ -140,10 +123,7 @@ function showRefusedBlocks(functionNodeId: string, findings: ValidationError[], 
     store.popDrillTo(drilledAt + 1)
     if (leafNodeId) store.setSelectedNodes([leafNodeId])
   } else {
-    const chain = functionChain(
-      store.nodes as unknown as { id: string; data?: Record<string, unknown> }[],
-      functionNodeId,
-    )
+    const chain = functionChain(store.nodes as unknown as ActiveNode[], functionNodeId)
     // A Local Function opens on its own body, an edit-mode one on the draft being edited.
     const segments: DrillSegment[] = chain.map((node) => {
       const draft = sharedDraftBody(node.data)
@@ -172,7 +152,7 @@ function publishRefusal(functionNodeId: string, functionLabel: string, findings:
   }
 }
 
-/** Keeps a dialog's last subject through its close animation, so its modal layer ends after the menu that opened it. */
+/** Keeps a dialog mounted on its last subject after it closes. */
 function useHeldThroughClose<T>(value: T | null): T | null {
   const [held, setHeld] = useState(value)
   if (value !== null && value !== held) setHeld(value)
@@ -226,7 +206,7 @@ export function FunctionLifecycleDialogs() {
       s.publishEditModeDialogNodeId ??
       s.dropChangesDialogNodeId
     if (!id) return null
-    return findNodeAnywhere(
+    return findNodeDeepById(
       s.nodes as unknown as { id: string; data?: Record<string, unknown> }[],
       id,
     )
@@ -451,7 +431,7 @@ export function FunctionLifecycleDialogs() {
       sourceVersion,
       // Captured here (activeNode is guaranteed non-null) so the confirm
       // handler never needs to re-null-check activeNode.
-      nodeData: activeNode.data,
+      nodeData: activeNode.data as Record<string, unknown>,
     }
   }, [dropChangesDialogNodeId, activeNode])
   const shownDropChangesRef = useHeldThroughClose(dropChangesRef)

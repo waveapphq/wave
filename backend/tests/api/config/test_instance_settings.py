@@ -20,6 +20,7 @@ LoadConfig = Callable[..., Config]
 
 DEFAULTS: list[tuple[str, Any]] = [
     ("logging.level", "INFO"),
+    ("logging.run_level", "INFO"),
     ("secret_masking.run_output", False),
     ("secret_masking.test_variables", False),
     ("secret_masking.shared_variables", False),
@@ -53,6 +54,14 @@ DEFAULTS: list[tuple[str, Any]] = [
     ("backup.schedule.secrets", "mask"),
     ("backup.schedule.last_run", None),
     ("backup.schedule.last_run_status", None),
+    ("workbench.runtime_options.reset_state_on_run", False),
+    ("workbench.runtime_options.pause_on_errors", False),
+    ("workbench.runtime_options.pause_on_first_block", False),
+    ("workbench.console.timestamps", True),
+    ("workbench.console.level", True),
+    ("workbench.console.source", True),
+    ("workbench.console.system_logs", True),
+    ("workbench.console.text_size", 12),
 ]
 DEFAULT_KEYS = [key for key, _ in DEFAULTS]
 
@@ -101,6 +110,20 @@ SECTION_DEFAULTS: dict[str, dict[str, Any]] = {
             "last_run_status": None,
         },
     },
+    "workbench": {
+        "runtime_options": {
+            "reset_state_on_run": False,
+            "pause_on_errors": False,
+            "pause_on_first_block": False,
+        },
+        "console": {
+            "timestamps": True,
+            "level": True,
+            "source": True,
+            "system_logs": True,
+            "text_size": 12,
+        },
+    },
 }
 
 LEVEL_RULE = "must be one of DEBUG, INFO, WARN, ERROR, FATAL"
@@ -122,6 +145,7 @@ ENTITY_TYPES_RULE = "must be a list of entity type names or null"
 MAX_BACKUPS_RULE = "must be a whole number of 1 or more"
 MAX_BACKUPS_CAP_RULE = "must be a whole number of at most 19 digits"
 COMPRESSION_LEVEL_RULE = "must be a whole number from 1 to 9"
+TEXT_SIZE_RULE = "must be a whole number from 10 to 18"
 LAST_RUN_RULE = "must be a timestamp or null"
 LAST_RUN_STATUS_RULE = "must be success, failed or null"
 SECTION_RULE = "must be a section"
@@ -137,6 +161,13 @@ BOOLEAN_KEYS = (
     "mcp.enabled",
     "mcp.auth_enabled",
     "backup.schedule.enabled",
+    "workbench.runtime_options.reset_state_on_run",
+    "workbench.runtime_options.pause_on_errors",
+    "workbench.runtime_options.pause_on_first_block",
+    "workbench.console.timestamps",
+    "workbench.console.level",
+    "workbench.console.source",
+    "workbench.console.system_logs",
 )
 TEXT_KEYS = (
     "network.proxy.host",
@@ -157,6 +188,9 @@ SECTION_KEYS = (
     "mcp",
     "backup",
     "backup.schedule",
+    "workbench",
+    "workbench.runtime_options",
+    "workbench.console",
 )
 
 EXACT_ENTRY = {"kind": "exact", "address": "https://a.example"}
@@ -186,6 +220,9 @@ REFUSED: list[tuple[str, Any, str]] = [
     ("logging.level", "verbose", LEVEL_RULE),
     ("logging.level", "", LEVEL_RULE),
     ("logging.level", 5, LEVEL_RULE),
+    ("logging.run_level", "TRACE", LEVEL_RULE),
+    ("logging.run_level", "", LEVEL_RULE),
+    ("logging.run_level", 5, LEVEL_RULE),
     *[(key, value, BOOLEAN_RULE) for key in BOOLEAN_KEYS for value in ("true", "yes")],
     ("network.ssh_hosts.default_block_action", "ask", ACTION_RULE),
     ("network.ssh_hosts.default_block_action", 5, ACTION_RULE),
@@ -235,6 +272,10 @@ REFUSED: list[tuple[str, Any, str]] = [
     ("backup.schedule.last_run", ["2026-10-04T10:00:00+00:00"], LAST_RUN_RULE),
     ("backup.schedule.last_run_status", "ok", LAST_RUN_STATUS_RULE),
     ("backup.schedule.last_run_status", 5, LAST_RUN_STATUS_RULE),
+    ("workbench.console.text_size", 9, TEXT_SIZE_RULE),
+    ("workbench.console.text_size", 19, TEXT_SIZE_RULE),
+    ("workbench.console.text_size", 12.5, TEXT_SIZE_RULE),
+    ("workbench.console.text_size", "12px", TEXT_SIZE_RULE),
     *[(key, value, SECTION_RULE) for key in SECTION_KEYS for value in (5, "text", ["item"])],
 ]
 
@@ -282,11 +323,16 @@ ACCEPTED: list[tuple[str, Any]] = [
     ("backup.schedule.last_run", "2026-10-04T10:00:00+00:00"),
     ("backup.schedule.last_run_status", "success"),
     ("backup.schedule.last_run_status", "failed"),
+    ("workbench.console.timestamps", False),
+    ("workbench.console.text_size", 10),
+    ("workbench.console.text_size", 18),
+    ("workbench.console.text_size", "14"),
 ]
 
 # One invalid value per key, in the order the keys are checked.
 ORDERED_PROBLEMS: list[tuple[str, Any, str]] = [
     ("logging.level", "TRACE", LEVEL_RULE),
+    ("logging.run_level", "TRACE", LEVEL_RULE),
     ("secret_masking.run_output", "yes", BOOLEAN_RULE),
     ("secret_masking.test_variables", "yes", BOOLEAN_RULE),
     ("secret_masking.shared_variables", "yes", BOOLEAN_RULE),
@@ -320,6 +366,14 @@ ORDERED_PROBLEMS: list[tuple[str, Any, str]] = [
     ("backup.schedule.secrets", 5, TEXT_RULE),
     ("backup.schedule.last_run", 5, LAST_RUN_RULE),
     ("backup.schedule.last_run_status", "ok", LAST_RUN_STATUS_RULE),
+    ("workbench.runtime_options.reset_state_on_run", "yes", BOOLEAN_RULE),
+    ("workbench.runtime_options.pause_on_errors", "yes", BOOLEAN_RULE),
+    ("workbench.runtime_options.pause_on_first_block", "yes", BOOLEAN_RULE),
+    ("workbench.console.timestamps", "yes", BOOLEAN_RULE),
+    ("workbench.console.level", "yes", BOOLEAN_RULE),
+    ("workbench.console.source", "yes", BOOLEAN_RULE),
+    ("workbench.console.system_logs", "yes", BOOLEAN_RULE),
+    ("workbench.console.text_size", 19, TEXT_SIZE_RULE),
 ]
 KEY_RULES = {key: rule for key, _, rule in ORDERED_PROBLEMS}
 
@@ -337,6 +391,7 @@ WHOLE_NUMBER_KEYS = (
     "mcp.port",
     "backup.schedule.max_backups",
     "backup.schedule.compression_level",
+    "workbench.console.text_size",
 )
 WRONG_CASE: list[tuple[str, str]] = [
     ("network.ssh_hosts.default_block_action", "Strict"),
@@ -391,7 +446,7 @@ def _case_ids(cases: list[tuple[Any, ...]]) -> list[str]:
 
 
 def _sections() -> dict[str, dict[str, Any]]:
-    return {"logging": {"level": "INFO"}, **copy.deepcopy(SECTION_DEFAULTS)}
+    return {"logging": {"level": "INFO", "run_level": "INFO"}, **copy.deepcopy(SECTION_DEFAULTS)}
 
 
 def _empty_section(key: str) -> str:
@@ -408,8 +463,10 @@ def _content(*settings: tuple[str, Any]) -> dict[str, Any]:
 
 class TestDefaults:
     @pytest.mark.parametrize(("key", "expected"), DEFAULTS, ids=DEFAULT_KEYS)
-    def test_empty_file_gives_the_default(self, key: str, expected: Any) -> None:
-        assert _is(get_config().get(key), expected)
+    def test_empty_file_gives_the_default(
+        self, key: str, expected: Any, load_config: LoadConfig
+    ) -> None:
+        assert _is(load_config({}).get(key), expected)
 
     def test_section_defaults_hold_every_settings_owned_key(self) -> None:
         assert _settings().SECTION_DEFAULTS == SECTION_DEFAULTS
@@ -423,6 +480,9 @@ class TestDefaults:
         assert config.network.certificates.public_source == "builtin"
         assert config.mcp.port == 8765
         assert config.backup.schedule.save_directory == "~/wave-backups"
+        assert hasattr(config, "workbench")
+        assert config.workbench.runtime_options.pause_on_errors is False
+        assert config.workbench.console.text_size == 12
 
     def test_two_configs_do_not_share_their_defaults(self, config_file: Path) -> None:
         first = Config(config_file=str(config_file))
@@ -487,6 +547,7 @@ class TestAbsentKeys:
                 "network": {"ssh_hosts": {}, "certificates": {}, "proxy": {}},
                 "mcp": {},
                 "backup": {"schedule": {}},
+                "workbench": {"runtime_options": {}, "console": {}},
             }
         )
 
@@ -608,6 +669,9 @@ class TestEmptySections:
             "mcp:\n"
             "backup:\n"
             "  schedule:\n"
+            "workbench:\n"
+            "  runtime_options:\n"
+            "  console:\n"
         )
 
         for key, expected in DEFAULTS:
@@ -1333,9 +1397,9 @@ class TestFirstProblem:
 
 
 class TestToDict:
-    @pytest.mark.parametrize("name", ["secret_masking", "backup"])
+    @pytest.mark.parametrize("name", ["secret_masking", "backup", "workbench"])
     def test_to_dict_includes_the_instance_section(self, name: str) -> None:
-        assert get_config().to_dict()[name] == SECTION_DEFAULTS[name]
+        assert get_config().to_dict().get(name) == SECTION_DEFAULTS[name]
 
     def test_to_dict_includes_the_network_section(self) -> None:
         section = copy.deepcopy(get_config().to_dict()["network"])
@@ -1390,13 +1454,12 @@ class TestExampleFile:
         example_config: Path,
         config_on_disk: Callable[[], dict[str, Any]],
     ) -> None:
-        *parents, name = key.split(".")
-        node = config_on_disk()
-        for parent in parents:
-            node = node[parent]
+        node: Any = config_on_disk()
+        for part in key.split("."):
+            assert part in node
+            node = node[part]
 
-        assert name in node
-        assert _is(node[name], expected)
+        assert _is(node, expected)
         assert _is(get_config().get(key), expected)
 
 

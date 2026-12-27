@@ -9,6 +9,7 @@ from wavecore.controls.assertion_evaluator import UNARY_OPERATORS, drop_unused_c
 from wavecore.controls.note import NOTE_NODE_TYPE
 from wavecore.core.layout.dimensions import fit_node_width
 from wavecore.core.layout.engine import ingress_counts, layout_workflow
+from wavecore.core.nested_walk import Step, map_nested, run_walk
 from wavecore.core.number_rule import is_integer_value, wire_number
 from wavecore.core.recipes.model import (
     CONDITION_MARKERS,
@@ -71,16 +72,13 @@ def _infer_value_type(value: Any) -> str:
 
 def _stored_numbers(value: Any) -> Any:
     """Every number a recipe wrote, at any depth, in its stored form (REQ-3.1.3.14)."""
-    if isinstance(value, Decimal) or is_integer_value(value):
-        return wire_number(value)
-    if isinstance(value, list):
-        return [_stored_numbers(item) for item in value]
-    if isinstance(value, dict):
-        return {
-            decimal_to_str(key) if isinstance(key, Decimal) else key: _stored_numbers(item)
-            for key, item in value.items()
-        }
-    return value
+    return map_nested(
+        value,
+        lambda item: (
+            wire_number(item) if isinstance(item, Decimal) or is_integer_value(item) else item
+        ),
+        key_form=lambda key: decimal_to_str(key) if isinstance(key, Decimal) else key,
+    )
 
 
 def _form(raw: Any, *, template_place: bool) -> tuple[str, Any]:
@@ -93,13 +91,23 @@ def _form(raw: Any, *, template_place: bool) -> tuple[str, Any]:
 
 def _as_written(value: Any) -> Any:
     """Plain data with each `{literal: ...}` inside it unwrapped."""
+    return run_walk(_as_written_step, value)
+
+
+def _as_written_step(value: Any) -> Step[Any]:
     kind, inner = value_form(value)
     if kind == "literal":
         return inner
     if isinstance(value, dict):
-        return {key: _as_written(item) for key, item in value.items()}
+        entries = {}
+        for key, item in value.items():
+            entries[key] = yield (item,)
+        return entries
     if isinstance(value, list):
-        return [_as_written(item) for item in value]
+        items = []
+        for item in value:
+            items.append((yield (item,)))
+        return items
     return value
 
 
@@ -170,13 +178,17 @@ def _typed_list_items(name: str, raw: list[Any], declared: Any) -> tuple[list[An
 
 def _stored_condition_item(item: Any) -> Any:
     """One stored condition item, a group's rows included, under the compare-to rule."""
+    return run_walk(_stored_item_step, item)
+
+
+def _stored_item_step(item: Any) -> Step[Any]:
     if not isinstance(item, dict):
         return item
     if item.get("type") == "group":
-        return {
-            **item,
-            "items": [_stored_condition_item(child) for child in item.get("items") or []],
-        }
+        items = []
+        for child in item.get("items") or []:
+            items.append((yield (child,)))
+        return {**item, "items": items}
     stored = dict(item)
     drop_unused_compare_to(stored)
     return stored
@@ -569,7 +581,7 @@ class _Emitter:
             return scope.variable_type(str(condition.get("variable")))
         return "string" if kind == "template" else _infer_value_type(value)
 
-    def _condition_item(self, condition: Any, scope: _Scope) -> dict[str, Any]:
+    def _condition_item(self, condition: Any, scope: _Scope) -> Step[dict[str, Any]]:
         if isinstance(condition, str):
             return {
                 "id": self._next_condition_id(),
@@ -579,15 +591,14 @@ class _Emitter:
         if "group" in condition:
             # The group takes its id before its items, so ids run in reading order.
             group_id = self._next_condition_id()
-            return {
-                "id": group_id,
-                "type": "group",
-                "items": self._condition_items(condition["group"], scope),
-            }
+            return {"id": group_id, "type": "group", "items": (yield condition["group"], scope)}
         return self._comparison_item(condition, scope)
 
     def _condition_items(self, conditions: Any, scope: _Scope) -> list[dict[str, Any]]:
         """A recipe condition list as stored items: side by side is `and` (REQ-3.5.1.5)."""
+        return run_walk(self._condition_items_step, conditions, scope)
+
+    def _condition_items_step(self, conditions: Any, scope: _Scope) -> Step[list[dict[str, Any]]]:
         written = conditions if isinstance(conditions, list) else [conditions]
         items: list[dict[str, Any]] = []
         joined = True
@@ -598,7 +609,7 @@ class _Emitter:
                 continue
             if not joined:
                 items.append({"type": "operator", "value": "and"})
-            items.append(self._condition_item(condition, scope))
+            items.append((yield from self._condition_item(condition, scope)))
             joined = False
         return items
 
@@ -687,10 +698,16 @@ class _Emitter:
     def emit_flow(
         self, steps: list[Any], path_prefix: str, pending: _Pending, scope: _Scope
     ) -> _Pending:
+        """Emit a flow and every flow below it; returns its pending tail."""
+        return run_walk(self._flow_step, steps, path_prefix, pending, scope)
+
+    def _flow_step(
+        self, steps: list[Any], path_prefix: str, pending: _Pending, scope: _Scope
+    ) -> Step[_Pending]:
         for index, step in enumerate(steps):
             step_path = f"{path_prefix}[{index}]"
             keyword = next(key for key in step if key in _KEYWORDS)
-            pending = self._emit_step(keyword, step, step_path, pending, scope)
+            pending = yield from self._emit_step(keyword, step, step_path, pending, scope)
         return pending
 
     def emit_notes(self, steps: list[Any], path_prefix: str, scope: _Scope) -> None:
@@ -707,30 +724,30 @@ class _Emitter:
         step_path: str,
         pending: _Pending,
         scope: _Scope,
-    ) -> _Pending:
+    ) -> Step[_Pending]:
         value = step[keyword]
         # Carry an explicit `key:` sibling to this step's own node (stable identity).
         self._pending_key = step.get("key") if isinstance(step, dict) else None
         if keyword == "block":
             return self._emit_block(step, step_path, pending, scope)
         if keyword == "function":
-            return self._emit_function_block(step, step_path, pending, scope)
+            return (yield from self._emit_function_block(step, step_path, pending, scope))
         if keyword == "if":
-            return self._emit_if(value, step_path, pending, scope)
+            return (yield from self._emit_if(value, step_path, pending, scope))
         if keyword == "switch":
-            return self._emit_switch(value, step_path, pending, scope)
+            return (yield from self._emit_switch(value, step_path, pending, scope))
         if keyword in ("for", "for_each", "while"):
-            return self._emit_loop(keyword, value, step_path, pending, scope)
+            return (yield from self._emit_loop(keyword, value, step_path, pending, scope))
         if keyword == "wait_until":
-            return self._emit_wait_until(value, step_path, pending, scope)
+            return (yield from self._emit_wait_until(value, step_path, pending, scope))
         if keyword == "try":
-            return self._emit_try(value, step_path, pending, scope)
+            return (yield from self._emit_try(value, step_path, pending, scope))
         if keyword == "parallel":
-            return self._emit_parallel(value, step_path, pending, scope)
+            return (yield from self._emit_parallel(value, step_path, pending, scope))
         if keyword == "assert":
-            return self._emit_assert(value, step_path, pending, scope)
+            return (yield from self._emit_assert(value, step_path, pending, scope))
         if keyword == "remote":
-            return self._emit_remote(value, step_path, pending, scope)
+            return (yield from self._emit_remote(value, step_path, pending, scope))
         return self._emit_sugar(keyword, step, value, step_path, pending, scope)
 
     # Leaf steps
@@ -798,7 +815,7 @@ class _Emitter:
 
     def _emit_function_block(
         self, step: dict[str, Any], step_path: str, pending: _Pending, scope: _Scope
-    ) -> _Pending:
+    ) -> Step[_Pending]:
         contract = resolve_function_contract(step, self.local_functions, step_path)
         entry = function_block_entry(contract)
         fields = _BlockFields.of(step, entry)
@@ -816,7 +833,9 @@ class _Emitter:
         if contract.lifecycle == "local":
             # Compiled after the Function Block's node so ids stay pre-order.
             node = scope.workflow.nodes[-1]
-            node["data"]["localDefinition"] = self._compile_local_definition(contract.name)
+            node["data"]["localDefinition"] = yield from self._compile_local_definition(
+                contract.name
+            )
         return [(node_id, None)]
 
     def _emit_field_block(
@@ -980,7 +999,7 @@ class _Emitter:
 
     # Local Function definitions
 
-    def _compile_local_definition(self, name: str) -> dict[str, Any]:
+    def _compile_local_definition(self, name: str) -> Step[dict[str, Any]]:
         declaration = self.local_functions[name]
         workflow = _Workflow()
         local_variables: list[dict[str, Any]] = [
@@ -997,7 +1016,7 @@ class _Emitter:
         inner_scope = _Scope(
             workflow=workflow, declare_capture=locals_.declare_capture, variable_type=name_types.get
         )
-        self.emit_flow(
+        yield (
             declaration.get("flow") or [],
             f"functions[{name}].flow",
             [("start-node", None)],
@@ -1024,12 +1043,12 @@ class _Emitter:
         node_id: str,
         handles: list[str],
         scope: _Scope,
-    ) -> list[_Pending]:
+    ) -> Step[list[_Pending]]:
         """Emit each child section anchored on its handle; returns the pending tails."""
         sections = child_sections(keyword, value)
         tails: list[_Pending] = []
         for (prefix, steps), handle in zip(sections, handles, strict=True):
-            tails.append(self.emit_flow(steps, f"{step_path}.{prefix}", [(node_id, handle)], scope))
+            tails.append((yield steps, f"{step_path}.{prefix}", [(node_id, handle)], scope))
         return tails
 
     def _construct_fields(
@@ -1074,7 +1093,7 @@ class _Emitter:
 
     def _emit_if(
         self, value: dict[str, Any], step_path: str, pending: _Pending, scope: _Scope
-    ) -> _Pending:
+    ) -> Step[_Pending]:
         branches: list[dict[str, Any]] = []
         sections: list[tuple[str, list[Any]]] = [("if.then", value["then"])]
         branches.append(
@@ -1111,9 +1130,7 @@ class _Emitter:
         tails: list[_Pending] = []
         for (prefix, steps), branch in zip(sections, branches, strict=True):
             tails.append(
-                self.emit_flow(
-                    steps, f"{step_path}.{prefix}", [(node_id, str(branch["id"]))], scope
-                )
+                (yield steps, f"{step_path}.{prefix}", [(node_id, str(branch["id"]))], scope)
             )
         if not has_explicit_else:
             # No else authored: the false path falls through to whatever comes next.
@@ -1125,7 +1142,7 @@ class _Emitter:
 
     def _emit_switch(
         self, value: dict[str, Any], step_path: str, pending: _Pending, scope: _Scope
-    ) -> _Pending:
+    ) -> Step[_Pending]:
         cases = value.get("cases") or []
         branches: list[dict[str, Any]] = [
             {
@@ -1149,7 +1166,7 @@ class _Emitter:
             scope, pending, step_path, value, "switch-case", values={"branches": branches}
         )
         handles = [str(branch["id"]) for branch in branches]
-        self._child_flows("switch", value, step_path, node_id, handles, scope)
+        yield from self._child_flows("switch", value, step_path, node_id, handles, scope)
         # Case and default chains dead-end; the flow resumes on the 'then' egress.
         return [(node_id, "then")]
 
@@ -1168,7 +1185,7 @@ class _Emitter:
         step_path: str,
         pending: _Pending,
         scope: _Scope,
-    ) -> _Pending:
+    ) -> Step[_Pending]:
         control_id = CONTROL_FIELDS[keyword].control_id
         entry_meta = self.catalog[control_id]
         values, expression_fields, template_fields = self._construct_fields(
@@ -1192,15 +1209,13 @@ class _Emitter:
         )
         label = value.get("label")
         scope.loop_stack.append((node_id, str(label) if label else entry_meta.name))
-        self.emit_flow(
-            value.get("body") or [], f"{step_path}.{keyword}.body", [(node_id, "body")], scope
-        )
+        yield (value.get("body") or [], f"{step_path}.{keyword}.body", [(node_id, "body")], scope)
         scope.loop_stack.pop()
         return [(node_id, "then")]
 
     def _emit_wait_until(
         self, value: dict[str, Any], step_path: str, pending: _Pending, scope: _Scope
-    ) -> _Pending:
+    ) -> Step[_Pending]:
         entry_meta = self.catalog["wait-until"]
         values, expression_fields, template_fields = self._construct_fields(
             "wait_until", value, entry_meta
@@ -1218,7 +1233,7 @@ class _Emitter:
         )
         if values["mode"] == "watch":
             return [(node_id, None)]
-        self.emit_flow(
+        yield (
             value.get("retry") or [],
             f"{step_path}.wait_until.retry",
             [(node_id, "retry")],
@@ -1228,7 +1243,7 @@ class _Emitter:
 
     def _emit_try(
         self, value: dict[str, Any], step_path: str, pending: _Pending, scope: _Scope
-    ) -> _Pending:
+    ) -> Step[_Pending]:
         entry_meta = self.catalog["try-catch-finally"]
         has_catch = isinstance(value.get("catch"), list)
         has_finally = isinstance(value.get("finally"), list)
@@ -1246,12 +1261,12 @@ class _Emitter:
             handles.append("catch")
         if has_finally:
             handles.append("finally")
-        self._child_flows("try", value, step_path, node_id, handles, scope)
+        yield from self._child_flows("try", value, step_path, node_id, handles, scope)
         return [(node_id, "then")]
 
     def _emit_parallel(
         self, value: dict[str, Any], step_path: str, pending: _Pending, scope: _Scope
-    ) -> _Pending:
+    ) -> Step[_Pending]:
         branches = value.get("branches") or []
         entry_meta = self.catalog["parallel"]
         values, expression_fields, template_fields = self._construct_fields(
@@ -1275,12 +1290,12 @@ class _Emitter:
         )
         handles = [f"branch_{index + 1}" for index in range(len(branches))]
         # Branch bodies dead-end: the flow leaves the section only through 'then'.
-        self._child_flows("parallel", value, step_path, node_id, handles, scope)
+        yield from self._child_flows("parallel", value, step_path, node_id, handles, scope)
         return [(node_id, "then")]
 
     def _emit_assert(
         self, value: dict[str, Any], step_path: str, pending: _Pending, scope: _Scope
-    ) -> _Pending:
+    ) -> Step[_Pending]:
         entry_meta = self.catalog["assert"]
         values, expression_fields, template_fields = self._construct_fields(
             "assert", value, entry_meta
@@ -1306,12 +1321,12 @@ class _Emitter:
             handles.append("pass")
         if isinstance(value.get("on_fail"), list):
             handles.append("fail")
-        tails = self._child_flows("assert", value, step_path, node_id, handles, scope)
+        tails = yield from self._child_flows("assert", value, step_path, node_id, handles, scope)
         return [source for tail in tails for source in tail]
 
     def _emit_remote(
         self, value: dict[str, Any], step_path: str, pending: _Pending, scope: _Scope
-    ) -> _Pending:
+    ) -> Step[_Pending]:
         raw_settings = value.get("settings")
         settings: dict[str, Any] = raw_settings if isinstance(raw_settings, dict) else {}
         values, expression_fields, template_fields, _types = _split_settings(
@@ -1336,9 +1351,7 @@ class _Emitter:
             },
             identity=value,
         )
-        self.emit_flow(
-            value.get("body") or [], f"{step_path}.remote.body", [(node_id, "body")], scope
-        )
+        yield (value.get("body") or [], f"{step_path}.remote.body", [(node_id, "body")], scope)
         return [(node_id, "then")]
 
     # Document assembly

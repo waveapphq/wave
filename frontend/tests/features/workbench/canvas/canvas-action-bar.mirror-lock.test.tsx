@@ -41,7 +41,7 @@ describe('CanvasActionBar - editingLocked', () => {
     expect(screen.getByTestId('run-button')).toBeEnabled()
     expect(screen.getByTestId('debug-button')).toBeEnabled()
     expect(screen.getByTestId('environment-selector')).toBeEnabled()
-    expect(screen.getByTestId('debug-options-gear')).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Runtime Options' })).toBeEnabled()
   })
 
   it('disables Save, Edit, Undo, Redo, Run, Debug, env selector, and debug options when locked', () => {
@@ -54,6 +54,6 @@ describe('CanvasActionBar - editingLocked', () => {
     expect(screen.getByTestId('run-button')).toBeDisabled()
     expect(screen.getByTestId('debug-button')).toBeDisabled()
     expect(screen.getByTestId('environment-selector')).toBeDisabled()
-    expect(screen.getByTestId('debug-options-gear')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Runtime Options' })).toBeDisabled()
   })
 })

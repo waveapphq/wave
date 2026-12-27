@@ -4,9 +4,9 @@
  * REQ-5.2.1.42: Settings and preferences screen - Section navigation
  *
  * Vertical navigation for settings sections:
- * - SETTINGS-2: Sections: General, Environments, Variables, Network (SSH Hosts, Certificates, Proxy Setup, Proxy Blocks), MCP Server, WAVE Server, Backup, About
+ * - SETTINGS-2: Sections: General (Logging, Workbench, Time Zone, Secret Masking), Environments, Variables, Network (SSH Hosts, Certificates, Proxy Setup, Proxy Blocks), MCP Server, WAVE Server, Backup, About
  * - SETTINGS-3: Selected: --color-primary bg, white text
- * - NET-1: Network is a collapsible parent; clicking it only expands or collapses its pages, and it stays as the user left it for the browser session (SHELL-9)
+ * - NET-1 (Network), SETTINGS-25 (General): collapsible parents; clicking one only expands or collapses its pages, and it stays as the user left it for the browser session (SHELL-9)
  * - NET-10: Proxy is a parent inside Network with the Setup and Blocks pages, drawn and remembered by the same rule
  */
 
@@ -36,8 +36,14 @@ export type ProxySection = 'network-proxy-setup' | 'network-proxy-blocks'
 
 export type NetworkSection = 'network-ssh-hosts' | 'network-certificates' | ProxySection
 
+export type GeneralSection =
+  | 'general-logging'
+  | 'general-workbench'
+  | 'general-time-zone'
+  | 'general-secret-masking'
+
 export type SettingsSection =
-  | 'general'
+  | GeneralSection
   | 'environments'
   | 'variables'
   | NetworkSection
@@ -58,14 +64,13 @@ export interface SettingsNavProps {
 // ============================================================================
 
 interface SectionConfig {
-  id: Exclude<SettingsSection, NetworkSection>
+  id: Exclude<SettingsSection, GeneralSection | NetworkSection>
   label: string
   icon: React.FC<{ className?: string; 'data-testid'?: string }>
   iconTestId: string
 }
 
 const sectionsBeforeNetwork: SectionConfig[] = [
-  { id: 'general', label: 'General', icon: Settings, iconTestId: 'icon-settings' },
   { id: 'environments', label: 'Environments', icon: Globe, iconTestId: 'icon-globe' },
   { id: 'variables', label: 'Variables', icon: Braces, iconTestId: 'icon-braces' },
 ]
@@ -78,9 +83,16 @@ const sectionsAfterNetwork: SectionConfig[] = [
 ]
 
 interface PageConfig {
-  id: NetworkSection
+  id: GeneralSection | NetworkSection
   label: string
 }
+
+const generalPages: PageConfig[] = [
+  { id: 'general-logging', label: 'Logging' },
+  { id: 'general-workbench', label: 'Workbench' },
+  { id: 'general-time-zone', label: 'Time Zone' },
+  { id: 'general-secret-masking', label: 'Secret Masking' },
+]
 
 const networkPages: PageConfig[] = [
   { id: 'network-ssh-hosts', label: 'SSH Hosts' },
@@ -97,6 +109,10 @@ const ITEM_CLASS =
   'w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors'
 const IDLE_CLASS = 'text-muted-foreground hover:bg-muted hover:text-foreground'
 const ACTIVE_STYLE = { backgroundColor: 'rgb(37, 99, 235)', color: 'white' }
+
+export function isGeneralSection(section: SettingsSection): section is GeneralSection {
+  return section.startsWith('general-')
+}
 
 export function isProxySection(section: SettingsSection): section is ProxySection {
   return section.startsWith('network-proxy-')
@@ -191,6 +207,23 @@ interface PageGroupProps {
   hrefFor: (section: SettingsSection) => string
 }
 
+function GeneralGroup({ activeSection, hrefFor }: Readonly<PageGroupProps>) {
+  const choice = useSettingsNavStore((state) => state.generalExpanded)
+  const setExpanded = useSettingsNavStore((state) => state.setGeneralExpanded)
+
+  return (
+    <NavGroup
+      label="General"
+      icon={<Settings className="h-4 w-4" data-testid="icon-settings" aria-hidden="true" />}
+      active={isGeneralSection(activeSection)}
+      choice={choice}
+      onToggle={setExpanded}
+    >
+      {renderPages(generalPages, activeSection, hrefFor)}
+    </NavGroup>
+  )
+}
+
 function ProxyGroup({ activeSection, hrefFor }: Readonly<PageGroupProps>) {
   const choice = useSettingsNavStore((state) => state.proxyExpanded)
   const setExpanded = useSettingsNavStore((state) => state.setProxyExpanded)
@@ -249,6 +282,7 @@ export function SettingsNav({ activeSection, hrefFor, className }: Readonly<Sett
       data-testid="settings-sections"
       className={cn('flex flex-col gap-1', className)}
     >
+      <GeneralGroup activeSection={activeSection} hrefFor={hrefFor} />
       {renderSections(sectionsBeforeNetwork, activeSection, hrefFor)}
       <NetworkGroup activeSection={activeSection} hrefFor={hrefFor} />
       {renderSections(sectionsAfterNetwork, activeSection, hrefFor)}

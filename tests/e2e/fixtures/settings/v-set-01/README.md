@@ -22,8 +22,8 @@ Verify Settings page layout with section navigation and Environments tab.
 - **Heading wrapping:** Every heading on the page (h1 to h4) has the computed style `text-wrap-style: balance`, so a heading that wraps balances its lines
 
 ### Section Navigation (SETTINGS-2, SETTINGS-3)
-- **Seven sections plus the Network group:** General, Environments, Variables, Network (SSH Hosts, Certificates), MCP Server, WAVE Server, Backup, About (in vertical order; SETTINGS-2, NET-1)
-- **Default selection:** General tab active by default
+- **Six sections plus the General and Network groups:** General (open: Logging, Workbench, Time Zone, Secret Masking), Environments, Variables, Network (collapsed), MCP Server, WAVE Server, Backup, About (in vertical order; SETTINGS-2, NET-1)
+- **Default selection:** Logging active by default
 - **Active state:** Blue background ($blue10), white text
 - **Tab switching:** Clicking section changes active state and content
 
@@ -46,7 +46,7 @@ Verify Settings page layout with section navigation and Environments tab.
 | QA | Quality assurance testing | 2 profiles |
 
 ### Other Tabs (SETTINGS-14, SETTINGS-16)
-- **General tab:** Logging with the Log Level row
+- **General group:** the pages Logging, Workbench, Time Zone and Secret Masking
 - **About tab:** Version, build, build date, support links; no Environment field, and no Environment line in the copied version report
 
 ### Fresh WAVE

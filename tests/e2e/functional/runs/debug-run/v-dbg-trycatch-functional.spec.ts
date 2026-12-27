@@ -4,6 +4,7 @@ import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
 import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { setRuntimeOption } from '../../../helpers/runtime-options'
 import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
@@ -55,27 +56,6 @@ async function toggleBreakpoint(page: Page, nodeId: string): Promise<void> {
   await expect(menu).not.toBeVisible()
 }
 
-async function setDebugOption(
-  page: Page,
-  option: 'first' | 'errors',
-  checked: boolean,
-): Promise<void> {
-  await page.locator('[data-testid="debug-options-gear"]').click()
-  const popover = page.locator('[data-testid="debug-options-popover"]')
-  await expect(popover).toBeVisible()
-
-  const checkboxTestId =
-    option === 'first' ? 'pause-on-first-checkbox' : 'pause-on-errors-checkbox'
-  const checkbox = popover.locator(`[data-testid="${checkboxTestId}"]`)
-  const current = await checkbox.getAttribute('data-state')
-  const isChecked = current === 'checked'
-  if (isChecked !== checked) {
-    await checkbox.click()
-  }
-  await page.keyboard.press('Escape')
-  await expect(popover).not.toBeVisible()
-}
-
 async function startDebugRun(page: Page): Promise<void> {
   await page.locator('[data-testid="debug-button"]').click()
 }
@@ -110,7 +90,7 @@ test.describe('V-DBG-TRYCATCH: Debug - Nested Try/Catch Body', () => {
     const fixture = loadFixture('Debug - nested c/h')
     await importAndNavigate(page, fixture)
 
-    await setDebugOption(page, 'errors', true)
+    await setRuntimeOption(page, 'Pause on Errors', true)
     await selectEnvironment(page)
     await startDebugRun(page)
 

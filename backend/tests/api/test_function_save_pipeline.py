@@ -55,7 +55,6 @@ def _make_log_node(
     *,
     element_type: str = "log",
     message: str = "'ok'",
-    output_bindings: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     return {
         "id": node_id,
@@ -68,7 +67,7 @@ def _make_log_node(
             "config": {
                 "values": {"message": message, "level": "INFO"},
                 "profileBindings": [],
-                "outputBindings": output_bindings or {},
+                "outputBindings": {},
             },
             "displayName": node_id,
             "expressionFields": ["message"],
@@ -214,11 +213,7 @@ class TestPostFunctionsSurfacesEveryDimension:
             inputs=[{"name": "x", "type": "string", "required": True}],
             workflow={
                 "nodes": [
-                    _make_log_node(
-                        "n-1",
-                        message="'overwrite'",
-                        output_bindings={"line": "x"},
-                    ),
+                    _setter("n-1", {"x": "overwrite"}),
                 ],
                 "edges": [{"source": "start-node", "target": "n-1"}],
             },

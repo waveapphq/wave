@@ -21,6 +21,7 @@ from wavecore.core.layout.revision import (
     CANVAS_DATA_SETTINGS,
     without_condition_ids,
 )
+from wavecore.core.nested_walk import Step, run_walk
 from wavecore.core.recipes.amend import readback_form
 from wavecore.core.secrets.masking import holds_secret_value
 from wavecore.core.secrets.sealing import iter_workflow_secret_items, mask_workflow_node_secrets
@@ -85,6 +86,10 @@ def _without_geometry(node: Mapping[str, Any]) -> dict[str, Any]:
 def _content(node: Mapping[str, Any]) -> Any:
     """What a Block holds, its ids, its geometry and its canvas settings aside, at every depth
     of a local body; a recipe cannot change a canvas setting, so it never makes a turn."""
+    return without_condition_ids(run_walk(_content_step, node))
+
+
+def _content_step(node: Mapping[str, Any]) -> Step[dict[str, Any]]:
     data = {
         key: value
         for key, value in (node.get("data") or {}).items()
@@ -95,9 +100,11 @@ def _content(node: Mapping[str, Any]) -> Any:
     definition = data.get("localDefinition")
     if isinstance(definition, Mapping) and isinstance(definition.get("workflow"), Mapping):
         body = definition["workflow"]
-        nodes = [{**_without_geometry(inner), "data": _content(inner)} for inner in body["nodes"]]
+        nodes = []
+        for inner in body["nodes"]:
+            nodes.append({**_without_geometry(inner), "data": (yield (inner,))})
         data["localDefinition"] = {**definition, "workflow": {**body, "nodes": nodes}}
-    return without_condition_ids(data)
+    return data
 
 
 def _secrets_held(node: Mapping[str, Any]) -> list[str]:

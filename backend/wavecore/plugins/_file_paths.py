@@ -16,12 +16,16 @@ away is refused when it is the run's artifacts folder itself.
 
 import fnmatch
 import os
+from contextlib import suppress
 from pathlib import Path
+from typing import Any
 
 from wavecore.api.services.storage_paths import get_testdata_storage_path
+from wavecore.plugins._tls_material import is_pem
 
 _SCHEME_ARTIFACT = "artifact://"
 _SCHEME_TESTDATA = "testdata://"
+_TLS_FILE_ROWS = ("ca_cert", "client_cert", "client_key")
 _READ_ONLY_MESSAGE = (
     "testdata:// paths are read-only. Cannot write, move, or delete testdata files."
 )
@@ -160,6 +164,29 @@ def resolve_plugin_path(
     if not read_only_ok:
         _refuse_testdata_target(resolved, testdata_dirs)
     return resolved
+
+
+def with_tls_files(
+    rows: dict[str, Any], artifacts_dir: str | None, testdata_dirs: list[str] | None
+) -> dict[str, Any]:
+    """The rows with the PEM text of each TLS file a scheme reference names (REQ-4.5.16).
+
+    A reference to no file stays as written and any other file becomes its path, so the reader
+    refuses it by name.
+    """
+    located = dict(rows)
+    for row in _TLS_FILE_ROWS:
+        reference = str(rows.get(row) or "").strip()
+        if not has_plugin_scheme(reference):
+            continue
+        located[row] = reference
+        with suppress(OSError, ValueError):
+            path = resolve_plugin_path(reference, artifacts_dir, testdata_dirs, read_only_ok=True)
+            if path.is_file():
+                located[row] = str(path)
+                text = path.read_text(encoding="utf-8")
+                located[row] = text if is_pem(text) else str(path)
+    return located
 
 
 def has_wildcard(text: str) -> bool:

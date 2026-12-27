@@ -6,6 +6,7 @@ import {
   BACKEND_PORT,
   ensureEnvironment,
 } from '../../../helpers/config'
+import { runtimeOptionsButton, setRuntimeOption } from '../../../helpers/runtime-options'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { expectRing, pausedAmber } from '../../../helpers/run-ring'
 import fs from 'fs'
@@ -88,19 +89,6 @@ async function toggleBreakpoint(page: Page, nodeId: string): Promise<void> {
   await expect(menu).not.toBeVisible()
 }
 
-async function setPauseOnErrors(page: Page, checked: boolean): Promise<void> {
-  await page.locator('[data-testid="debug-options-gear"]').click()
-  const popover = page.locator('[data-testid="debug-options-popover"]')
-  await expect(popover).toBeVisible()
-  const checkbox = popover.locator('[data-testid="pause-on-errors-checkbox"]')
-  const current = await checkbox.getAttribute('data-state')
-  if ((current === 'checked') !== checked) {
-    await checkbox.click()
-  }
-  await page.keyboard.press('Escape')
-  await expect(popover).not.toBeVisible()
-}
-
 async function startDebugRun(page: Page): Promise<void> {
   await page.locator('[data-testid="debug-button"]').click()
 }
@@ -162,6 +150,13 @@ test.describe('V-DEBUG-PAUSED-TOOLBAR-01: Paused Toolbar visuals', () => {
       orderInDom,
       `Paused Toolbar order must match.\nGot: ${orderInDom.join(', ')}\nWant: ${EXPECTED_TOOLBAR_ORDER.join(', ')}`,
     ).toEqual([...EXPECTED_TOOLBAR_ORDER])
+
+    // CANVAS-80: Runtime Options stays while paused, right before Stop.
+    const optionsRight = await runtimeOptionsButton(page).evaluate((el) => el.getBoundingClientRect().right)
+    const stopLeft = await page.getByTestId('action-stop-button').evaluate((el) => el.getBoundingClientRect().left)
+    const skipRight = await page.getByTestId('action-skip-block-button').evaluate((el) => el.getBoundingClientRect().right)
+    expect(optionsRight, 'Runtime Options is before Stop').toBeLessThanOrEqual(stopLeft)
+    expect(optionsRight, 'Runtime Options is after Skip Block').toBeGreaterThan(skipRight)
 
     // While paused on a LEAF Log, Skip Block is enabled (no aria-disabled).
     await expect(
@@ -249,7 +244,7 @@ test.describe('V-DEBUG-PAUSED-TOOLBAR-01: Paused Toolbar visuals', () => {
     page,
   }) => {
     await importAndNavigate(page, loadRepeatFailFixture('S4'))
-    await setPauseOnErrors(page, true)
+    await setRuntimeOption(page, 'Pause on Errors', true)
     await selectEnvironment(page)
     await startDebugRun(page)
 

@@ -5,6 +5,8 @@ from collections.abc import Iterator, Mapping, MutableMapping
 from dataclasses import dataclass
 from typing import Any
 
+from wavecore.core.nested_walk import Below, map_nested, walk_in_order
+
 _FUNCTION_TYPE = "function"
 _LOCAL_LIFECYCLE = "local"
 _HOLDER_KEYS = ("localDefinition", "draft")
@@ -41,12 +43,15 @@ def nested_function_workflows(node: Any) -> list[dict[str, Any]]:
 
 def iter_blocks(workflow: Any) -> Iterator[dict[str, Any]]:
     """Every block at every depth: a block, then its nested bodies, then the next block."""
+    return walk_in_order(_blocks_step, workflow)
+
+
+def _blocks_step(workflow: Any) -> Iterator[dict[str, Any] | Below]:
     nodes = workflow.get("nodes") if isinstance(workflow, dict) else None
     for node in nodes if isinstance(nodes, list) else []:
         if isinstance(node, dict):
             yield node
-            for nested in nested_function_workflows(node):
-                yield from iter_blocks(nested)
+            yield from [Below((nested,)) for nested in nested_function_workflows(node)]
 
 
 def _is_library_function(data: dict[str, Any]) -> bool:
@@ -79,9 +84,11 @@ def referenced_function_ids(workflow: Any) -> set[str]:
 
 
 def _mapped(value: Any, id_map: Mapping[str, str]) -> Any:
-    if isinstance(value, list):
-        return [_mapped(item, id_map) for item in value]
-    return id_map.get(value, value) if isinstance(value, str) else value
+    return map_nested(
+        value,
+        lambda item: id_map.get(item, item) if isinstance(item, str) else item,
+        through=(list,),
+    )
 
 
 def _remap_block(data: dict[str, Any], id_map: Mapping[str, str]) -> None:

@@ -55,9 +55,6 @@ class _NamedContext(ssl.SSLContext):
         return super().wrap_bio(incoming, outgoing, server_side, self.server_name, session)
 
 
-_FILE_ROWS = ("ca_cert", "client_cert", "client_key")
-
-
 @contextmanager
 def _private_file(text: str) -> Iterator[str]:
     """PEM text in a file only this user can read, removed as soon as it is loaded."""
@@ -75,13 +72,15 @@ def read_files(tls_rows: dict[str, Any]) -> tuple[str | None, str | None, str | 
     # Loaded here: importing wavecore.plugins imports the SQL block, which imports the dialects.
     from wavecore.plugins import _tls_material as pem
 
-    ca_cert, client_cert, client_key = (tls_rows.get(row) for row in _FILE_ROWS)
+    def _text(row: str, label: str) -> str:
+        return pem.read_pem(located(str(tls_rows[row])), label)
+
     verify = tls_rows.get("verify_ssl", True)
-    ca_pem = pem.read_pem(_located(ca_cert), pem.CA_CERTIFICATE) if verify and ca_cert else None
-    cert_pem = pem.read_pem(_located(client_cert), pem.CLIENT_CERTIFICATE) if client_cert else None
-    key_pem = (
-        pem.read_pem(_located(client_key), pem.CLIENT_KEY) if cert_pem and client_key else None
-    )
+    ca_pem = _text("ca_cert", pem.CA_CERTIFICATE) if verify and tls_rows.get("ca_cert") else None
+    if not tls_rows.get("client_cert"):
+        return ca_pem, None, None
+    cert_pem = _text("client_cert", pem.CLIENT_CERTIFICATE)
+    key_pem = _text("client_key", pem.CLIENT_KEY) if tls_rows.get("client_key") else None
     return ca_pem, cert_pem, key_pem
 
 
@@ -104,16 +103,21 @@ def load_material(
             identity(cert_path, key_path)
 
 
-def _located(material: str) -> str:
+def located(material: str) -> str:
     """On the WAVE host a certificate path resolves as every Block path does (REQ-3.4.3.12)."""
-    from wavecore.plugins._tls_material import is_pem
+    from wavecore.plugins._tls_material import NotPemText, is_pem
 
     try:
-        from wavecore.plugins._file_paths import plain_path
+        from wavecore.plugins._file_paths import has_plugin_scheme, plain_path
     except ImportError:
         # A remote host carries no WAVE path resolver; read_pem starts there at the SSH user's home.
         return material
-    return material if is_pem(material) else str(plain_path(material))
+    if is_pem(material):
+        return material
+    if has_plugin_scheme(material):
+        # A file that is there reached this point as its path (with_tls_files).
+        raise NotPemText(f"{material.partition(':')[0]} file not found: {material}")
+    return str(plain_path(material))
 
 
 def build_context(tls_rows: dict[str, Any], server_name: str) -> ssl.SSLContext:

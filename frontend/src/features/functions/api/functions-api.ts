@@ -9,6 +9,7 @@
  * `VITE_API_BASE_URL`).
  */
 
+import type { LogLevel } from '@/lib/log-levels'
 import { getApiBaseUrl } from '@/lib/api'
 import type { FunctionVariablesSeed } from '@/types/function-variables'
 import type {
@@ -371,7 +372,13 @@ export interface RunFunctionStandalonePayload {
   draft?: Record<string, unknown> | null
   environmentId: string
   sessionId?: string
-  debug?: { breakpoints: string[]; options?: Record<string, boolean> } | null
+  debug?: { breakpoints: string[]; options?: { pause_on_first_block: boolean; pause_on_errors: boolean } } | null
+  /** The run was started as Debug, so it takes breakpoints; a plain Run leaves it out. */
+  debugsRun?: boolean
+  /** What the run writes; the server's Run Log Level without it. */
+  logLevel?: LogLevel
+  /** Clears these parts of the earlier runs in the same request. */
+  reset?: { console_logs: boolean; variable_values: boolean; input_values: boolean; files: boolean }
   /** The Current values set before the run, as the run seed `/workbench/run` takes (FNCFG-8). */
   variables?: Record<string, unknown>
   /** The Current values of Function instances nested in the run, each under its path (REQ-3.2.1.6). */
@@ -393,14 +400,12 @@ export async function runFunctionStandalone(
       environment_id: payload.environmentId,
       session_id: payload.sessionId,
       debug: payload.debug ?? null,
+      debugs_run: payload.debugsRun,
       variables: payload.variables,
       function_variables: payload.function_variables,
+      log_level: payload.logLevel,
+      reset: payload.reset,
     }),
   })
   return data
-}
-
-/** Best-effort teardown of an ephemeral standalone-run session (library View). */
-export async function sweepFunctionRun(sessionId: string): Promise<void> {
-  await fetch(apiUrl(`/functions/view-session/${sessionId}`), { method: 'DELETE' })
 }

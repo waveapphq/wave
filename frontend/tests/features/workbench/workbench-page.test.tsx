@@ -108,6 +108,8 @@ vi.mock('@/features/workbench/api/workbench', () => ({
     })),
     stopRun: vi.fn(async () => ({ session_id: 'mock-session-id', status: 'stopped' })),
     clearSession: vi.fn(async () => ({ cleared: true })),
+    updateLogLevel: vi.fn(async () => undefined),
+    getSessionLogs: vi.fn(async () => ({ lines: [], lowest_level: 'INFO', all: 0, visible: 0, errors: 0 })),
   },
 }))
 

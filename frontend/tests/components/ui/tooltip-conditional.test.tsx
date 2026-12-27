@@ -620,3 +620,153 @@ describe('tooltip module surface', () => {
     expect(typeof tooltipModule.DISABLED_TOOLTIP_DELAY_MS).toBe('number')
   })
 })
+
+describe('ConditionalTooltip - a hint with a link in it', () => {
+  it('stays while the pointer is on it, is reached by Tab and closes on Escape', async () => {
+    const user = userEvent.setup()
+    const onDownload = vi.fn()
+    const link = (
+      <button type="button" onClick={onDownload}>
+        Download All
+      </button>
+    )
+    const interactive = { interactive: true }
+    renderTooltip({ content: link, delayMs: 0, ...interactive })
+    await user.hover(trigger())
+    await waitFor(() => expect(popup()).not.toBeNull())
+    const inHint = () => popup()!.querySelector('button')!
+    await user.hover(inHint())
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(popup()).not.toBeNull()
+    await user.click(inHint())
+    expect(onDownload).toHaveBeenCalledTimes(1)
+    act(() => trigger().focus())
+    await user.tab()
+    expect(inHint()).toHaveFocus()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(popup()).toBeNull())
+  })
+  /** The open hint with a control in it, between its trigger and what follows it on the page. */
+  async function openInteractive(content: React.ReactNode = <button type="button">Download All</button>) {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    render(
+      <>
+        <ConditionalTooltip content={content} interactive delayMs={0} onOpenChange={onOpenChange}>
+          <button data-testid="trigger" type="button">
+            go
+          </button>
+        </ConditionalTooltip>
+        <button type="button">After</button>
+      </>,
+    )
+    await user.hover(trigger())
+    await waitFor(() => expect(popup()).not.toBeNull())
+    act(() => trigger().focus())
+    onOpenChange.mockClear()
+    return { user, onOpenChange, control: () => popup()!.querySelector('button')! }
+  }
+  /** Presses a key on an element; false when the hint takes the key from the browser. */
+  const leftToBrowser = (element: HTMLElement, key: string, shiftKey = false) =>
+    fireEvent.keyDown(element, { key, shiftKey })
+
+  it('takes Tab on the trigger into the hint and leaves Shift+Tab there to the browser', async () => {
+    const { control } = await openInteractive()
+    expect(leftToBrowser(trigger(), 'Tab', true)).toBe(true)
+    expect(trigger()).toHaveFocus()
+    expect(leftToBrowser(trigger(), 'Tab')).toBe(false)
+    expect(control()).toHaveFocus()
+  })
+
+  it('leaves Tab on the trigger to the browser while the hint holds no control', async () => {
+    await openInteractive('Copied 5 lines')
+    expect(leftToBrowser(trigger(), 'Tab')).toBe(true)
+    expect(trigger()).toHaveFocus()
+  })
+
+  it('goes on from the trigger on Tab from the control, back to the trigger on Shift+Tab, and ignores other keys', async () => {
+    const { control, onOpenChange } = await openInteractive()
+    const enter = () => act(() => control().focus())
+    enter()
+    expect(leftToBrowser(control(), 'a')).toBe(true)
+    expect(control()).toHaveFocus()
+
+    // The browser moves on from the focused element, so from the trigger to what follows it.
+    expect(leftToBrowser(control(), 'Tab')).toBe(true)
+    expect(trigger()).toHaveFocus()
+
+    enter()
+    expect(leftToBrowser(control(), 'Tab', true)).toBe(false)
+    expect(trigger()).toHaveFocus()
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('reports the close on Escape from its control', async () => {
+    const { user, control, onOpenChange } = await openInteractive()
+    act(() => control().focus())
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenLastCalledWith(false)
+    await waitFor(() => expect(popup()).toBeNull())
+  })
+
+  it('closes and reports it when the focus leaves its control for the page', async () => {
+    const { control, onOpenChange } = await openInteractive()
+    act(() => control().focus())
+    expect(onOpenChange).not.toHaveBeenCalled()
+    act(() => screen.getByRole('button', { name: 'After' }).focus())
+    expect(onOpenChange).toHaveBeenLastCalledWith(false)
+    await waitFor(() => expect(popup()).toBeNull())
+  })
+
+  it('closes when the focus goes from its trigger straight to another control', async () => {
+    focusVisibleWhen(() => true)
+    render(
+      <>
+        <ConditionalTooltip content={<button type="button">Download All</button>} interactive>
+          <button data-testid="trigger" type="button">
+            go
+          </button>
+        </ConditionalTooltip>
+        <button type="button">After</button>
+      </>,
+    )
+    act(() => trigger().focus())
+    expect(popup()).not.toBeNull()
+
+    act(() => screen.getByRole('button', { name: 'After' }).focus())
+    expect(screen.getByRole('button', { name: 'After' })).toHaveFocus()
+    await waitFor(() => expect(popup()).toBeNull())
+  })
+
+  it('stays open through a walk in and out by keyboard until the focus goes elsewhere', async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    render(
+      <>
+        <ConditionalTooltip content={<button type="button">Download All</button>} interactive delayMs={0} onOpenChange={onOpenChange}>
+          <button data-testid="trigger" type="button">
+            go
+          </button>
+        </ConditionalTooltip>
+        <button type="button">After</button>
+      </>,
+    )
+    await user.hover(trigger())
+    await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(true))
+    const control = () => popup()!.querySelector('button')!
+    act(() => trigger().focus())
+    await user.keyboard('{Shift}')
+    expect(trigger()).toHaveFocus()
+    await user.tab()
+    expect(control()).toHaveFocus()
+    await user.keyboard('a')
+    expect(control()).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(trigger()).toHaveFocus()
+    expect(popup()).not.toBeNull()
+    await user.tab()
+    expect(control()).toHaveFocus()
+    act(() => screen.getByRole('button', { name: 'After' }).focus())
+    await waitFor(() => expect(popup()).toBeNull())
+  })
+})

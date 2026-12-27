@@ -178,9 +178,12 @@ class TestPublishHappyPath:
         local_def = fn_node["data"]["localDefinition"]
         local_def["variables"] = [{"name": "fn_kept", "type": "string", "value": "kept"}]
         local_def["outputs"] = [{"name": "out", "type": "string"}]
-        body_log = local_def["workflow"]["nodes"][0]["data"]["config"]
-        body_log["values"]["message"] = "fn_kept"
-        body_log["outputBindings"] = {"line": "out"}
+        local_def["workflow"]["nodes"][0]["data"] |= {
+            "elementType": "variable-setter",
+            "nodeType": "control",
+            "config": {"values": {"variables": {"out": "fn_kept"}}, "outputBindings": {}},
+            "expressionFields": ["variables.out"],
+        }
         created = test_service.create_test(make_test_with_function_node(fn_node))
         published = publish_local_function(
             created["id"], "fn-run", make_published_function_payload(name="Reads Local")

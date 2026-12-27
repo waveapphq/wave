@@ -399,12 +399,6 @@ async def test_broadcast_respects_subscription_level(tracked_execution: str) -> 
     log_streaming_service.clear_broadcast_manager()
 
 
-def test_add_log_and_broadcast_returns_entry(tmp_storage: Any) -> None:
-    session_id = str(uuid.uuid4())
-    entry = log_streaming_service.add_log_and_broadcast(session_id, "INFO", "hello", "Plugin")
-    assert entry["message"] == "hello"
-
-
 # ---------------------------------------------------------------------------
 # Public helpers
 # ---------------------------------------------------------------------------

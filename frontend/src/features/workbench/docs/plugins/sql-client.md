@@ -54,7 +54,7 @@ The SQL plugin runs SQL against one database: a script, a stored procedure call 
 - Through an SSH tunnel the block works as Netcat does: a Host of `127.0.0.1` or `localhost` on the Local Port of an open tunnel goes through that tunnel
 - In the SQL editor, Get Tables reads the tables and views with their columns once, for the suggestions and the Tables list. It connects with the block's rows, a bound profile and the Environment picked on the canvas, and reaches what a run reaches: a Host of `127.0.0.1` or `localhost` on the Local Port of an SSH Tunnel Open block goes through that live tunnel, and a block inside a Remote Execution body connects from the remote host through its live SSH session. Run the SSH blocks with Run Current first; with none live, the pull names the blocks still to run. A row whose value only an earlier block sets cannot be read then, and the pull says which row
 - On error decides what a failure does. Fail the block stops the test; Record and continue sets Success to false and fills Error and Reason
-- Parameter values and row contents appear in the run console at DEBUG only, and the password and the client key never appear
+- Parameter values and row contents appear in the run console only when the run writes DEBUG, and the password and the client key never appear
 
 **Parameters:**
 - **Operation**: Run SQL, Call procedure or Load table; SQLite offers no Call procedure (default: Run SQL)
@@ -81,9 +81,9 @@ The SQL plugin runs SQL against one database: a script, a stored procedure call 
 - **Timeout**: Seconds for the whole block; when it runs out the running statement is canceled on the database (default: 300)
 - **TLS**: Encrypt the connection; off is a plain connection with no TLS (default: on for SQL Server, off otherwise) (TLS / Certificates, not on SQLite)
 - **Verify Server Certificate**: Check the server's certificate against CA Certificate when one is given, otherwise against the certificates WAVE trusts (Settings > Network > Certificates) (default: on) (TLS on)
-- **CA Certificate**: The CA certificate: a file path, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as; when set, it is the only certificate this block trusts (TLS on)
-- **Client Certificate**: A client certificate for mutual TLS: a file path, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as (TLS on)
-- **Client Key**: The private key of the client certificate: a file path or a PEM string; a relative path starts at the home folder of the account the block runs as; a secret (TLS on)
+- **CA Certificate**: The CA certificate: a file path, a `testdata://` or `artifact://` file, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as; when set, it is the only certificate this block trusts (TLS on)
+- **Client Certificate**: A client certificate for mutual TLS: a file path, a `testdata://` or `artifact://` file, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as (TLS on)
+- **Client Key**: The private key of the client certificate: a file path, a `testdata://` or `artifact://` file, or a PEM string; a relative path starts at the home folder of the account the block runs as; a secret (TLS on)
 - **Connect timeout**: Seconds to wait for the database to accept the connection (default: 30) (Advanced)
 - **Max rows**: Rows kept from a result; 0 keeps every row (default: 10000) (Advanced, Run SQL and Call procedure)
 - **Batch size**: Rows sent per round trip (default: 1000) (Advanced, Load table)
