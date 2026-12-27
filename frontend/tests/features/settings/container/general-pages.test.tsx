@@ -1,4 +1,4 @@
-/** REQ-4.7.16, REQ-4.7.17, REQ-4.7.18: the four General pages over the admin API, and the window that applies saved defaults. */
+/** REQ-4.7.16, REQ-4.7.17, REQ-4.7.18: the four General pages over the settings endpoints, and the window that applies saved defaults. */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -26,9 +26,9 @@ const DEFAULTS = {
 }
 const MASKING = { run_output: false, test_variables: false, shared_variables: false, credential_inputs: false }
 const SAVED: Record<string, object> = {
-  '/admin/log-level': LEVELS,
-  '/admin/workbench-defaults': DEFAULTS,
-  '/admin/secret-masking': MASKING,
+  '/settings/log-level': LEVELS,
+  '/settings/workbench-defaults': DEFAULTS,
+  '/settings/secret-masking': MASKING,
 }
 
 /** The server's answer to a write: what it holds with the change on top, one level deep. */
@@ -97,7 +97,7 @@ describe('Logging', () => {
     await press('Save')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled())
     expect(put.mock.calls.map((call) => call.slice(0, 2))).toEqual([
-      ['/admin/log-level', { level: 'WARN', run_level: 'DEBUG' }],
+      ['/settings/log-level', { level: 'WARN', run_level: 'DEBUG' }],
     ])
     expect(readRuntimeOptions().logLevel).toBe('DEBUG')
   })
@@ -150,7 +150,7 @@ describe('Workbench', () => {
     await press('Save')
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
     expect(put.mock.calls[0].slice(0, 2)).toEqual([
-      '/admin/workbench-defaults',
+      '/settings/workbench-defaults',
       { runtime_options: { pause_on_errors: true }, console: { text_size: 13 } },
     ])
     // No Test is open, so nothing asked.
@@ -202,7 +202,7 @@ describe('Secret Masking', () => {
     await userEvent.click(row)
     await press('Save')
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
-    expect(put.mock.calls[0].slice(0, 2)).toEqual(['/admin/secret-masking', { test_variables: true }])
+    expect(put.mock.calls[0].slice(0, 2)).toEqual(['/settings/secret-masking', { test_variables: true }])
   })
 
   it('brings the masking of the other screens in line with each read and each save', async () => {
@@ -224,9 +224,9 @@ describe('Secret Masking', () => {
 })
 
 describe.each([
-  ['logging', 'Logging', '/admin/log-level'],
-  ['workbench', 'Workbench', '/admin/workbench-defaults'],
-  ['secret-masking', 'Secret Masking', '/admin/secret-masking'],
+  ['logging', 'Logging', '/settings/log-level'],
+  ['workbench', 'Workbench', '/settings/workbench-defaults'],
+  ['secret-masking', 'Secret Masking', '/settings/secret-masking'],
 ])('the read of the page %s', (page, title, path) => {
   it('shows why it failed and reads again', async () => {
     get.mockImplementation(async (asked: string) => {

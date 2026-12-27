@@ -35,7 +35,7 @@ test.afterAll(async ({ request }) => {
 test('with every pause on in the defaults, a Suite with a failing Test runs through', async ({ request }) => {
   test.setTimeout(150_000)
   const backend = await spawnBackend()
-  await callBackend(request, backend, 'PUT', '/admin/workbench-defaults', {
+  await callBackend(request, backend, 'PUT', '/settings/workbench-defaults', {
     runtime_options: { reset_state_on_run: true, pause_on_errors: true, pause_on_first_block: true },
   })
   const failing = await seedTestOn(request, backend, 'Never pauses failing', [failingBlock('never-bad')])

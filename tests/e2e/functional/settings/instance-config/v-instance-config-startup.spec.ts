@@ -481,8 +481,8 @@ test.describe('V-INSTANCE-CONFIG-STARTUP: WAVE starts from one config file and k
     const backend = await spawnBackend({ configText })
 
     expectRunning(backend)
-    expect(await read(request, `${backend.baseUrl}/admin/log-level`)).toMatchObject({ level: 'INFO', run_level: 'INFO' })
-    expect(await read(request, `${backend.baseUrl}/admin/workbench-defaults`)).toMatchObject(WORKBENCH_DEFAULTS)
+    expect(await read(request, `${backend.baseUrl}/settings/log-level`)).toMatchObject({ level: 'INFO', run_level: 'INFO' })
+    expect(await read(request, `${backend.baseUrl}/settings/workbench-defaults`)).toMatchObject(WORKBENCH_DEFAULTS)
   })
 
   test('STARTUP-21: both levels and the workbench defaults are saved in one write each and read back after a restart', async ({
@@ -496,11 +496,11 @@ test.describe('V-INSTANCE-CONFIG-STARTUP: WAVE starts from one config file and k
     }
 
     expect(
-      await save(request, 'put', `${first.baseUrl}/admin/log-level`, { level: 'WARN', run_level: 'DEBUG' }),
+      await save(request, 'put', `${first.baseUrl}/settings/log-level`, { level: 'WARN', run_level: 'DEBUG' }),
     ).toMatchObject({ level: 'WARN', run_level: 'DEBUG' })
-    expect(await save(request, 'put', `${first.baseUrl}/admin/workbench-defaults`, saved)).toMatchObject(saved)
+    expect(await save(request, 'put', `${first.baseUrl}/settings/workbench-defaults`, saved)).toMatchObject(saved)
     expect(
-      await save(request, 'put', `${first.baseUrl}/admin/workbench-defaults`, { console: { text_size: 15 } }),
+      await save(request, 'put', `${first.baseUrl}/settings/workbench-defaults`, { console: { text_size: 15 } }),
       'a field left out keeps its value',
     ).toMatchObject({ ...saved, console: { ...saved.console, text_size: 15 } })
     const logging = configSection(first.configFile, 'logging')
@@ -509,15 +509,15 @@ test.describe('V-INSTANCE-CONFIG-STARTUP: WAVE starts from one config file and k
     expect(configSection(first.configFile, 'workbench')).toMatch(/^    text_size: 15$/m)
 
     for (const wrong of [{ console: { text_size: 19 } }, { runtime_options: { pause_on_errors: 'maybe' } }]) {
-      const refused = await request.put(`${first.baseUrl}/admin/workbench-defaults`, { data: wrong })
+      const refused = await request.put(`${first.baseUrl}/settings/workbench-defaults`, { data: wrong })
       expect(refused.status(), JSON.stringify(wrong)).toBe(400)
     }
 
     await first.stop()
     const second = await spawnBackend({ reuse: first })
     expectRunning(second)
-    expect(await read(request, `${second.baseUrl}/admin/log-level`)).toMatchObject({ level: 'WARN', run_level: 'DEBUG' })
-    expect(await read(request, `${second.baseUrl}/admin/workbench-defaults`)).toMatchObject({
+    expect(await read(request, `${second.baseUrl}/settings/log-level`)).toMatchObject({ level: 'WARN', run_level: 'DEBUG' })
+    expect(await read(request, `${second.baseUrl}/settings/workbench-defaults`)).toMatchObject({
       ...saved,
       console: { ...saved.console, text_size: 15 },
     })

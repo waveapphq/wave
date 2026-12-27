@@ -7,8 +7,8 @@ const get = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/api', async (original) => ({ ...(await original<object>()), apiClient: { get } }))
 
 const SAVED = {
-  '/admin/log-level': { level: 'WARN', run_level: 'DEBUG' },
-  '/admin/workbench-defaults': {
+  '/settings/log-level': { level: 'WARN', run_level: 'DEBUG' },
+  '/settings/workbench-defaults': {
     runtime_options: { reset_state_on_run: true, pause_on_errors: false, pause_on_first_block: true },
     console: { timestamps: false, level: true, source: false, system_logs: true, text_size: 14 },
   },

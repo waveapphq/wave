@@ -1,4 +1,4 @@
-"""GET and PUT /admin/workbench-defaults over the config file's workbench section (REQ-4.7.17)."""
+"""GET and PUT /settings/workbench-defaults: the config file's workbench section (REQ-4.7.17)."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from wavecore.api.config import write_back
 
-_ENDPOINT = "/admin/workbench-defaults"
+_ENDPOINT = "/settings/workbench-defaults"
 _RUNTIME = {"reset_state_on_run": False, "pause_on_errors": False, "pause_on_first_block": False}
 _CONSOLE = {
     "timestamps": True,

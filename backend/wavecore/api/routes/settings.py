@@ -1,10 +1,11 @@
-"""The log level and the secret-reveal flags (REQ-3.7.2.6, REQ-4.7.18, REQ-3.1.3.17).
+"""The two log levels and the secret-reveal flags (REQ-3.7.2.6, REQ-4.7.18, REQ-3.1.3.17).
 
-They are settings of the instance, so they answer with or without admin mode.
+They are settings of the instance, so they answer with or without admin mode. The WAVE Log Level
+rules what the WAVE server writes to its own log, the Run Log Level what runs write.
 
 Endpoints:
-- GET /settings/log-level: Get the current backend log level
-- PUT /settings/log-level: Save the backend log level and apply it
+- GET /settings/log-level: Get both levels
+- PUT /settings/log-level: Save either level or both, and apply them
 - GET /settings/secret-masking: Get the system-wide secret-reveal flags
 - PUT /settings/secret-masking: Save any subset of the flags
 """
@@ -27,17 +28,21 @@ _TZ_UTC_SUFFIX = "+00:00"
 
 
 class LogLevelRequest(BaseModel):
-    """Request body for setting log level."""
+    """Request body for setting the levels; one left out stays as it is."""
 
-    level: str
-    """Log level: DEBUG, INFO, WARN, ERROR, or FATAL."""
+    level: str | None = None
+    """WAVE Log Level: DEBUG, INFO, WARN, ERROR, or FATAL."""
+    run_level: str | None = None
+    """Run Log Level: DEBUG, INFO, WARN, ERROR, or FATAL."""
 
 
 class LogLevelResponse(BaseModel):
     """Response body for log level operations."""
 
     level: str
-    """Current log level."""
+    """Current WAVE Log Level."""
+    run_level: str
+    """Current Run Log Level."""
     timestamp: str
     """ISO 8601 timestamp of the response."""
 
@@ -65,18 +70,28 @@ def _timestamp() -> str:
     return datetime.now(UTC).isoformat().replace(_TZ_UTC_SUFFIX, "Z")
 
 
+def _current_levels() -> LogLevelResponse:
+    return LogLevelResponse(
+        level=current_log_level(), run_level=log_level.run_level(), timestamp=_timestamp()
+    )
+
+
 @router.get("/log-level")
 async def get_log_level() -> LogLevelResponse:
-    """Get the current backend log level."""
-    return LogLevelResponse(level=current_log_level(), timestamp=_timestamp())
+    """Get the WAVE Log Level and the Run Log Level."""
+    return _current_levels()
 
 
 @router.put("/log-level")
 async def set_log_level(body: LogLevelRequest) -> LogLevelResponse:
-    """Save the backend log level to the config file, then apply it to the server log."""
-    new_level = log_level.save(body.level)
-    logger.info("Log level changed to %s", new_level)
-    return LogLevelResponse(level=new_level, timestamp=_timestamp())
+    """Save the given levels to the config file in one write, then apply them.
+
+    A run in progress outside the Workbench keeps the level it started with.
+    """
+    log_level.save(body.level, body.run_level)
+    saved = _current_levels()
+    logger.info("WAVE Log Level %s, Run Log Level %s", saved.level, saved.run_level)
+    return saved
 
 
 def _current_flags() -> SecretMaskingResponse:

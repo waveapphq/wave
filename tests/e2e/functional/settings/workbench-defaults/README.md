@@ -20,7 +20,7 @@ applies saved defaults to the open Test or Function.
 ## Validation
 
 - **Pages:** the menu entries, titles, rows and help lines, word for word; bare Settings shows Logging
-- **Defaults:** `GET /admin/workbench-defaults` and `GET /admin/log-level` hold what was saved, and the Test, history
+- **Defaults:** `GET /settings/workbench-defaults` and `GET /settings/log-level` hold what was saved, and the Test, history
   and the Execution page start with it
 - **Apply window:** its title, text and three buttons; Cancel saves nothing, Save Only leaves the changed options of
   the Test, Save and Apply puts all of them on the defaults, Log Level included

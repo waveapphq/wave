@@ -28,8 +28,8 @@ function answered(result: McpToolResult, tool: string): Row {
 
 async function ownBackendAt(request: APIRequestContext, level: string): Promise<SpawnedBackend> {
   const backend = await spawnBackend()
-  await callBackend(request, backend, 'PUT', '/admin/log-level', { run_level: level })
-  expect(await callBackend(request, backend, 'GET', '/admin/log-level')).toMatchObject({ run_level: level })
+  await callBackend(request, backend, 'PUT', '/settings/log-level', { run_level: level })
+  expect(await callBackend(request, backend, 'GET', '/settings/log-level')).toMatchObject({ run_level: level })
   await callBackend(request, backend, 'PUT', '/mcp/settings', { ...MCP_DEFAULTS, until_restart: true, port: OWN_MCP_PORT })
   await expect
     .poll(async () => (await callBackend(request, backend, 'GET', '/mcp/status')).running, { message: 'the MCP server runs' })

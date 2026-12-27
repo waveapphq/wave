@@ -28,8 +28,8 @@ export async function postData(
 export async function startDebugBackend(request: APIRequestContext): Promise<DebugBackend> {
   const { baseUrl } = await spawnBackend()
   await resetNetworkSettings(baseUrl)
-  const saved = await request.put(`${baseUrl}/admin/log-level`, { data: { run_level: 'DEBUG' } })
-  expect(saved.status(), `PUT /admin/log-level answered ${await saved.text()}`).toBe(200)
+  const saved = await request.put(`${baseUrl}/settings/log-level`, { data: { run_level: 'DEBUG' } })
+  expect(saved.status(), `PUT /settings/log-level answered ${await saved.text()}`).toBe(200)
   const environment = await postData(request, `${baseUrl}/environments`, {
     name: E2E_ENV_NAME,
     description: 'Environment of the DEBUG runs',

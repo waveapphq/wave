@@ -1,4 +1,4 @@
-"""GET/PUT /admin/workbench-defaults - what each opened Test or Function starts with."""
+"""GET/PUT /settings/workbench-defaults - what each opened Test or Function starts with."""
 
 from datetime import UTC, datetime
 
@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt
 
 from wavecore.api.services import workbench_defaults
 
-router = APIRouter(prefix="/admin", tags=["Admin"])
+router = APIRouter(prefix="/settings", tags=["Settings"])
 
 
 class RuntimeOptionsUpdate(BaseModel):

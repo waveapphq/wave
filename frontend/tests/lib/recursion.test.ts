@@ -21,6 +21,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
   'features/reports/api/reports.ts#pollUntilDone': POLLING,
   'features/workbench/hooks/use-catalog-pull.ts#onJob': POLLING,
   'features/workbench/hooks/use-catalog-pull.ts#poll': POLLING,
+  'features/workbench/hooks/use-workbench-run/hook.ts#lookAfterWait': POLLING,
   'features/workbench/live/container.tsx#schedule': POLLING,
   'features/workbench/stores/workflow-store.ts#step': POLLING,
   'hooks/use-visible-poll.ts#runTick': POLLING,

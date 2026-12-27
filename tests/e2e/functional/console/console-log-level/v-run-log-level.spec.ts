@@ -153,15 +153,15 @@ test("a tracked Suite keeps the Run Log Level it started with, and WAVE's own lo
   const testId = await seedTestOn(request, backend, 'Level Suite Test', blocks(4_000))
   const suiteId = await seedSuiteOn(request, backend, 'Level Suite', [testId])
   // WAVE's own log is at DEBUG, so only the run level can keep a run's DEBUG line out of it.
-  await callBackend(request, backend, 'PUT', '/admin/log-level', { level: 'DEBUG' })
-  expect(await callBackend(request, backend, 'GET', '/admin/log-level')).toMatchObject({ level: 'DEBUG', run_level: 'INFO' })
+  await callBackend(request, backend, 'PUT', '/settings/log-level', { level: 'DEBUG' })
+  expect(await callBackend(request, backend, 'GET', '/settings/log-level')).toMatchObject({ level: 'DEBUG', run_level: 'INFO' })
 
   await test.step('Run Log Level goes to DEBUG while the Suite runs: that run still writes none', async () => {
     const run = await startRunOn(request, backend, 'suite', suiteId)
     await expect
       .poll(async () => (await runLinesOn(request, backend, run)).some((line) => line.message === INFO_LINE), { timeout: 30_000 })
       .toBe(true)
-    await callBackend(request, backend, 'PUT', '/admin/log-level', { run_level: 'DEBUG' })
+    await callBackend(request, backend, 'PUT', '/settings/log-level', { run_level: 'DEBUG' })
     expect(await waitForRunOn(request, backend, run)).toBe('passed')
     const lines = await runLinesOn(request, backend, run)
     expect(lines.map((line) => line.message)).toEqual(expect.arrayContaining([INFO_LINE, WARN_LINE]))

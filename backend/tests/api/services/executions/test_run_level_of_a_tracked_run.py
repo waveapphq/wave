@@ -21,7 +21,7 @@ from wavecore.api.services.executions import _storage as exec_storage
 
 
 async def _save_level(http: httpx.AsyncClient, level: str) -> None:  # noqa: F811
-    response = await http.put("/admin/log-level", json={"run_level": level})
+    response = await http.put("/settings/log-level", json={"run_level": level})
     assert response.status_code == 200, response.text
 
 

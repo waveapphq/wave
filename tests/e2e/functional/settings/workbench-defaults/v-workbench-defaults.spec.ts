@@ -69,8 +69,8 @@ test.afterEach(async ({ page }) => {
   await removeSpawnedBackends()
 })
 
-const defaults = (request: APIRequestContext) => callBackend(request, backend, 'GET', '/admin/workbench-defaults')
-const levels = (request: APIRequestContext) => callBackend(request, backend, 'GET', '/admin/log-level')
+const defaults = (request: APIRequestContext) => callBackend(request, backend, 'GET', '/settings/workbench-defaults')
+const levels = (request: APIRequestContext) => callBackend(request, backend, 'GET', '/settings/log-level')
 const save = (page: Page, name: 'Logging' | 'Workbench'): Promise<void> => generalButton(page, name, 'Save').click()
 const applyWindow = (page: Page, kind: 'Test' | 'Function' = 'Test'): Locator =>
   page.getByRole('alertdialog', { name: `Apply to the Open ${kind}?`, exact: true })
@@ -254,7 +254,7 @@ test('Manage Defaults in both menus opens the Workbench page, and Restore Defaul
   page,
   request,
 }) => {
-  await callBackend(request, backend, 'PUT', '/admin/workbench-defaults', {
+  await callBackend(request, backend, 'PUT', '/settings/workbench-defaults', {
     runtime_options: { pause_on_errors: true },
     console: { text_size: 15 },
   })

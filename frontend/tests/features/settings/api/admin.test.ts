@@ -419,7 +419,7 @@ describe('Workbench defaults (REQ-4.7.17)', () => {
     vi.mocked(apiClient.get).mockResolvedValue({ data: DEFAULTS, meta: { requestId: '' }, status: 200 })
     expect(admin).toHaveProperty('fetchWorkbenchDefaults')
     await expect(admin.fetchWorkbenchDefaults()).resolves.toEqual(DEFAULTS)
-    expect(vi.mocked(apiClient.get).mock.lastCall?.[0]).toBe('/admin/workbench-defaults')
+    expect(vi.mocked(apiClient.get).mock.lastCall?.[0]).toBe('/settings/workbench-defaults')
   })
 
   it('writes what changed in one request', async () => {
@@ -427,6 +427,6 @@ describe('Workbench defaults (REQ-4.7.17)', () => {
     expect(admin).toHaveProperty('setWorkbenchDefaults')
     const change = { runtime_options: { reset_state_on_run: true }, console: { text_size: 14 } }
     await expect(admin.setWorkbenchDefaults(change)).resolves.toEqual(DEFAULTS)
-    expect(vi.mocked(apiClient.put).mock.lastCall?.slice(0, 2)).toEqual(['/admin/workbench-defaults', change])
+    expect(vi.mocked(apiClient.put).mock.lastCall?.slice(0, 2)).toEqual(['/settings/workbench-defaults', change])
   })
 })
