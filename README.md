@@ -2,7 +2,7 @@
 
 <h3 align="center">Open source test automation for backend systems.</h3>
 
-<p align="center"><a href="https://waveapp.dev"><b>Website</b></a> · <a href="#quick-start"><b>Quick Start</b></a> · <a href="https://github.com/waveapphq/wave-docs"><b>Docs</b></a> · <a href="https://github.com/waveapphq/wave-skills"><b>Skills</b></a> · <a href="https://waveapp.dev/roadmap"><b>Roadmap</b></a></p>
+<p align="center"><a href="https://waveapp.dev"><b>Website</b></a> · <a href="#quick-start"><b>Quick Start</b></a> · <a href="https://waveapp.dev/docs/"><b>Docs</b></a> · <a href="https://github.com/waveapphq/wave-skills"><b>Skills</b></a> · <a href="https://waveapp.dev/roadmap"><b>Roadmap</b></a></p>
 
 <p align="center">
   <a href="https://github.com/waveapphq/wave/actions/workflows/ci.yml"><img src="https://github.com/waveapphq/wave/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI"></a>

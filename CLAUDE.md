@@ -61,17 +61,18 @@ Requirements and design are the contracts the code must satisfy; pointing at the
 
 ### Documentation Maintenance During Implementation
 
-The requirements, the solution description and the high-level design live in the WAVE docs repo. The rules below hold there.
+The requirements and the high-level design live in the WAVE docs repo. Each page there holds its text at three levels: Basics, Details and Design. Its README says how to change a page. The rules below hold there.
 
 **Rules:**
-- **Do not create random new doc files** - Update or add to the existing design, requirements or solution description in the docs repo only.
+- **Do not create random new doc files** - Update or add to the existing pages of the docs repo only.
+- **Change every level** - When a fact changes at the level Design, change it at Details and Basics in the same edit.
 - **Requirements are the source of truth** - Design reflects requirements, code must match design
 - **Never document wrong implementation** - If code doesn't match requirements, the code is wrong
 
 ### The wave-mcp Skill
 The wave-mcp skill, which teaches AI assistants to use WAVE, lives in [waveapphq/wave-skills](https://github.com/waveapphq/wave-skills). A change that makes something in it wrong also updates it there: an MCP tool, a value, a Block setting or a behavior that it names. A new Block needs no skill change, because the skill reads Block settings from the server.
 
-**Design Document Standards (HLD not LLD):**
+**Standards for the level Design (HLD not LLD):**
 - No code snippets, class names, method signatures, or implementation details
 - Focus on architecture, patterns, component interactions, and conceptual design
 - Keep technology-agnostic where possible
@@ -79,7 +80,7 @@ The wave-mcp skill, which teaches AI assistants to use WAVE, lives in [waveapphq
 
 ### Implementation Flow (Docs-First TDD Approach)
 Every change must follow this process:
-1. **Find the requirements** - Read the relevant requirements and the solution description in the docs repo
+1. **Find the requirements** - Read the relevant requirements, and the page of the subject at the level Design, in the docs repo
 2. **Document design** - Update the design in the docs repo with high-level architecture (HLD, not LLD - no code snippets)
 3. **Review existing code** - Check `wavecore/` for production code. If missing, create it - don't elaborate test mocks.
 4. **Flag divergences** - If existing code conflicts with requirements, flag it before proceeding
