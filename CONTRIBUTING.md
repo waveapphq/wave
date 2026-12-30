@@ -233,13 +233,14 @@ Each gate script writes its whole output to a log file in `ci-output/`, at the r
 
 ## Write docs
 
-The requirements, the solution description and the high-level design are in the WAVE docs repo, https://github.com/waveapphq/wave-docs, not in this repo.
+The docs, with the requirements and the high-level design, are in the WAVE docs repo, https://github.com/waveapphq/wave-docs, not in this repo. Read them at https://waveapp.dev/docs/. The README of that repo says how to change a page and how to check it.
 
 | Doc | What it holds |
 |---|---|
 | `README.md` | What WAVE is, and how to install and start it. It is for users. |
 | The requirements, in the docs repo | The requirements, each with an ID such as `REQ-4.3.2`. It is the source of truth. |
-| The design, in the docs repo | The high-level design. A section carries the ID of the requirement it answers, such as `##### REQ-4.3.2 Test execution recovery`. |
+| The level Design of each page, in the docs repo | The high-level design. A line such as `**REQ-4.3.2** Test execution recovery` opens the text that answers a requirement. |
+| The levels Basics and Details of each page, in the docs repo | The same subject for people who use WAVE. A change of the design changes them in the same edit. |
 
 The design follows the requirements, and the code follows the design. When the code does not match a requirement, the code is wrong. The design says what the system is. It holds no code, and no class, method or function names.
 
