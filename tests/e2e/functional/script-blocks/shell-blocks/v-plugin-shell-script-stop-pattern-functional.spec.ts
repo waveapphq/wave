@@ -8,6 +8,7 @@ import {
 } from '../../../helpers/fixture-import'
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
 import { runEntries, recordRuns } from '../../../helpers/log-reader'
+import { setLogLevel } from '../../../helpers/runtime-options'
 import { openSessionEventCollector, type WsEvent } from '../../../helpers/ws-events'
 import { expectNoSecret } from '../../../helpers/secret-canary'
 import { deleteTest } from '../../../integration/block-settings/file-picker/picker'
@@ -112,6 +113,8 @@ test.describe('SH-10: Stop on pattern', () => {
     createdTest = await importValidateAndNavigate(page, loadFixture(token))
 
     // The leading ws-hold Delay keeps output back until the collector has subscribed.
+    // The Outputs echoes are DEBUG lines.
+    await setLogLevel(page, 'DEBUG')
     const status = await startRun(page)
     const sid = await getActiveSessionId(page)
     const collector = await openSessionEventCollector(page, sid, [`log:${sid}`, `variable:${sid}`])

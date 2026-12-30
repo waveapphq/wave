@@ -8,6 +8,7 @@
 import type React from 'react'
 import { useEffect, type RefObject } from 'react'
 import { workbenchApi } from '@/features/workbench/api/workbench'
+import { useCanvasOptionsStore } from '@/features/workbench/stores/canvas-options-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import type { Subscription } from '@/services/websocket-client'
 import type { BlockExecution, ExecutionStatus } from '@/features/workbench/stores/execution-store'
@@ -120,6 +121,7 @@ function hydrateSessionState(
     parent_execution_id?: string | null
     test_name?: string | null
     breakpoints?: string[]
+    debugs_run?: boolean
     paused_node_id?: string | null
   },
 ): void {
@@ -160,6 +162,7 @@ function hydrateSessionState(
     const marks = { testId: session.test_id, breakpoints: session.breakpoints ?? [], pausedNodeId: session.paused_node_id ?? null }
     store.setBreakpoints(marks.breakpoints)
     store.setPausedNodeId(marks.pausedNodeId)
+    useCanvasOptionsStore.getState().setDebugsRun(session.debugs_run === true)
     // A load of the test still to come resets the canvas, so it puts the marks back.
     const testShown = store.editingTestId === session.test_id && store.nodes.length > 0
     pendingRunMarks = testShown ? null : marks

@@ -4,11 +4,9 @@ import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
+import { expectFileRows } from '../../../helpers/run-windows'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { validateTest } from '../../../helpers/fn-seed'
-
-const CALLOUT_COPY = '2 session artifacts will be permanently deleted.'
-const CALLOUT_HINT = 'Download anything you need from the Artifacts panel first.'
 
 function fileIoWriteNode(id: string, description: string, artifactPath: string, y: number) {
   return {
@@ -191,13 +189,12 @@ test.describe('tests-page gates over session artifacts', () => {
     await page.getByRole('button', { name: 'New Test' }).click()
 
     // Clean canvas + terminal session -> the switch dialog (Active
-    // Execution State variant) opens AT /tests with the exact callout copy.
+    // Execution State variant) opens AT /tests with the two file rows.
     const dialog = page.locator('[data-testid="switch-test-dialog"]')
     await expect(dialog).toBeVisible()
     await expect(page).toHaveURL(/\/tests(\?[^?]*)?$/)
     await expect(dialog).toContainText('Active Execution State')
-    await expect(dialog).toContainText(CALLOUT_COPY)
-    await expect(dialog).toContainText(CALLOUT_HINT)
+    await expectFileRows(dialog, 2)
 
     // Discarding proceeds to the New Test dialog and clears the session.
     await dialog.getByRole('button', { name: 'Reset & Create Test' }).click()
@@ -220,7 +217,7 @@ test.describe('tests-page gates over session artifacts', () => {
     await expect(page.locator('[data-testid="switch-test-dialog"]')).toHaveCount(0)
   })
 
-  test('opening another test over a terminal artifact session shows the callout', async ({
+  test('opening another test over a terminal artifact session shows the file rows', async ({
     page,
     request,
   }) => {
@@ -234,12 +231,12 @@ test.describe('tests-page gates over session artifacts', () => {
     await expect(targetRow).toBeVisible()
     await targetRow.locator('[data-testid="test-name"]').click()
 
-    // The switch dialog opens AT /tests with the callout.
+    // The switch dialog opens AT /tests with the file rows.
     const dialog = page.locator('[data-testid="switch-test-dialog"]')
     await expect(dialog).toBeVisible()
     await expect(page).toHaveURL(/\/tests(\?[^?]*)?$/)
     await expect(dialog).toContainText('Active Execution State')
-    await expect(dialog).toContainText(CALLOUT_COPY)
+    await expectFileRows(dialog, 2)
     await expect(dialog.getByRole('button', { name: 'Reset & Open New' })).toBeVisible()
 
     // The cancel path (View Pending Workflow) preserves every artifact.
@@ -252,7 +249,7 @@ test.describe('tests-page gates over session artifacts', () => {
     expect(paths).toContain('output/data.json')
   })
 
-  test('the running-session blocker never shows the callout', async ({ page, request }) => {
+  test('the running-session blocker never shows the file rows', async ({ page, request }) => {
     await ensureEnvironment(request)
     const runningTest = await importFixture(request, buildRunningFixture())
 
@@ -276,7 +273,7 @@ test.describe('tests-page gates over session artifacts', () => {
     await gotoTestsPage(page)
     await page.getByRole('button', { name: 'New Test' }).click()
 
-    // The isRunning blocker variant - no callout, no destructive action.
+    // The isRunning blocker variant - no file rows, no destructive action.
     const dialog = page.locator('[data-testid="switch-test-dialog"]')
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText('Test is Running')

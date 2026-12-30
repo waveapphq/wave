@@ -5,7 +5,7 @@ import { apiPathMatcher, countApiFetches, failApiRoute } from '../../../helpers/
 import { expectNotBlocked, startAtRoot } from '../../../helpers/page-block'
 import { holdsFor } from '../../../helpers/workbench'
 
-const ADMIN_MASKING_ROUTE = apiPathMatcher('/admin/secret-masking')
+const ADMIN_MASKING_ROUTE = apiPathMatcher('/settings/secret-masking')
 const NOT_ENABLED_DETAIL = 'Admin API is not enabled on this server'
 const FAILURE_DETAIL = 'Masking settings store unavailable'
 const MASKING_TOAST = 'Could Not Load Masking Settings'

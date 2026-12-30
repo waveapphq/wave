@@ -25,6 +25,7 @@ from typing import Any
 
 from wavecore.core.blocks.version_manager import BlockVersionManager
 from wavecore.core.execution.field_checks import required_findings
+from wavecore.core.nested_walk import find_cycle
 from wavecore.models.blocks import Block
 from wavecore.models.plugins import ParamType, Plugin
 
@@ -551,7 +552,7 @@ class BlockValidator:
         self, block_id: str, current_block: Block, visited: set[str], path: list[str]
     ) -> tuple[bool, list[str]]:
         """
-        Recursively check for circular dependencies.
+        Check a block and everything it depends on for circular dependencies.
 
         Args:
             block_id: ID of block to check
@@ -562,15 +563,14 @@ class BlockValidator:
         Returns:
             Tuple of (has_cycle, cycle_path)
         """
-        if block_id in visited:
-            cycle_start = path.index(block_id)
-            return True, path[cycle_start:] + [block_id]
-
-        visited.add(block_id)
-        path.append(block_id)
-
-        deps = self._collect_block_dependencies(block_id, current_block)
-        return self._check_deps_for_cycles(deps, current_block, visited, path)
+        cycle = find_cycle(
+            block_id,
+            lambda name: self._collect_block_dependencies(name, current_block),
+            visited,
+            set(path),
+            path,
+        )
+        return cycle is not None, cycle or []
 
     def _collect_block_dependencies(self, block_id: str, current_block: Block) -> list[str]:
         """
@@ -603,33 +603,6 @@ class BlockValidator:
             )
 
         return dep_ids
-
-    def _check_deps_for_cycles(
-        self,
-        dep_ids: list[str],
-        current_block: Block,
-        visited: set[str],
-        path: list[str],
-    ) -> tuple[bool, list[str]]:
-        """
-        Check a list of dependency IDs for circular references.
-
-        Args:
-            dep_ids: Dependency component IDs to check
-            current_block: The block currently being validated
-            visited: Set of already visited block IDs
-            path: Current path of block IDs
-
-        Returns:
-            Tuple of (has_cycle, cycle_path)
-        """
-        for dep_id in dep_ids:
-            has_cycle, cycle_path = self._check_circular_dependency(
-                dep_id, current_block, visited.copy(), path.copy()
-            )
-            if has_cycle:
-                return has_cycle, cycle_path
-        return False, []
 
     def _validate_circular_dependencies(self, block: Block) -> list[ValidationIssue]:
         """

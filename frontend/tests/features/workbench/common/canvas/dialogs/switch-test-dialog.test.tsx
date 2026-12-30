@@ -83,14 +83,14 @@ describe('SwitchTestConfirmDialog', () => {
     it('displays switch mode message when mode is switch (default)', () => {
       render(<SwitchTestConfirmDialog {...defaultProps} mode="switch" />)
       expect(
-        screen.getByText(/To open a different workflow, you can either save or discard/)
+        screen.getByText('To open a different workflow, save or discard the pending changes.')
       ).toBeInTheDocument()
     })
 
     it('displays create mode message when mode is create', () => {
       render(<SwitchTestConfirmDialog {...defaultProps} mode="create" />)
       expect(
-        screen.getByText(/To create a new test, you can either save or discard/)
+        screen.getByText('To create a new test, save or discard the pending changes.')
       ).toBeInTheDocument()
     })
 
@@ -234,7 +234,9 @@ describe('SwitchTestConfirmDialog', () => {
 
       expect(screen.getByText('Unsaved Changes & Execution State')).toBeInTheDocument()
       // Create mode shows "To create a new test" text
-      expect(screen.getByText(/to create a new test, you can either save or discard/i)).toBeInTheDocument()
+      expect(
+        screen.getByText('To create a new test, save or discard the pending changes. The execution results will be reset.')
+      ).toBeInTheDocument()
       expect(screen.getByText(/execution results will be reset/i)).toBeInTheDocument()
     })
 
@@ -294,7 +296,9 @@ describe('SwitchTestConfirmDialog', () => {
         />
       )
 
-      expect(screen.getByText(/to open a different workflow, you can either save or discard/i)).toBeInTheDocument()
+      expect(
+        screen.getByText('To open a different workflow, save or discard the pending changes. The execution results will be reset.')
+      ).toBeInTheDocument()
       expect(screen.getByText(/execution results will be reset/i)).toBeInTheDocument()
     })
   })
@@ -507,15 +511,33 @@ describe('SwitchTestConfirmDialog', () => {
   })
 
   describe('Function entity', () => {
-    it('names the open Function and offers no inline Save', () => {
-      render(
-        <SwitchTestConfirmDialog {...defaultProps} entityKind="function" currentTestName="Greet User" />,
-      )
-      expect(screen.getByTestId('switch-test-dialog')).toHaveTextContent(/the function "Greet User"/i)
-      // Publishing a Function is deliberate - no quick-save in the dialog.
-      expect(screen.queryByRole('button', { name: /Save & Open/i })).not.toBeInTheDocument()
-      expect(screen.getByRole('button', { name: /Discard & Open New/i })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: /Keep Editing/i })).toBeInTheDocument()
+    it.each([
+      ['switch', false, 'To open a different workflow, publish or discard the pending changes.', 'Open New'],
+      [
+        'switch',
+        true,
+        'To open a different workflow, publish or discard the pending changes. The execution results will be reset.',
+        'Open New',
+      ],
+      ['create', false, 'To create a new test, publish or discard the pending changes.', 'Create Test'],
+      [
+        'create',
+        true,
+        'To create a new test, publish or discard the pending changes. The execution results will be reset.',
+        'Create Test',
+      ],
+    ] as const)('publishes or discards an open Function: %s, after a run %s', async (mode, ran, sentence, action) => {
+      const onSaveAndSwitch = vi.fn()
+      const props = { entityKind: 'function', currentTestName: 'Greet User', mode, executionActive: ran } as const
+      render(<SwitchTestConfirmDialog {...defaultProps} {...props} onSaveAndSwitch={onSaveAndSwitch} />)
+      const window = screen.getByTestId('switch-test-dialog')
+      expect(window).toHaveTextContent(/The function "Greet User" is currently open in the Workbench with unpublished changes/)
+      expect(screen.getByText(sentence)).toBeInTheDocument()
+      const title = ran ? 'Unpublished Changes & Execution State' : 'Unpublished Changes in Workbench'
+      expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: `Discard & ${action}` })).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: `Publish & ${action}` }))
+      expect(onSaveAndSwitch).toHaveBeenCalledTimes(1)
     })
 
     it('falls back to "this function" when the Function name is unknown', () => {
@@ -548,46 +570,28 @@ describe('SwitchTestConfirmDialog', () => {
       )
       expect(screen.getByTestId('switch-test-dialog')).toHaveTextContent(/the function "Greet User" has an active execution state/i)
     })
-
-    it('still hides Save for a Function with an active execution', () => {
-      render(
-        <SwitchTestConfirmDialog
-          {...defaultProps}
-          entityKind="function"
-          currentTestName="Greet User"
-          executionActive
-        />,
-      )
-      expect(screen.queryByRole('button', { name: /Save & Open/i })).not.toBeInTheDocument()
-      expect(screen.getByTestId('switch-test-dialog')).toHaveTextContent(/execution results will be reset/i)
-    })
   })
 })
 
 // =============================================================================
-// Session artifact loss callout (wireframe session-artifacts-wipe-dialogs)
+// File rows (ARTIF-17)
 // =============================================================================
-describe('SwitchTestConfirmDialog - session artifact loss callout', () => {
-  it('renders the callout for a dirty Test in switch mode', () => {
+describe('SwitchTestConfirmDialog - the file rows', () => {
+  it('shows the file rows for a dirty Test in switch mode', () => {
     render(<SwitchTestConfirmDialog {...defaultProps} sessionArtifactCount={3} />)
 
-    expect(
-      screen.getByText('3 session artifacts will be permanently deleted.')
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText('Download anything you need from the Artifacts panel first.')
-    ).toBeInTheDocument()
+    expect(screen.getByText('3 files will be permanently deleted')).toBeInTheDocument()
+    expect(screen.getByText('testdata://')).toBeInTheDocument()
+    expect(screen.getByText('Remains intact')).toBeInTheDocument()
   })
 
-  it('renders the callout in create mode (tests-page New Test)', () => {
+  it('shows the file rows in create mode (tests-page New Test)', () => {
     render(<SwitchTestConfirmDialog {...defaultProps} mode="create" sessionArtifactCount={2} />)
 
-    expect(
-      screen.getByText('2 session artifacts will be permanently deleted.')
-    ).toBeInTheDocument()
+    expect(screen.getByText('2 files will be permanently deleted')).toBeInTheDocument()
   })
 
-  it('renders the callout in the execution-only state (Reset & Open New)', () => {
+  it('shows the file rows in the execution-only state (Reset & Open New)', () => {
     render(
       <SwitchTestConfirmDialog
         {...defaultProps}
@@ -598,12 +602,10 @@ describe('SwitchTestConfirmDialog - session artifact loss callout', () => {
     )
 
     expect(screen.getByText('Active Execution State')).toBeInTheDocument()
-    expect(
-      screen.getByText('2 session artifacts will be permanently deleted.')
-    ).toBeInTheDocument()
+    expect(screen.getByText('2 files will be permanently deleted')).toBeInTheDocument()
   })
 
-  it('renders the callout with Function wording', () => {
+  it('shows the file rows with Function wording', () => {
     render(
       <SwitchTestConfirmDialog
         {...defaultProps}
@@ -613,28 +615,26 @@ describe('SwitchTestConfirmDialog - session artifact loss callout', () => {
       />
     )
 
-    expect(
-      screen.getByText('1 session artifact will be permanently deleted.')
-    ).toBeInTheDocument()
+    expect(screen.getByText('1 file will be permanently deleted')).toBeInTheDocument()
   })
 
-  it('shows no callout in isRunning mode (nothing is destroyed by the stop-first notice)', () => {
+  it('shows no file rows in isRunning mode (nothing is destroyed by the stop-first notice)', () => {
     render(<SwitchTestConfirmDialog {...defaultProps} isRunning sessionArtifactCount={3} />)
 
     expect(screen.getByText('Test is Running')).toBeInTheDocument()
-    expect(screen.queryByText(/session artifacts? will be permanently deleted/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/files? will be permanently deleted/)).not.toBeInTheDocument()
   })
 
-  it('shows no callout at count 0', () => {
+  it('shows no file rows at count 0', () => {
     render(<SwitchTestConfirmDialog {...defaultProps} sessionArtifactCount={0} />)
 
-    expect(screen.queryByText(/session artifacts? will be permanently deleted/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/files? will be permanently deleted/)).not.toBeInTheDocument()
   })
 
-  it('shows no callout when the count is not provided (tracked sessions pass nothing)', () => {
+  it('shows no file rows when the count is not provided (tracked sessions pass nothing)', () => {
     render(<SwitchTestConfirmDialog {...defaultProps} />)
 
-    expect(screen.queryByText(/session artifacts? will be permanently deleted/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/files? will be permanently deleted/)).not.toBeInTheDocument()
   })
 })
 

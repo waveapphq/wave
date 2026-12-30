@@ -237,7 +237,7 @@ export async function getSessionVariables(
 }
 
 /** A list page whose header carries the shared Import dialog. */
-export type ImportListRoute = '/tests' | '/suites' | '/regressions' | '/functions' | '/profiles'
+export type ImportListRoute = '/tests' | '/suites' | '/regressions' | '/functions' | '/profiles' | '/settings/environments'
 
 /** One file handed to the Import dialog's file input. */
 export interface ImportFile {

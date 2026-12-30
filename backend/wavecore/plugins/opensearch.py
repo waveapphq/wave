@@ -8,6 +8,7 @@ from wavecore.connectivity.opensearch._errors import OpenSearchFailure
 from wavecore.connectivity.opensearch._url import parse_cluster_url
 from wavecore.connectivity.web_address import basic_authorization
 from wavecore.plugins import _opensearch_core
+from wavecore.plugins._file_paths import with_tls_files
 from wavecore.plugins._shared_params import (
     blank,
     check_at_least,
@@ -53,16 +54,17 @@ def _basic_text(params: dict[str, Any]) -> list[str]:
 
 
 def prepare(params: dict[str, Any], context: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    """Settle on WAVE what only WAVE knows: a tunnel's far host and the values to mask."""
+    """Settle on WAVE what only WAVE knows: TLS files, a tunnel's far host, values to mask."""
+    params = with_tls_files(params, context.get("artifacts_dir"), context.get("testdata_dirs"))
     masked = _basic_text(params)
     try:
         url = parse_cluster_url(str(params.get("url") or ""))
     except OpenSearchFailure:
         # The core refuses the URL with its own message.
-        return dict(params), masked
+        return params, masked
     route = resolve_tunnel(url.host, url.port, context.get("ssh_session_registry"))
     if route is None:
-        return dict(params), masked
+        return params, masked
     far = replace(url, host=route.far_host, port=route.far_port)
     return {**params, "server_name": far.host, "host_header": far.where}, masked
 
@@ -255,18 +257,19 @@ class OpenSearchPlugin(PluginBase):
                     "name": "ca_cert",
                     "type": "string",
                     "description": (
-                        "CA certificate (file path, variable reference, or PEM string); a "
-                        "relative path starts at the home folder of the account the block runs "
-                        "as. When set, it is the only certificate this block trusts"
+                        "CA certificate: a path, a testdata:// or artifact:// file, a variable "
+                        "reference or PEM text; a relative path starts at the home folder of the "
+                        "account the block runs as. When set, it is the only certificate this "
+                        "block trusts"
                     ),
                 },
                 {
                     "name": "client_cert",
                     "type": "string",
                     "description": (
-                        "Client certificate for mutual TLS (file path, variable reference, or "
-                        "PEM string); a relative path starts at the home folder of the account "
-                        "the block runs as"
+                        "Client certificate for mutual TLS: a path, a testdata:// or artifact:// "
+                        "file, a variable reference or PEM text; a relative path starts at the "
+                        "home folder of the account the block runs as"
                     ),
                 },
                 {
@@ -274,8 +277,9 @@ class OpenSearchPlugin(PluginBase):
                     "type": "string",
                     "secret": True,
                     "description": (
-                        "Private key for the client certificate (file path or PEM string); a "
-                        "relative path starts at the home folder of the account the block runs as"
+                        "Private key for the client certificate: a path, a testdata:// or "
+                        "artifact:// file or PEM text; a relative path starts at the home folder "
+                        "of the account the block runs as"
                     ),
                 },
                 {

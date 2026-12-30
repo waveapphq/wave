@@ -209,6 +209,31 @@ describe('Dialog', () => {
       expect(screen.getByTestId('dialog-content')).toBeInTheDocument()
     })
 
+    it('stays open for a press inside that a page listener already took, and closes for one outside', async () => {
+      const onPointerDownOutside = vi.fn()
+      const onOpenChange = vi.fn()
+      render(<OpenDialog onPointerDownOutside={onPointerDownOutside} onOpenChange={onOpenChange} />)
+      await waitForOutsideListener()
+
+      // The resizable panels take a press on their line this way.
+      const takePress = (event: Event) => event.preventDefault()
+      document.addEventListener('pointerdown', takePress, true)
+      try {
+        fireEvent.pointerDown(screen.getByText('Dialog description'))
+      } finally {
+        document.removeEventListener('pointerdown', takePress, true)
+      }
+      expect(onPointerDownOutside).not.toHaveBeenCalled()
+      expect(onOpenChange).not.toHaveBeenCalled()
+      expect(screen.getByTestId('dialog-content')).toBeInTheDocument()
+
+      fireEvent.pointerDown(appendOutsideElement())
+      expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+      await waitFor(() => {
+        expect(screen.queryByTestId('dialog-content')).toBeNull()
+      })
+    })
+
     it('stays open when preventCloseOnClickOutside is set', async () => {
       const onPointerDownOutside = vi.fn()
       const onOpenChange = vi.fn()

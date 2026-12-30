@@ -80,7 +80,7 @@ test.describe('V-TESTS-BULK-DELETE-REFUSED: a bulk delete with a running Test', 
 
     const toast = page.locator('[data-toast]').filter({ hasText: 'Delete Failed' })
     await expect(toast).toBeVisible({ timeout: 10_000 })
-    await expect(toast).toContainText(`1 of 2 tests were deleted. Test "${runningName}" was not deleted as it is running.`)
+    await expect(toast).toContainText(`1 of 2 tests were deleted. Not deleted: "${runningName}" (running or paused).`)
     await expect(toast.locator('[data-toast-icon="error"]')).toBeVisible()
 
     await expect(page.getByTestId('test-row')).toHaveCount(1)

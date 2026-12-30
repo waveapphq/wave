@@ -140,7 +140,7 @@ block's secret setting or a secret `set:` row, it keeps the value the test alrea
 stores there; where the test stores none, the save refuses it
 (`MASKED_SECRET_VALUE`).
 
-**Choosing one.** If the value is already a file on the WAVE server, reference it.
+**Choosing one.** If the value is already a file on the WAVE host, reference it.
 Otherwise, if it must never appear in the conversation - a private key, a
 production credential - declare it empty and let a person enter it in the UI.
 Provide a value inline only when it is a throwaway a transcript may safely carry.
@@ -165,7 +165,7 @@ A block setting that names a file takes one of three forms:
   outputs; missing folders are created. A block can read an artifact only after
   an earlier block in the same run wrote it.
 - a plain path, absolute or relative - resolved where the block runs: on the
-  WAVE server (a relative path starts at the home folder of the user the WAVE
+  WAVE host (a relative path starts at the home folder of the user the WAVE
   server runs as, and on Shell Script, Shell Exec and Python a relative Script
   File, Shell or Interpreter starts at the Working Directory), or on the remote
   host for a remotable block (`get_block` shows `remotable: true`) inside a
@@ -173,13 +173,18 @@ A block setting that names a file takes one of three forms:
   A path that is `~` or starts with `~/` means that home folder wherever the
   block runs. `..` is followed in every form.
 
+The CA Certificate, Client Certificate and Client Key of the SQL, HTTP and
+OpenSearch blocks (`ca_cert`, `client_cert`, `client_key`) take the same three
+forms, or the PEM text itself.
+
 For the Python block's Script File, the Netcat block's payload File, the SQL
 block's SQL File and Load table Table, and the HTTP block's File body
 (`file_source`) and multipart file parts (a `parts` entry
 `{kind: file, name: <field>, source: <file>}`, beside text parts
 `{kind: text, name: <field>, value: <text>}`), a `testdata://` or `artifact://`
 file is read on WAVE and sent along, so it works inside a Remote Execution body;
-every other remotable block, and the SQL block's SQLite File, still fails at run
+every other remotable block, the SQL block's SQLite File and the three
+certificate and key settings still fail at run
 time with `testdata:// paths are not available on the remote host` (or
 `artifact://`). A block that is not remotable (Shell Script, Shell Exec, Excel,
 SFTP) runs on WAVE even inside a body, so both schemes work for it.

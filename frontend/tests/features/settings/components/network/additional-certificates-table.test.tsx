@@ -1,12 +1,13 @@
 // REQ-4.5.16 Additional Certificates table (NET-7)
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 
 import type { CertificateDetail } from '@/features/settings/api/certificates'
 import { AdditionalCertificatesTable } from '@/features/settings/components/network/additional-certificates-table'
 import { useTimezoneStore } from '@/stores/timezone-store'
+import { renderInRouter as render } from '../../../../utils/render-in-router'
 
 type TableProps = ComponentProps<typeof AdditionalCertificatesTable>
 type Row = TableProps['certificates'][number]

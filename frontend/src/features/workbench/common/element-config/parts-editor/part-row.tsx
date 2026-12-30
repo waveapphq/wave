@@ -31,7 +31,7 @@ const FILE_SOURCE_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 // The one 32px row height of the editors, as the Kind select is (FIELD-1).
 const INPUT_CLASS =
   'h-8 w-full min-w-0 rounded-md border bg-background px-2 py-1 font-mono text-sm ' +
-  'aria-invalid:border-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500'
+  'aria-invalid:border-destructive focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 
 export interface PartDraft {
   kind: 'text' | 'file'

@@ -86,7 +86,7 @@ export function startPaletteDrag(event: DragEvent<HTMLElement>, payload: Palette
   usePaletteDragStore.setState({ drag: { node, hasIssue: previewHasIssue(node), x: event.clientX, y: event.clientY } })
 }
 
-/** PaletteDragPreview: follows the pointer during a palette drag; decorative only. */
+/** PaletteDragPreview: keeps its center at the pointer during a palette drag; decorative only. */
 export function PaletteDragPreview() {
   const drag = usePaletteDragStore((state) => state.drag)
   const zoom = useWorkflowStore((state) => state.viewport.zoom)
@@ -121,10 +121,10 @@ export function PaletteDragPreview() {
     <div
       data-testid="palette-drag-preview"
       aria-hidden="true"
-      className="pointer-events-none fixed left-0 top-0 z-[200] origin-top-left rounded-lg shadow-sm opacity-50"
+      className="pointer-events-none fixed left-0 top-0 z-[200] rounded-lg shadow-sm opacity-50"
       style={{
         width: `${node.width ?? computeFreshNodeWidth(node)}px`,
-        transform: `translate(${drag.x}px, ${drag.y}px) scale(${zoom * PREVIEW_SCALE})`,
+        transform: `translate(${drag.x}px, ${drag.y}px) translate(-50%, -50%) scale(${zoom * PREVIEW_SCALE})`,
       }}
     >
       <div className={cn('w-full', BLOCK_BODY_CLASSES)}>

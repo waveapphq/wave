@@ -14,7 +14,13 @@ import tempfile
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from wavecore.plugins._local_process import LaunchSpec, ProcessOutcome, match_message
+from wavecore.plugins._local_process import (
+    LaunchSpec,
+    Matching,
+    ProcessOutcome,
+    match_here,
+    match_message,
+)
 from wavecore.plugins._plural import plural
 from wavecore.plugins._user_patterns import compile_user_pattern
 
@@ -23,12 +29,12 @@ NAME_PATTERN = re.compile(r"[A-Za-z_]\w*", re.ASCII)
 STREAMS = frozenset({"stdout", "stderr"})
 _NOT_STARTED: dict[str, Any] = {"stdout": "", "stderr": "", "exit_code": -1}
 # The bundle's worker sets this to "on the remote host" before it runs a block there.
-LOCUS = "on the WAVE server"
+LOCUS = "on the WAVE host"
 # The Python bridge writes a value JSON cannot carry as {"__wave_type": "unsupported"}.
 _TYPE_KEY = "__wave_type"
 _UNSUPPORTED = "unsupported"
 
-Patterns = tuple[re.Pattern[str] | None, re.Pattern[str] | None]
+PatternPair = tuple[re.Pattern[str] | None, re.Pattern[str] | None]
 
 
 def setting(params: Mapping[str, Any], name: str, default: Any) -> Any:
@@ -85,9 +91,7 @@ def _compile_pattern(row: str, text: str) -> re.Pattern[str] | None:
         raise ValueError(f"Invalid {row} pattern: {exc}") from exc
 
 
-def compile_patterns(
-    params: dict[str, Any],
-) -> tuple[re.Pattern[str] | None, re.Pattern[str] | None]:
+def compile_patterns(params: dict[str, Any]) -> PatternPair:
     """The (pass, fail) patterns while Stop on pattern is on; (None, None) while it is off."""
     if not params.get("stop_on_pattern"):
         return None, None
@@ -133,7 +137,8 @@ def launch_spec(
     argv: list[str],
     cwd: str,
     env: dict[str, str],
-    patterns: Patterns,
+    patterns: PatternPair,
+    matching: Matching = match_here,
 ) -> LaunchSpec:
     return LaunchSpec(
         argv=argv,
@@ -145,6 +150,7 @@ def launch_spec(
         pass_re=patterns[0],
         fail_re=patterns[1],
         logger=context["logger"],
+        matching=matching,
     )
 
 
@@ -189,10 +195,13 @@ def export_refusal(name: str, declared_type: str) -> str:
 
 def holds_unsupported(value: Any) -> bool:
     """True when the bridge marked the value, or one inside it, as a value JSON cannot carry."""
-    if isinstance(value, dict):
-        if value.get(_TYPE_KEY) == _UNSUPPORTED:
-            return True
-        return any(holds_unsupported(item) for item in value.values())
-    if isinstance(value, list):
-        return any(holds_unsupported(item) for item in value)
+    waiting = [value]
+    while waiting:
+        item = waiting.pop()
+        if isinstance(item, dict):
+            if item.get(_TYPE_KEY) == _UNSUPPORTED:
+                return True
+            waiting.extend(item.values())
+        elif isinstance(item, list):
+            waiting.extend(item)
     return False

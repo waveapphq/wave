@@ -19,11 +19,11 @@ export function NetworkRemoveButton({
   return (
     <Button
       variant="ghost"
-      size="sm"
+      size="icon-sm"
       aria-label={ariaLabel}
       disabled={disabled}
       onClick={onClick}
-      className="h-8 w-8 p-0 text-muted-foreground"
+      className="text-muted-foreground"
     >
       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
     </Button>

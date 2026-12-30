@@ -7,7 +7,7 @@ import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, BACKEND_URL } from '../../../helpers/config'
 import { createValidTest, logNode, openTest, startEdge, validateTest } from '../../../helpers/fn-seed'
 
-const MASKING_READ = apiPathMatcher('/admin/secret-masking')
+const MASKING_READ = apiPathMatcher('/settings/secret-masking')
 // Every backend call, through the frontend proxy or straight to the backend port.
 const BACKEND_CALLS = new RegExp(`^https?://[^/]+(?::${BACKEND_PORT}/|/api/)`)
 const MASKING_TOAST = 'Could Not Load Masking Settings'
@@ -34,8 +34,8 @@ async function seedRevealTest(request: APIRequestContext): Promise<string> {
 }
 
 async function setMasking(request: APIRequestContext, flags: Record<string, boolean>): Promise<void> {
-  const resp = await request.put(`${BACKEND_URL}/admin/secret-masking`, { data: flags })
-  expect(resp.ok(), `PUT /admin/secret-masking failed: ${resp.status()}`).toBeTruthy()
+  const resp = await request.put(`${BACKEND_URL}/settings/secret-masking`, { data: flags })
+  expect(resp.ok(), `PUT /settings/secret-masking failed: ${resp.status()}`).toBeTruthy()
 }
 
 test.describe('V-MASKING-REREAD: the masking settings are read again after a failed start-up read', () => {

@@ -5,7 +5,7 @@
  * parameter values between environments with tag-based recommendations.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { act, render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CopyValuesModal } from '@/features/profiles/components/profile-form-modal/copy-values-modal'
@@ -20,7 +20,7 @@ vi.mock('@/hooks/use-viewport', () => ({
 let capturedOnOpenChange: ((isOpen: boolean) => void) | undefined
 
 // Mock @radix-ui/react-dialog to render children directly without portal/overlay complexity
-vi.mock('@radix-ui/react-dialog', () => {
+vi.mock('@radix-ui/react-dialog', async (importOriginal) => {
   const DialogPrimitive = {
     Root: ({ children, open, onOpenChange }: { children?: React.ReactNode; open?: boolean; onOpenChange?: (isOpen: boolean) => void }) => {
       capturedOnOpenChange = onOpenChange
@@ -28,7 +28,12 @@ vi.mock('@radix-ui/react-dialog', () => {
     },
     Portal: ({ children }: { children?: React.ReactNode }) => <div data-testid="dialog-portal">{children}</div>,
     Overlay: (props: React.ComponentProps<'div'>) => <div data-testid="dialog-overlay" {...props} />,
-    Content: ({ children, ...props }: React.ComponentProps<'div'>) => <div data-testid="dialog-content" {...props}>{children}</div>,
+    Content: ({
+      children,
+      onPointerDownOutside: _onPointerDownOutside,
+      onEscapeKeyDown: _onEscapeKeyDown,
+      ...props
+    }: React.ComponentProps<'div'> & { onPointerDownOutside?: unknown; onEscapeKeyDown?: unknown }) => <div data-testid="dialog-content" {...props}>{children}</div>,
     Title: ({ children, ...props }: React.ComponentProps<'h2'>) => <h2 {...props}>{children}</h2>,
     Description: ({ children, ...props }: React.ComponentProps<'p'>) => <p {...props}>{children}</p>,
     Close: ({ children, asChild, ...props }: React.HTMLAttributes<HTMLElement> & { asChild?: boolean }) => {
@@ -39,7 +44,7 @@ vi.mock('@radix-ui/react-dialog', () => {
       return <button data-testid="dialog-close" {...props}>{children}</button>
     },
   }
-  return { __esModule: true, default: DialogPrimitive, ...DialogPrimitive }
+  return { ...(await importOriginal<object>()), ...DialogPrimitive }
 })
 
 // ============================================================================
@@ -63,8 +68,8 @@ interface RenderModalProps {
   currentEnvId?: string
   environments?: Environment[]
   hasValues?: (envId: string) => boolean
-  onClose?: ReturnType<typeof vi.fn>
-  onConfirm?: ReturnType<typeof vi.fn>
+  onClose?: Mock<() => void>
+  onConfirm?: Mock<(sourceEnvId: string) => void>
 }
 
 function renderModal(props: RenderModalProps = {}) {

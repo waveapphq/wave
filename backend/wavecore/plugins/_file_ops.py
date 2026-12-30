@@ -20,6 +20,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 Log = Callable[[str, str], None]
+# Compiles the List pattern to what its search runs on; WAVE gives one of its own.
+MatcherOf = Callable[[str], Any]
 
 _DIGEST_CHUNK = 1 << 20
 _WAVE_SCHEMES = ("testdata://", "artifact://")
@@ -110,15 +112,18 @@ def _ensure_parent(path: str) -> None:
 
 def _copy_tree(source: str, destination: str) -> None:
     """Merge ``source`` into ``destination``; files are replaced, other entries kept."""
-    with os.scandir(source) as entries:
-        children = list(entries)
-    os.makedirs(destination, exist_ok=True)
-    for entry in children:
-        target = os.path.join(destination, entry.name)
-        if entry.is_dir():
-            _copy_tree(entry.path, target)
-        else:
-            shutil.copyfile(entry.path, target)
+    waiting = [(source, destination)]
+    while waiting:
+        folder, copied = waiting.pop()
+        with os.scandir(folder) as entries:
+            children = list(entries)
+        os.makedirs(copied, exist_ok=True)
+        for entry in children:
+            target = os.path.join(copied, entry.name)
+            if entry.is_dir():
+                waiting.append((entry.path, target))
+            else:
+                shutil.copyfile(entry.path, target)
 
 
 def _check_transfer(source: str, destination: str, if_exists: str) -> None:
@@ -192,17 +197,19 @@ def delete(path: str, missing_ok: bool) -> dict[str, Any]:
 def _folder_size(folder: str) -> int:
     """Bytes of every file below a folder, at every depth; unreadable entries count as nothing."""
     total = 0
-    try:
-        with os.scandir(folder) as entries:
-            for entry in entries:
-                if entry.is_symlink():
-                    continue
-                if entry.is_dir():
-                    total += _folder_size(entry.path)
-                else:
-                    total += entry.stat().st_size
-    except OSError:
-        return total
+    waiting = [folder]
+    while waiting:
+        try:
+            with os.scandir(waiting.pop()) as entries:
+                for entry in entries:
+                    if entry.is_symlink():
+                        continue
+                    if entry.is_dir():
+                        waiting.append(entry.path)
+                    else:
+                        total += entry.stat().st_size
+        except OSError:
+            continue
     return total
 
 
@@ -242,17 +249,20 @@ def stats(path: str, size: bool, checksum: str, output_format: str) -> dict[str,
 
 def _walk(folder: str, prefix: str, recursive: bool) -> Iterator[tuple[os.DirEntry[str], str]]:
     """Every listable entry below ``folder`` with its posix path relative to the listed root."""
-    with os.scandir(folder) as entries:
-        for entry in entries:
-            if entry.is_symlink():
-                continue
-            is_dir = entry.is_dir()
-            if is_dir and entry.name.startswith("."):
-                continue
-            relative = prefix + entry.name
-            yield entry, relative
-            if is_dir and recursive:
-                yield from _walk(entry.path, relative + "/", recursive)
+    waiting = [(folder, prefix)]
+    while waiting:
+        folder, prefix = waiting.pop()
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if entry.is_symlink():
+                    continue
+                is_dir = entry.is_dir()
+                if is_dir and entry.name.startswith("."):
+                    continue
+                relative = prefix + entry.name
+                yield entry, relative
+                if is_dir and recursive:
+                    waiting.append((entry.path, relative + "/"))
 
 
 def _entry_row(entry: os.DirEntry[str], relative: str, size: bool) -> list[Any]:
@@ -268,15 +278,21 @@ def _entry_row(entry: os.DirEntry[str], relative: str, size: bool) -> list[Any]:
     return row
 
 
-def list_entries(path: str, pattern: str, recursive: bool, size: bool) -> dict[str, Any]:
+def list_entries(
+    path: str,
+    pattern: str,
+    recursive: bool,
+    size: bool,
+    matcher: MatcherOf = re.compile,
+) -> dict[str, Any]:
     """The folder's entries as a table sorted by path, plus their count."""
     if not os.path.isdir(path):
         raise FileNotFoundError(shown(f"Folder not found: {path}"))
-    matcher = re.compile(pattern)
+    wanted = matcher(pattern) if pattern else None
     rows = [
         _entry_row(entry, relative, size)
         for entry, relative in _walk(path, "", recursive)
-        if matcher.search(entry.name)
+        if wanted is None or wanted.search(entry.name)
     ]
     rows.sort(key=lambda row: row[1])
     columns = list(_LIST_COLUMNS)
@@ -342,13 +358,14 @@ def _run_stats(params: dict[str, Any], log: Log) -> dict[str, Any]:
     return outputs
 
 
-def _run_list(params: dict[str, Any], log: Log) -> dict[str, Any]:
+def _run_list(params: dict[str, Any], log: Log, matcher: MatcherOf = re.compile) -> dict[str, Any]:
     path = params["path"]
     outputs = list_entries(
         path,
         params.get("pattern") or "",
         bool(params.get("recursive")),
         bool(params.get("size")),
+        matcher,
     )
     log("INFO", f"Listed {outputs['count']} entries in {path}")
     return outputs
@@ -369,18 +386,22 @@ _RUNNERS: dict[str, Callable[[dict[str, Any], Log], dict[str, Any]]] = {
     "move": _run_move,
     "delete": _run_delete,
     "stats": _run_stats,
-    "list": _run_list,
     "create_folder": _run_create_folder,
 }
 
 
-def run_resolved(params: dict[str, Any], log: Log) -> dict[str, Any]:
+def run_resolved(
+    params: dict[str, Any], log: Log, matcher: MatcherOf = re.compile
+) -> dict[str, Any]:
     """One request on paths already read and resolved, answered as the result envelope."""
 
     def shown_log(level: str, message: str) -> None:
         log(level, shown(message))
 
-    outputs = _RUNNERS[params["operation"]](params, shown_log)
+    if params["operation"] == "list":
+        outputs = _run_list(params, shown_log, matcher)
+    else:
+        outputs = _RUNNERS[params["operation"]](params, shown_log)
     return {"__wave_type": "result", "outputs": outputs, "secrets": []}
 
 

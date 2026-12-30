@@ -1,15 +1,4 @@
-/**
- * Canvas Action Bar
- *
- * Top toolbar for the canvas page with workflow actions and execution controls.
- * Height: 48px, one row; the paused buttons go icon-only when their labels do not fit.
- *
- * Left side (all states): Close, Save, Undo, Redo
- * Right side (by state):
- *   - Idle: Environment selector, Debug options gear, Debug split button, Run split button
- *   - Running: Stop, Focus Current
- *   - Paused: Step Over, Step Into, Repeat Step, Continue, Skip Block, Stop, Focus Current
- */
+/** The canvas toolbar, one 48px row; the paused buttons go icon-only when their labels do not fit. */
 
 import { useRef, useState, type ReactNode } from 'react'
 import { X, Save, Pencil, Undo2, Redo2 } from 'lucide-react'
@@ -20,15 +9,56 @@ import type { CanvasActionBarProps, Environment } from './types'
 import { EnvironmentSelector } from './environment-selector'
 import { EnvReadout } from './env-readout'
 import { FocusCurrentButton } from './focus-current-button'
-import { DebugOptionsPopover } from './debug-options-popover'
+import { RuntimeOptionsPopover } from './runtime-options-popover'
 import { ExecutionControls } from './execution-controls'
 import { DrilledSharedChrome } from '../chrome/drilled-shared-chrome'
 import { WatchersIndicator } from '../chrome/watchers-indicator'
+import { ConditionalTooltip } from '@/components/ui/tooltip'
+import type { RuntimeOptions } from '@/features/workbench/stores/canvas-options-store'
 import { useOverflow } from '@/hooks/use-overflow'
 
 // Default empty environments - environments should be fetched from backend
 const DEFAULT_ENVIRONMENTS: Environment[] = []
 const DEFAULT_RECENT: Environment[] = []
+const NO_OPTIONS: RuntimeOptions = {
+  logLevel: 'INFO',
+  resetStateOnRun: false,
+  pauseOnErrors: false,
+  pauseOnFirstBlock: false,
+}
+
+/** A left-side button that shows its icon alone while a run goes, its name then in the tooltip. */
+function LabeledButton({
+  testId,
+  icon,
+  label,
+  iconOnly,
+  onClick,
+  disabled,
+}: Readonly<{
+  testId: string
+  icon: ReactNode
+  label: string
+  iconOnly: boolean
+  onClick?: () => void
+  disabled: boolean
+}>): ReactNode {
+  return (
+    <ConditionalTooltip content={iconOnly ? label : undefined} side="bottom" disabled={disabled}>
+      <Button
+        data-testid={testId}
+        variant="ghost"
+        size={iconOnly ? 'icon-sm' : 'sm'}
+        onClick={onClick}
+        disabled={disabled}
+        className={iconOnly ? undefined : 'h-8 gap-1.5 px-2'}
+      >
+        {icon}
+        <span className={iconOnly ? 'sr-only' : 'text-sm'}>{label}</span>
+      </Button>
+    </ConditionalTooltip>
+  )
+}
 
 export function CanvasActionBar({
   status = 'idle',
@@ -42,14 +72,16 @@ export function CanvasActionBar({
   availableEnvironments = DEFAULT_ENVIRONMENTS,
   recentEnvironments = DEFAULT_RECENT,
   openEntityName = null,
-  debugOptions = { pauseOnFirstBlock: false, pauseOnErrors: false },
+  runtimeOptions = NO_OPTIONS,
+  runtimeDefaults = NO_OPTIONS,
   onClose,
   onSave,
   onEdit,
   onUndo,
   onRedo,
   onEnvironmentChange,
-  onDebugOptionsChange,
+  onRuntimeOptionsChange,
+  onRestoreRuntimeDefaults,
   onRun,
   onDebug,
   onPause,
@@ -61,6 +93,7 @@ export function CanvasActionBar({
   onRepeatStep,
   pausedElementType = null,
   onFocusCurrent,
+  showRunControls = true,
   showReadOnlyChrome = false,
   editingLocked = false,
   mirroredRun = null,
@@ -163,29 +196,23 @@ export function CanvasActionBar({
 
         {showTestControls && (
           <>
-            <Button
-              data-testid="toolbar-save-button"
-              variant="ghost"
-              size="sm"
+            <LabeledButton
+              testId="toolbar-save-button"
+              icon={<Save className="h-4 w-4" />}
+              label="Save"
+              iconOnly={isExecuting}
               onClick={onSave}
               disabled={!isDirty || isExecuting || editingLocked}
-              className="h-8 gap-1.5 px-2"
-            >
-              <Save className="h-4 w-4" />
-              <span className="text-sm">Save</span>
-            </Button>
+            />
 
-            <Button
-              data-testid="toolbar-edit-button"
-              variant="ghost"
-              size="sm"
+            <LabeledButton
+              testId="toolbar-edit-button"
+              icon={<Pencil className="h-4 w-4" />}
+              label="Edit"
+              iconOnly={isExecuting}
               onClick={onEdit}
               disabled={!isEditingTest || isExecuting || editingLocked}
-              className="h-8 gap-1.5 px-2"
-            >
-              <Pencil className="h-4 w-4" />
-              <span className="text-sm">Edit</span>
-            </Button>
+            />
 
             <Separator orientation="vertical" className="mx-1 h-5" />
           </>
@@ -196,10 +223,9 @@ export function CanvasActionBar({
         <Button
           data-testid="toolbar-undo-button"
           variant="ghost"
-          size="sm"
+          size="icon-sm"
           onClick={onUndo}
           disabled={!canUndo || editingLocked}
-          className="h-8 w-8 p-0"
         >
           <Undo2 className="h-4 w-4" />
           <span className="sr-only">Undo</span>
@@ -208,10 +234,9 @@ export function CanvasActionBar({
         <Button
           data-testid="toolbar-redo-button"
           variant="ghost"
-          size="sm"
+          size="icon-sm"
           onClick={onRedo}
           disabled={!canRedo || editingLocked}
-          className="h-8 w-8 p-0"
         >
           <Redo2 className="h-4 w-4" />
           <span className="sr-only">Redo</span>
@@ -244,18 +269,20 @@ export function CanvasActionBar({
                 {/* Read-only chrome while drilled into a Shared instance. */}
                 {showReadOnlyChrome && <DrilledSharedChrome />}
 
-                <Separator orientation="vertical" className="mx-1 h-5" />
-
-                {/* Debug Options Gear */}
-                <DebugOptionsPopover
-                  debugOptions={debugOptions}
-                  onDebugOptionsChange={onDebugOptionsChange}
-                  disabled={editingLocked}
-                />
+                {showRunControls && <Separator orientation="vertical" className="mx-1 h-5" />}
               </>
             )}
 
             <ExecutionControls
+              runtimeOptions={
+                <RuntimeOptionsPopover
+                  options={runtimeOptions}
+                  defaults={runtimeDefaults}
+                  onOptionsChange={onRuntimeOptionsChange}
+                  onRestoreDefaults={onRestoreRuntimeDefaults}
+                  disabled={editingLocked}
+                />
+              }
               editingLocked={editingLocked}
               selectedEnvironment={selectedEnvironment}
               onActionWithoutEnv={openEnvWindow}
@@ -270,7 +297,7 @@ export function CanvasActionBar({
               onRepeatStep={onRepeatStep}
               pausedElementType={pausedElementType}
               onFocusCurrent={onFocusCurrent}
-              showIdleControls={showIdleControls}
+              showIdleControls={showIdleControls && showRunControls}
               isRunning={isRunning}
               isPaused={isPaused}
               iconOnly={pausedIconOnly}

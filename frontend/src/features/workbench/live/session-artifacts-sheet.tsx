@@ -86,7 +86,7 @@ export function SessionArtifactsSheet(props: Readonly<SessionArtifactsSheetProps
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-xs"
               aria-label="Refresh artifacts"
               onClick={(event) => {
                 // The header is the drag handle; keep button clicks out of it.
@@ -94,18 +94,16 @@ export function SessionArtifactsSheet(props: Readonly<SessionArtifactsSheetProps
                 onRefresh()
               }}
               onPointerDown={(event) => event.stopPropagation()}
-              className="h-7 w-7"
             >
               <RefreshCw className="h-4 w-4" />
             </Button>
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-xs"
               aria-label="Close"
               onClick={closeSheet}
               onPointerDown={(event) => event.stopPropagation()}
-              className="h-7 w-7"
             >
               <X className="h-4 w-4" />
             </Button>
@@ -126,7 +124,7 @@ export function SessionArtifactsSheet(props: Readonly<SessionArtifactsSheetProps
         <div className="px-6 py-10 text-center">
           <p className="text-[13px] font-medium">No artifacts in this session yet</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Files written by plugins during a run appear here.
+            Files written by Blocks during a run appear here.
           </p>
         </div>
       ) : (

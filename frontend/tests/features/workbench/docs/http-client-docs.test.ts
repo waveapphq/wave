@@ -8,9 +8,9 @@ import { getControlDetails, getControlLatestVersion, getControlMetadata } from '
 const ID = 'http-client'
 
 const TLS_LINES = [
-  '- **CA Certificate**: Custom CA certificate (file path, variable reference, or PEM string); a relative path starts at the home folder of the account the block runs as. When set, it is the only certificate this block trusts',
-  '- **Client Certificate**: Client certificate for mutual TLS (file path, variable reference, or PEM string); a relative path starts at the home folder of the account the block runs as',
-  '- **Client Key**: Private key for the client certificate (file path or PEM string); a relative path starts at the home folder of the account the block runs as',
+  '- **CA Certificate**: Custom CA certificate (file path, `testdata://` or `artifact://` file, variable reference, or PEM string); a relative path starts at the home folder of the account the block runs as. When set, it is the only certificate this block trusts',
+  '- **Client Certificate**: Client certificate for mutual TLS (file path, `testdata://` or `artifact://` file, variable reference, or PEM string); a relative path starts at the home folder of the account the block runs as',
+  '- **Client Key**: Private key for the client certificate (file path, `testdata://` or `artifact://` file, or PEM string); a relative path starts at the home folder of the account the block runs as',
 ]
 
 function lines(): string[] {

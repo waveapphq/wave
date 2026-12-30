@@ -77,7 +77,7 @@ import {
   SSH_TARGET_HOST,
 } from '../../../helpers/config'
 import { apiPathMatcher } from '../../../helpers/api-route'
-import { dragPaletteItemToCanvas, expandPalette } from '../../../helpers/canvas'
+import { dragPaletteItemToCanvas, expandPalette, zoomCanvasTo } from '../../../helpers/canvas'
 import { configSection, stackPaths, withMode } from '../../../helpers/config-file'
 import { enumTrigger, numberInput } from '../../../helpers/config-sheet'
 import { readFixture } from '../../../helpers/element-types'
@@ -476,15 +476,18 @@ async function workflowNodeIds(page: Page): Promise<string[]> {
 
 const SSH_SESSION_OPEN = { term: 'SSH Session Open', testId: 'palette-item-ssh-session-open' }
 
-/** Drop an SSH Session Open from the palette and return the id of the block the drop made. */
+/** Drop an SSH Session Open left of the saved one, clear of it, and return the id of the block the drop made. */
 async function dropSshSessionOpen(page: Page): Promise<string> {
+  const zoom = 0.8
   await expandPalette(page)
+  await zoomCanvasTo(page, zoom)
   const canvasBox = await page.getByTestId('workflow-canvas').boundingBox()
-  expect(canvasBox, 'the canvas is laid out').toBeTruthy()
+  const saved = await page.getByTestId(`workflow-node-${NODE.open}`).boundingBox()
+  expect(canvasBox && saved, 'the canvas and the saved block are laid out').toBeTruthy()
   const before = new Set(await workflowNodeIds(page))
   await dragPaletteItemToCanvas(page, SSH_SESSION_OPEN, {
-    x: canvasBox!.width * 0.8,
-    y: canvasBox!.height * 0.3,
+    x: saved!.x - canvasBox!.x - 140 * zoom,
+    y: saved!.y - canvasBox!.y + saved!.height / 2,
   })
   const added = (await workflowNodeIds(page)).filter((id) => !before.has(id))
   expect(added, 'one SSH Session Open block was dropped').toHaveLength(1)

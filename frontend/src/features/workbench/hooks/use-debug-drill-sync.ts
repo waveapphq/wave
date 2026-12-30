@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 
-import { drillToPath, type DrillSegment } from '@/features/functions/canvas/use-drill-handler'
+import { drillToPath, noteFollowedScope, type DrillSegment } from '@/features/functions/canvas/use-drill-handler'
 import {
   indexNodeAncestors,
   resolveNodeAncestors,
@@ -26,6 +26,7 @@ function followPause(path: DrillSegment[], pausedNodeId: string): void {
   if (inView.length === target.length && inView.every((id, index) => id === target[index])) {
     store.setSelectedNodes([pausedNodeId])
   } else {
+    noteFollowedScope(path)
     drillToPath(path, pausedNodeId)
   }
 }

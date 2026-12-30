@@ -16,6 +16,7 @@
 import { AlertTriangle, XCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import type { EntityKind } from '@/features/workbench/common/canvas/dialogs/switch-entity'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -78,6 +79,8 @@ export interface ValidationErrorDialogProps {
   onDeleteTest?: () => void
   isFixing?: boolean
   mode?: ValidationModalMode
+  /** What the refused run was of. */
+  entityKind?: EntityKind
   /** Drill to + focus the issue's location, dismissing the dialog. */
   onNavigateToIssue?: (error: ValidationError, depthIndex?: number) => void
 }
@@ -116,6 +119,9 @@ const MODE_CONTENT: Record<Exclude<ValidationModalMode, 'load'>, ModeContent> = 
   },
 }
 
+/** A refused run of a library Function opened on its own. */
+const FUNCTION_TITLES = { run: 'Cannot Run Function', debug: 'Cannot Debug Function' }
+
 const LOAD_NON_FATAL_CONTENT: ModeContent = {
   title: 'Test Issues Found',
   trailing: 'item(s) can be automatically fixed.',
@@ -142,6 +148,7 @@ export function ValidationErrorDialog({
   onDeleteTest,
   isFixing = false,
   mode = 'load',
+  entityKind = 'test',
   onNavigateToIssue = noopNavigate,
 }: Readonly<ValidationErrorDialogProps>) {
   if (mode === 'load' && fatal) {
@@ -216,6 +223,8 @@ export function ValidationErrorDialog({
 
   const isLoadNonFatal = mode === 'load'
   const content = isLoadNonFatal ? LOAD_NON_FATAL_CONTENT : MODE_CONTENT[mode]
+  const title =
+    entityKind === 'function' && (mode === 'run' || mode === 'debug') ? FUNCTION_TITLES[mode] : content.title
   const IconComponent = content.IconComponent
   const showFixColumn = isLoadNonFatal
   // Auto-fixable issues carry a BE fix_action; content issues carry none. A row names
@@ -249,7 +258,7 @@ export function ValidationErrorDialog({
         </div>
 
         <AlertDialogTitle className="text-primary mb-2 text-center">
-          {content.title}
+          {title}
         </AlertDialogTitle>
 
         <AlertDialogDescription className="font-normal text-secondary leading-normal mb-4 text-center">

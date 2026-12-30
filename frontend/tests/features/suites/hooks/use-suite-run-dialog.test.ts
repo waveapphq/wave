@@ -26,17 +26,22 @@ vi.mock('@/features/suites/api/crud', () => ({
   fetchSuiteTests: vi.fn(),
 }))
 
+vi.mock('@/features/workbench/api/workbench', () => ({
+  workbenchApi: { listSessionArtifacts: vi.fn(async () => ({ items: [] })) },
+}))
+
 const mockToastError = vi.fn()
 vi.mock('@/components/ui/toast', () => ({
   useToast: () => ({ error: mockToastError }),
 }))
 
 import { startExecution } from '@/features/executions/api/executions'
+import { workbenchApi } from '@/features/workbench/api/workbench'
 import { fetchSuiteTests } from '@/features/suites/api/crud'
 import { useSuiteRunDialog } from '@/features/suites/hooks/use-suite-run-dialog'
 import { RECENT_ENVIRONMENTS_KEY } from '@/hooks/use-environment-select'
 
-const RUN_BUSY = 'Another run is in progress. Wait for it to end or stop it, then run again.'
+const RUN_BUSY = 'Another run is in progress.'
 
 const ENVIRONMENTS = [
   { id: 'env-1', name: 'Development' },
@@ -178,7 +183,7 @@ describe('useSuiteRunDialog', () => {
     expect(startExecution).not.toHaveBeenCalled()
   })
 
-  it('a refused start shows Run not started and keeps the dialog open (REQ-5.2.7.10)', async () => {
+  it('a refused start raises no toast and keeps the dialog open (REQ-5.2.7.10)', async () => {
     vi.mocked(fetchSuiteTests).mockResolvedValue([{ id: 't1', name: 'Login' }])
     vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
 
@@ -196,7 +201,7 @@ describe('useSuiteRunDialog', () => {
       await result.current.submit()
     })
 
-    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(mockNavigate).not.toHaveBeenCalled()
     expect(result.current.isOpen).toBe(true)
     expect(result.current.selectedEnvironmentId).toBe('env-1')
@@ -237,7 +242,7 @@ describe('useSuiteRunDialog', () => {
 
     expect(result.current.recentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
     await act(async () => { await result.current.submit() })
-    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
       { id: 'env-2', name: 'Staging' },
     ])
@@ -273,7 +278,7 @@ describe('useSuiteRunDialog', () => {
 
     await act(async () => { await result.current.submit() })
 
-    expect(mockToastError).toHaveBeenCalledWith(RUN_BUSY, 'Run not started')
+    expect(mockToastError).not.toHaveBeenCalled()
     expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
       { id: 'env-2', name: 'Staging' },
     ])
@@ -300,5 +305,48 @@ describe('useSuiteRunDialog', () => {
       result.current.toggleAllTests(true)
     })
     expect(result.current.suiteTests.every((t) => t.selected)).toBe(true)
+  })
+})
+
+const TWO_FILES = {
+  items: [
+    { path: 'out.csv', size_bytes: 10, created_at: '2026-12-22T06:38:50Z' },
+    { path: 'report.json', size_bytes: 20, created_at: '2026-12-22T06:38:51Z' },
+  ],
+}
+
+describe('useSuiteRunDialog - the file window (ARTIF-17)', () => {
+  const wrapper = createSimpleRouterWrapper()
+
+  async function submitWithFiles() {
+    vi.clearAllMocks()
+    vi.mocked(workbenchApi.listSessionArtifacts).mockResolvedValueOnce(TWO_FILES)
+    vi.mocked(startExecution).mockResolvedValue({ id: 'exec-files' })
+    vi.mocked(fetchSuiteTests).mockResolvedValue([{ id: 't1', name: 'Login' }])
+    const { result } = renderHook(() => useSuiteRunDialog({ environments: ENVIRONMENTS }), { wrapper })
+    await act(async () => result.current.openForSuite('suite-1', 'Auth'))
+    act(() => result.current.selectEnvironment('env-1'))
+    await act(async () => {
+      void result.current.submit()
+    })
+    return result
+  }
+
+  it('asks after Run was pressed, before the open Test loses its files', async () => {
+    const result = await submitWithFiles()
+    expect(startExecution).not.toHaveBeenCalled()
+    expect(result.current.filesDialog).toMatchObject({ isOpen: true, action: 'run', entityKind: 'test', fileCount: 2 })
+    await act(async () => result.current.filesDialog.onConfirm(false))
+    expect(startExecution).toHaveBeenCalledTimes(1)
+    expect(mockNavigate).toHaveBeenCalledWith('/executions/exec-files')
+  })
+
+  it('starts no Suite on Cancel', async () => {
+    const result = await submitWithFiles()
+    expect(startExecution).not.toHaveBeenCalled()
+    await act(async () => result.current.filesDialog.onCancel())
+    expect(result.current.filesDialog.isOpen).toBe(false)
+    expect(startExecution).not.toHaveBeenCalled()
+    expect(mockNavigate).not.toHaveBeenCalled()
   })
 })

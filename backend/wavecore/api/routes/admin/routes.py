@@ -14,10 +14,12 @@ Endpoints:
 
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime
+from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi.routing import APIRoute
 from pydantic import BaseModel
 
 from wavecore.api.exceptions import (
@@ -40,7 +42,6 @@ from wavecore.core.ssh import trusted_hosts
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/admin", tags=["Admin"])
 
 # Admin activation state (instance-scoped, in-memory only)
 _admin_enabled: bool = False
@@ -109,6 +110,24 @@ def check_admin_allowed_or_404(endpoint: str) -> None:
     if not is_admin_allowed():
         logger.warning("Blocked admin %s attempt: deployment gate disallows admin mode", endpoint)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+
+
+class GatedRoute(APIRoute):
+    """An admin route whose deployment gate answers before the request body is read."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        answer = super().get_route_handler()
+        if self.body_field is None:
+            return answer
+
+        async def gated(request: Request) -> Response:
+            check_admin_allowed_or_404(self.path.removeprefix("/admin/"))
+            return await answer(request)
+
+        return gated
+
+
+router = APIRouter(prefix="/admin", tags=["Admin"], route_class=GatedRoute)
 
 
 def require_admin_active(endpoint: str) -> None:
@@ -300,8 +319,6 @@ class AdminResetResponse(BaseModel):
 @router.post("/enable")
 async def enable_admin(request: Request, body: AdminEnableRequest) -> AdminEnableResponse:
     """Enable admin mode with documented reason."""
-    check_admin_allowed_or_404("enable")
-
     reason = body.reason
     if not reason or not reason.strip():
         raise ValidationException("Reason is required and cannot be empty")
@@ -369,7 +386,6 @@ async def get_admin_status(request: Request) -> AdminStatusResponse:
 @router.post("/reset", response_model=None)
 async def reset_state(request: Request, body: AdminResetRequest) -> AdminResetResponse:
     """Reset system state by clearing test data categories."""
-    check_admin_allowed_or_404("reset")
     require_admin_active("reset")
 
     if body.confirm is not True:

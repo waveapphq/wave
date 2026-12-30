@@ -200,22 +200,22 @@ class TestHandleFunctionNodeDropsUndeclaredFields:
             "workflow": {
                 "nodes": [
                     {
-                        "id": "log_only",
+                        "id": "write_only",
                         "type": "workflowNode",
                         "data": {
-                            "label": "log_only",
-                            "elementType": "log",
-                            "nodeType": "plugin",
+                            "label": "write_only",
+                            "elementType": "variable-setter",
+                            "nodeType": "control",
                             "version": "1.0.0",
                             "config": {
-                                "values": {"message": "kept", "level": "INFO"},
-                                "outputBindings": {"line": "result"},
+                                "values": {"variables": {"result": "kept"}},
+                                "outputBindings": {},
                             },
-                            "expressionFields": ["message"],
+                            "expressionFields": ["variables.result"],
                         },
                     }
                 ],
-                "edges": [{"source": "start-node", "target": "log_only"}],
+                "edges": [{"source": "start-node", "target": "write_only"}],
             },
         }
         node = {

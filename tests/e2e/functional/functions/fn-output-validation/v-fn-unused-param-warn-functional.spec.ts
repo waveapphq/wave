@@ -67,6 +67,7 @@ import {
   laneDot,
   openConfig,
   openLaneCanvas,
+  pointWithRoomBelow,
   saveCanvas,
   saveConfig,
   setLogText,
@@ -525,10 +526,9 @@ async function dropUnder(
   await fitView(page)
   const item: PaletteDragSpec | Locator = block === 'function' ? page.locator(NEW_FUNCTION) : block
   if (source === null) return dropBelowStart(page, item)
-  const dot = await laneDot(page, source, handle).boundingBox()
-  const canvas = await page.locator('[data-testid="workflow-canvas"]').boundingBox()
-  expect(dot && canvas, `the ${handle ?? 'exit'} dot of ${source} and the canvas have boxes`).toBeTruthy()
-  const point = { x: dot!.x + dot!.width / 2 - canvas!.x, y: dot!.y + dot!.height + 16 - canvas!.y }
+  const dot = laneDot(page, source, handle)
+  await expect(dot, `the ${handle ?? 'exit'} dot of ${source} is on the canvas`).toBeVisible()
+  const point = await pointWithRoomBelow(page, dot)
   const before = await canvasNodeIds(page)
   if (block === 'function') await dragSourceToCanvas(page, item as Locator, point)
   else await dragPaletteItemToCanvas(page, block, point)

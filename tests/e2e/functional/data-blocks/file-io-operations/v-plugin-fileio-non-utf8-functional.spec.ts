@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto'
 import fs from 'fs'
 import path from 'path'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
-import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
+import { BACKEND_URL, STORAGE_BASE_PATH, ensureEnvironment } from '../../../helpers/config'
 import {
   getActiveSessionId,
   getSessionVariables,
@@ -23,6 +23,7 @@ import {
 } from '../../../helpers/k8s-run'
 import { formatEntries, recordRuns, runEntries, waitForRunText } from '../../../helpers/log-reader'
 import { expectNotBlocked } from '../../../helpers/page-block'
+import { listStoreFiles } from '../../../helpers/secret-canary'
 import { deleteTest } from '../../../integration/block-settings/file-picker/picker'
 
 test.beforeEach(async ({ page }) => {
@@ -76,6 +77,16 @@ async function seed(request: APIRequestContext): Promise<string> {
 }
 
 let testId = ''
+// The tracked run keeps its files, names that are not UTF-8 among them, until it is deleted.
+let trackedId = ''
+
+/** Delete the run and check that the store keeps no file of it. */
+async function deleteTrackedRun(request: APIRequestContext, executionId: string): Promise<void> {
+  const deleted = await request.delete(`${BACKEND_URL}/executions/${executionId}`)
+  expect(deleted.status(), `DELETE /executions/${executionId}`).toBe(204)
+  const left = listStoreFiles(STORAGE_BASE_PATH).filter((file) => file.includes(executionId))
+  expect(left.map((file) => file.toString('latin1')), 'no file of the run is left').toEqual([])
+}
 
 test.describe('V-PLUGIN-FILEIO-NON-UTF8-FUNCTIONAL: names that are not UTF-8 in the run artifacts', () => {
   test.beforeAll(async ({ request }) => {
@@ -84,6 +95,7 @@ test.describe('V-PLUGIN-FILEIO-NON-UTF8-FUNCTIONAL: names that are not UTF-8 in 
 
   test.afterAll(async ({ request }) => {
     await request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => undefined)
+    if (trackedId) await deleteTrackedRun(request, trackedId)
     if (testId) await deleteTest(request, testId)
   })
 
@@ -181,6 +193,7 @@ test.describe('V-PLUGIN-FILEIO-NON-UTF8-FUNCTIONAL: names that are not UTF-8 in 
   test('a tracked run keeps its Block statuses and variables in Executions', async ({ page, request }) => {
     await clearSettledWorkbenchSession(request)
     const { executionId, verdict } = await runTrackedTest(request, testId)
+    trackedId = executionId
 
     const response = await request.get(`${BACKEND_URL}/executions/history/${executionId}`)
     expect(response.ok(), `GET /executions/history/${executionId}: ${response.status()}`).toBeTruthy()

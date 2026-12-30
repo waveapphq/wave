@@ -5,7 +5,7 @@
  * State management for sidebar collapse state and section visibility.
  * Persists user preferences to localStorage for cross-session consistency.
  * - Section collapse states persist independently
- * - Sidebar collapse state persists across sessions
+ * - Sidebar collapse state persists across sessions, but for the automatic collapse in a narrow window
  * - All sections default to expanded on first visit
  */
 
@@ -17,6 +17,10 @@ interface SidebarState {
   collapsedSections: Record<string, boolean>
   toggleCollapsed: () => void
   setCollapsed: (collapsed: boolean) => void
+  /** The automatic collapse in a narrow window; it is not the person's choice, so it is not saved. */
+  collapseForNarrowWindow: () => void
+  /** Back to the person's own saved choice. */
+  restoreCollapsed: () => void
   toggleSection: (sectionId: string) => void
   isSectionCollapsed: (sectionId: string) => boolean
   initializeFromStorage: () => void
@@ -35,6 +39,15 @@ function persistCollapseState(isCollapsed: boolean): void {
     }
   } catch {
     // Ignore storage errors (e.g., quota exceeded, security restrictions)
+  }
+}
+
+/** The person's own saved choice; open when there is none. */
+function readCollapseState(): boolean {
+  try {
+    return globalThis.window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true'
+  } catch {
+    return false
   }
 }
 
@@ -70,6 +83,10 @@ export const useSidebarStore = create<SidebarState>()(
       persistCollapseState(collapsed)
     },
 
+    collapseForNarrowWindow: () => set({ isCollapsed: true }),
+
+    restoreCollapsed: () => set({ isCollapsed: readCollapseState() }),
+
     toggleSection: (sectionId: string) => {
       const current = get().collapsedSections
       const newSections = {
@@ -91,12 +108,7 @@ export const useSidebarStore = create<SidebarState>()(
         }
 
         // Restore sidebar collapse state
-        const storedCollapsed = globalThis.window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY)
-        if (storedCollapsed === 'true') {
-          set({ isCollapsed: true })
-        } else {
-          set({ isCollapsed: false })
-        }
+        get().restoreCollapsed()
 
         // Restore section collapse states
         const storedSections = globalThis.window.localStorage.getItem(SIDEBAR_SECTIONS_KEY)

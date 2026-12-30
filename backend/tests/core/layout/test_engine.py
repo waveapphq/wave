@@ -773,12 +773,11 @@ class TestANoteNeverCrowdsTheNextBlock:
 def test_a_lane_with_no_block_adds_no_column() -> None:
     from wavecore.core.layout import engine
 
-    layout = object.__new__(engine._Layouter)
-    layout.rejoins = set()
-    layout.sections = {}
-    layout.build_chain = lambda _target: ([], None)
+    body = {"id": "e-1", "source": "n-1", "target": "n-2", "sourceHandle": "body"}
+    layout = engine._Layouter([make_node("n-1", "for", "control")], [body])
 
-    children = layout._build_children("n-1", [{"target": "n-2", "sourceHandle": "body"}])
+    chain = layout.build_chain("n-1")
 
-    assert children == ([], [])
+    assert chain == [("n-1", [])]
     assert layout.sections == {"n-1": [("body", [])]}
+    assert [(row.node_id, row.lanes) for row in layout.rows(chain)] == [("n-1", ())]

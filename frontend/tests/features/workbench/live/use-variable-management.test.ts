@@ -815,6 +815,26 @@ describe('useVariableManagement', () => {
       expect(dottedTimeout!.source).toBe('Suite')
     })
 
+    it('gives each name once when two Blocks bind the same profile alias', () => {
+      const bound = (id: string, profileName: string) => ({
+        id,
+        data: {
+          label: id,
+          config: {
+            profileBindings: [{ profileId: `prof-${id}`, profileName, alias: 'cpr', fields: [{ name: 'host', type: 'string' }] }],
+          },
+        },
+      })
+      setupStore({ nodes: [bound('log-1', 'Staging API'), bound('log-2', 'Retired API')] })
+      const { result } = renderVarManagement()
+
+      const entries = result.current.availableVariablesForManager.filter((v) => v.name.startsWith('cpr'))
+      expect(entries.map((v) => [v.name, v.source])).toEqual([
+        ['cpr', 'Profile: Staging API'],
+        ['cpr.host', 'Profile: Staging API'],
+      ])
+    })
+
     it('includes profile aliases bound to any node, including dotted field entries', () => {
       setupStore({
         nodes: [
@@ -2747,6 +2767,16 @@ describe('useVariableManagement - Shared draft and library View secrets', () => 
     const { result } = renderVarManagement()
     expect([...result.current.changedSecretIds]).toEqual([scopedVariableKey('tok_new', ['sh-1'])])
     expect(result.current.unsavedSecretIds.has(scopedVariableKey('tok_same', ['sh-1']))).toBe(false)
+  })
+
+  it('does not compare a Function made Local with the published body it had in the saved Test', () => {
+    setupStore({
+      nodes: [sharedNode('fn-1', { functionLifecycle: 'local', localDefinition: BODY_SAVED })],
+      getSavedNodes: vi.fn().mockReturnValue([sharedNode('fn-1', { localDefinition: BODY_SAVED })]),
+    })
+    const { result } = renderVarManagement()
+
+    expect([...result.current.changedSecretIds]).toEqual([scopedVariableKey('tok_same', ['fn-1'])])
   })
 
   it('keeps a read-only Shared instance locked: only a null secret unlocks', () => {
@@ -4810,6 +4840,87 @@ describe('useVariableManagement - a Function input keeps its staged Current valu
   })
 })
 
+describe('useVariableManagement - a reset keeps the values not ticked (REQ-5.2.1.23)', () => {
+  const VIEW_ROOT: DrillEntry = { nodeId: 'view-root', label: 'Greet' }
+  const ANN = { value: 'ann', type: 'string' } as const
+  const FIVE = { value: 5, type: 'integer' } as const
+  const KEPT_INPUT = { who: { type: 'string', value: 'ann' } }
+  const KEPT_LOCAL = { tmp: { type: 'integer', value: 5 } }
+
+  beforeEach(resetHookMocks)
+
+  it.each([
+    ['Input Values kept, Variable Values cleared', { inputValues: false, variableValues: true }, KEPT_INPUT],
+    ['Input Values cleared, Variable Values kept', { inputValues: true, variableValues: false }, KEPT_LOCAL],
+    ['both kept', { inputValues: false, variableValues: false }, { ...KEPT_INPUT, ...KEPT_LOCAL }],
+    ['both cleared', { inputValues: true, variableValues: true }, {}],
+  ])('%s, in a Function opened on its own', async (_case, ticked, left) => {
+    const root = localFunctionNode('view-root', {
+      inputs: [{ name: 'who', type: 'string' }],
+      variables: [makeVariable({ id: 'l-tmp', name: 'tmp', type: 'integer', value: 1 })],
+    })
+    const viewMode = { functionViewMode: { functionId: 'fn-1', version: '1.2.0', editable: false } }
+    setupStore({ nodes: [root], drillPath: [VIEW_ROOT], ...(viewMode as Partial<StoreState>) })
+    const { result, rerender } = renderHook(
+      ({ sid }: { sid: string | null }) => useVariableManagement(sid, mockRegisterVariableHandler),
+      { initialProps: { sid: null as string | null } },
+    )
+    // One value set before the run, one while its session is open.
+    await act(async () => {
+      await result.current.handleVariableCurrentEdit('who', ANN, [VIEW_ROOT])
+    })
+    rerender({ sid: 'sess-1' })
+    await act(async () => {
+      await result.current.handleVariableCurrentEdit('tmp', FIVE, [VIEW_ROOT])
+    })
+
+    act(() => result.current.prepareReset({ consoleLogs: true, files: true, ...ticked }))
+    rerender({ sid: null })
+
+    expect(runSeed(result.current.readStagedOverrides())).toEqual({ variables: left, function_variables: [] })
+    expect([...result.current.appliedOverrides.keys()].sort()).toEqual(Object.keys(left).sort())
+  })
+
+  it('Variable Values cleared, in a Function drilled into inside a Test, keeps the value of its input (FNCFG-8)', async () => {
+    const drilled: DrillEntry[] = [{ nodeId: 'fn-inner', label: 'Greet' }]
+    setupStore({
+      variables: [COUNT_ROW],
+      nodes: [
+        localFunctionNode('fn-inner', {
+          inputs: [{ name: 'who', type: 'string' }],
+          variables: [makeVariable({ id: 'l-tmp', name: 'tmp', type: 'integer', value: 1 })],
+        }),
+      ],
+      drillPath: drilled,
+    })
+    const { result, rerender } = renderHook(
+      ({ sid }: { sid: string | null }) => useVariableManagement(sid, mockRegisterVariableHandler),
+      { initialProps: { sid: null as string | null } },
+    )
+    await act(async () => {
+      await result.current.handleVariableCurrentEdit('who', ANN, drilled)
+      await result.current.handleVariableCurrentEdit('tmp', FIVE, drilled)
+      await result.current.handleVariableCurrentEdit('count', FIVE, [])
+    })
+    expect(runSeed(result.current.readStagedOverrides())).toEqual({
+      variables: { count: { type: 'integer', value: 5 } },
+      function_variables: [{ function_path: ['fn-inner'], variables: { ...KEPT_INPUT, ...KEPT_LOCAL } }],
+    })
+    rerender({ sid: 'sess-1' })
+
+    act(() =>
+      result.current.prepareReset({ consoleLogs: true, files: true, inputValues: false, variableValues: true }),
+    )
+    rerender({ sid: null })
+
+    expect(runSeed(result.current.readStagedOverrides())).toEqual({
+      variables: {},
+      function_variables: [{ function_path: ['fn-inner'], variables: KEPT_INPUT }],
+    })
+    expect([...result.current.appliedOverrides]).toEqual([[scopedVariableKey('who', ['fn-inner']), ANN]])
+  })
+})
+
 describe('useVariableManagement - a library View Function is the root scope of its own run (REQ-3.1.2.10)', () => {
   const VIEW_ROOT: DrillEntry = { nodeId: 'view-shared-root', label: 'Greet' }
   const INNER: DrillEntry = { nodeId: 'inner-fn', label: 'inner-fn' }
@@ -5444,6 +5555,23 @@ describe('useVariableManagement - a Function body written without a Block list',
 })
 
 describe('useVariableManagement - a bound profile is named by its current name (REQ-5.2.7.6)', () => {
+  it('reads no profile for a binding with no profile id', async () => {
+    serveProfiles([{ id: 'prof-1', name: 'Staging API', type: 'http' }])
+    profilesApi.fetchProfile.mockClear()
+    const bound = (id: string, profileId: string, alias: string) => ({
+      id,
+      data: { label: id, config: { profileBindings: [{ profileId, profileName: 'As stored', alias }] } },
+    })
+    setupStore({ nodes: [bound('log-1', '', 'none'), bound('log-2', 'prof-1', 'cpr')] })
+
+    const { result } = renderVarManagement()
+
+    const sourceOf = (name: string) => result.current.availableVariablesForManager.find((v) => v.name === name)!.source
+    await waitFor(() => expect(sourceOf('cpr')).toBe('Profile: Staging API'))
+    expect(sourceOf('none')).toBe('Profile: As stored')
+    expect(profilesApi.fetchProfile).toHaveBeenCalledExactlyOnceWith('prof-1')
+  })
+
   it('names a renamed profile by its current name in the source line, and a deleted one by its stored name', async () => {
     serveProfiles([{ id: 'prof-1', name: 'Staging API v2', type: 'http' }])
     setupStore({

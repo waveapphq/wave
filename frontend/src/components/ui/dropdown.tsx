@@ -30,7 +30,9 @@ import {
   type ButtonHTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { Link } from 'react-router-dom'
 import { useViewport } from '@/hooks/use-viewport'
+import { followOnSpace } from '@/lib/route-utils'
 
 export type DropdownDisplayMode = 'dropdown' | 'bottom-sheet'
 
@@ -565,6 +567,8 @@ export interface DropdownItemProps extends Omit<HTMLAttributes<HTMLButtonElement
   disabled?: boolean
   /** Called when the item is selected */
   onSelect?: () => void
+  /** The page the item opens; the item is then a link. */
+  href?: string
   /** Icon to display before the label */
   icon?: ReactNode
   /** Whether to close the menu when this item is selected (default: true) */
@@ -572,19 +576,17 @@ export interface DropdownItemProps extends Omit<HTMLAttributes<HTMLButtonElement
 }
 
 export const DropdownItem = forwardRef<HTMLButtonElement, DropdownItemProps>(
-  ({ children, disabled = false, onSelect, icon, className = '', onClick, onKeyDown, closeOnSelect = true, ...props }, forwardedRef) => {
+  ({ children, disabled = false, onSelect, href, icon, className = '', onClick, onKeyDown, closeOnSelect = true, ...props }, forwardedRef) => {
     const { registerItem, unregisterItem, setIsOpen, displayMode, items, setFocusedIndex } = useDropdownContext()
-    const itemRef = useRef<HTMLButtonElement>(null)
+    const itemRef = useRef<HTMLButtonElement | HTMLAnchorElement>(null)
 
     const isBottomSheet = displayMode === 'bottom-sheet'
 
     // Register/unregister with parent
     useEffect(() => {
-      const element = itemRef.current
-      if (element) {
-        registerItem(element, disabled)
-        return () => unregisterItem(element)
-      }
+      const element = itemRef.current!
+      registerItem(element, disabled)
+      return () => unregisterItem(element)
     }, [registerItem, unregisterItem, disabled])
 
     const handleSelect = () => {
@@ -614,10 +616,7 @@ export const DropdownItem = forwardRef<HTMLButtonElement, DropdownItemProps>(
 
     // Sync focus with parent's focusedIndex when item receives focus directly
     const handleFocus = () => {
-      const index = items.findIndex((item) => item.element === itemRef.current)
-      if (index >= 0) {
-        setFocusedIndex(index)
-      }
+      setFocusedIndex(items.findIndex((item) => item.element === itemRef.current))
     }
 
     const itemClasses = [
@@ -637,6 +636,26 @@ export const DropdownItem = forwardRef<HTMLButtonElement, DropdownItemProps>(
     ]
       .filter(Boolean)
       .join(' ')
+
+    if (href !== undefined) {
+      return (
+        <Link
+          to={href}
+          ref={(el) => {
+            itemRef.current = el
+          }}
+          role="menuitem"
+          tabIndex={0}
+          className={itemClasses}
+          onClick={handleSelect}
+          onKeyDown={followOnSpace}
+          onFocus={handleFocus}
+        >
+          {icon}
+          {children}
+        </Link>
+      )
+    }
 
     return (
       <button

@@ -39,6 +39,7 @@ import { RequiredMark } from '@/components/shared/fields/required-mark'
 import type { WorkbenchVariableOverrideBody } from '@/features/workbench/api/workbench'
 import type { AvailableVariable } from '@/features/workbench/common/element-config/expressions/expression-field'
 import { SaveCanceledError, usePendingCurrentEdits } from '@/features/workbench/live/pending-current-edits'
+import { alreadyReported } from '@/lib/already-reported'
 import { cn } from '@/lib/utils'
 import { ROLE_BADGE_CLASS } from '@/lib/variable-format'
 import { MAX_VARIABLE_NAME_LENGTH } from '@/lib/field-constraints'
@@ -235,7 +236,7 @@ function NameBlock({ value, error, readOnly, onChange, nameRef, children }: Read
         readOnly={readOnly}
         aria-invalid={!!error}
         aria-describedby={error ? errorId : undefined}
-        className={cn('font-mono', error && 'border-destructive focus-visible:ring-destructive')}
+        className={cn('font-mono', error && 'border-destructive')}
         ref={nameRef}
       />
       {error && <FieldError id={errorId} testId="create-name-error" message={error} />}
@@ -604,7 +605,7 @@ export function VariableCreateModal({
   }, [applyAll])
   // The Save reports a refused or rejected write itself and never rejects.
   const handleSave = () => {
-    runSave().catch(() => undefined)
+    runSave().catch(alreadyReported)
   }
 
   // VMGR-64: an Edit window holding any unsaved change holds a Run / Resume behind the run-conflict dialog.

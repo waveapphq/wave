@@ -96,6 +96,7 @@ vi.mock('@/features/workbench/common/canvas/workflow-canvas/canvas-constants', a
   }
 })
 
+import { computeFreshNodeWidth } from '@/features/workbench/common/canvas/workflow-node/node-width'
 import { useCanvasDrop } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-drop'
 
 // ===========================================================================
@@ -230,15 +231,17 @@ describe('useCanvasDrop - Function payloads', () => {
       expect(data?.functionId).toBeUndefined()
     })
 
-    it('places the new node at the drop position (screen-to-flow conversion)', () => {
+    it('places the new node with its center at the drop position (screen-to-flow conversion)', () => {
       mockScreenToFlowPosition.mockReturnValue({ x: 250, y: 175 })
       const { result } = renderHook(() => useCanvasDrop({ isExecuting: false }))
       act(() => {
         result.current.handleDrop(dragEventWith({ type: 'function-new-local' }))
       })
-      expect(mockAddNode).toHaveBeenCalledWith(
-        expect.objectContaining({ position: { x: 250, y: 175 } }),
-      )
+      const node = mockAddNode.mock.calls[0][0]
+      expect(node.position.x + (node.width ?? computeFreshNodeWidth(node)) / 2).toBe(250)
+      // The Block's height is fixed by its rows; its top edge lies above the pointer.
+      expect(node.position.y).toBeLessThan(175)
+      expect(node.position.y).toBeGreaterThan(175 - 100)
     })
   })
 

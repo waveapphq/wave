@@ -8,10 +8,10 @@ const SECRET_VAL = 's3cr3t-profile-reveal-8080'
 const REVEAL_FRAGMENT = 's3cr3t-profile' // survives value-cell truncation
 
 async function setSharedVariables(page: Page, on: boolean): Promise<void> {
-  const resp = await page.request.put(`${BACKEND_URL}/admin/secret-masking`, {
+  const resp = await page.request.put(`${BACKEND_URL}/settings/secret-masking`, {
     data: { shared_variables: on },
   })
-  expect(resp.ok(), `PUT /admin/secret-masking failed: ${resp.status()}`).toBeTruthy()
+  expect(resp.ok(), `PUT /settings/secret-masking failed: ${resp.status()}`).toBeTruthy()
 }
 
 async function deleteSeed(request: APIRequestContext): Promise<void> {

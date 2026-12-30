@@ -14,13 +14,6 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
-const navigateMock = vi.fn()
-
-vi.mock('react-router-dom', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react-router-dom')>()
-  return { ...actual, useNavigate: () => navigateMock }
-})
-
 vi.mock('@/features/reports/api/reports', () => ({
   fetchReports: vi.fn(),
   startReportJob: vi.fn(),
@@ -41,6 +34,7 @@ import { fetchReports } from '@/features/reports/api/reports'
 import { fetchExecutionUsers } from '@/features/executions/api/executions'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { ReportsListContainer } from '@/features/reports/container/container'
+import { renderAt, step } from '../../../utils/address-router'
 
 const ROWS = [
   {
@@ -217,33 +211,48 @@ describe('ReportsListContainer - pagination', () => {
 })
 
 describe('ReportsListContainer - navigation', () => {
-  it('navigates to the viewer when the View action is clicked', async () => {
-    const user = userEvent.setup()
+  it('View and Generate are links to the viewer, which owns generation (REQ-5.2.1.5)', async () => {
     renderContainer()
-
-    await waitFor(() => {
-      expect(screen.getByText('Nightly API Suite')).toBeInTheDocument()
-    })
+    expect(await screen.findByText('Nightly API Suite')).toBeInTheDocument()
 
     const rows = screen.getAllByTestId('report-row')
-    await user.click(within(rows[0]).getByTestId('row-action-view'))
-
-    expect(navigateMock).toHaveBeenCalledWith('/reports/exec-1')
+    expect(within(rows[0]).getByTestId('row-action-view')).toHaveAttribute('href', '/reports/exec-1')
+    expect(within(rows[1]).getByTestId('row-action-generate')).toHaveAttribute('href', '/reports/exec-2')
   })
 
-  it('navigates to the viewer when the Generate action is clicked (viewer owns generation)', async () => {
+  it('Back after a page change reads the page before (REQ-5.2.1.50)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(fetchReports).mockResolvedValue({
+      data: ROWS,
+      pagination: { total: 30, page: 1, per_page: 10, total_pages: 3 },
+    } as never)
+    const { router } = renderAt(<ReportsListContainer />, '/reports', ['/reports?status=failed'])
+    await screen.findByText('Nightly API Suite')
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    await waitFor(() => expect(fetchReports).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+
+    await step(router, -1)
+
+    await waitFor(() =>
+      expect(fetchReports).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, status: ['failed'] })),
+    )
+  })
+
+  it('the Status filter offers Skipped after Passed, Failed and Stopped', async () => {
     const user = userEvent.setup()
     renderContainer()
+    await screen.findByText('Nightly API Suite')
+    await user.click(screen.getByTestId('filter-status'))
 
-    await waitFor(() => {
-      expect(screen.getByText('Inventory Sync Validation')).toBeInTheDocument()
-    })
-
-    const rows = screen.getAllByTestId('report-row')
-    await user.click(within(rows[1]).getByTestId('row-action-generate'))
-
-    expect(navigateMock).toHaveBeenCalledWith('/reports/exec-2')
+    await screen.findByRole('option', { name: 'Passed' })
+    expect(screen.getAllByRole('option').map((option) => option.textContent?.trim())).toEqual([
+      'Passed',
+      'Failed',
+      'Stopped',
+      'Skipped',
+    ])
   })
+
 })
 
 describe('ReportsListContainer - sort', () => {

@@ -3,7 +3,7 @@
 Verify the tests-page session-teardown gates against a workbench session
 holding ephemeral artifacts: the New Test gate warns on a
 clean-but-executed session and clears it on discard, the Open-in-Workbench
-switch dialog carries the artifact-loss callout, and the running-session
+switch dialog carries the two file rows, and the running-session
 blocker never warns.
 
 ## Prerequisites
@@ -35,13 +35,13 @@ blocker never warns.
 ## Validation
 
 - **Step 1:** The switch dialog opens AT `/tests` with the `Active
-  Execution State` title and the exact plural callout copy; `Reset &
+  Execution State` title and the `artifact://` and `testdata://` rows; `Reset &
   Create Test` opens the New Test form dialog and
   `GET /workbench/session` returns null data (session cleared).
 - **Step 2:** The New Test form dialog opens directly; no switch dialog.
-- **Step 3:** The switch dialog shows the callout and `Reset & Open New`;
+- **Step 3:** The switch dialog shows the file rows and `Reset & Open New`;
   the cancel path leaves both artifacts in
   `GET /workbench/session/artifacts`.
 - **Step 4:** The blocker dialog reads `Test is Running`, offers Cancel +
-  `Go to Workbench`, and contains NO artifact-loss callout even though the
+  `Go to Workbench`, and contains NO file rows even though the
   running session holds an artifact.

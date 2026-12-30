@@ -18,7 +18,7 @@
  */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogCopyTexts, waitForLogText } from '../../../helpers/log-reader'
+import { getLogCopyTexts, setConsoleMinimumLevel, waitForLogText } from '../../../helpers/log-reader'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
@@ -29,17 +29,6 @@ import path from 'path'
 
 function loadFixture(name: string): Record<string, any> {
   return JSON.parse(fs.readFileSync(path.resolve(__dirname, name), 'utf-8'))
-}
-
-async function setConsoleDebug(page: Page): Promise<void> {
-  const panel = page.locator('[data-testid="console-panel"]').first()
-  if ((await panel.getAttribute('data-state')) === 'collapsed') {
-    await page
-      .locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
-      .click()
-  }
-  await page.locator('button[aria-label="Minimum log level"]').click()
-  await page.getByRole('option', { name: 'DEBUG' }).click()
 }
 
 async function runToTerminal(page: Page): Promise<string | null> {
@@ -57,7 +46,7 @@ test.describe('HTTP TLS version pins (real wire)', () => {
   }) => {
     const fixture = loadFixture('fixture-versions.json')
     await importValidateAndNavigate(page, fixture, { injectHttp: true })
-    await setConsoleDebug(page)
+    await setConsoleMinimumLevel(page, 'DEBUG')
 
     const status = await runToTerminal(page)
     const logs = await waitForLogText(page, 'http-tls-versions-done')

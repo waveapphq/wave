@@ -16,13 +16,14 @@
  */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, waitForLogText } from '../../../helpers/log-reader'
+import { getLogTexts, setConsoleMinimumLevel, waitForLogText } from '../../../helpers/log-reader'
 import {
   importFixtureTest,
   importValidateAndNavigate,
   getActiveSessionId,
   getSessionVariables,
 } from '../../../helpers/fixture-import'
+import { setLogLevel } from '../../../helpers/runtime-options'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { openSessionEventCollector } from '../../../helpers/ws-events'
 import { BACKEND_URL, STORAGE_BASE_PATH, ensureEnvironment } from '../../../helpers/config'
@@ -92,6 +93,9 @@ test.describe('V-PLUGIN-SSH-SECRETS-FUNCTIONAL', () => {
     })
 
     await selectEnvironment(page)
+    // The Inputs and Outputs echoes are DEBUG lines; the console itself is read at INFO.
+    await setLogLevel(page, 'DEBUG')
+    await setConsoleMinimumLevel(page, 'INFO')
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 10_000 })

@@ -410,8 +410,8 @@ test.describe('V-ENV-WINDOW-01: the Environment window', () => {
     {
       name: 'Run of a Suite',
       title: 'Run Suite',
-      width: 800,
-      height: 616,
+      width: 960,
+      height: 680,
       open: async (page: Page) => {
         await gotoWithEnvironments(page, `/suites/${seeded.suiteId}`)
         await expect(page.getByTestId('suite-run-btn')).toBeEnabled()
@@ -422,8 +422,8 @@ test.describe('V-ENV-WINDOW-01: the Environment window', () => {
     {
       name: 'Run of a Regression',
       title: 'Run Regression',
-      width: 800,
-      height: 616,
+      width: 960,
+      height: 680,
       open: async (page: Page) => {
         await gotoWithEnvironments(page, `/regressions/${seeded.regressionId}`)
         await expect(page.getByTestId('regression-run-btn')).toBeEnabled()

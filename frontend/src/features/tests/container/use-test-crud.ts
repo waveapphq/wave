@@ -13,36 +13,29 @@ import {
   cloneTest,
   batchDeleteTests,
   updateTestMetadata,
-  type BatchDeleteFailure,
 } from '@/features/tests/api/crud'
 import { addTestToSuite, removeTestFromSuite } from '@/features/suites/api/crud'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
 import { workbenchApi, type WorkbenchSessionResponse } from '@/features/workbench/api/workbench'
-import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
+import { closeCanvas } from '@/features/workbench/lib/clear-session'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
-import { bulkFailureMessage, type LandedSentence } from '@/lib/bulk-failure'
+import {
+  bulkFailureMessage,
+  refusedByIndex,
+  refusedItems,
+  refusedItemsMessage,
+  type LandedSentence,
+  type RefusedItem,
+} from '@/lib/bulk-failure'
+import { useSeenNames } from '@/hooks/use-data-table'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
 
 /** The session reads decide whether a gesture is safe; without them nothing starts. */
 const SESSION_READ_FAILED = 'Could not read the workbench session'
 
-const DUPLICATED: LandedSentence = (done, total) => `Duplicated ${done} of ${total} tests.`
 const ADDED: LandedSentence = (done, total) => `Added ${done} of ${total} tests to the suite.`
-const RUNNING_REFUSAL = /^Cannot delete test "(.*)": it is running$/
-
-/** The toast of a bulk delete that refused the running (or paused) test, or null. */
-function runningRefusalMessage(deleted: number, total: number, failed: BatchDeleteFailure[]): string | null {
-  for (const entry of failed) {
-    const name = RUNNING_REFUSAL.exec(entry.error)?.[1]
-    if (name !== undefined) {
-      return `${deleted} of ${total} tests were deleted. Test "${name}" was not deleted as it is running.`
-    }
-  }
-  return null
-}
-
 const REMOVED: LandedSentence = (done, total) => `Removed ${done} of ${total} tests from the suite.`
 
 interface TestCrudDeps {
@@ -59,7 +52,7 @@ interface TestCrudDeps {
   setPendingOpenTestId: React.Dispatch<React.SetStateAction<string | null>>
   setNewTestDialogOpen: React.Dispatch<React.SetStateAction<boolean>>
   setRunningSession: React.Dispatch<React.SetStateAction<{ testName: string | null } | null>>
-  /** Ephemeral-session artifact count feeding the switch dialog's loss callout. */
+  /** Ephemeral-session artifact count feeding the switch dialog's file rows. */
   setSessionArtifactCount: React.Dispatch<React.SetStateAction<number>>
 }
 
@@ -78,6 +71,7 @@ export function useTestCrud({
 }: TestCrudDeps) {
   const navigate = useNavigate()
   const toastCtx = useToast()
+  const nameOf = useSeenNames(tests)
 
   // Delete dialog state
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -88,7 +82,7 @@ export function useTestCrud({
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [testToEdit, setTestToEdit] = useState<{ id: string; name: string } | null>(null)
 
-  // Ephemeral sessions feed the dialog's artifact-loss callout; tracked
+  // Ephemeral sessions feed the dialog's file rows; tracked
   // sessions never produce a positive count (their artifacts persist).
   const updateSwitchDialogArtifactCount = useCallback(
     async (session: WorkbenchSessionResponse | null) => {
@@ -113,7 +107,7 @@ export function useTestCrud({
         return
       }
 
-      const { isDirty, editingTestId, reset } = useWorkflowStore.getState()
+      const { isDirty, editingTestId, functionViewMode, reset } = useWorkflowStore.getState()
       // Confirm when the workbench has unsaved work OR any session whose run
       // state (and ephemeral artifacts) the new test would silently wipe.
       const session = await workbenchApi.getCurrentSession()
@@ -123,11 +117,11 @@ export function useTestCrud({
         setSwitchTestDialogOpen(true)
         return
       }
-      if (editingTestId) {
+      if (editingTestId || functionViewMode) {
         // The session clear comes first: while it is still there, a remount's
         // session recovery restores it and re-fires the unsaved-changes dialog,
         // so a new test must not be started on top of it.
-        if (!(await clearWorkbenchSession(toastCtx.error))) return
+        if (!(await closeCanvas(toastCtx.error))) return
         reset()
       }
       setNewTestDialogOpen(true)
@@ -234,6 +228,7 @@ export function useTestCrud({
         clearTestDraft(target.id)
         const { editingTestId, reset } = useWorkflowStore.getState()
         if (target.id === editingTestId) {
+          await closeCanvas(toastCtx.error)
           reset()
         }
       } finally {
@@ -247,14 +242,13 @@ export function useTestCrud({
         error: err,
         entityType: 'test',
         toast: toastCtx,
-        navigate,
       })
       if (!handled) {
         console.error('Failed to delete test:', err)
         toastCtx.error(toFailureDetail(err).message, 'Delete Failed')
       }
     })
-  }, [testToDelete, loadData, toastCtx, navigate])
+  }, [testToDelete, loadData, toastCtx])
 
   const handleDuplicateTest = useCallback(
     (testId: string): void => {
@@ -306,45 +300,45 @@ export function useTestCrud({
   const confirmBulkDelete = useCallback((): void => {
     if (selectedIds.length === 0) return
     const removeAll = async (): Promise<void> => {
-      let refusal: string | null
+      let refused: RefusedItem[]
       try {
         const { deleted, failed } = await batchDeleteTests(selectedIds)
         for (const id of deleted) clearTestDraft(id)
         const { editingTestId, reset } = useWorkflowStore.getState()
         // A refused test stays, and so do the open test and its edits unless it was deleted.
         if (editingTestId && deleted.includes(editingTestId)) {
+          await closeCanvas(toastCtx.error)
           reset()
         }
-        refusal = runningRefusalMessage(deleted.length, selectedIds.length, failed)
+        refused = refusedByIndex(selectedIds, failed, nameOf)
         clearSelection()
         setSelectionModeActive(false)
       } finally {
         setBulkDeleteDialogOpen(false)
       }
       await loadData()
-      if (refusal !== null) toastCtx.error(refusal, 'Delete Failed')
+      if (refused.length === 0) return
+      const message = refusedItemsMessage(refused, selectedIds.length, { nouns: 'tests', done: 'deleted' })
+      toastCtx.error(message, 'Delete Failed')
     }
     removeAll().catch((err: unknown) => {
       console.error('Failed to bulk delete:', err)
       toastCtx.error(toFailureDetail(err).message, 'Delete Failed')
     })
-  }, [selectedIds, loadData, clearSelection, setSelectionModeActive, toastCtx])
+  }, [selectedIds, nameOf, loadData, clearSelection, setSelectionModeActive, toastCtx])
 
-  // Every selected test is attempted, the list always reloads so what landed
-  // is visible, and the selection survives a failure.
-  const handleBulkDuplicate = useCallback((): void => {
-    Promise.allSettled(selectedIds.map((testId) => cloneTest(testId)))
-      .then((results) => {
-        const message = bulkFailureMessage(results, DUPLICATED)
-        if (message !== null) throw new Error(message)
-        clearSelection()
-        setSelectionModeActive(false)
-      })
-      .finally(loadData)
-      .catch((err: unknown) => {
-        toastCtx.error((err as Error).message, 'Duplicate Failed')
-      })
-  }, [selectedIds, loadData, clearSelection, setSelectionModeActive, toastCtx])
+  // Every selected test is attempted, then the selection ends and the list reloads, so what landed is visible.
+  const handleBulkDuplicate = useCallback(async (): Promise<void> => {
+    const results = await Promise.allSettled(selectedIds.map((testId) => cloneTest(testId)))
+    const refused = refusedItems(selectedIds, results, nameOf)
+    if (refused.length > 0) {
+      const message = refusedItemsMessage(refused, selectedIds.length, { nouns: 'tests', done: 'duplicated' })
+      toastCtx.error(message, 'Duplicate Failed')
+    }
+    clearSelection()
+    setSelectionModeActive(false)
+    await loadData()
+  }, [selectedIds, nameOf, loadData, clearSelection, setSelectionModeActive, toastCtx])
 
   const handleBulkAddToSuite = useCallback(
     (suiteId: string): void => {

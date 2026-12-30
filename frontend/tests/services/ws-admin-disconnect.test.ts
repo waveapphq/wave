@@ -65,7 +65,7 @@ class MockWebSocket {
 }
 
 let mockWebSocketInstance: MockWebSocket | null = null
-const MockWebSocketConstructor = vi.fn((url: string, protocols?: string | string[]) => {
+const MockWebSocketConstructor = vi.fn(function (url: string, protocols?: string | string[]) {
   mockWebSocketInstance = new MockWebSocket(url, protocols)
   return mockWebSocketInstance
 })

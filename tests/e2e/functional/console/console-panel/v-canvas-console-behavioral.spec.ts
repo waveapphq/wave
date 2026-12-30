@@ -4,6 +4,14 @@ import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { exec } from '../../../helpers/exec'
 import { waitForCanvasLoad, waitForCanvasToolbar } from '../../../helpers/canvas'
 import { BACKEND_PORT } from '../../../helpers/config'
+import {
+  closeDisplayOptions,
+  expectDisplayOptions,
+  openDisplayOptions,
+  setDisplayOption,
+  showSelect,
+} from '../../../helpers/console-panel'
+import { setLogLevel } from '../../../helpers/runtime-options'
 import { selectEnvironment } from '../../../helpers/workbench'
 
 // Test ID from seed script - deterministic for navigation
@@ -186,13 +194,12 @@ test.describe('V-CANVAS Console Behavioral: Log Streaming', () => {
 
   // Level Filtering with Execution Tests
 
-  test('V-CONSOLE-BEHAV-S7: Changing level during execution works', async ({ page }) => {
+  test('V-CONSOLE-BEHAV-S7: Log Level DEBUG shows the DEBUG lines of the next run', async ({ page }) => {
     await loadTestWorkflow(page)
 
-    // Change level to DEBUG before running
-    const levelDropdown = page.locator('button[aria-label="Minimum log level"]')
-    await levelDropdown.click()
-    await page.locator('[role="option"]', { hasText: 'DEBUG' }).click()
+    // DEBUG lines are written once the canvas's Log Level says so, and Show follows it.
+    await setLogLevel(page, 'DEBUG')
+    await expect(showSelect(page)).toHaveText('DEBUG')
 
     await runWorkflowToCompletion(page)
     await expandConsole(page)
@@ -231,17 +238,7 @@ test.describe('V-CANVAS Console Behavioral: Log Streaming', () => {
     await runWorkflowToCompletion(page)
     await expandConsole(page)
 
-    // Open settings
-    const settingsButton = page.locator('button[aria-label="Console settings"]')
-    await settingsButton.click()
-
-    // Toggle off source
-    const sourceRow = page.locator('[data-testid="settings-row-source"]')
-    const sourceSwitch = sourceRow.locator('button[role="switch"]')
-    await sourceSwitch.click()
-
-    // Close settings
-    await page.keyboard.press('Escape')
+    await setDisplayOption(page, 'Source', false)
 
     // Source columns should be hidden
     const sourceColumns = page.locator('[data-testid="log-entry-source"]')
@@ -272,29 +269,16 @@ test.describe('V-CANVAS Console Behavioral: Log Streaming', () => {
   test('V-CONSOLE-BEHAV-S11: Settings persist across console toggle', async ({ page }) => {
     await loadTestWorkflow(page)
 
-    // Open settings and change font size
-    const settingsButton = page.locator('button[aria-label="Console settings"]')
-    await settingsButton.click()
-
-    const fontSizeRow = page.locator('[data-testid="settings-row-font-size"]')
-    const increaseButton = fontSizeRow.locator('button[aria-label="Increase text size"]')
-    await increaseButton.click()
-
-    const fontSizeDisplay = page.locator('[data-testid="font-size-display"]')
-    await expect(fontSizeDisplay).toContainText('13')
-
-    // Close settings
-    await page.keyboard.press('Escape')
+    const menu = await openDisplayOptions(page)
+    await menu.getByRole('button', { name: 'Increase text size', exact: true }).click()
+    await expect(menu.getByText('13', { exact: true })).toBeVisible()
+    await closeDisplayOptions(page)
 
     // Collapse and expand console
     await collapseConsole(page)
     await expandConsole(page)
 
-    // Open settings again
-    await settingsButton.click()
-
-    // Font size should still be 13
-    await expect(fontSizeDisplay).toContainText('13')
+    await expectDisplayOptions(page, { textSize: 13 })
   })
 
   // Copy Button Enabled State

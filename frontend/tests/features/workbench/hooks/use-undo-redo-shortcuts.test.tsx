@@ -9,15 +9,15 @@
  * - Shortcuts disabled when focus is within text input with native undo
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { renderHook } from '@testing-library/react'
 import { useUndoRedoShortcuts } from '@/features/workbench/hooks/use-undo-redo-shortcuts'
 
 describe('REQ-5.2.1.24 Undo/Redo Keyboard Shortcuts', () => {
   describe('useUndoRedoShortcuts Hook', () => {
-    let undoCallback: ReturnType<typeof vi.fn>
-    let redoCallback: ReturnType<typeof vi.fn>
+    let undoCallback: Mock<() => void>
+    let redoCallback: Mock<() => void>
 
     beforeEach(() => {
       undoCallback = vi.fn()

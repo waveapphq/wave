@@ -211,7 +211,7 @@ export function ExecutionDetailPage() {
       <DetailHeader
         name={execution.name}
         entityType="execution"
-        onBack={() => { void navigate('/executions') }}
+        backHref="/executions"
         actions={
           <ExecutionToolbar
             execution={execution}
@@ -261,6 +261,7 @@ export function ExecutionDetailPage() {
             consoleContent={
               <ExecutionConsole
                 executionId={execution.id}
+                name={execution.name}
                 testId="execution-console"
                 collapsed={consoleCollapsed}
                 onCollapsedChange={handleConsoleCollapsedChange}

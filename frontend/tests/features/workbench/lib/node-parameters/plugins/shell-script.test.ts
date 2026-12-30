@@ -2,7 +2,7 @@
 /**
  * Shell Script plugin parameter schema tests (REQ-3.4.1.1, REQ-3.4.2.2).
  *
- * Shell Script runs a script on the WAVE server. Script Type swaps the Script
+ * Shell Script runs a script on the WAVE host. Script Type swaps the Script
  * body row for a Script File row and nothing else: the Shell row, the Arguments
  * list and every later group hold still (SHRUN-3, SHRUN-4). Stop on pattern
  * reveals the two pattern rows (SHRUN-13), and the variable exports ride an
@@ -235,18 +235,18 @@ const KEEPS_DEFAULT_PARAMS = [
 
 const PARAM_DESCRIPTIONS: Record<string, string> = {
   script_type:
-    'Source runs the script typed here. File runs a script file from Test Data, Artifacts or the WAVE server.',
+    'Source runs the script typed here. File runs a script file from Test Data, Artifacts or the WAVE host.',
   script:
     'The script to run. It runs under the shell named above, whatever its first line says.',
   script_file:
-    'The script file to run: testdata://, artifact:// or an absolute or relative path on the WAVE server. It runs under the shell named above, whatever its first line says.',
+    'The script file to run: testdata://, artifact:// or an absolute or relative path on the WAVE host. It runs under the shell named above, whatever its first line says.',
   shell: 'The shell that runs the script. It may include flags, for example /bin/bash -o pipefail.',
   arguments:
     'Passed to the script as $1, $2 and on, in row order. An empty row is passed as an empty argument.',
   input_vars:
     "Each entry is exported into the script's environment. Text, numbers and booleans arrive as text; arrays, maps and tables as JSON text.",
   working_dir:
-    'Where the script starts: testdata://, artifact:// or an absolute or relative path on the WAVE server. The folder must exist. Empty starts in the system temp folder of the machine the script runs on.',
+    'Where the script starts: testdata://, artifact:// or an absolute or relative path on the WAVE host. The folder must exist. Empty starts in the system temp folder of the machine the script runs on.',
   timeout: 'Seconds the script may run before WAVE stops it.',
   stream_output:
     'Write each output line to the run console as it arrives: stdout at INFO, stderr at WARN.',

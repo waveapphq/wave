@@ -1,29 +1,9 @@
-/**
- * CloseConfirmDialog Component
- *
- * V-SAVE-02: Close confirmation dialog when unsaved changes exist
- * V-CANVAS-04: Close confirmation dialog when execution state is active
- *
- * Modal dialog shown when user tries to close with:
- * - Unsaved changes (dirty state)
- * - Active execution state (non-idle: running/passed/failed/stopped/paused)
- *
- * Scenarios:
- * 1. Non-idle + clean: Shows "Reset and Close" to clear execution state
- * 2. Non-idle + dirty: Shows both "Save and Close" and "Discard and Close"
- * 3. Idle + dirty: Shows both "Save and Close" and "Discard and Close"
- *
- * Built on Radix Dialog which provides:
- * - Portal rendering (no manual createPortal)
- * - Focus trapping (no manual Tab/Shift+Tab handling)
- * - Scroll lock (no manual body overflow manipulation)
- * - ESC to dismiss (handled by onOpenChange)
- */
+/** Asks before closing a Test or a Function drops its changes or the results of its last run (V-SAVE-02, V-CANVAS-04, VIEW-10). */
 
 import { useCallback, type ReactNode } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { SessionArtifactLossCallout } from '@/components/shared/session-artifact-loss-callout'
+import { FileLossRows } from '@/components/shared/file-loss-rows'
 import { UploadsInProgressCallout } from '@/components/shared/uploads-in-progress-callout'
 import {
   Dialog,
@@ -33,6 +13,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog'
+import { entitySubject, type EntityKind } from './switch-entity'
 
 // ===========================================================================
 // Types
@@ -41,9 +22,12 @@ import {
 export interface CloseConfirmDialogProps {
   /** Whether the dialog is open */
   isOpen: boolean
+  entityKind?: EntityKind
+  /** The open Test's or Function's name; null for a Test never saved. */
+  entityName: string | null
   /** Called when dialog should close (X button, Escape, backdrop) */
   onClose: () => void
-  /** Called when user clicks "Save and Close" */
+  /** Called when user clicks "Save and Close" or, for a Function, "Publish and Close" */
   onSaveAndClose: () => void
   /** Called when user clicks "Discard and Close" or "Reset and Close" */
   onDiscardAndClose: () => void
@@ -56,7 +40,7 @@ export interface CloseConfirmDialogProps {
   isDirty?: boolean
   /** Whether there is active execution state (non-idle) */
   executionActive?: boolean
-  /** Ephemeral session artifact count; > 0 renders the loss callout. */
+  /** Files of the last run that go; > 0 shows the file rows. */
   sessionArtifactCount?: number
   /** Test data files still arriving, named in the warning (TDATA-14). */
   uploadCount?: number
@@ -68,6 +52,8 @@ export interface CloseConfirmDialogProps {
 
 export function CloseConfirmDialog({
   isOpen,
+  entityKind = 'test',
+  entityName,
   onClose,
   onSaveAndClose,
   onDiscardAndClose,
@@ -93,22 +79,17 @@ export function CloseConfirmDialog({
   // Save and Close) needs a wider shell so Cancel does not overflow the edge.
   const wideFooter = !executionOnlyMode && Boolean(onDiscardAndStay)
 
-  let title: string
+  const isFunction = entityKind === 'function'
+  const changes = isFunction ? 'unpublished changes' : 'unsaved changes'
+  const subject = entitySubject(entityKind, entityName)
+  let title = isFunction ? 'Unpublished Changes' : 'Unsaved Changes'
+  let description = `${subject} has ${changes}.`
   if (executionOnlyMode) {
     title = 'Active Execution State'
+    description = `Closing clears the results of the last run of ${entityName ? subject : subject.replace('This', 'this')}.`
   } else if (executionActive) {
-    title = 'Unsaved Changes & Execution State'
-  } else {
-    title = 'Unsaved Changes'
-  }
-
-  let description: string
-  if (executionOnlyMode) {
-    description = 'Closing will reset the execution state and clear the test results from the canvas.'
-  } else if (executionActive) {
-    description = 'You have unsaved changes and an active execution state. Closing will reset the test results. Would you like to save your work before closing?'
-  } else {
-    description = 'You have unsaved changes. Would you like to save your work before closing?'
+    title = `${title} & Execution State`
+    description = `${description} Closing also clears the results of its last run.`
   }
 
   return (
@@ -127,7 +108,7 @@ export function CloseConfirmDialog({
 
         <DialogDescription>{description}</DialogDescription>
 
-        <SessionArtifactLossCallout count={sessionArtifactCount} />
+        <FileLossRows count={sessionArtifactCount} />
         <UploadsInProgressCallout count={uploadCount} />
 
         <DialogFooter className="gap-3 sm:space-x-0">
@@ -177,7 +158,7 @@ export function CloseConfirmDialog({
                 onClick={onSaveAndClose}
                 loading={isSaving}
               >
-                Save and Close
+                {isFunction ? 'Publish and Close' : 'Save and Close'}
               </Button>
             </>
           )}

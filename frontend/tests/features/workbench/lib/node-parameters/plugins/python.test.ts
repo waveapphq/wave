@@ -454,7 +454,7 @@ describe('rows shared with Shell Script', () => {
     expect(workingDir.placeholder).toBe('System temp folder')
     expect(workingDir.fileReference).toBe('folder')
     expect(workingDir.description).toBe(
-      'Where the script starts: testdata://, artifact:// or an absolute or relative path on the WAVE server. The folder must exist. Empty starts in the system temp folder of the machine the script runs on.',
+      'Where the script starts: testdata://, artifact:// or an absolute or relative path on the WAVE host. The folder must exist. Empty starts in the system temp folder of the machine the script runs on.',
     )
   })
 

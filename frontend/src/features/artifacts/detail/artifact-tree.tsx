@@ -21,6 +21,7 @@ import {
   logScopeKey,
   nodeCounts,
   subtreeSize,
+  treeArtifacts,
   type ArtifactTreeNode,
 } from '@/features/artifacts/lib/artifact-sections'
 import type { ArtifactMeta } from '@/features/artifacts/api/types'
@@ -54,19 +55,6 @@ const FAIL_TINT = '#EF4444'
 const EMPTY_SCOPES = new Set<string>()
 const ENTITY_TILE_CLASS = 'h-6 w-6'
 const ENTITY_ICON_CLASS = 'h-3.5 w-3.5'
-
-function collectLeaves(nodes: ArtifactTreeNode[]): ArtifactMeta[] {
-  const leaves: ArtifactMeta[] = []
-  for (const node of nodes) {
-    if (node.artifact) {
-      leaves.push(node.artifact)
-    }
-    if (node.children.length > 0) {
-      leaves.push(...collectLeaves(node.children))
-    }
-  }
-  return leaves
-}
 
 function NodeMeta({ node, failedScopes }: Readonly<{ node: ArtifactTreeNode; failedScopes: Set<string> }>) {
   const counts = nodeCounts(node, failedScopes)
@@ -217,7 +205,7 @@ export function ArtifactTree({
   if (mode === 'flat') {
     return (
       <ul className="list-none">
-        {collectLeaves(nodes).map((artifact) => (
+        {treeArtifacts(nodes).map((artifact) => (
           <li key={artifact.id}>
             <FileRow
               name={artifact.name}

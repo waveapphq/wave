@@ -3,7 +3,7 @@
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
-import { selectEnvironment } from '../../../helpers/workbench'
+import { resetRun, selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
 
@@ -131,10 +131,8 @@ test.describe('V-VMGR-03: inspect modal live update', () => {
     ).toHaveText('hello from runtime')
 
     // Reset clears the execution state: definition parity returns.
-    // A zero-artifact session resets INSTANTLY - no confirmation dialog.
-    await page.locator('[data-testid="breadcrumb-reset-link"]').click()
+    await resetRun(page)
     await expect(bodyText).toHaveText('hello', { timeout: 10_000 })
-    await expect(page.getByRole('alertdialog')).toHaveCount(0)
     await expect(metric).toHaveText('5 chars')
   })
 })

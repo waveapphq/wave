@@ -3,11 +3,12 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import {
-  bringDropPointIntoView,
   clickNodeKebabItem,
   dragPaletteItemToCanvas,
   dragSourceToCanvas,
   expandPalette,
+  measurePointBelow,
+  pointBelow,
   waitForCanvasBoxStable,
   waitForViewportSettled,
   type PaletteDragSpec,
@@ -45,8 +46,10 @@ export const LANE_VIEWPORT = { width: 1600, height: 1000 }
 
 const START = 'start-node'
 const NODES = '[data-testid^="workflow-node-"][data-nodetype]'
-/** Screen pixels between a lane dot and the point a block is dropped at. */
-const DROP_GAP_PX = 16
+/** Flow px from a lane dot down to a new block's center: its top edge stands about 16 px under the dot. */
+const DROP_GAP = 52
+/** Flow size of a block fresh from the palette. */
+const FRESH_BLOCK = { width: 240, height: 73 }
 
 export type Method = 'drop' | 'quick' | 'drag'
 export const METHODS: readonly Method[] = ['drop', 'quick', 'drag']
@@ -177,7 +180,26 @@ export async function flowToCanvas(page: Page, flow: NodePosition): Promise<Node
   return { x: tx + flow.x * scale, y: ty + flow.y * scale }
 }
 
-/** Drop a palette block just below a lane dot (offset `dx` screen pixels); returns the new block id. */
+/** The drop point under a target that leaves a whole new block on the canvas: fits the canvas, then zooms out up to four steps. */
+export async function pointWithRoomBelow(page: Page, target: Locator, dx = 0): Promise<NodePosition> {
+  const hasRoom = async (): Promise<boolean> => {
+    const { x, y, width, height, zoom } = await measurePointBelow(page, target, DROP_GAP, dx)
+    const halfWidth = (FRESH_BLOCK.width / 2) * zoom
+    const halfHeight = (FRESH_BLOCK.height / 2) * zoom
+    return x >= halfWidth && x + halfWidth <= width && y >= halfHeight && y + halfHeight <= height
+  }
+  if (!(await hasRoom())) {
+    await fitCanvas(page)
+    const zoomOut = page.locator('.react-flow__controls-zoomout')
+    for (let step = 0; step < 4 && !(await hasRoom()) && (await zoomOut.isEnabled()); step++) {
+      await zoomOut.click()
+      await waitForViewportSettled(page)
+    }
+  }
+  return pointBelow(page, target, DROP_GAP, dx)
+}
+
+/** Drop a palette block just below a lane dot (offset `dx` flow px); returns the new block id. */
 export async function dropBelow(
   page: Page,
   sourceId: string,
@@ -186,28 +208,22 @@ export async function dropBelow(
   dx = 0,
 ): Promise<string> {
   await expandPalette(page)
-  await bringDropPointIntoView(page, laneDot(page, sourceId, handle), DROP_GAP_PX, dx)
-  const dot = await boxOf(laneDot(page, sourceId, handle), `lane ${handle ?? 'exit'} of ${sourceId}`)
-  const canvas = await boxOf(page.locator('[data-testid="workflow-canvas"]'), 'the canvas')
+  const dot = laneDot(page, sourceId, handle)
+  await expect(dot, `lane ${handle ?? 'exit'} of ${sourceId} must be on the canvas`).toBeVisible()
+  const point = await pointWithRoomBelow(page, dot, dx)
   const before = await canvasNodeIds(page)
-  await dragPaletteItemToCanvas(page, block, {
-    x: dot.x + dot.width / 2 + dx - canvas.x,
-    y: dot.y + dot.height + DROP_GAP_PX - canvas.y,
-  })
+  await dragPaletteItemToCanvas(page, block, point)
   return onlyNewNode(page, before)
 }
 
 /** Drop a palette block just below a block's bottom edge (for a block with no exit dot); returns the new block id. */
 export async function dropBelowBlock(page: Page, id: string, block: PaletteDragSpec = 'log'): Promise<string> {
   await expandPalette(page)
-  await bringDropPointIntoView(page, nodeLocator(page, id), DROP_GAP_PX)
-  const node = await boxOf(nodeLocator(page, id), `block ${id}`)
-  const canvas = await boxOf(page.locator('[data-testid="workflow-canvas"]'), 'the canvas')
+  const node = nodeLocator(page, id)
+  await expect(node, `block ${id} must be on the canvas`).toBeVisible()
+  const point = await pointWithRoomBelow(page, node)
   const before = await canvasNodeIds(page)
-  await dragPaletteItemToCanvas(page, block, {
-    x: node.x + node.width / 2 - canvas.x,
-    y: node.y + node.height + DROP_GAP_PX - canvas.y,
-  })
+  await dragPaletteItemToCanvas(page, block, point)
   return onlyNewNode(page, before)
 }
 
@@ -749,13 +765,9 @@ export async function fitCanvas(page: Page): Promise<void> {
 /** Drop a palette block just under Start; the drop links it from Start. */
 export async function dropUnderStart(page: Page, block: PaletteDragSpec): Promise<string> {
   await fitCanvas(page)
-  const canvas = await boxOf(page.getByTestId('workflow-canvas'), 'the canvas')
-  const start = await boxOf(page.getByTestId(START), 'Start')
+  const point = await pointBelow(page, page.getByTestId(START).locator('.react-flow__handle'))
   const before = await canvasNodeIds(page)
-  await dragPaletteItemToCanvas(page, block, {
-    x: start.x - canvas.x + start.width / 2,
-    y: start.y - canvas.y + start.height + 60,
-  })
+  await dragPaletteItemToCanvas(page, block, point)
   const added = await onlyNewNode(page, before)
   await expect(edgeOnCanvas(page, START, added), 'the drop under Start links it').toHaveCount(1)
   return added

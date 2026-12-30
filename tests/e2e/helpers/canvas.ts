@@ -326,6 +326,61 @@ export async function bringDropPointIntoView(page: Page, target: Locator, gap: n
   await expect.poll(isOnCanvas, { message: 'the drop point is on the visible canvas' }).toBe(true)
 }
 
+/** Flow px below a dot where a new Block's center goes: its top clears the dot, and the dot is still near enough to link. */
+const DROP_CENTER_GAP = 72
+
+/** Bring the drop point below `dot` into view and return its distance in screen px; a dropped Block has its center at the pointer. */
+export async function dropGap(page: Page, dot: Locator): Promise<number> {
+  const gap = async () => Math.round(DROP_CENTER_GAP * (await readViewport(page)).zoom)
+  await bringDropPointIntoView(page, dot, await gap())
+  return gap()
+}
+
+/** The canvas point `gap` flow px below the target's bottom middle and `dx` flow px aside, with the canvas's size and zoom. */
+export async function measurePointBelow(
+  page: Page,
+  target: Locator,
+  gap: number,
+  dx: number,
+): Promise<{ x: number; y: number; width: number; height: number; zoom: number }> {
+  const { zoom } = await readViewport(page)
+  const box = await target.boundingBox()
+  const canvas = await page.locator(CANVAS_SELECTOR).boundingBox()
+  if (!box || !canvas) throw new Error('the drop target and the canvas must have boxes')
+  return {
+    x: box.x + box.width / 2 + dx * zoom - canvas.x,
+    y: box.y + box.height + gap * zoom - canvas.y,
+    width: canvas.width,
+    height: canvas.height,
+    zoom,
+  }
+}
+
+/** Bring the point `gap` flow px below the target, `dx` flow px aside, into view and return it from the canvas's top left. */
+export async function pointBelow(
+  page: Page,
+  target: Locator,
+  gap = DROP_CENTER_GAP,
+  dx = 0,
+): Promise<{ x: number; y: number }> {
+  let at = await measurePointBelow(page, target, gap, dx)
+  const isOnCanvas = () => at.x > 0 && at.x < at.width && at.y > 0 && at.y < at.height
+  if (!isOnCanvas()) {
+    await page.locator('.react-flow__controls-fitview').click()
+    await waitForViewportSettled(page)
+    await expect
+      .poll(
+        async () => {
+          at = await measurePointBelow(page, target, gap, dx)
+          return isOnCanvas()
+        },
+        { message: 'the drop point is on the visible canvas' },
+      )
+      .toBe(true)
+  }
+  return { x: at.x, y: at.y }
+}
+
 /**
  * Wait for canvas page to finish loading.
  * This helper waits for the canvas layout to be visible and ready for interaction.
@@ -459,8 +514,7 @@ export async function openNodeKebab(page: Page, nodeId: string): Promise<Locator
   return menu
 }
 
-/** Open a node's kebab and click a menu item, retrying the whole open+click so an
- *  edit-mode re-render that closes the menu mid-flow doesn't flake the click. */
+/** Click an item of a node's kebab menu, retrying if a re-render closes it, and wait for the menu to go. */
 export async function clickNodeKebabItem(
   page: Page,
   nodeId: string,
@@ -474,6 +528,8 @@ export async function clickNodeKebabItem(
     await kebab.click()
     await item.click({ timeout: 2000 })
   }).toPass({ timeout: 15000 })
+  // The menu holds the page's clicks until it has faded out.
+  await expect(page.locator('[role="menu"]')).toHaveCount(0)
 }
 
 /** Open a node's kebab and assert a menu item is present, retrying the open so a

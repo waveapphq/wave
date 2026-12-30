@@ -9,12 +9,13 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 
 import { NetworkSshHostsTab } from '@/features/settings/page/network-ssh-hosts-tab'
 import { detectHostKeys, parseHostLines } from '@/features/settings/api/ssh-hosts'
+import { renderInRouter as render } from '../../../utils/render-in-router'
 
 vi.mock('@/features/settings/api/ssh-hosts')
 

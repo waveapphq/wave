@@ -102,17 +102,15 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         setInternalValue('')
       }
       // Create a synthetic event for controlled mode
-      const input = internalRef.current
-      if (input) {
-        const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
-          globalThis.HTMLInputElement.prototype,
-          'value'
-        )?.set
-        nativeInputValueSetter?.call(input, '')
-        const event = new Event('input', { bubbles: true })
-        input.dispatchEvent(event)
-        input.focus()
-      }
+      const input = internalRef.current!
+      const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
+        globalThis.HTMLInputElement.prototype,
+        'value'
+      )?.set
+      nativeInputValueSetter?.call(input, '')
+      const event = new Event('input', { bubbles: true })
+      input.dispatchEvent(event)
+      input.focus()
       // Call onChange with empty value
       if (onChange) {
         const syntheticEvent = {

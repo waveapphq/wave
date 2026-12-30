@@ -37,17 +37,8 @@ export function useNavigationPatterns() {
     // Prune if too many patterns stored
     if (toPatterns.size > MAX_PATTERNS_PER_SOURCE) {
       // Find and remove the least common pattern
-      let minKey: string | null = null
-      let minCount = Infinity
-      toPatterns.forEach((count, key) => {
-        if (count < minCount) {
-          minCount = count
-          minKey = key
-        }
-      })
-      if (minKey) {
-        toPatterns.delete(minKey)
-      }
+      const [[leastCommon]] = Array.from(toPatterns).sort((a, b) => a[1] - b[1])
+      toPatterns.delete(leastCommon)
     }
   }, [])
 

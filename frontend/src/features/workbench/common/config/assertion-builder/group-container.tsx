@@ -130,8 +130,7 @@ export function GroupContainer({
         />
         <Button
           variant="outline"
-          size="sm"
-          className="h-8 w-8 p-0"
+          size="icon-sm"
           data-testid={`assert-group-add-group-${group.id}`}
           aria-label="Add nested group"
           onClick={() => onAddGroup(group.id)}
@@ -143,8 +142,8 @@ export function GroupContainer({
 
         <Button
           variant="ghost"
-          size="sm"
-          className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+          size="icon-sm"
+          className="text-muted-foreground hover:text-destructive"
           data-testid={`assert-group-delete-${group.id}`}
           aria-label="Delete group"
           onClick={() => onDeleteGroup(group.id)}
@@ -153,8 +152,7 @@ export function GroupContainer({
         </Button>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-8 w-8 p-0"
+          size="icon-sm"
           data-testid={`assert-group-move-up-${group.id}`}
           aria-label="Move group up"
           onClick={() => onMove(path, 'up')}
@@ -164,8 +162,7 @@ export function GroupContainer({
         </Button>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-8 w-8 p-0"
+          size="icon-sm"
           data-testid={`assert-group-move-down-${group.id}`}
           aria-label="Move group down"
           onClick={() => onMove(path, 'down')}

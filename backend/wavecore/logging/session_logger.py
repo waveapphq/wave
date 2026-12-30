@@ -59,7 +59,8 @@ class SessionLogger:
 
     def _log(self, level: str, msg: str, *args: Any) -> None:
         """
-        Send a log message to BOTH WebSocket stream and backend terminal.
+        Send a log message to BOTH WebSocket stream and backend terminal; one below the level
+        the run writes goes to neither.
 
         Args:
             level: Log level string (DEBUG, INFO, WARN, ERROR, FATAL).
@@ -81,7 +82,7 @@ class SessionLogger:
             formatted_msg = msg
 
         # 1. Stream to WebSocket (console panel)
-        log_streaming_service.add_log(
+        written = log_streaming_service.add_log(
             session_id=self.session_id,
             level=level,
             message=formatted_msg,
@@ -89,6 +90,8 @@ class SessionLogger:
             block_id=self.block_id,
             unmask=self.unmask,
         )
+        if written is None:
+            return
 
         # 2. Log to backend terminal with unified format (same scrub + exemption)
         terminal_msg = log_streaming_service.scrub_message(

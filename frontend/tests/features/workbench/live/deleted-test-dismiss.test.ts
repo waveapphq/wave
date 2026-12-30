@@ -14,6 +14,7 @@ import {
   dismissDeletedTest,
   keepDeletedTestOnCanvas,
 } from '@/features/workbench/live/deleted-test-dismiss'
+import { useLogStore } from '@/features/workbench/stores/log-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 
@@ -61,6 +62,19 @@ describe('dismissDeletedTest', () => {
     expect(state.isDirty).toBe(false)
   })
 
+  it('empties the console of the gone Test (REQ-3.4.2.7)', async () => {
+    useLogStore.getState().addEntry({
+      id: 'l-1',
+      timestamp: '2026-12-22T06:38:50.324Z',
+      level: 'WARN',
+      message: 'a line of the closed canvas',
+      source: 'Log',
+    })
+    expect(useLogStore.getState().entries).toHaveLength(1)
+    dismissDeletedTest(makeDeps())
+    await vi.waitFor(() => expect(useLogStore.getState().entries).toHaveLength(0))
+  })
+
   it('drops the local run state, the stored draft and the backend session', () => {
     const deps = makeDeps()
 
@@ -81,6 +95,18 @@ describe('dismissDeletedTest', () => {
     expect(useDeletedTestStore.getState().info).toBeNull()
     expect(useWorkflowStore.getState().editingTestId).toBeNull()
     expect(useWorkflowStore.getState().fitViewRequested).toBe(true)
+  })
+
+  it('clears no draft of a Test when no deleted Test is noted', () => {
+    const draft = JSON.stringify({ testId: 'test-open' })
+    localStorage.setItem('wave-workbench-draft:test-open', draft)
+    useDeletedTestStore.getState().clear()
+    useWorkflowStore.getState().setEditingTest('test-open', 'Payment smoke')
+
+    dismissDeletedTest(makeDeps())
+
+    expect(localStorage.getItem('wave-workbench-draft:test-open')).toBe(draft)
+    localStorage.removeItem('wave-workbench-draft:test-open')
   })
 
   it('reports a failed session clear on the toast without throwing', async () => {

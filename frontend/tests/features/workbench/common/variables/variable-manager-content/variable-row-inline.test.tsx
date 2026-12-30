@@ -407,6 +407,17 @@ describe('InlineVariableRow - eye toggle', () => {
     expect(onToggleViewMode).toHaveBeenCalledTimes(1)
   })
 
+  it.each([
+    ['runtime', 'true'],
+    ['definition', 'false'],
+  ] as const)('the eye names what it shows, with its pressed state for %s (REQ-5.2.1.6)', (viewMode, pressed) => {
+    renderRow({ variable: { id: 'v1', name: 'host' }, runtimeValue: 'db-1', hasRuntimeValue: true, viewMode })
+    const eye = screen.getByTestId('view-toggle-button-v1')
+
+    expect(eye).toHaveAccessibleName('Show runtime value of host')
+    expect(eye).toHaveAttribute('aria-pressed', pressed)
+  })
+
   it('shows runtime value when viewMode is runtime and a runtime value exists', () => {
     renderRow({
       variable: { id: 'v1', value: 'definition value', type: 'string' },

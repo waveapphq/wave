@@ -410,7 +410,7 @@ export function TableEditBody({
                         value={header}
                         onChange={(event) => updateHeader(colIndex, event.target.value)}
                         className={cn(
-                          'min-w-0 flex-1 rounded-md border bg-background px-2 py-1 font-mono text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+                          'min-w-0 flex-1 rounded-md border bg-background px-2 py-1 font-mono text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
                           headerError && 'border-destructive text-destructive',
                         )}
                       />

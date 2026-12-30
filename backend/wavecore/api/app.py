@@ -22,8 +22,6 @@ from wavecore.api.middleware.middleware_module import (
 )
 from wavecore.api.middleware.utf8_guard import Utf8Guard
 from wavecore.api.routes.admin.bulk_routes import router as admin_bulk_router
-from wavecore.api.routes.admin.log_routes import router as admin_log_router
-from wavecore.api.routes.admin.masking_routes import router as admin_masking_router
 from wavecore.api.routes.admin.routes import router as admin_router
 from wavecore.api.routes.artifacts import router as artifacts_router
 from wavecore.api.routes.backup import router as backup_router
@@ -65,6 +63,7 @@ from wavecore.api.routes.regressions.routes import router as regressions_router
 from wavecore.api.routes.regressions.version_routes import router as regressions_version_router
 from wavecore.api.routes.reports import router as reports_router
 from wavecore.api.routes.server import router as server_router
+from wavecore.api.routes.settings import router as settings_router
 from wavecore.api.routes.sql_tools import router as sql_tools_router
 from wavecore.api.routes.suites.batch_routes import router as suites_batch_router
 from wavecore.api.routes.suites.composition_routes import router as suites_composition_router
@@ -83,6 +82,7 @@ from wavecore.api.routes.variables.expression_routes import (
 )
 from wavecore.api.routes.variables.routes import router as variables_router
 from wavecore.api.routes.workbench import router as workbench_router
+from wavecore.api.routes.workbench_defaults import router as workbench_defaults_router
 
 # Configure unified logging format (REQ-3.7.2.5, REQ-3.7.2.6, REQ-5.2.3.5)
 from wavecore.core.logging.formatter import configure_unified_logging
@@ -251,8 +251,8 @@ app.include_router(executions_router)
 app.include_router(reports_router)
 app.include_router(dashboard_router)
 app.include_router(admin_bulk_router)
-app.include_router(admin_log_router)
-app.include_router(admin_masking_router)
+app.include_router(settings_router)
+app.include_router(workbench_defaults_router)
 app.include_router(admin_router)
 app.include_router(workbench_router)
 app.include_router(python_tools_router)
@@ -493,6 +493,11 @@ async def shutdown_event() -> None:
     from wavecore.api.services.workbench._common import _clear_sessions
 
     await _clear_sessions()
+
+    # Free the console lines still held and stop the tasks that send them
+    from wavecore.api.services import log_streaming_service
+
+    log_streaming_service.free_all()
 
     # Stop the liveness sweep tasks
     await _cancel_liveness_tasks()

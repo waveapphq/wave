@@ -30,8 +30,8 @@ REQ-3.3.2.6, REQ-5.1.2; OS-11 to OS-13).
   import (`injectHttp`) rewrites it to `OPENSEARCH_TARGET_HOST` and
   never touches `https://127.0.0.1:9479`. The Cluster URL the spec types to fix
   a block is `https://<OPENSEARCH_TARGET_HOST>:<OPENSEARCH_PORT>`. Every Get
-  fields pull runs on the WAVE server, so these addresses are the ones that
-  server dials.
+  fields pull runs on the WAVE host, so these addresses are the ones that
+  host dials.
 - The users (`wave`, `wave-limited`), their passwords and the CA come from
   `helpers/config.ts`; the spec fills them at load, so the fixture stores no
   secret and no PEM.

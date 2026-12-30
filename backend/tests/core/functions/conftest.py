@@ -86,13 +86,30 @@ def make_function_def(
     }
 
 
-def make_log_node(
-    node_id: str,
-    *,
-    message: str,
-    output_bindings: dict[str, str] | None = None,
-) -> dict[str, Any]:
-    """Build a log-plugin workflow node with optional output bindings."""
+def make_setter_node(node_id: str, variable: str, expression: str) -> dict[str, Any]:
+    """A Variable Setter Block that writes the value of ``expression`` to ``variable``."""
+    return {
+        "id": node_id,
+        "type": "workflowNode",
+        "data": {
+            "label": node_id,
+            "elementType": "variable-setter",
+            "nodeType": "control",
+            "version": "1.0.0",
+            "config": {
+                "values": {"variables": {variable: expression}},
+                "profileBindings": [],
+                "outputBindings": {},
+            },
+            "displayName": node_id,
+            "expressionFields": [f"variables.{variable}"],
+            "templateFields": [],
+        },
+    }
+
+
+def make_log_node(node_id: str, *, message: str) -> dict[str, Any]:
+    """Build a log-plugin workflow node."""
     return {
         "id": node_id,
         "type": "workflowNode",
@@ -104,7 +121,7 @@ def make_log_node(
             "config": {
                 "values": {"message": message, "level": "INFO"},
                 "profileBindings": [],
-                "outputBindings": output_bindings or {},
+                "outputBindings": {},
             },
             "displayName": node_id,
             "expressionFields": ["message"],
@@ -122,10 +139,8 @@ def make_echo_function(
         inputs=[{"name": name, **declaration}],
         outputs=[{"name": "result", "type": "string"}],
         nodes=[
-            make_log_node(
-                "echo",
-                message=message or f"'null' if {name} is None else str({name})",
-                output_bindings={"line": "result"},
+            make_setter_node(
+                "echo", "result", message or f"'null' if {name} is None else str({name})"
             )
         ],
         edges=[{"source": "start-node", "target": "echo"}],

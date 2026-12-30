@@ -12,7 +12,7 @@ import type { VariableType } from '@/lib/variable-types'
 // List-level Types
 // ============================================================================
 
-export type RegressionStatus = 'passed' | 'failed' | 'running' | 'stopped' | 'never_run'
+export type RegressionStatus = 'running' | 'passed' | 'failed' | 'stopped' | 'skipped' | 'never_run'
 
 export interface RegressionApiResponse {
   id: string

@@ -6,6 +6,7 @@ signal routing, and status broadcasting.
 
 import asyncio
 import functools
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -72,6 +73,7 @@ from wavecore.api.services.workbench.try_catch import _execute_try_catch_paths
 from wavecore.api.services.workbench.wait_until import WaitSpec, _execute_wait_until_body
 from wavecore.api.services.workbench.while_loop import _execute_while_loop_body
 from wavecore.core.functions.references import iter_blocks, nested_function_workflows
+from wavecore.core.nested_walk import Below, walk_in_order
 from wavecore.core.secrets import masking_settings
 from wavecore.core.variables.declared_types import declared_type_scope
 from wavecore.models.enums import ControlId
@@ -110,23 +112,25 @@ def _library_body_nodes(data: dict[str, Any]) -> list[dict[str, Any]]:
     return nodes if isinstance(nodes, list) else []
 
 
-def _collect_revealing_blocks(
-    nodes: list[dict[str, Any]], seen: frozenset[tuple[str, str]] = frozenset()
-) -> list[str]:
+def _collect_revealing_blocks(nodes: list[dict[str, Any]]) -> list[str]:
     """Names of plugin blocks whose effective run-output is revealing, in document
-    order, recursing into Function bodies. Control nodes never reveal."""
-    names: list[str] = []
+    order, Function bodies at every depth included. Control nodes never reveal."""
+    return list(walk_in_order(_revealing_step, nodes, frozenset()))
+
+
+def _revealing_step(
+    nodes: list[dict[str, Any]], seen: frozenset[tuple[str, str]]
+) -> Iterator[str | Below]:
     for node in iter_blocks({"nodes": nodes}):
         data = node.get("data") or {}
         if data.get("nodeType") == "plugin":
             setting = (data.get("config") or {}).get("secret_masking", "system")
             if masking_settings.resolve_block_reveal(setting):
-                names.append(data.get("label", "Unknown"))
+                yield data.get("label", "Unknown")
         elif data.get("nodeType") == "function" and not nested_function_workflows(node):
             key = (str(data.get("functionId") or ""), str(data.get("functionVersion") or ""))
             if key not in seen:
-                names.extend(_collect_revealing_blocks(_library_body_nodes(data), seen | {key}))
-    return names
+                yield Below((_library_body_nodes(data), seen | {key}))
 
 
 def _run_start_reveal_warning(nodes: list[dict[str, Any]]) -> str | None:

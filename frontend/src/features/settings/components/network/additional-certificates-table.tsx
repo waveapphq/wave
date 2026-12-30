@@ -74,6 +74,7 @@ export function AdditionalCertificatesTable({
   return (
     <NetworkTable
       data-testid="additional-certificates-table"
+      addressPrefix="additional-"
       columns={columns}
       data={certificates}
       getRowId={certificateId}

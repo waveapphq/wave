@@ -51,7 +51,7 @@ A block's Description, its type id and its block id never show there.
    `fixture-source-names-stop-remote.json`, run, wait for the body
    block's `Running the script ... on the remote host` line, press Stop
    and confirm.
-6. Level select: choose each of the five levels in turn and measure the
+6. Show select: set the Log Level to DEBUG, then choose each of the five levels in turn and measure the
    trigger in the page.
 
 ## Validation
@@ -87,5 +87,5 @@ A block's Description, its type id and its block id never show there.
   check proves only that the page loads and runs with no error; the
   test that fails when the warning returns is
   `frontend/tests/features/workbench/common/canvas/workflow-node/node-description.test.tsx`
-- **Level select:** the trigger is 96 px wide and reads each
+- **Show select:** the trigger is 96 px wide and reads each
   level whole: the word fits its box and ends before the arrow

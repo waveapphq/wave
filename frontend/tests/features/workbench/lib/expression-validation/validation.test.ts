@@ -3,7 +3,7 @@
 // Field expression marks on the Workbench's own variable types; REQ-3.1.3.13
 
 import '../../../../utils/tree-sitter-setup'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 import { validateExpressions } from '@/features/workbench/lib/expression-validation'
 
@@ -108,5 +108,23 @@ describe('a comprehension target that is neither a name nor an unpack pattern', 
 
   it('gives a doubled comma in the target only the syntax mark', () => {
     expect(marks('[a for a,, b in items]')).toEqual(['Invalid Python syntax'])
+  })
+})
+
+describe('an expression checked before the Python parser is loaded', () => {
+  it('gets no syntax mark', async () => {
+    expect(marks('count +')).toEqual(['Invalid Python syntax'])
+    vi.resetModules()
+    // The grammar is there and the parser is not yet
+    vi.doMock('@/features/workbench/lib/tree-sitter-init', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('@/features/workbench/lib/tree-sitter-init')>()),
+      isInitialized: () => true,
+      getParser: () => null,
+    }))
+    const beforeLoad = await import('@/features/workbench/lib/expression-validation')
+
+    expect(beforeLoad.validateExpressions('count +', NAMES, TYPES, true)).toEqual([])
+    vi.doUnmock('@/features/workbench/lib/tree-sitter-init')
+    vi.resetModules()
   })
 })

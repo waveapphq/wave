@@ -49,7 +49,7 @@ export function ScalarTypeSelect({
           // focus-visible ring restores a keyboard-focus indicator (the base
           // SelectTrigger ring was suppressed by focus:ring-0).
           PILL_CLASS,
-          'gap-1 border-0 shadow-none focus:ring-0 focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3',
+          'gap-1 border-0 shadow-none focus:ring-0 focus-visible:ring-1 focus-visible:ring-ring [&_svg]:size-3',
           getTypeBadgeClass(value),
         )}
       >

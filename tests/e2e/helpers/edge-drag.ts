@@ -5,7 +5,7 @@
  */
 
 import { expect, type Page } from '@playwright/test'
-import { waitForCanvasBoxStable, waitForCanvasLoad } from './canvas'
+import { readViewport, waitForCanvasBoxStable, waitForCanvasLoad } from './canvas'
 import { BACKEND_PORT } from './config'
 import { configSheet, openNodeSheet } from './workbench'
 import { setStringParam, stringParamBox } from './param-config'
@@ -175,7 +175,7 @@ export async function dragNodeBy(page: Page, node: ReturnType<Page['locator']>, 
  * Returns the nodes and canvas bounds for use in tests.
  */
 export async function setupTriangleLayout(page: Page) {
-  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await resetWorkbench(page)
 
   // Collapse variable manager. It shares a resizable row with the canvas, so
@@ -208,9 +208,12 @@ export async function setupTriangleLayout(page: Page) {
   const midX = cx + cw / 2
   const spacingL = Math.min(180, cw * 0.2)
   const spacingR = Math.min(280, cw * 0.3)
-  await dropLogAt(page, midX, cy + ch * 0.42)                // A - center
-  await dropLogAt(page, midX - spacingL, cy + ch * 0.82)     // B - bottom-left
-  await dropLogAt(page, midX + spacingR, cy + ch * 0.82)     // C - bottom-right
+  // The points below are the Blocks' top left corners; a Block (240 by 73 flow px) lands with its center at the pointer.
+  const { zoom } = await readViewport(page)
+  const dropCornerAt = (x: number, y: number) => dropLogAt(page, x + 120 * zoom, y + 36.5 * zoom)
+  await dropCornerAt(midX, cy + ch * 0.42)                // A - center
+  await dropCornerAt(midX - spacingL, cy + ch * 0.82)     // B - bottom-left
+  await dropCornerAt(midX + spacingR, cy + ch * 0.82)     // C - bottom-right
 
   const nodes = getWorkflowNodes(page)
   expect(await nodes.count(), 'Expected 3 Log nodes').toBe(3)

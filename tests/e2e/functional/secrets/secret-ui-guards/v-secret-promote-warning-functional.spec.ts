@@ -506,18 +506,18 @@ async function expectWarning(page: Page, names: string[]): Promise<void> {
 }
 
 test.beforeAll(async ({ request }) => {
-  const response = await request.get(`${BACKEND_URL}/admin/secret-masking`)
+  const response = await request.get(`${BACKEND_URL}/settings/secret-masking`)
   const flags = (await response.json().catch(() => ({}))) as { test_variables?: boolean }
   // A stored secret shows masked only while the test-variables reveal is off.
   if (flags.test_variables === true) {
-    await request.put(`${BACKEND_URL}/admin/secret-masking`, { data: { test_variables: false } })
+    await request.put(`${BACKEND_URL}/settings/secret-masking`, { data: { test_variables: false } })
     restoreReveal = true
   }
 })
 
 test.afterAll(async ({ request }) => {
   if (restoreReveal) {
-    await request.put(`${BACKEND_URL}/admin/secret-masking`, { data: { test_variables: true } })
+    await request.put(`${BACKEND_URL}/settings/secret-masking`, { data: { test_variables: true } })
   }
 })
 

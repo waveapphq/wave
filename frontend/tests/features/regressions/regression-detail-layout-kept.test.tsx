@@ -1,11 +1,11 @@
 // The Regression page: sidebar, columns and entries per page kept for the browser session (REQ-5.2.1.50).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ToastProvider } from '@/components/ui/toast'
 import type { RegressionDetail, RegressionSuiteEntry } from '@/features/regressions/api/types'
+import { renderAt } from '../../utils/address-router'
 import { columnShown, pageSizePicker, pickPageSize, rowsShown, toggleColumn } from '../../utils/table-layout'
 
 vi.mock('@/features/regressions/api/crud', () => ({
@@ -72,15 +72,9 @@ function regression(id: string): RegressionDetail {
 
 async function openRegression(id: string) {
   vi.mocked(fetchRegressionDetail).mockResolvedValue({ regression: regression(id), suites: SUITES })
-  const view = render(
-    <ToastProvider>
-      <MemoryRouter initialEntries={[`/regressions/${id}`]}>
-        <Routes>
-          <Route path="/regressions/:regressionId" element={<RegressionDetailPage />} />
-        </Routes>
-      </MemoryRouter>
-    </ToastProvider>,
-  )
+  const view = renderAt(<RegressionDetailPage />, '/regressions/:regressionId', [`/regressions/${id}`], (router) => (
+    <ToastProvider>{router}</ToastProvider>
+  ))
   await screen.findByText('Auth Suite 1')
   return view
 }

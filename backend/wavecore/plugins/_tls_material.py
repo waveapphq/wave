@@ -6,6 +6,8 @@ It also holds the home-relative path join the cores carried to a remote host sha
 import os
 from typing import Any
 
+from wavecore.plugins._file_ops import refuse_wave_scheme
+
 PEM_MARKER = "-----BEGIN"
 CA_CERTIFICATE = "CA Certificate"
 CLIENT_CERTIFICATE = "Client Certificate"
@@ -13,7 +15,7 @@ CLIENT_KEY = "Client Key"
 
 
 class NotPemText(ValueError):
-    """A TLS file that holds no PEM text, named by its row label and path (REQ-4.5.16)."""
+    """A TLS file that is not there or holds no PEM text, by its row's label (REQ-4.5.16)."""
 
 
 def is_pem(material: str) -> bool:
@@ -40,6 +42,10 @@ def read_pem(material: str, label: str = CA_CERTIFICATE) -> str:
     """Inline PEM unchanged; else the file's PEM text, a relative path starting from home."""
     if is_pem(material):
         return material
+    try:
+        refuse_wave_scheme(material)
+    except ValueError as refused:
+        raise NotPemText(str(refused)) from None
     with open(from_home(material), encoding="utf-8") as handle:
         try:
             text = handle.read()

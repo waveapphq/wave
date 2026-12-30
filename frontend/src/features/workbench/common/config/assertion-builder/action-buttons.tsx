@@ -31,8 +31,8 @@ export function ActionButtons({
     <div className="flex items-center gap-0.5 shrink-0">
       <Button
         variant="ghost"
-        size="sm"
-        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+        size="icon-sm"
+        className="text-muted-foreground hover:text-destructive"
         data-testid={`assert-delete-${pathStr}`}
         aria-label="Delete assertion"
         onClick={onDelete}
@@ -41,8 +41,7 @@ export function ActionButtons({
       </Button>
       <Button
         variant="ghost"
-        size="sm"
-        className="h-8 w-8 p-0"
+        size="icon-sm"
         data-testid={`assert-move-up-${pathStr}`}
         aria-label="Move assertion up"
         onClick={onMoveUp}
@@ -52,8 +51,7 @@ export function ActionButtons({
       </Button>
       <Button
         variant="ghost"
-        size="sm"
-        className="h-8 w-8 p-0"
+        size="icon-sm"
         data-testid={`assert-move-down-${pathStr}`}
         aria-label="Move assertion down"
         onClick={onMoveDown}

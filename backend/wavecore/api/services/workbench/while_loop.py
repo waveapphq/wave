@@ -6,6 +6,7 @@ REQ-3.5.1.3: Continue hook points
 """
 
 import asyncio
+from functools import partial
 from typing import Any
 
 from wavecore.api.services.workbench._common import (
@@ -25,6 +26,7 @@ from wavecore.api.services.workbench.for_loop import (
     _trace_body_chain,
 )
 from wavecore.controls.assertion_evaluator import evaluate_assertions
+from wavecore.plugins._verb_bridge import evaluate_off_loop
 
 
 def _evaluate_while_condition(
@@ -41,7 +43,7 @@ def _should_check_condition(is_do_while: bool, iteration: int) -> bool:
     return not is_do_while or iteration > 0
 
 
-def _should_exit_loop(
+async def _should_exit_loop(
     session: dict[str, Any],
     is_do_while: bool,
     iteration: int,
@@ -51,9 +53,9 @@ def _should_exit_loop(
     """Whether the loop ends before this iteration: the session stopped or the condition failed."""
     if session.get("status") == WorkbenchStatus.STOPPED.value:
         return True
-    return _should_check_condition(is_do_while, iteration) and not _evaluate_while_condition(
-        conditions, variables
-    )
+    if not _should_check_condition(is_do_while, iteration):
+        return False
+    return not await evaluate_off_loop(variables, partial(_evaluate_while_condition, conditions))
 
 
 def _check_max_iterations(
@@ -171,7 +173,7 @@ async def _run_while_iteration_loop(
 
     while True:
         await asyncio.sleep(0.001)
-        if _should_exit_loop(session, is_do_while, iteration, conditions, variables):
+        if await _should_exit_loop(session, is_do_while, iteration, conditions, variables):
             break
 
         if _check_max_iterations(max_iterations, iteration, session, session_id, node_id):

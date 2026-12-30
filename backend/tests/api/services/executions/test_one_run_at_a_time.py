@@ -17,7 +17,7 @@ from wavecore.api.services.workbench import _common as wb_common
 from wavecore.api.services.workbench import service as workbench_service
 
 TEST_ENV_ID = "env-test-00000000-0000-0000-0000-000000000001"
-ANOTHER_RUN = "Another run is in progress. Wait for it to end or stop it, then run again."
+ANOTHER_RUN = "Another run is in progress."
 
 LOG_WORKFLOW: dict[str, Any] = {
     "nodes": [

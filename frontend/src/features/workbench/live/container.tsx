@@ -13,7 +13,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useSearchParams, useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CanvasLoadingOverlay } from '@/features/workbench/common/canvas/chrome/canvas-loading-overlay'
 import { WorkflowCanvas } from '@/features/workbench/common/canvas/workflow-canvas/canvas'
 import { AdHocActionsProvider } from '@/features/workbench/common/canvas/adhoc-actions-context'
@@ -33,11 +33,11 @@ import { useSessionArtifacts } from '@/features/workbench/hooks/use-session-arti
 import { useDebugDrillSync } from '@/features/workbench/hooks/use-debug-drill-sync'
 import { WorkbenchRunSharedContext } from '@/features/workbench/hooks/use-workbench-run/shared-context'
 import { workbenchApi } from '@/features/workbench/api/workbench'
-import { clearWorkbenchSession } from '@/features/workbench/lib/clear-session'
+import { closeCanvas, leaveIdleCanvas } from '@/features/workbench/lib/clear-session'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { useEnvironments } from '@/hooks/use-environments'
-import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { isMissingFunctionView, useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useFunctionScope } from '@/features/functions/canvas/use-function-scope'
 import { useFunctionView } from '@/features/functions/canvas/use-function-view'
 import { deriveSwitchEntity } from '@/features/workbench/common/canvas/dialogs/switch-entity'
@@ -52,11 +52,20 @@ import { useRunConflictGuard } from './use-run-conflict-guard'
 import { CurrentEditRunConflictDialog } from '@/features/workbench/common/variables/variable-inspect-modal/current-edit-run-conflict-dialog'
 import { useTestLifecycle } from './use-test-lifecycle'
 import type { LoadTestOptions } from './use-load-test'
+import { useIsFilledIn, useWorkbenchAddress } from './use-workbench-address'
 import { dismissDeletedTest } from './deleted-test-dismiss'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { useTestSave } from './use-test-save'
 import { useTestClose } from './use-test-close'
-import { useFunctionViewLeave } from './use-function-view-leave'
+import { useRunWindows } from './use-run-windows'
+import { pushRuntimeOptions } from '@/features/workbench/lib/live-options'
+import {
+  readRuntimeOptions,
+  useCanvasOptionsStore,
+  useRuntimeOptions,
+  type ResetChoices,
+  type RuntimeOptions,
+} from '@/features/workbench/stores/canvas-options-store'
 import { useTestRun } from './use-test-run'
 import { useValidation } from './use-validation'
 import { useKeyboardShortcuts } from './use-keyboard-shortcuts'
@@ -78,7 +87,7 @@ import { LiveBreadcrumbBar } from './breadcrumb-bar'
 import { LivePalette } from './palette'
 import { LiveConsole } from './console'
 import { LiveVariableManager } from './variable-manager'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 
 // Holder-side mirror stream: minimum gap between draft snapshots.
 const DRAFT_PUSH_MS = 300
@@ -109,7 +118,7 @@ function createDraftThrottle(push: () => void): { schedule: () => void; cancel: 
 
 // Holder side: stream throttled whole-graph snapshots to every mirror.
 function useHolderDraftStream(
-  isHolder: boolean,
+  isStreaming: boolean,
   pushDraft: (snapshot: {
     nodes: ReturnType<typeof useWorkflowStore.getState>['nodes']
     edges: ReturnType<typeof useWorkflowStore.getState>['edges']
@@ -120,7 +129,7 @@ function useHolderDraftStream(
   }) => void,
 ): void {
   useEffect(() => {
-    if (!isHolder) return
+    if (!isStreaming) return
     const { schedule, cancel } = createDraftThrottle(() => {
       const state = useWorkflowStore.getState()
       pushDraft({
@@ -145,13 +154,15 @@ function useHolderDraftStream(
       for (const unsub of unsubs) unsub()
       cancel()
     }
-  }, [isHolder, pushDraft])
+  }, [isStreaming, pushDraft])
 }
 
 // A watcher that navigates itself (open/close/new) becomes a free read-only
 // browser: the mirror stops moving its view until it rejoins from the banner.
 function useBrowseAwayOnNavigation(searchParams: URLSearchParams, browseAway: () => void): void {
+  const filledIn = useIsFilledIn()
   useEffect(() => {
+    if (filledIn) return
     const explicit =
       searchParams.get('editTest') ||
       searchParams.get('viewFunction') ||
@@ -159,7 +170,7 @@ function useBrowseAwayOnNavigation(searchParams: URLSearchParams, browseAway: ()
     if (explicit) {
       browseAway()
     }
-  }, [searchParams, browseAway])
+  }, [searchParams, filledIn, browseAway])
 }
 
 // The slot came back from a write-only borrow (assistant create/amend):
@@ -234,6 +245,26 @@ function useDrillEpoch(): number {
   return drillEpochRef.current
 }
 
+/** The session that takes changes: only a going run's, never one started outside the Workbench (REQ-3.2.1.2). */
+function changeableSession(sessionId: string | null, runGoes: boolean, isTracked: boolean): string | null {
+  return runGoes && !isTracked ? sessionId : null
+}
+
+// The last run has ended and left something the Reset button could clear.
+function hasEndedRun(status: ReturnType<typeof useWorkbenchRun>['status'], isRunning: boolean): boolean {
+  return status !== 'idle' && !isRunning && status !== 'paused'
+}
+
+// The Test the address names is neither open nor failed, and no question about the switch is open.
+function isTestAwaited(named: string | null, openId: string | null, failedId: string | null, asking: boolean): boolean {
+  return !!named && named !== openId && named !== failedId && !asking
+}
+
+// What the save dialog starts with: the open Test's name, nothing for a new Test.
+function initialSaveValues(isNewTest: boolean, openName: string | null): { name: string } | undefined {
+  return !isNewTest && openName ? { name: openName } : undefined
+}
+
 // Workbench page - Visual Workflow Builder Canvas
 export function WorkbenchContainer(): ReactNode {
   const navigate = useNavigate()
@@ -251,14 +282,9 @@ export function WorkbenchContainer(): ReactNode {
     recordRecent,
   } = useCanvasState(environments, environmentsLoaded)
 
-  // Debug options are owned by the workflow store (store-level localStorage
-  // persistence). The popover reads/writes here so the live /workbench/run
-  // payload always reflects what the user toggled.
-  const debugOptions = useWorkflowStore((state) => state.debugOptions)
-  const setDebugOptions = useWorkflowStore((state) => state.setDebugOptions)
-
   // Workflow store state
   const isDirty = useWorkflowStore((state) => state.isDirty)
+  const hasOpenChanges = useWorkflowStore((state) => state.dirtyConfigNodeIds.length > 0)
   const canUndo = useWorkflowStore((state) => state.canUndo())
   const canRedo = useWorkflowStore((state) => state.canRedo())
   const nodes = useWorkflowStore((state) => state.nodes)
@@ -277,15 +303,17 @@ export function WorkbenchContainer(): ReactNode {
   const functionScope = useFunctionScope()
 
   const isReadOnlyScope = useReadOnlyCanvas()
+  const isMissingView = useWorkflowStore(isMissingFunctionView)
   const isDrilledIntoShared = useIsDrilledIntoShared()
 
   // ---- SESSION OWNERSHIP (single-active-session lock + live mirroring) ----
   const ownership = useSessionOwnership()
   const { isHolder, isMirroring, pushDraft, browsingAway, browseAway, rejoinMirror } = ownership
 
-  useBrowseAwayOnNavigation(searchParams, browseAway)
+  // This tab mirrors the holder and browses nothing of its own.
+  const watching = isMirroring && !browsingAway
 
-  useHolderDraftStream(isHolder, pushDraft)
+  useBrowseAwayOnNavigation(searchParams, browseAway)
 
   const drillEpoch = useDrillEpoch()
 
@@ -348,16 +376,14 @@ export function WorkbenchContainer(): ReactNode {
     toastError,
   })
 
-  // Live breakpoints sync: while a debug session is running or paused, push
-  // toggle-breakpoint changes through to the engine so the set stays live.
-  // Zustand's subscribe avoids the re-render cascade a useEffect(state-selector)
-  // pattern triggers when the store publishes a new Set reference each toggle.
+  // Breakpoint toggles reach the engine during a debug run; a plain Run takes none.
   useEffect(() => {
     if (!sessionId) return
     if (workbenchStatus !== 'running' && workbenchStatus !== 'paused') return
     return useWorkflowStore.subscribe(
       (state) => state.breakpoints,
       (breakpoints) => {
+        if (!useCanvasOptionsStore.getState().debugsRun) return
         updateBreakpoints(Array.from(breakpoints)).catch(alreadyReported)
       }
     )
@@ -368,24 +394,33 @@ export function WorkbenchContainer(): ReactNode {
 
   // ---- SESSION ARTIFACTS (chip + sheet + warn-on-wipe guards) ----
   const [artifactsSheetOpen, setArtifactsSheetOpen] = useState(false)
-  const [showResetConfirm, setShowResetConfirm] = useState(false)
   const isTracked = !!(executionId || parentExecutionId)
+  const runGoes = workbenchStatus === 'running' || workbenchStatus === 'paused'
+  const changeableSessionId = changeableSession(sessionId, runGoes, isTracked)
+  const keepsFiles = useCanvasOptionsStore((state) => state.keepsFiles)
   const sessionArtifacts = useSessionArtifacts({
-    sessionActive: sessionId !== null,
+    sessionActive: sessionId !== null || keepsFiles,
     running: workbenchIsRunning,
     sheetOpen: artifactsSheetOpen,
   })
   // Tracked sessions never warn - their artifacts persist in the permanent store.
   const sessionArtifactWarnCount = isTracked ? 0 : sessionArtifacts.count
-  // Single interception for every Reset entry point (breadcrumb link + canvas
-  // context menu): instant at zero artifacts, one confirm dialog otherwise.
-  const handleResetRequest = useCallback(() => {
-    if (sessionArtifactWarnCount > 0) {
-      setShowResetConfirm(true)
-      return
-    }
-    resetWorkbenchRun()
-  }, [sessionArtifactWarnCount, resetWorkbenchRun])
+
+  // ---- RUNTIME OPTIONS (held by the open canvas over the saved defaults) ----
+  const { options: runtimeOptions, defaults: runtimeDefaults } = useRuntimeOptions()
+  const changeRuntimeOptions = useCallback(
+    (change: () => void) => {
+      const before = readRuntimeOptions()
+      change()
+      const after = readRuntimeOptions()
+      if (!changeableSessionId) return
+      const changed = Object.fromEntries(
+        Object.entries(after).filter(([key, value]) => before[key as keyof RuntimeOptions] !== value),
+      ) as Partial<RuntimeOptions>
+      pushRuntimeOptions(changeableSessionId, changed, toastError)
+    },
+    [changeableSessionId, toastError],
+  )
   const { remove: removeArtifact } = sessionArtifacts
   const handleDownloadArtifact = useCallback(
     (path: string) => {
@@ -427,11 +462,28 @@ export function WorkbenchContainer(): ReactNode {
   }, [testDataOpen])
 
   // Running or paused: the panel's live and expression state; its pencil and row delete read runStatus (VMGR-107).
-  const variableEditingLocked =
-    workbenchStatus === 'running' || workbenchStatus === 'paused'
+  const variableEditingLocked = runGoes
 
   // ---- VARIABLE MANAGEMENT HOOK ----
   const varMgmt = useVariableManagement(sessionId, registerVariableHandler)
+
+  // ---- RESET WINDOW AND FILE WINDOW ----
+  const { prepareReset } = varMgmt
+  const handleReset = useCallback(
+    (choices: ResetChoices) => {
+      prepareReset(choices)
+      resetWorkbenchRun(choices)
+    },
+    [prepareReset, resetWorkbenchRun],
+  )
+  const runWindows = useRunWindows({
+    canReset: hasEndedRun(workbenchStatus, workbenchIsRunning),
+    fileCount: sessionArtifactWarnCount,
+    onReset: handleReset,
+  })
+  const handleCanvasReset = useCallback(() => {
+    resetWorkbenchRun()
+  }, [resetWorkbenchRun])
 
   // ---- MIRROR VARIABLE PULSE (watch-mode changed-row cue) ----
   const recentlyChangedVars = useMirrorVariablePulse(isMirroring, varMgmt.recentlyChangedPaths)
@@ -444,12 +496,27 @@ export function WorkbenchContainer(): ReactNode {
   const clearDraftRef = useRef<() => void>(() => {})
   const validationHook = useValidation(() => { clearDraftRef.current() })
 
+  // An address this page was opened at goes before the page of a finished run that still holds the session.
+  const [openedByAddress] = useState(() => searchParams.has('editTest') || searchParams.has('viewFunction'))
+  const [passedOverRun, setPassedOverRun] = useState(false)
+  const isRecoverySettled = isSessionRecoveryComplete && !passedOverRun
+  const recoveredRef = useRef(false)
+  useEffect(() => {
+    recoveredRef.current = isSessionRecoveryComplete
+    if (!passedOverRun || !isSessionRecoveryComplete) return
+    resetWorkbenchRun()
+    setPassedOverRun(false)
+  }, [passedOverRun, isSessionRecoveryComplete, resetWorkbenchRun])
+
   // ---- LIFECYCLE HOOK ----
   // Shared dialog state setters are wired via refs to break circular dep with save hook
   const setShowSwitchTestDialogRef = useRef<(show: boolean) => void>(() => {})
   const setIsNewTestModeRef = useRef<(mode: boolean) => void>(() => {})
 
+  const handleCanvasLeft = useCallback(() => leaveIdleCanvas(toastError), [toastError])
+
   const lifecycle = useTestLifecycle({
+    onCanvasLeft: handleCanvasLeft,
     setValidationErrors: validationHook.setValidationErrors,
     setValidationFatal: validationHook.setValidationFatal,
     setValidationMode: validationHook.setValidationMode,
@@ -457,14 +524,18 @@ export function WorkbenchContainer(): ReactNode {
     isMirroring,
     browsingAway,
     workbenchStatus,
-    isSessionRecoveryComplete,
+    isSessionRecoveryComplete: isRecoverySettled,
     recoveredTestId,
+    followsRun: parentExecutionId !== null,
     setShowSwitchTestDialog: (show: boolean) => { setShowSwitchTestDialogRef.current(show) },
     setIsNewTestMode: (mode: boolean) => { setIsNewTestModeRef.current(mode) },
   })
 
   // Wire clearDraft ref now that lifecycle is created
   clearDraftRef.current = lifecycle.clearDraft
+
+  // A frame sent before the unsaved edits are back would end the secrets WAVE keeps for them (REQ-5.2.7.16).
+  useHolderDraftStream(isHolder && lifecycle.isCanvasInPlace, pushDraft)
 
   useInheritRefresh(ownership.inheritRefreshTick, lifecycle.loadTest)
 
@@ -478,6 +549,8 @@ export function WorkbenchContainer(): ReactNode {
     updateWorkbenchSkippedNodes,
     workbenchStatus,
     readStagedOverrides: varMgmt.readStagedOverrides,
+    prepareReset,
+    askBeforeRun: runWindows.askBeforeRun,
     setValidationErrors: validationHook.setValidationErrors,
     setValidationFatal: validationHook.setValidationFatal,
     setValidationMode: validationHook.setValidationMode,
@@ -500,7 +573,7 @@ export function WorkbenchContainer(): ReactNode {
     setPendingEditTestId: lifecycle.setPendingEditTestId,
     loadTest: lifecycle.loadTest,
     clearDraft: lifecycle.clearDraft,
-    resetWorkbenchRun,
+    resetWorkbenchRun: handleCanvasReset,
     setValidationErrors: validationHook.setValidationErrors,
     setValidationFatal: validationHook.setValidationFatal,
     setValidationMode: validationHook.setValidationMode,
@@ -508,14 +581,11 @@ export function WorkbenchContainer(): ReactNode {
   })
 
   // ---- CLOSE / SWITCH HOOK ----
+  const noteCloseRef = useRef<() => void>(() => {})
   const handleCanvasClosed = useCallback(() => {
+    noteCloseRef.current()
     if (isMirroring) browseAway()
   }, [isMirroring, browseAway])
-
-  const functionViewLeave = useFunctionViewLeave({
-    onCanvasClosed: handleCanvasClosed,
-    clearDraft: lifecycle.clearDraft,
-  })
 
   const closeHook = useTestClose({
     executionActive,
@@ -524,7 +594,7 @@ export function WorkbenchContainer(): ReactNode {
     setPendingEditTestId: lifecycle.setPendingEditTestId,
     loadTest: lifecycle.loadTest,
     clearDraft: lifecycle.clearDraft,
-    resetWorkbenchRun,
+    resetWorkbenchRun: handleCanvasReset,
     setIsDirectSaving: saveHook.setIsDirectSaving,
     saveAndCloseModeRef: saveHook.saveAndCloseModeRef,
     setShowSaveDialog: saveHook.setShowSaveDialog,
@@ -532,7 +602,7 @@ export function WorkbenchContainer(): ReactNode {
     setValidationFatal: validationHook.setValidationFatal,
     setValidationMode: validationHook.setValidationMode,
     setShowValidationErrorDialog: validationHook.setShowValidationErrorDialog,
-    closeFunctionView: functionViewLeave.close,
+    isMirroring,
   })
 
   // Wire the refs now that close/save hooks are created
@@ -544,9 +614,24 @@ export function WorkbenchContainer(): ReactNode {
   // the switch-confirm dialog instead of discarding it. No-op for normal Tests.
   useFunctionView({
     executionActive,
+    isSessionRecoveryComplete: isRecoverySettled,
     setShowSwitchDialog: closeHook.setShowSwitchTestDialog,
     setPendingEditTestId: lifecycle.setPendingEditTestId,
+    onCanvasLeft: handleCanvasLeft,
   })
+
+  // ---- ADDRESS (the open Test or View and the Function inside it) ----
+  const isAskingSwitch = closeHook.showSwitchTestDialog || lifecycle.pendingEditTestId !== null
+  const { putBack, noteClose } = useWorkbenchAddress({
+    watching,
+    asking: isAskingSwitch,
+    toastError,
+  })
+  noteCloseRef.current = noteClose
+  const handleKeepOpen = () => {
+    closeHook.handleViewPendingWorkflow()
+    putBack()
+  }
 
   // A library Function Block that lands on the canvas, or opens inside a body, reads its contract (REQ-3.1.2.4).
   useFunctionContracts()
@@ -571,24 +656,19 @@ export function WorkbenchContainer(): ReactNode {
 
   // ---- FOLLOW CHANGES (watch-mode: recenter on each live build change) ----
   // Browsing away drops the toggle: a free browser tracks nothing.
-  const { following: isFollowingChanges, toggleFollow } = useFollowChanges(
-    isMirroring && !browsingAway,
-  )
+  const { following: isFollowingChanges, toggleFollow } = useFollowChanges(watching)
 
-  // Rejoin from the banner: converge back on the holder's surface. A browsed
-  // Library View also drops its ?viewFunction URL on the way back.
+  // Rejoin from the banner: converge back on the holder's surface, whose address is the plain one.
+  const browsesAnAddress = searchParams.has('editTest') || searchParams.has('viewFunction')
   const handleWatchSession = useCallback(() => {
-    if (functionViewMode) void navigate('/workbench')
+    if (browsesAnAddress) void navigate('/workbench')
     rejoinMirror()
-  }, [functionViewMode, navigate, rejoinMirror])
+  }, [browsesAnAddress, navigate, rejoinMirror])
 
-  const handleSeeConnection = useCallback(() => {
-    if (ownership.holderKind === 'mcp') {
-      void navigate(`/settings/mcp?session=${ownership.mcpSessionId ?? ''}`)
-    } else {
-      void navigate(`/settings/server?session=${ownership.browserSessionId ?? ''}`)
-    }
-  }, [navigate, ownership.holderKind, ownership.mcpSessionId, ownership.browserSessionId])
+  const connectionHref =
+    ownership.holderKind === 'mcp'
+      ? `/settings/mcp?session=${ownership.mcpSessionId ?? ''}`
+      : `/settings/server?session=${ownership.browserSessionId ?? ''}`
 
   // ---- UNDO/REDO TOASTS ----
   // Mirrors the store's lastAnnouncement to a stack-collapsing toast so
@@ -603,28 +683,33 @@ export function WorkbenchContainer(): ReactNode {
   // workbench must NOT stay on a finished tracked execution's canvas.
   useEffect(() => {
     registerTrackedTerminalHandler((execId: string) => {
+      if (openedByAddress && !recoveredRef.current) {
+        setPassedOverRun(true)
+        return
+      }
       useWorkflowStore.getState().reset()
-      clearWorkbenchSession(toastError).catch(alreadyReported)
+      closeCanvas(toastError).catch(alreadyReported)
       void navigate(`/executions/${execId}`)
     })
     return () => {
       registerTrackedTerminalHandler(null)
     }
-  }, [registerTrackedTerminalHandler, navigate, toastError])
+  }, [registerTrackedTerminalHandler, navigate, toastError, openedByAddress])
 
   // ---- RENDER-TIME COMPUTED VALUES ----
 
   // Dismiss behavior lives in ./deleted-test-dismiss; this is wiring only.
   const lifecycleClearDraft = lifecycle.clearDraft
   const handleDismissDeletedTest = useCallback(() => {
-    dismissDeletedTest({ resetWorkbenchRun, toastError, clearDraft: lifecycleClearDraft, holdsSession: isHolder })
-  }, [resetWorkbenchRun, toastError, lifecycleClearDraft, isHolder])
+    dismissDeletedTest({ resetWorkbenchRun: handleCanvasReset, toastError, clearDraft: lifecycleClearDraft, holdsSession: isHolder })
+  }, [handleCanvasReset, toastError, lifecycleClearDraft, isHolder])
 
   // Detect incoming test switch synchronously during render (not in effect)
   // so the overlay appears on the SAME frame as the URL change, before the
   // browser paints the old canvas. Effects fire AFTER paint, which is too late.
   const pendingEditTest = searchParams.get('editTest')
-  const isTestSwitchPending = !!pendingEditTest && pendingEditTest !== editingTestId
+  const failedTestId = useWorkflowStore((state) => state.failedTestId)
+  const isTestSwitchPending = isTestAwaited(pendingEditTest, editingTestId, failedTestId, isAskingSwitch)
 
   // Contextual loading message for canvas overlay
   const loadingMessage = (lifecycle.isLoadingTest || isTestSwitchPending) ? 'Loading test…' : 'Preparing workbench…'
@@ -632,11 +717,7 @@ export function WorkbenchContainer(): ReactNode {
   // Map workbench status to workflow status for CanvasActionBar and CanvasBreadcrumbBar
   const canvasStatus = workbenchStatus
 
-  // Pre-compute save dialog initial values to avoid nested ternary in JSX
-  let saveInitialValues: { name: string } | undefined
-  if (!saveHook.isNewTestMode && editingTestName) {
-    saveInitialValues = { name: editingTestName }
-  }
+  const saveInitialValues = initialSaveValues(saveHook.isNewTestMode, editingTestName)
 
   // Derive the paused node's normalized element type so the Paused Toolbar
   // can disable Skip Block on diverging parents (if-else, assert-split,
@@ -670,12 +751,14 @@ export function WorkbenchContainer(): ReactNode {
             watchersCount={isHolder ? ownership.watchers : 0}
             isEditingTest={!!editingTestId}
             showTestControls={!functionViewMode}
+            showRunControls={!isMissingView}
             showReadOnlyChrome={isDrilledIntoShared}
             selectedEnvironment={selectedEnvironment}
             availableEnvironments={environments}
             recentEnvironments={recentEnvironments}
             openEntityName={functionViewMode?.name ?? editingTestName}
-            debugOptions={debugOptions}
+            runtimeOptions={runtimeOptions}
+            runtimeDefaults={runtimeDefaults}
             onClose={closeHook.handleClose}
             onSave={() => { saveHook.handleSaveClick().catch(alreadyReported) }}
             onEdit={saveHook.handleEditClick}
@@ -692,7 +775,12 @@ export function WorkbenchContainer(): ReactNode {
             pausedElementType={pausedElementType}
             onStop={(mode) => { runHook.handleStop(mode).catch(alreadyReported) }}
             onFocusCurrent={handleFocusCurrent}
-            onDebugOptionsChange={setDebugOptions}
+            onRuntimeOptionsChange={(changes) =>
+              changeRuntimeOptions(() => useCanvasOptionsStore.getState().setRuntimeOptions(changes))
+            }
+            onRestoreRuntimeDefaults={() =>
+              changeRuntimeOptions(() => useCanvasOptionsStore.getState().restoreRuntimeOptions())
+            }
           />
         }
         breadcrumbBar={
@@ -701,7 +789,7 @@ export function WorkbenchContainer(): ReactNode {
             artifactsCount={sessionArtifacts.count}
             testDataUploading={testDataActivity.uploads > 0}
             testDataInterrupted={testDataActivity.interruptions > 0}
-            onReset={handleResetRequest}
+            onReset={runWindows.requestReset}
             onOpenArtifacts={handleOpenArtifacts}
             onOpenTestData={handleOpenTestData}
           />
@@ -716,13 +804,13 @@ export function WorkbenchContainer(): ReactNode {
               browsing={browsingAway}
               onWatchSession={handleWatchSession}
               onTakeOver={ownership.takeOver}
-              onSeeConnection={handleSeeConnection}
+              connectionHref={connectionHref}
               isFollowing={isFollowingChanges}
               onToggleFollow={toggleFollow}
             />
           ) : null
         }
-        palette={<LivePalette />}
+        palette={isMissingView ? null : <LivePalette />}
         canvas={
           <AdHocActionsProvider
             dispatch={conflictGuard.guard(runHook.handleAdHocRun)}
@@ -733,8 +821,8 @@ export function WorkbenchContainer(): ReactNode {
             <WorkflowCanvas
               key={`drill:${drillEpoch}`}
               executionStatus={canvasStatus}
-              onReset={handleResetRequest}
-              sessionId={sessionId ?? undefined}
+              onReset={runWindows.requestReset}
+              sessionId={changeableSessionId ?? undefined}
               readOnly={isReadOnlyScope || isMirroring}
             />
             <CanvasLoadingOverlay
@@ -744,12 +832,12 @@ export function WorkbenchContainer(): ReactNode {
           </AdHocActionsProvider>
         }
         renderConsole={(slot) => (
-          <LiveConsole sessionId={sessionId} {...slot} />
+          <LiveConsole sessionId={sessionId} name={switchEntity.currentName} {...slot} />
         )}
         renderVariableManager={(slot) => (
           <LiveVariableManager
             {...slot}
-            readOnly={isMirroring}
+            readOnly={isMirroring || isMissingView}
             variables={varMgmt.displayVariables}
             unsavedSecretIds={varMgmt.unsavedSecretIds}
             changedSecretIds={varMgmt.changedSecretIds}
@@ -791,21 +879,18 @@ export function WorkbenchContainer(): ReactNode {
         onDiscardAndStay={closeHook.handleDiscardAndStay}
         isSaving={saveHook.isSaving}
         isDirty={isDirty}
+        hasOpenChanges={hasOpenChanges}
         executionActive={executionActive}
         sessionArtifactCount={sessionArtifactWarnCount}
         uploadCount={testDataActivity.uploads}
-        showResetConfirmDialog={showResetConfirm}
-        onCancelResetConfirm={() => setShowResetConfirm(false)}
-        onConfirmReset={resetWorkbenchRun}
+        resetDialog={{ ...runWindows.resetDialog, entityKind: switchEntity.entityKind }}
+        filesDialog={runWindows.filesDialog}
         showEditModeNag={closeHook.showEditModeNag}
         onCloseEditModeNag={closeHook.handleCloseEditModeNag}
-        showFunctionViewLeaveNotice={functionViewLeave.noticeOpen}
-        onAcknowledgeFunctionViewLeave={functionViewLeave.acknowledge}
-        onCancelFunctionViewLeave={functionViewLeave.cancel}
         showSwitchTestDialog={closeHook.showSwitchTestDialog}
         switchEntityKind={switchEntity.entityKind}
         currentTestName={switchEntity.currentName}
-        onViewPendingWorkflow={closeHook.handleViewPendingWorkflow}
+        onViewPendingWorkflow={handleKeepOpen}
         onSaveAndSwitch={closeHook.handleSwitchTestSave}
         onDiscardAndSwitch={closeHook.handleSwitchTestDiscard}
         isRunning={workbenchIsRunning}

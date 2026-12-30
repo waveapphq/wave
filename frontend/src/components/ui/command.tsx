@@ -37,38 +37,40 @@ function CommandInput({
     onValueChange?.(next)
   }
   return (
-    <div
-      ref={wrapperRef}
-      data-slot="command-input-wrapper"
-      className="flex h-9 items-center gap-2 border-b px-3"
-    >
-      <SearchIcon className="size-4 shrink-0 opacity-50" />
-      <CommandPrimitive.Input
-        data-slot="command-input"
-        className={cn(
-          "flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
-          className
+    <div className="p-2">
+      <div
+        ref={wrapperRef}
+        data-slot="command-input-wrapper"
+        className="flex h-9 items-center gap-3 rounded border px-3 has-[input:focus-visible]:ring-1 has-[input:focus-visible]:ring-ring"
+      >
+        <SearchIcon className="size-4 shrink-0 text-muted" />
+        <CommandPrimitive.Input
+          data-slot="command-input"
+          className={cn(
+            "flex h-full w-full bg-transparent text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
+            className
+          )}
+          value={text}
+          onValueChange={handleChange}
+          {...props}
+        />
+        {text !== "" && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            className="shrink-0 text-muted hover:text-default"
+            onClick={() => {
+              handleChange("")
+              wrapperRef.current?.querySelector("input")?.focus()
+            }}
+            onKeyDown={(event) => {
+              if (PRESS_KEYS.has(event.key)) event.stopPropagation()
+            }}
+          >
+            <XIcon className="size-4" aria-hidden="true" />
+          </button>
         )}
-        value={text}
-        onValueChange={handleChange}
-        {...props}
-      />
-      {text !== "" && (
-        <button
-          type="button"
-          aria-label="Clear search"
-          className="shrink-0 text-muted hover:text-default"
-          onClick={() => {
-            handleChange("")
-            wrapperRef.current?.querySelector("input")?.focus()
-          }}
-          onKeyDown={(event) => {
-            if (PRESS_KEYS.has(event.key)) event.stopPropagation()
-          }}
-        >
-          <XIcon className="size-4" aria-hidden="true" />
-        </button>
-      )}
+      </div>
     </div>
   )
 }

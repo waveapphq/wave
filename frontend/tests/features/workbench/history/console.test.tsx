@@ -6,13 +6,32 @@
  * behavior for entries, filters, and collapse state.
  */
 
+import type { ComponentProps } from 'react'
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { useDisplaySettingsStore } from '@/components/shared/console/display-settings-store'
 import { buildLogEntries, HistoryConsole } from '@/features/workbench/history/console'
 import { ThemeProvider } from '@/design-system/theme-provider'
 import type { HistoricalCanvasLog } from '@/features/executions/api/types'
 import type { LogEntry } from '@/types/console'
 import { copyText } from '@/lib/clipboard'
+
+const logAreaProps = vi.hoisted(() => vi.fn())
+
+// The real log area, its props recorded.
+vi.mock('@/components/shared/console/content', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/shared/console/content')>()
+  const { createElement } = await import('react')
+  const Actual = actual.ConsoleContent
+  return {
+    ...actual,
+    ConsoleContent: (props: ComponentProps<typeof Actual>) => {
+      logAreaProps(props)
+      return createElement(Actual, props)
+    },
+  }
+})
 
 vi.mock('@/lib/clipboard', () => ({
   copyText: vi.fn<(text: string) => Promise<boolean>>(async () => true),
@@ -89,13 +108,14 @@ describe('buildLogEntries', () => {
 function renderConsole(entries: LogEntry[] = [], collapsed = false) {
   return render(
     <ThemeProvider>
-      <>
+      <MemoryRouter>
         <HistoryConsole
           entries={entries}
+          name="Orders"
           collapsed={collapsed}
           onCollapsedChange={() => {}}
         />
-      </>
+      </MemoryRouter>
     </ThemeProvider>,
   )
 }
@@ -146,7 +166,7 @@ describe('HistoryConsole', () => {
 
   it('leaves the level filter select enabled', () => {
     renderConsole([makeEntry()])
-    const levelSelect = screen.getByRole('combobox', { name: 'Minimum log level' })
+    const levelSelect = screen.getByRole('combobox', { name: 'Show' })
     expect(levelSelect).not.toBeDisabled()
   })
 })
@@ -182,10 +202,10 @@ describe('HistoryConsole - filters and interactions', () => {
       { id: 'plg-1', timestamp: 't', level: 'INFO', message: 'plugin entry', source: 'Log', sequence: 1 },
     ])
 
-    // Open the settings popover and toggle off "Show System Logs".
+    // Open the settings popover and toggle off "System Logs".
     await user.click(screen.getByRole('button', { name: 'Console settings' }))
     const systemSwitch = await screen.findByRole('switch', {
-      name: /show system logs/i,
+      name: 'System Logs',
     })
     await user.click(systemSwitch)
     // Toggle fires `updateDisplaySettings({ showSystemLogs: false })`, which
@@ -212,18 +232,6 @@ describe('HistoryConsole - filters and interactions', () => {
     expect(text).toContain('me too')
   })
 
-  it('does not invoke the clipboard when filters leave nothing visible', async () => {
-    const { default: userEvent } = await import('@testing-library/user-event')
-    const user = userEvent.setup()
-    vi.mocked(copyText).mockClear()
-    // DEBUG entries sit below the default INFO minimum, so the filtered list is empty.
-    renderConsole([makeEntry({ level: 'DEBUG', message: 'hidden' })])
-
-    await user.click(screen.getByRole('button', { name: 'Copy logs' }))
-
-    expect(copyText).not.toHaveBeenCalled()
-  })
-
   it('switches the minimum log level via the Level dropdown handler', () => {
     // The select trigger is a Radix Select which doesn't open its
     // listbox in jsdom; re-fire the change through the trigger's
@@ -234,11 +242,47 @@ describe('HistoryConsole - filters and interactions', () => {
     renderConsole([
       { id: '1', timestamp: 't', level: 'WARN', message: 'warn', source: 'Log', sequence: 0 },
     ])
-    const triggers = screen.getAllByRole('combobox', { name: 'Minimum log level' })
+    const triggers = screen.getAllByRole('combobox', { name: 'Show' })
     expect(triggers.length).toBeGreaterThan(0)
-    // Confirm the current value is the default (INFO) so the select is
+    // Show starts at the lowest level the lines hold, so the select is
     // rendered; the handler is invoked indirectly by the component's
     // rerender chain as entries/errorCount recompute.
-    expect(triggers[0].textContent).toMatch(/INFO/i)
+    expect(triggers[0].textContent).toMatch(/WARN/i)
+  })
+})
+
+describe('HistoryConsole - the log area', () => {
+  it('keeps the last height when a measure gives 0', () => {
+    const callbacks: ResizeObserverCallback[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      vi.fn(function (callback: ResizeObserverCallback) {
+        callbacks.push(callback)
+        return { observe: vi.fn(), disconnect: vi.fn(), unobserve: vi.fn() }
+      }),
+    )
+    const measure = (height: number) =>
+      act(() => callbacks.forEach((run) => run([{ contentRect: { height } } as ResizeObserverEntry], {} as ResizeObserver)))
+    const shownHeight = () => (logAreaProps.mock.lastCall![0] as { containerHeight: number }).containerHeight
+    try {
+      renderConsole([])
+      measure(321)
+      expect(shownHeight()).toBe(321)
+
+      measure(0)
+
+      expect(shownHeight()).toBe(321)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('stores the new width when the source column handle moves', () => {
+    act(() => useDisplaySettingsStore.getState().updateSettings({ sourceWidth: 20 }))
+    renderConsole([makeEntry()])
+
+    fireEvent.keyDown(screen.getByTestId('source-resize-handle'), { key: 'ArrowRight' })
+
+    expect(useDisplaySettingsStore.getState().settings.sourceWidth).toBe(21)
   })
 })

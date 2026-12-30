@@ -30,6 +30,7 @@ import {
   applyInputsMutationAtPath,
   applyOutputsMutationAtPath,
   isScopeReadOnly,
+  findNodeDeepById,
   type DrillEntry,
 } from '@/features/functions/canvas/inner-workflow'
 import { reconcileBindingsToContract } from '@/features/functions/lib/edit-mode-draft'
@@ -52,6 +53,7 @@ import {
   type BlockFieldInput,
   type NameRename,
 } from '@/features/workbench/lib/saved-block-fields'
+import { allNodes, rewriteNodes } from '@/features/workbench/lib/node-tree'
 import { functionScopeNames, type ScopeBody } from '@/features/workbench/lib/function-scope-rows'
 import { EMPTY_VIEW_MEMORY, scopeViewOf, withScopeView, type ViewMemory } from '@/features/workbench/lib/view-memory'
 import {
@@ -220,38 +222,6 @@ interface EditModePublishOptions {
   targetContract?: BlockFieldContract
 }
 
-export interface DebugOptions {
-  pauseOnFirstBlock: boolean
-  pauseOnErrors: boolean
-}
-
-const DEBUG_OPTIONS_STORAGE_KEY = 'wave.workbench.debugOptions'
-
-const DEFAULT_DEBUG_OPTIONS: DebugOptions = {
-  pauseOnFirstBlock: false,
-  pauseOnErrors: false,
-}
-
-function loadDebugOptionsFromStorage(): DebugOptions {
-  try {
-    const raw = globalThis.localStorage.getItem(DEBUG_OPTIONS_STORAGE_KEY)
-    if (!raw) return { ...DEFAULT_DEBUG_OPTIONS }
-    const parsed = JSON.parse(raw) as Partial<DebugOptions>
-    return {
-      pauseOnFirstBlock: !!parsed.pauseOnFirstBlock,
-      pauseOnErrors: !!parsed.pauseOnErrors,
-    }
-  } catch {
-    // localStorage can throw if the browser sandbox blocks it, or JSON.parse
-    // can throw on a corrupt payload. Either way, fall back to defaults.
-    return { ...DEFAULT_DEBUG_OPTIONS }
-  }
-}
-
-function persistDebugOptions(options: DebugOptions): void {
-  globalThis.localStorage.setItem(DEBUG_OPTIONS_STORAGE_KEY, JSON.stringify(options))
-}
-
 interface FitViewOptions {
   padding?: number
   duration?: number
@@ -289,7 +259,6 @@ interface WorkflowState {
   // Debug state
   breakpoints: Set<string>
   pausedNodeId: string | null
-  debugOptions: DebugOptions
 
   // Runtime skip - transient, never saved (CANVAS-72)
   skippedNodeIds: string[]
@@ -378,6 +347,8 @@ interface WorkflowState {
   editingTestName: string | null
   /** The test a load is opening, while it runs: the breadcrumb names no other test meanwhile (REQ-5.2.1.25). */
   openingTestId: string | null
+  /** The test whose own read failed: the address still names it, and nothing is loading. */
+  failedTestId: string | null
   // Suite membership of the editing test. Needed so workbench listeners
   // (e.g. ``regression-variables-changed``) can filter updates to events
   // that actually concern the currently-open test.
@@ -520,6 +491,8 @@ interface WorkflowState {
     persisted?: boolean,
   ) => void
   applyEditModeDropped: (nodeId: string, nodeData: Record<string, unknown>) => void
+  /** Drops every change of the library Function opened on its own and shows its published body again. */
+  revertFunctionView: () => void
   applyEditModePublished: (
     nodeId: string,
     nodeData: Record<string, unknown>,
@@ -576,7 +549,6 @@ interface WorkflowState {
   setBreakpoints: (nodeIds: readonly string[]) => void
   clearBreakpointsOnTestClose: () => void
   setPausedNodeId: (nodeId: string | null) => void
-  setDebugOptions: (options: DebugOptions) => void
 
   // Disable/Skip/Unlink (CANVAS-71, CANVAS-72, CANVAS-145)
   toggleDisable: (nodeId: string) => void
@@ -772,10 +744,11 @@ function mergeNodeDataDeep(
   patch: Record<string, unknown>,
   clearEditModeMarkers: boolean,
 ): NodeType[] {
-  let mutated = false
-  const next = nodes.map((node) => {
-    if (node.id === targetId) {
-      mutated = true
+  const isTarget = (node: NodeType) => node.id === targetId
+  return rewriteNodes(
+    nodes,
+    (node) => {
+      if (!isTarget(node)) return node
       const merged: Record<string, unknown> = { ...node.data, ...patch }
       if (clearEditModeMarkers) {
         delete merged.editMode
@@ -783,36 +756,9 @@ function mergeNodeDataDeep(
         delete merged.upstreamLink
       }
       return { ...node, data: merged as NodeType['data'] }
-    }
-    const localDef = node.data.localDefinition as
-      | {
-          workflow: { nodes: NodeType[]; edges: EdgeType[] }
-          inputs: unknown[]
-          outputs: unknown[]
-          variables?: WorkflowVariable[]
-        }
-      | undefined
-    if (!localDef?.workflow?.nodes) return node
-    const innerNext = mergeNodeDataDeep(
-      localDef.workflow.nodes,
-      targetId,
-      patch,
-      clearEditModeMarkers,
-    )
-    if (innerNext === localDef.workflow.nodes) return node
-    mutated = true
-    return {
-      ...node,
-      data: {
-        ...node.data,
-        localDefinition: {
-          ...localDef,
-          workflow: { ...localDef.workflow, nodes: innerNext },
-        },
-      },
-    }
-  })
-  return mutated ? next : nodes
+    },
+    (node) => !isTarget(node),
+  )
 }
 
 
@@ -830,34 +776,9 @@ function openGroupedOperation(
   }
 }
 
-/** Recursively find a node by id (top-level + nested localDefinition bodies). */
-function findNodeDeep(nodes: NodeType[], targetId: string): NodeType | null {
-  for (const node of nodes) {
-    if (node.id === targetId) return node
-    const localDef = node.data?.localDefinition as
-      | { workflow?: { nodes?: NodeType[] } }
-      | undefined
-    const innerNodes = localDef?.workflow?.nodes
-    if (Array.isArray(innerNodes)) {
-      const found = findNodeDeep(innerNodes, targetId)
-      if (found) return found
-    }
-  }
-  return null
-}
-
-/** True when any node in ``nodes`` (or nested local-Function bodies) carries an
- *  edit-mode marker. Drives the close-time edit-mode nag. Mirrors
- *  ``findNodeDeep``'s deep walk but matches on the editMode predicate. */
+/** True when any node, those of nested Function bodies included, carries an edit-mode marker. */
 function anyEditModeNode(nodes: NodeType[]): boolean {
-  for (const node of nodes) {
-    if ((node.data as Record<string, unknown>)?.editMode === true) return true
-    const localDef = node.data?.localDefinition as
-      | { workflow?: { nodes?: NodeType[] } }
-      | undefined
-    const innerNodes = localDef?.workflow?.nodes
-    if (Array.isArray(innerNodes) && anyEditModeNode(innerNodes)) return true
-  }
+  for (const node of allNodes(nodes)) if ((node.data as Record<string, unknown>)?.editMode === true) return true
   return false
 }
 
@@ -868,29 +789,12 @@ function replaceNodeDataDeep(
   targetId: string,
   data: Record<string, unknown>,
 ): NodeType[] {
-  let mutated = false
-  const next = nodes.map((node) => {
-    if (node.id === targetId) {
-      mutated = true
-      return { ...node, data: { ...data } as NodeType['data'] }
-    }
-    const localDef = node.data.localDefinition
-    if (!localDef?.workflow?.nodes) return node
-    const innerNext = replaceNodeDataDeep(localDef.workflow.nodes, targetId, data)
-    if (innerNext === localDef.workflow.nodes) return node
-    mutated = true
-    return {
-      ...node,
-      data: {
-        ...node.data,
-        localDefinition: {
-          ...localDef,
-          workflow: { ...localDef.workflow, nodes: innerNext },
-        },
-      },
-    }
-  })
-  return mutated ? next : nodes
+  const isTarget = (node: NodeType) => node.id === targetId
+  return rewriteNodes(
+    nodes,
+    (node) => (isTarget(node) ? { ...node, data: { ...data } as NodeType['data'] } : node),
+    (node) => !isTarget(node),
+  )
 }
 
 /** Canonical structural equality of two history snapshots:
@@ -930,10 +834,30 @@ function findBaselineEntry(history: HistoryEntry[]): HistoryEntry | undefined {
   return history.find((entry) => entry.isInitialState) ?? history[0]
 }
 
-/** Derived dirty: canonical(current canvas) != canonical(saved baseline). */
-function computeDerivedDirty(
-  state: Pick<WorkflowState, 'nodes' | 'edges' | 'variables' | 'history' | 'isDirty'>,
+type DirtyState = Pick<
+  WorkflowState,
+  'nodes' | 'edges' | 'variables' | 'history' | 'isDirty' | 'functionViewMode' | 'functionViewBaseline'
+>
+
+/** A body in the form two of them compare in, whatever is selected or measured on the canvas. */
+function comparableBody({ workflow, inputs, outputs, variables }: FunctionBodyBaseline): unknown {
+  return { inputs, outputs, variables, nodes: canonicalizeNodes(workflow.nodes), edges: canonicalizeEdges(workflow.edges) }
+}
+
+/** A library Function opened on its own has changes once its edited body differs from the published one, not by edit mode alone (VIEW-10). */
+function viewBodyChanged(
+  { nodes }: DirtyState,
+  baseline: NonNullable<DirtyState['functionViewBaseline']>,
 ): boolean {
+  const data = nodes.find((node) => node.id === baseline.nodeId)?.data as Record<string, unknown> | undefined
+  if (data?.editMode !== true) return false
+  const body = (data.localDefinition ?? data.draft) as FunctionBodyBaseline
+  return !canonicalEqual(comparableBody(body), comparableBody(baseline.body))
+}
+
+/** Derived dirty: canonical(current canvas) != canonical(saved baseline). */
+function computeDerivedDirty(state: DirtyState): boolean {
+  if (state.functionViewMode && state.functionViewBaseline) return viewBodyChanged(state, state.functionViewBaseline)
   const baseline = findBaselineEntry(state.history)
   if (!baseline) return state.isDirty
   if (baseline.unsaved) return true
@@ -960,7 +884,7 @@ function releaseRemovedNodeRefs(
   WorkflowState,
   'openConfigNodeIds' | 'lastInteractedNodeId' | 'dirtyConfigNodeIds'
 > {
-  const stillInTree = (id: string): boolean => findNodeDeep(remainingNodes, id) !== null
+  const stillInTree = (id: string): boolean => findNodeDeepById(remainingNodes, id) !== null
   return {
     openConfigNodeIds: state.openConfigNodeIds.filter(stillInTree),
     dirtyConfigNodeIds: state.dirtyConfigNodeIds.filter(stillInTree),
@@ -987,7 +911,7 @@ function reconcileRestoredState(
   const active = walkActiveSubtree(nodes, restored.edges, restored.variables, drillPath)
   const activeNodeIds = new Set(active.nodes.map(pluckId))
   const activeEdgeIds = new Set(active.edges.map(pluckId))
-  const inTree = (id: string | null): boolean => id !== null && findNodeDeep(nodes, id) !== null
+  const inTree = (id: string | null): boolean => id !== null && findNodeDeepById(nodes, id) !== null
   const breakpoints = new Set([...state.breakpoints].filter((id) => inTree(id)))
 
   return {
@@ -1037,7 +961,7 @@ function normalizePickOutEntry(entry: HistoryEntry, params: PickOutParams): Hist
 function rewriteLiveNodes(state: WorkflowState, params: PickOutParams): NodeType[] {
   const { nodeId, nodeData, mode, targetContract } = params
   // The contract the Block followed before the publish: its new choice inputs start on their defaults.
-  const previousInputs = (findNodeDeep(state.nodes, nodeId)?.data as Record<string, unknown> | undefined)?.resolvedInputs
+  const previousInputs = (findNodeDeepById(state.nodes, nodeId)?.data as Record<string, unknown> | undefined)?.resolvedInputs
   const previous = Array.isArray(previousInputs) ? { inputs: previousInputs as BlockFieldInput[], outputs: [] } : undefined
   let nodes =
     mode === 'first-publish'
@@ -1047,7 +971,7 @@ function rewriteLiveNodes(state: WorkflowState, params: PickOutParams): NodeType
     nodes = stripSharedDrillStamps(nodes, { only: new Set([nodeId]) })
   }
   if (targetContract) {
-    const current = findNodeDeep(nodes, nodeId)
+    const current = findNodeDeepById(nodes, nodeId)
     if (current) {
       const reconciled = reconcileBindingsToContract(
         current.data as Record<string, unknown>,
@@ -1078,7 +1002,7 @@ function pickOutTipDescription(mode: PickOutMode, label: string, oldVersion: str
  */
 function computePickOutState(state: WorkflowState, params: PickOutParams): Partial<WorkflowState> {
   const { nodeId, nodeData, mode } = params
-  const currentData = (findNodeDeep(state.nodes, nodeId)?.data ?? {}) as Record<string, unknown>
+  const currentData = (findNodeDeepById(state.nodes, nodeId)?.data ?? {}) as Record<string, unknown>
   const upstream = currentData.upstreamLink as { sourceVersion?: string } | undefined
   const oldVersion =
     upstream?.sourceVersion ?? (currentData.functionVersion as string | undefined) ?? ''
@@ -1128,6 +1052,8 @@ function computePickOutState(state: WorkflowState, params: PickOutParams): Parti
     variables: state.variables,
     history,
     isDirty: state.isDirty,
+    functionViewMode: state.functionViewMode,
+    functionViewBaseline: state.functionViewBaseline,
   })
   return { ...reconciled, history, historyIndex, isDirty }
 }
@@ -1476,6 +1402,11 @@ const applyUpdatesToVariable =
   (v: WorkflowVariable): WorkflowVariable =>
     v.id === id ? { ...v, ...updates } : v
 
+/** The library View of a Function that is gone. */
+export function isMissingFunctionView(state: Pick<WorkflowState, 'functionViewMode' | 'nodes'>): boolean {
+  return state.functionViewMode !== null && state.nodes[0]?.data.missingVersion === true
+}
+
 /** A rename reaches every name site of one scope: its blocks and, inside a Function, its Expression / Template outputs. */
 function renameInScope(nodes: NodeType[], drillPath: DrillEntry[], oldName: string, newName: string): NodeType[] {
   const rename = renameTo(oldName, newName)
@@ -1809,7 +1740,6 @@ function buildInitializer(
     selectedEdgeIds: [],
     breakpoints: new Set<string>(),
     pausedNodeId: null,
-    debugOptions: loadDebugOptionsFromStorage(),
     skippedNodeIds: [],
     nodeIssues: new Map(),
     nodeSyntaxIssues: new Map(),
@@ -1843,6 +1773,7 @@ function buildInitializer(
     drillPath: [],
     editingTestId: null,
     openingTestId: null,
+    failedTestId: null,
     editingTestName: null,
     editingTestSuiteIds: [],
     functionViewMode: null,
@@ -2386,6 +2317,17 @@ function buildInitializer(
       }))
     },
 
+    revertFunctionView: () => {
+      // Only a Function in edit mode has changes to drop, and its root and its baseline were set together.
+      const { nodeId, body } = get().functionViewBaseline!
+      const root = get().nodes.find((node) => node.id === nodeId)!
+      const { editMode: _editMode, draft: _draft, upstreamLink: _link, localDefinition: _body, ...data } =
+        root.data as Record<string, unknown>
+      get().applyEditModeDropped(nodeId, data)
+      get().pushSharedDrill(nodeId, body)
+      get().markSaved()
+    },
+
     hasEditModeNodes: () => anyEditModeNode(get().nodes),
 
     applyEditModePublished: (nodeId, nodeData, options) => {
@@ -2620,11 +2562,6 @@ function buildInitializer(
     },
 
     setPausedNodeId: (nodeId) => set({ pausedNodeId: nodeId }),
-
-    setDebugOptions: (options) => {
-      persistDebugOptions(options)
-      set({ debugOptions: options })
-    },
 
     toggleDisable: (nodeId) => {
       const state = get()
@@ -2891,6 +2828,8 @@ function buildInitializer(
           variables,
           history: state.history,
           isDirty: state.isDirty,
+          functionViewMode: state.functionViewMode,
+          functionViewBaseline: state.functionViewBaseline,
         }),
         lastAnnouncement: announcement,
         announcementSeq: state.announcementSeq + 1,
@@ -2944,6 +2883,8 @@ function buildInitializer(
           variables,
           history: state.history,
           isDirty: state.isDirty,
+          functionViewMode: state.functionViewMode,
+          functionViewBaseline: state.functionViewBaseline,
         }),
         lastAnnouncement: announcement,
         announcementSeq: state.announcementSeq + 1,
@@ -3012,6 +2953,8 @@ function buildInitializer(
     },
 
     paste: (offset?: Position) => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
       if (!state.clipboard || state.clipboard.nodes.length === 0) return
 
@@ -3058,6 +3001,8 @@ function buildInitializer(
     },
 
     cut: () => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
 
       // Copy first (sets clipboardSource to 'copy')
@@ -3093,6 +3038,8 @@ function buildInitializer(
     },
 
     duplicate: () => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
       const active = walkActiveSubtree(state.nodes, state.edges, state.variables, state.drillPath)
       const selectedNodes = active.nodes.filter((n) => state.selectedNodeIds.includes(n.id))
@@ -3158,6 +3105,8 @@ function buildInitializer(
 
     // Batch operations (REQ-5.2.1.24)
     deleteSelected: () => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
       if (state.selectedNodeIds.length === 0 && state.selectedEdgeIds.length === 0) return
 
@@ -3214,6 +3163,8 @@ function buildInitializer(
     },
 
     disconnectSelected: () => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
       if (state.selectedNodeIds.length === 0 && state.selectedEdgeIds.length === 0) return
 
@@ -3264,7 +3215,7 @@ function buildInitializer(
 
     startResizeOperation: (nodeId) => {
       const state = get()
-      const description = findNodeDeep(state.nodes, nodeId)?.type === 'noteNode' ? 'Resize note' : 'Resize block'
+      const description = findNodeDeepById(state.nodes, nodeId)?.type === 'noteNode' ? 'Resize note' : 'Resize block'
       set(openGroupedOperation(state, description))
     },
 
@@ -3438,8 +3389,6 @@ function buildInitializer(
         selectedEdgeIds: [],
         breakpoints: new Set<string>(),
         pausedNodeId: null,
-        // debugOptions is a per-browser user preference (localStorage
-        // persistence); it must NOT be wiped by workflow resets.
         skippedNodeIds: options?.keepSkipMarks ? get().skippedNodeIds : [],
         nodeIssues: new Map(),
         nodeSyntaxIssues: new Map(),
@@ -3468,6 +3417,7 @@ function buildInitializer(
         saveInFlight: false,
         editingTestId: null,
         openingTestId: null,
+        failedTestId: null,
         editingTestName: null,
         editingTestSuiteIds: [],
         functionViewMode: null,
@@ -3601,6 +3551,8 @@ function buildInitializer(
 
     isCurrentScopeReadOnly: () => {
       const state = get()
+      // The view of a deleted Function holds only its missing Block: nothing in it can be edited (VIEW-5).
+      if (isMissingFunctionView(state)) return true
       return isScopeReadOnly(state.nodes, state.drillPath)
     },
 

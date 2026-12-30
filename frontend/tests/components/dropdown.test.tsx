@@ -28,8 +28,31 @@ import {
   DropdownDivider,
   DropdownLabel,
 } from '@/components/ui/dropdown'
+import { address, renderAt } from '../utils/address-router'
 
 describe('Dropdown Component', () => {
+  it('Space on an item that is a link follows it (REQ-5.2.1.5)', async () => {
+    const user = userEvent.setup()
+    const { router } = renderAt(
+      <Dropdown>
+        <DropdownTrigger>Actions</DropdownTrigger>
+        <DropdownMenu>
+          <DropdownItem href="/suites/s-1">Edit</DropdownItem>
+        </DropdownMenu>
+      </Dropdown>,
+      '/suites',
+      ['/suites'],
+    )
+    await user.click(screen.getByRole('button', { name: 'Actions' }))
+    const item = screen.getByRole('menuitem', { name: 'Edit' })
+    expect(item).toHaveAttribute('href', '/suites/s-1')
+    act(() => item.focus())
+
+    await user.keyboard(' ')
+
+    await waitFor(() => expect(address(router)).toBe('/suites/s-1'))
+  })
+
   describe('Rendering', () => {
     it('renders trigger button', () => {
       render(
@@ -518,6 +541,66 @@ describe('Dropdown Component', () => {
       await user.keyboard('{End}')
 
       expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveFocus()
+    })
+
+    it('opens on ArrowDown but not on Tab', () => {
+      render(
+        <Dropdown>
+          <DropdownTrigger>Actions</DropdownTrigger>
+          <DropdownMenu>
+            <DropdownItem>Edit</DropdownItem>
+          </DropdownMenu>
+        </Dropdown>
+      )
+      const trigger = screen.getByRole('button', { name: 'Actions' })
+
+      fireEvent.keyDown(trigger, { key: 'Tab' })
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+    })
+
+    it('stays open on ArrowDown at the trigger and leaves the key to the page', async () => {
+      const user = userEvent.setup()
+      render(
+        <Dropdown>
+          <DropdownTrigger>Actions</DropdownTrigger>
+          <DropdownMenu>
+            <DropdownItem>Edit</DropdownItem>
+          </DropdownMenu>
+        </Dropdown>
+      )
+      const trigger = screen.getByRole('button', { name: 'Actions' })
+      await user.click(trigger)
+
+      const notPrevented = fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+
+      expect(notPrevented).toBe(true)
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+    })
+
+    it.each([
+      ['Home', 'skips a disabled first item', '{End}{Home}', 'Copy'],
+      ['End', 'skips a disabled last item', '{Home}{End}', 'Delete'],
+    ])('%s %s', async (_key, _what, keys, target) => {
+      const user = userEvent.setup()
+      render(
+        <Dropdown>
+          <DropdownTrigger>Actions</DropdownTrigger>
+          <DropdownMenu>
+            <DropdownItem disabled>Edit</DropdownItem>
+            <DropdownItem>Copy</DropdownItem>
+            <DropdownItem>Delete</DropdownItem>
+            <DropdownItem disabled>Archive</DropdownItem>
+          </DropdownMenu>
+        </Dropdown>
+      )
+      await user.click(screen.getByRole('button', { name: 'Actions' }))
+
+      await user.keyboard(keys)
+
+      expect(screen.getByRole('menuitem', { name: target })).toHaveFocus()
     })
   })
 
@@ -1910,6 +1993,25 @@ describe('Dropdown Responsive Behavior', () => {
       await waitFor(() => {
         expect(screen.queryByRole('menu')).not.toBeInTheDocument()
       })
+    })
+
+    it('keeps the bottom sheet open on a short swipe', async () => {
+      const user = userEvent.setup()
+      render(
+        <Dropdown>
+          <DropdownTrigger>Actions</DropdownTrigger>
+          <DropdownMenu data-testid="menu">
+            <DropdownItem>Edit</DropdownItem>
+          </DropdownMenu>
+        </Dropdown>
+      )
+      await user.click(screen.getByRole('button', { name: 'Actions' }))
+      const menu = screen.getByTestId('menu')
+
+      fireEvent.touchStart(menu, { touches: [{ clientX: 200, clientY: 400 }] })
+      fireEvent.touchEnd(menu, { changedTouches: [{ clientX: 200, clientY: 500 }] })
+
+      expect(screen.getByRole('menu')).toBeInTheDocument()
     })
 
     it('accepts function ref in bottom sheet mode', async () => {

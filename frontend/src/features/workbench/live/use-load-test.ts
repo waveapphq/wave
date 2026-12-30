@@ -48,6 +48,7 @@ import {
 } from '@/features/workbench/hooks/use-draft-persistence'
 
 const TEST_LABEL = 'test'
+const BLOCKS_LABEL = 'its Blocks'
 const VALIDATION_LABEL = 'test validation'
 const SYSTEM_VARIABLES_LABEL = 'system variables'
 const PARSER_LABEL = 'expression validation'
@@ -113,6 +114,39 @@ function reportRead(
   load.block({ label, detail: toFailureDetail(outcome.reason), retry })
 }
 
+type PrimaryReads = {
+  testDetails: Awaited<ReturnType<typeof fetchTest>>
+  workflow: Awaited<ReturnType<typeof fetchTestWorkflow>>
+}
+
+/** The test and its Blocks, or the throw of the read that failed; Blocks that failed beside the test are noted. */
+function takePrimaryReads(
+  details: PromiseSettledResult<PrimaryReads['testDetails']>,
+  workflow: PromiseSettledResult<PrimaryReads['workflow']>,
+  noteBlocksFailure: (reason: unknown) => void,
+): PrimaryReads {
+  if (details.status === 'rejected') {
+    if (workflow.status === 'rejected') noteBlocksFailure(workflow.reason)
+    throw details.reason
+  }
+  if (workflow.status === 'rejected') throw workflow.reason
+  return { testDetails: details.value, workflow: workflow.value }
+}
+
+interface FailedBlocks extends Pick<ReturnType<typeof usePageBlock>, 'blockPage' | 'clearPageBlock'> {
+  /** Undefined when the Blocks did not fail beside the test. */
+  reason: unknown
+  /** The next Test of a run is one read to the page, so its Blocks are not named. */
+  isNextTest?: boolean
+  retry: () => Promise<void>
+}
+
+/** Names the failed Blocks beside the test in the page block. */
+function reportFailedBlocks({ reason, isNextTest, blockPage, clearPageBlock, retry }: FailedBlocks): void {
+  if (reason === undefined || isNextTest) clearPageBlock(BLOCKS_LABEL)
+  else blockPage({ label: BLOCKS_LABEL, detail: toFailureDetail(reason), order: 1, retry })
+}
+
 async function applySupportingReads(state: SupportingState): Promise<void> {
   if (!state.load.active()) return
   reportRead(state.load, VALIDATION_LABEL, state.validation, () => retryValidation(state))
@@ -176,12 +210,16 @@ export interface LoadTestOptions {
   silentNotFound?: boolean
   /** What a failed read names in the page block title, "Could not load <label>"; default "test". */
   blockLabel?: string
+  /** A missing test blocks like any failed read: the next Test of a run the page follows. */
+  blockNotFound?: boolean
   /** Keeps the open test's breakpoints on the Blocks the loaded test still has (06 Breakpoint Ownership). */
   keepBreakpoints?: boolean
 }
 
 export interface LoadTestResult {
   isLoadingTest: boolean
+  /** False while the open test or its unsaved edits are still on their way to the canvas. */
+  isTestInPlace: boolean
   loadTest: (testId: string, options?: LoadTestOptions) => Promise<void>
   /** The draft the "Saved version is newer" question asks about, while it is open. */
   newerSavedVersion: NewerSavedVersion | null
@@ -295,6 +333,12 @@ function storeNamespaceEntries(
   setNamespaceVariables(namespace, entries)
 }
 
+/** The open test of a canvas that holds none of its Blocks yet. */
+function bareOpenTestId(): string | null {
+  const { editingTestId, nodes } = useWorkflowStore.getState()
+  return nodes.length === 0 ? editingTestId : null
+}
+
 export function useLoadTest(
   clearDraft: () => void,
   setValidationErrors: (errors: ValidationError[]) => void,
@@ -320,6 +364,11 @@ export function useLoadTest(
   const [loadingGeneration, setLoadingGeneration] = useState<number | null>(null)
   const [newerSavedVersion, setNewerSavedVersion] = useState<NewerSavedVersion | null>(null)
   const isLoadingTest = loadingGeneration === canvasGeneration
+  const editingTestId = useWorkflowStore((state) => state.editingTestId)
+  // A page load brings back only the open test's id: its canvas is bare until its load ends.
+  const [bareTestId, setBareTestId] = useState(bareOpenTestId)
+  const isTestInPlace =
+    !isLoadingTest && newerSavedVersion === null && (bareTestId === null || bareTestId !== editingTestId)
   const { blockPage, clearPageBlock } = usePageBlock()
 
   // A load applies to the canvas that started it; once that canvas is gone the
@@ -331,6 +380,7 @@ export function useLoadTest(
     activeRef.current = true
     return () => {
       activeRef.current = false
+      useWorkflowStore.setState({ failedTestId: null })
     }
   }, [])
 
@@ -343,11 +393,13 @@ export function useLoadTest(
       // Every close resets the store, so a load started before the reset opens a closed test.
       let generation = useWorkflowStore.getState().canvasGeneration
       let running = true
+      // Set when the Blocks failed beside the test itself, so both are named.
+      let blocksReason: unknown
       const ownsCanvas = () =>
         newestLoad === loadNumber && useWorkflowStore.getState().canvasGeneration === generation
       const isCurrent = () => activeRef.current && ownsCanvas()
       setLoadingGeneration(generation)
-      useWorkflowStore.setState({ openingTestId: testId })
+      useWorkflowStore.setState({ openingTestId: testId, failedTestId: null })
       // Immediately hide the old canvas and show overlay before async fetch
       setCanvasReady(false)
       try {
@@ -365,16 +417,16 @@ export function useLoadTest(
           fetchTestWorkflow(testId),
         ])
 
-        if (detailsResult.status === 'rejected') throw detailsResult.reason
-        if (workflowResult.status === 'rejected') throw workflowResult.reason
+        const { testDetails, workflow } = takePrimaryReads(detailsResult, workflowResult, (reason) => {
+          blocksReason = reason
+        })
         if (!isCurrent()) return
-        const testDetails = detailsResult.value
-        const workflow = workflowResult.value
         noteSavedVersion(testId, savedVersionOf(testDetails))
         // Unsaved edits a refresh left behind (REQ-5.2.1.22).
         const testDraft = readTestDraft(testId)
         loadFailureRef.current = undefined
         clearPageBlock(blockLabel)
+        clearPageBlock(BLOCKS_LABEL)
 
         const applyLoadedTest = async (
           validation: ValidationRead,
@@ -386,7 +438,10 @@ export function useLoadTest(
             validation, testId, testDetails, setEditingTest,
             setValidationErrors, setValidationFatal, setValidationMode,
             setShowValidationErrorDialog,
-          })) return
+          })) {
+            setBareTestId(null)
+            return
+          }
 
           // Reset canvas first; a reload of the live run's Test keeps its Skip marks (REQ-3.2.2.2).
           reset({ keepSkipMarks: isLiveRunOf(testId) })
@@ -448,6 +503,7 @@ export function useLoadTest(
           } else if (testDraft) {
             setNewerSavedVersion({ testId, testName: testDetails.name, draft: testDraft })
           }
+          setBareTestId(null)
           requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
         }
 
@@ -471,7 +527,8 @@ export function useLoadTest(
         if (!isCurrent()) return
         loadFailureRef.current = err
         const apiErr = err as { status?: number } | undefined
-        if (apiErr?.status === 404) {
+        if (apiErr?.status === 404 && !options?.blockNotFound) {
+          setBareTestId(null)
           // silentNotFound is set by background session recovery - the user
           // did not explicitly ask to open this test, so a blocking modal
           // would be incorrect. Just clean up silently.
@@ -485,14 +542,17 @@ export function useLoadTest(
           return
         }
         // Nothing of the test loaded, so the canvas has nothing to show.
-        blockPage({
-          label: blockLabel,
-          detail: toFailureDetail(err),
-          retry: async () => {
-            await loadTestById(testId, options)
+        let retrying: Promise<void> | null = null
+        const retry = () => {
+          // Both failed reads are one load, so their Try Again runs it once.
+          retrying ??= loadTestById(testId, options).then(() => {
             if (loadFailureRef.current !== undefined) throw loadFailureRef.current
-          },
-        })
+          })
+          return retrying
+        }
+        useWorkflowStore.setState({ failedTestId: testId })
+        blockPage({ label: blockLabel, detail: toFailureDetail(err), order: 0, retry })
+        reportFailedBlocks({ reason: blocksReason, isNextTest: options?.blockNotFound, blockPage, clearPageBlock, retry })
         console.error('Failed to load test:', err)
         requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
       } finally {
@@ -521,7 +581,7 @@ export function useLoadTest(
     clearTestDraft(newerSavedVersion!.testId)
   }, [newerSavedVersion])
 
-  return { isLoadingTest, loadTest, newerSavedVersion, restoreDraftEdits, keepSavedVersion }
+  return { isLoadingTest, isTestInPlace, loadTest, newerSavedVersion, restoreDraftEdits, keepSavedVersion }
 }
 
 /** Process a single node's output bindings, collecting missing vars and type fixes */

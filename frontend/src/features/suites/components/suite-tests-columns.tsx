@@ -6,6 +6,7 @@
  * column-factories; order + relative-time columns stay inline.
  */
 
+import { Link } from 'react-router-dom'
 import type { ColumnDef, Row } from '@tanstack/react-table'
 import { Button } from '@/components/ui/button'
 import { DataTableColumnHeader } from '@/components/shared/data-table/data-table-column-header'
@@ -41,11 +42,11 @@ function orderColumn(sortable: boolean): ColumnDef<SuiteTestEntry, unknown> {
   }
 }
 
-function nameCol(onClick?: (testId: string) => void): ColumnDef<SuiteTestEntry, unknown> {
+function nameCol(href?: (testId: string) => string): ColumnDef<SuiteTestEntry, unknown> {
   return nameColumn<SuiteTestEntry>({
     accessor: (row) => row.name,
     testId: 'test-name',
-    onClick: onClick ? (row) => onClick(row.id) : undefined,
+    href: href ? (row) => href(row.id) : undefined,
   })
 }
 
@@ -106,7 +107,8 @@ function updatedAtColumn(): ColumnDef<SuiteTestEntry, unknown> {
 // ---------------------------------------------------------------------------
 
 export interface SuiteTestsViewCallbacks {
-  onEditTest: (testId: string) => void
+  /** The page the name and the pencil open. */
+  testHref: (testId: string) => string
 }
 
 export function getSuiteTestsViewColumns(
@@ -114,7 +116,7 @@ export function getSuiteTestsViewColumns(
 ): ColumnDef<SuiteTestEntry, unknown>[] {
   return [
     orderColumn(true),
-    nameCol(callbacks.onEditTest),
+    nameCol(callbacks.testHref),
     statusCol(),
     lastRunColumn(),
     tagsCol(),
@@ -124,14 +126,14 @@ export function getSuiteTestsViewColumns(
       render: (row) => (
         <ConditionalTooltip content="Edit test">
           <Button
-            type="button"
             variant="ghost"
-            size="icon"
+            size="icon-xs"
             data-testid="test-edit-btn"
-            onClick={() => callbacks.onEditTest(row.id)}
-            className="h-7 w-7"
+            asChild
           >
-            <Pencil className="h-3.5 w-3.5" />
+            <Link to={callbacks.testHref(row.id)} aria-label={`Edit ${row.name}`}>
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
           </Button>
         </ConditionalTooltip>
       ),
@@ -165,10 +167,11 @@ export function getSuiteTestsEditColumns(
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-xs"
             data-testid="test-exclude-btn"
+            aria-label={`Exclude ${row.name}`}
             onClick={() => callbacks.onExcludeTest(row.id)}
-            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+            className="text-muted-foreground hover:text-destructive"
           >
             <XCircle className="h-3.5 w-3.5" />
           </Button>

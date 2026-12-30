@@ -24,7 +24,8 @@ import {
   buildHistoricalBlockStates,
 } from '@/features/workbench/common/canvas/historical-block-states-context'
 import { HistoricalBreadcrumbProvider } from '@/features/workbench/hooks/use-breadcrumb-context'
-import { getHistoricalTestRun } from '@/features/executions/api/executions'
+import { fetchTest } from '@/features/tests/api/crud'
+import { fetchExecution, getHistoricalTestRun } from '@/features/executions/api/executions'
 import { canvasLocalFunctionBodies } from '@/features/workbench/lib/canonical-workflow'
 import type { HistoricalTestCanvasResponse } from '@/features/executions/api/types'
 import type { WorkflowStatus } from '@/features/workbench/common/canvas/canvas-action-bar/types'
@@ -55,6 +56,17 @@ function normalizeStatus(raw: string | null | undefined): WorkflowStatus {
     lower === 'idle'
     ? lower
     : 'idle'
+}
+
+/** The name of the Test that ran, or of its execution once the Test is deleted. */
+async function readRunName({ execution_id, test_id }: HistoricalTestCanvasResponse): Promise<string | null> {
+  const [execution, test] = await Promise.allSettled([
+    fetchExecution(execution_id),
+    test_id ? fetchTest(test_id) : Promise.reject(new Error('No test')),
+  ])
+  if (execution.status === 'fulfilled' && execution.value.data.entity_type === 'test') return execution.value.data.name
+  if (test.status === 'fulfilled') return test.value.name
+  return execution.status === 'fulfilled' ? execution.value.data.name : null
 }
 
 export function HistoryWorkbench(): ReactNode {
@@ -163,6 +175,8 @@ function HistoryCanvasContent({
     [data.logs],
   )
 
+  const reportHref = `/reports/${data.execution_id}`
+
   return (
     <WorkflowStoreProvider store={store}>
       <HistoricalBlockStatesProvider blockStates={blockStates} lanes={data.lanes_taken}>
@@ -177,7 +191,8 @@ function HistoryCanvasContent({
             actionBar={
               <HistoryActionBar
                 environmentName={data.environment_name}
-                onOpenReport={() => { void navigate(`/reports/${data.execution_id}`) }}
+                reportHref={reportHref}
+                onOpenReport={() => { void navigate(reportHref) }}
               />
             }
             breadcrumbBar={<HistoryBreadcrumbBar status={status} />}
@@ -188,7 +203,7 @@ function HistoryCanvasContent({
                 <CanvasLoadingOverlay isReady={isCanvasReady} message="Loading test canvas…" />
               </>
             }
-            renderConsole={(slot) => <HistoryConsole entries={logEntries} {...slot} />}
+            renderConsole={(slot) => <HistoryConsole entries={logEntries} name={() => readRunName(data)} {...slot} />}
             renderVariableManager={(slot) => (
               <HistoryVariableManager
                 variables={variables}

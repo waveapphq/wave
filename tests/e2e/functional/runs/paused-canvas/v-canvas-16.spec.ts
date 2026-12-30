@@ -3,6 +3,7 @@
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { runtimeOptionsButton } from '../../../helpers/runtime-options'
 import { selectEnvironment } from '../../../helpers/workbench'
 import fs from 'fs'
 import path from 'path'
@@ -108,14 +109,13 @@ test.describe('V-CANVAS-16: Paused toolbar controls', () => {
     await stopAndSettle(page)
   })
 
-  test('V-CANVAS-16-S4: Idle / Debug split button hidden in Paused toolbar', async ({ page }) => {
+  test('V-CANVAS-16-S4: Run and Debug hidden, Runtime Options kept in the Paused toolbar', async ({ page }) => {
     await importAndPause(page, test.info().titlePath.slice(-1)[0])
 
-    // During pause, the idle group (Run / Debug split buttons + gear) is
-    // replaced by the paused controls.
+    // During pause the Run and Debug split buttons give way to the paused controls.
     await expect(page.locator('[data-testid="debug-button"]')).toHaveCount(0)
     await expect(page.locator('[data-testid="run-button"]')).toHaveCount(0)
-    await expect(page.locator('[data-testid="debug-options-gear"]')).toHaveCount(0)
+    await expect(runtimeOptionsButton(page)).toBeEnabled()
 
     await stopAndSettle(page)
   })

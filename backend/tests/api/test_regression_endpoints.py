@@ -2552,7 +2552,8 @@ class TestARegressionRefusalReply:
                 {},
                 400,
                 "VALIDATION_ERROR",
-                "Invalid status filter: 'bogus' must be one of: passed, failed, never_run",
+                "Invalid status filter: 'bogus' must be one of: "
+                "running, passed, failed, stopped, skipped, never_run",
                 id="list-bad-status",
             ),
             pytest.param(

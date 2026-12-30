@@ -898,7 +898,7 @@ def _shared_function_reference_issues(
         return [
             ValidationIssue(
                 code="MISSING_FUNCTION_ID",
-                message=f"References unknown Function '{function_id}'",
+                message="This Function is no longer in the library.",
                 node_id=node_id,
                 node_label=display,
                 function_id=function_id,

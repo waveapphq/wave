@@ -19,7 +19,9 @@ from pydantic import BaseModel
 
 from wavecore.api.exceptions import NotFoundException, UnprocessableEntityException
 from wavecore.api.services.environments import service as environment_service
+from wavecore.api.services.storage_paths import get_test_testdata_path
 from wavecore.api.services.tests import service as test_service
+from wavecore.api.services.workbench import open_canvas
 from wavecore.api.services.workbench.lazy_variables import LazyVariables
 from wavecore.api.services.workbench.plugins import (
     _inject_namespace_variables,
@@ -30,6 +32,7 @@ from wavecore.core.execution.plugin_executor import resolve_block_fields
 from wavecore.core.expressions.errors import ExpressionEvaluationError
 from wavecore.core.secrets.sealing import unseal_all
 from wavecore.core.variables.element_types import realize_typed_settings
+from wavecore.plugins._pattern_process import pattern_process
 
 _RUNNING = ("connecting", "reading")
 
@@ -223,6 +226,14 @@ def starting_variables(
     return variables
 
 
+def wave_folders(test_id: str | None) -> tuple[str | None, list[str]]:
+    """What artifact:// and testdata:// name for a pull of the test, as in its next run: the files
+    on its open canvas and its Test Data."""
+    if not test_id:
+        return None, []
+    return open_canvas.files_folder(test_id), [str(get_test_testdata_path(test_id))]
+
+
 class PullContext(TypedDict, total=False):
     """How a pull's rows are written, and where they resolve."""
 
@@ -288,16 +299,17 @@ def row_resolver(
     def resolve(row: str, value: Any) -> Any:
         left_empty = value is NOT_HELD or (value is None and row not in credentials)
         try:
-            resolved = resolve_block_fields(
-                {} if left_empty else {row: value},
-                [rows[row]] if row in rows else [],
-                expression_fields=expression_fields,
-                template_fields=template_fields,
-                element_types={},
-                variables=variables,
-                session_id=None,
-                exact_numbers=False,
-            )
+            with pattern_process():
+                resolved = resolve_block_fields(
+                    {} if left_empty else {row: value},
+                    [rows[row]] if row in rows else [],
+                    expression_fields=expression_fields,
+                    template_fields=template_fields,
+                    element_types={},
+                    variables=variables,
+                    session_id=None,
+                    exact_numbers=False,
+                )
         except (ExpressionEvaluationError, ValueError) as error:
             raise UnprocessableEntityException(f"Cannot resolve {labels[row]}: {error}") from None
         return resolved.get(row)

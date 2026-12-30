@@ -45,9 +45,7 @@ function findColumn(id: string): ColumnDef | undefined {
 
 function createMockCallbacks(): RegressionsColumnCallbacks {
   return {
-    onRowClick: vi.fn(),
     onRunRegression: vi.fn(),
-    onEditRegression: vi.fn(),
     onDeleteRegression: vi.fn(),
     onDuplicateRegression: vi.fn(),
   }

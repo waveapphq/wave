@@ -15,6 +15,7 @@ from wavecore.api.services.workbench._common import (
 from wavecore.api.services.workbench.block_source import block_source
 from wavecore.connectivity.url_credentials import mask_url_passwords_in
 from wavecore.core.execution.plugin_executor import resolve_block_fields
+from wavecore.core.nested_walk import map_nested
 from wavecore.core.secrets.masking import mask_io_payload, mask_values, secret_param_names
 from wavecore.core.secrets.sealing import unseal_all
 from wavecore.core.table import Table
@@ -24,6 +25,7 @@ from wavecore.core.variables.print_form import value_text
 from wavecore.core.variables.value_checks import declared_value_problem
 from wavecore.logging.session_logger import SessionLogger
 from wavecore.models.plugins import get_param_attr
+from wavecore.plugins._verb_bridge import evaluate_off_loop
 
 _IO_VALUE_LIMIT = 2048
 
@@ -113,15 +115,18 @@ async def _execute_control(
 
     expressions = expression_fields or set()
     templates = template_fields or set()
-    resolved_params = resolve_block_fields(
-        parameters,
-        control_metadata.get("parameter_schema") or [],
-        expression_fields=expressions,
-        template_fields=templates,
-        element_types={},
-        variables=variables,
-        session_id=session_id,
-        exact_numbers=False,
+    resolved_params = await evaluate_off_loop(
+        variables,
+        lambda seen: resolve_block_fields(
+            parameters,
+            control_metadata.get("parameter_schema") or [],
+            expression_fields=expressions,
+            template_fields=templates,
+            element_types={},
+            variables=seen,
+            session_id=session_id,
+            exact_numbers=False,
+        ),
     )
 
     if control_id == ControlId.VARIABLE_SETTER:
@@ -415,17 +420,6 @@ def _inject_regression_variables(
         variables[f"regression.{name}"] = value
 
 
-def _surface_synthetic_outputs(
-    plugin_type: str, result: Any, resolved_params: dict[str, Any]
-) -> Any:
-    """Surface a plugin's synthetic outputs for binding: the Log writes its side
-    effect and returns None, so its rendered ``line`` is exposed here for output
-    binding (the standalone executor gathers it the same way)."""
-    from wavecore.core.functions.executor import _gather_log_outputs
-
-    return _gather_log_outputs(plugin_type, resolved_params) or result
-
-
 def _secret_output_names_from_metadata(plugin_metadata: Mapping[str, Any]) -> set[str]:
     """Names of secret-declared output fields in a plugin's output schema."""
     names: set[str] = set()
@@ -451,13 +445,7 @@ def _io_text(value: Any) -> str:
 
 
 def _summarized_tables(value: Any) -> Any:
-    if isinstance(value, Table):
-        return repr(value)
-    if isinstance(value, dict):
-        return {key: _summarized_tables(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_summarized_tables(item) for item in value]
-    return value
+    return map_nested(value, lambda item: repr(item) if isinstance(item, Table) else item)
 
 
 def _io_display_dict(
@@ -733,16 +721,19 @@ async def _execute_plugin_with_session(
 
     registry = _get_session_registry(session_id)
 
-    resolved_parameters = resolve_block_fields(
-        parameters,
-        plugin_metadata.get("parameters") or [],
-        expression_fields=expression_fields or set(),
-        template_fields=_tpl_fields,
-        element_types={},
-        variables=variables,
-        session_id=session_id,
-        exact_numbers=False,
-        unmasked_secret_fields=unmasked_secret_fields or (),
+    resolved_parameters = await evaluate_off_loop(
+        variables,
+        lambda seen: resolve_block_fields(
+            parameters,
+            plugin_metadata.get("parameters") or [],
+            expression_fields=expression_fields or set(),
+            template_fields=_tpl_fields,
+            element_types={},
+            variables=seen,
+            session_id=session_id,
+            exact_numbers=False,
+            unmasked_secret_fields=unmasked_secret_fields or (),
+        ),
     )
 
     _log_rendered_templates(session_logger, parameters, resolved_parameters, _tpl_fields, revealed)
@@ -788,11 +779,10 @@ async def _execute_plugin_with_session(
     try:
         await plugin.validate(resolved_parameters)
         await plugin.initialize(context)
-        result = await plugin.execute(context)
+        surfaced = await plugin.execute(context)
     finally:
         await plugin.cleanup()
 
-    surfaced = _surface_synthetic_outputs(plugin_type, result, resolved_parameters)
     # Register secret output VALUES before logging the Outputs line, so the
     # persisted (always-masked) disk copy scrubs them even when the reveal-aware
     # live display shows them raw.

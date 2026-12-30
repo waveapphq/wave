@@ -13,6 +13,7 @@
 
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -112,7 +113,24 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
       }
     }
 
-    const triggerDebouncedSearch = useDebouncedCallback(onSearch, debounceMs)
+    // What the search last sent. Any other new default came from outside, such as Back, and is shown.
+    const sentRef = useRef(String(defaultValue ?? ''))
+    useEffect(() => {
+      const next = String(defaultValue ?? '')
+      if (isControlled || next === sentRef.current) return
+      sentRef.current = next
+      inputRef.current!.value = next
+      setHasValue(next.length > 0)
+    }, [isControlled, defaultValue])
+
+    const send = useCallback(
+      (value: string) => {
+        sentRef.current = value
+        onSearch?.(value)
+      },
+      [onSearch]
+    )
+    const triggerDebouncedSearch = useDebouncedCallback(onSearch && send, debounceMs)
 
     const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
       const newValue = e.target.value
@@ -122,25 +140,25 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
     }
 
     const handleClear = () => {
-      if (inputRef.current) {
-        // Directly update the input value
-        inputRef.current.value = ''
-        setHasValue(false)
+      const input = inputRef.current!
+      // Directly update the input value
+      input.value = ''
+      sentRef.current = ''
+      setHasValue(false)
 
-        // Trigger onChange with synthetic event
-        if (onChange) {
-          const syntheticEvent = {
-            target: inputRef.current,
-            currentTarget: inputRef.current,
-          } as React.ChangeEvent<HTMLInputElement>
-          onChange(syntheticEvent)
-        }
+      // Trigger onChange with synthetic event
+      if (onChange) {
+        const syntheticEvent = {
+          target: input,
+          currentTarget: input,
+        } as React.ChangeEvent<HTMLInputElement>
+        onChange(syntheticEvent)
       }
 
       onClear?.()
 
       // Focus input after clearing
-      inputRef.current?.focus()
+      input.focus()
     }
 
     const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -188,6 +206,8 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(
       showClearButton || loading ? 'pr-10' : 'pr-3',
       'border',
       'outline-none',
+      'focus-visible:ring-1',
+      'focus-visible:ring-ring',
       'transition-colors',
       'text-sm',
       disabled ? 'input-disabled' : '',

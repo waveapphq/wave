@@ -15,6 +15,7 @@ import {
   type Page,
 } from './playwright-fixtures'
 import { runTexts, waitForRunText } from './log-reader'
+import { clickRun } from './run-windows'
 import { pollRunStatus, selectEnvironment } from './workbench'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from './config'
 
@@ -36,7 +37,7 @@ export async function getNodeStatuses(page: Page): Promise<NodeStatus[]> {
 /** Select the shared environment, click Run, and wait for the run to leave idle. */
 export async function startRun(page: Page): Promise<Locator> {
   await selectEnvironment(page)
-  await page.locator('[data-testid="run-button"]').click()
+  await clickRun(page)
   const status = page.locator('[data-testid="workflow-status"]')
   await pollRunStatus(status, (value) => value !== 'idle', 10_000, 'the run leaves idle')
   await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 10_000 })

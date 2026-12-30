@@ -7,6 +7,8 @@ semantics (REQ-3.2.2.1).
 Error contract:
     - 404 body: ``^Workbench session '[^']+' not found$``
     - 409 body: ``^Cannot update breakpoints: session is '[^']+', not running$``
+    - 409 body of a run started outside the Workbench:
+      ``^This run was started outside the Workbench, so it cannot be paused$``
 """
 
 import re
@@ -17,6 +19,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from wavecore.api.exceptions import ConflictException, NotFoundException
+from wavecore.api.services.workbench import _common as _wb_common
 
 _NOT_FOUND_RE = re.compile(r"^Workbench session '[^']+' not found$")
 _CONFLICT_RE = re.compile(r"^Cannot update breakpoints: session is '[^']+', not running$")
@@ -192,3 +195,33 @@ class TestUpdateBreakpointsServiceAllowsRunningAndPaused:
             )
 
             assert response.status_code == 200
+
+
+class TestUpdateBreakpointsOfARunStartedOutsideTheWorkbench:
+    """A tracked run never waits for a person, so it takes no breakpoint (REQ-3.2.1.2)."""
+
+    @pytest.mark.parametrize("lineage", ["execution_id", "parent_execution_id"])
+    @pytest.mark.parametrize("live_status", ["running", "paused"])
+    def test_the_patch_is_refused_and_sets_none(self, lineage: str, live_status: str) -> None:
+        from wavecore.api.app import app
+
+        session_id = str(uuid.uuid4())
+        session = {
+            "session_id": session_id,
+            "status": live_status,
+            "breakpoints": set(),
+            lineage: str(uuid.uuid4()),
+        }
+        _wb_common._workbench_sessions[session_id] = session
+        try:
+            response = TestClient(app).patch(
+                f"/workbench/{session_id}/breakpoints", json={"breakpoints": ["node-a"]}
+            )
+        finally:
+            _wb_common._workbench_sessions.pop(session_id)
+
+        assert response.status_code == 409, response.text
+        assert response.json()["error"]["message"] == (
+            "This run was started outside the Workbench, so it cannot be paused"
+        )
+        assert session["breakpoints"] == set()

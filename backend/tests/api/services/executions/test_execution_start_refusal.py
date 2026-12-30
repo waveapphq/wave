@@ -135,9 +135,7 @@ class TestRefusedRestStart:
         response = _start(client, test_id)
 
         assert response.status_code == 409
-        assert response.json()["error"]["message"] == (
-            "Another run is in progress. Wait for it to end or stop it, then run again."
-        )
+        assert response.json()["error"]["message"] == "Another run is in progress."
         assert exec_storage._load_all_executions() == []
         assert _artifact_dirs() == []
         assert client.delete(f"/tests/{test_id}").status_code == 204

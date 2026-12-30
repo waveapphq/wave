@@ -43,6 +43,22 @@ async function expectNothingStarted(page: Page): Promise<void> {
   await expect(page.getByTestId('workflow-status')).toHaveAttribute('data-status', 'idle')
 }
 
+/** The row is not cut at the top or bottom of the list, and its left end shows; a row is as wide as the longest name. */
+async function expectRowInView(win: Locator, name: string, message: string): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const row = await environmentRow(win, name).boundingBox()
+        const list = await win.getByTestId('environments-scroll-area').boundingBox()
+        if (!row || !list) return false
+        const wholeHeight = row.y >= list.y - 1 && row.y + row.height <= list.y + list.height + 1
+        return wholeHeight && row.x >= list.x - 1 && row.x < list.x + list.width
+      },
+      { message },
+    )
+    .toBe(true)
+}
+
 test.beforeAll(async ({ request }) => {
   await ensureEnvironment(request)
   alpha = uniqueName(`${PREFIX} alpha`)
@@ -161,7 +177,7 @@ test.describe('V-ENV-WINDOW: the Environment window of the Workbench', () => {
       await expect(search).toHaveValue('')
       await expect(search).toBeFocused()
       expect(await readEnvironmentList(win), 'the list is as it was').toEqual(before)
-      await expect(environmentRow(win, gamma), 'the filled row is in view').toBeInViewport({ ratio: 1 })
+      await expectRowInView(win, gamma, 'the filled row is in view')
     })
 
     await test.step('one match: Enter picks it', async () => {

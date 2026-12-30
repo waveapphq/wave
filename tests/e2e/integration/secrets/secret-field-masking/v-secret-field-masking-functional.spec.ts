@@ -29,8 +29,9 @@
  */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { getLogTexts, setConsoleMinimumLevel } from '../../../helpers/log-reader'
 import { importValidateAndNavigate } from '../../../helpers/fixture-import'
+import { setLogLevel } from '../../../helpers/runtime-options'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { BACKEND_URL } from '../../../helpers/config'
 import fs from 'fs'
@@ -57,6 +58,9 @@ test.describe('V-SECRET-FIELD-MASKING-FUNCTIONAL', () => {
     await importValidateAndNavigate(page, loadFixture(), { injectHttp: true })
 
     await selectEnvironment(page)
+    // The Inputs and Outputs echoes are DEBUG lines; the console itself is read at INFO.
+    await setLogLevel(page, 'DEBUG')
+    await setConsoleMinimumLevel(page, 'INFO')
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 10_000 })

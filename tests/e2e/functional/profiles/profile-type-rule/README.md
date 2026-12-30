@@ -20,3 +20,5 @@
 - Declared parameters: the dialog with its exact text; Cancel keeps the row and the type; Convert to Custom stores custom, values kept, declared secrets masked and never in plain text in the store
 - In use: the lock note with the usage count, saved rows locked, + Add enabled, the added row stored
 - SSH port: `port must be between 1 and 65535` under the field for 70000 and 0, the save held; 1 and 65535 taken
+
+`v-profile-own-secret-functional.spec.ts` proves that a parameter a person adds to an ssh, database, http, kubernetes or opensearch profile and marks secret stays secret. Per type it adds one on Create and one on Edit through the form, beside a parameter not marked secret, and saves once more with the value untouched. After every save the answer masks each secret, no store file holds its value, and the plain parameter stays readable; the form opened again shows Secret ticked. A Test that binds the profile then gets the real values, and its console line shows the mask.

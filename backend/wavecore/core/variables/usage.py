@@ -8,6 +8,7 @@ from typing import Any
 
 from wavecore.controls.assertion_evaluator import UNARY_OPERATORS
 from wavecore.core.expressions.template import extract_template_names, template_expressions
+from wavecore.core.nested_walk import Below, walk_in_order
 from wavecore.core.variables.computed import extract_expression_names
 from wavecore.models.plugins import get_param_attr
 
@@ -130,12 +131,18 @@ def condition_lists(values: Mapping[str, Any]) -> Iterator[tuple[Any, tuple[str,
 
 
 def _list_items(items: Any, place: tuple[str, ...], in_filter: bool) -> Iterator[ConditionItem]:
+    return walk_in_order(_items_step, items, place, in_filter)
+
+
+def _items_step(
+    items: Any, place: tuple[str, ...], in_filter: bool
+) -> Iterator[ConditionItem | Below]:
     for index, item in enumerate(items if isinstance(items, list) else []):
         row = _mapping(item)
         at = (*place, str(index))
         yield row, at, in_filter
         if row.get("type") == "group":
-            yield from _list_items(row.get("items"), (*at, "items"), in_filter)
+            yield Below((row.get("items"), (*at, "items"), in_filter))
 
 
 def iter_condition_items(values: Mapping[str, Any]) -> Iterator[ConditionItem]:

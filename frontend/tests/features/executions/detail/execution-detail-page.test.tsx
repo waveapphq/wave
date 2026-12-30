@@ -182,7 +182,7 @@ describe('ExecutionDetailPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Nightly Regression')).toBeInTheDocument()
     })
-    expect(screen.getByTestId('detail-back-btn')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/executions')
   })
 
   it('renders EXECUTION INFO fields (status, counts, started, triggered, environment)', async () => {
@@ -228,7 +228,7 @@ describe('ExecutionDetailPage', () => {
     renderAt()
     await screen.findByText('Nightly Regression')
     expect(screen.getByRole('button', { name: /^Stop$/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /view running/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /view running/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /export/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /re-run/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /delete/i })).toBeNull()
@@ -249,7 +249,7 @@ describe('ExecutionDetailPage', () => {
     expect(screen.getByRole('button', { name: /export/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Stop$/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /view running/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /view running/i })).toBeNull()
   })
 
   it('treats "skipped" as terminal (regression-halt parent status)', async () => {
@@ -269,7 +269,7 @@ describe('ExecutionDetailPage', () => {
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument()
     // Running-only controls are gone (no Stop, no View Running).
     expect(screen.queryByRole('button', { name: /^Stop$/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /view running/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /view running/i })).toBeNull()
     // Polling stays off for terminal runs - the page must not keep refetching.
     const callsAtStart = vi.mocked(fetchExecution).mock.calls.length
     await new Promise((resolve) => setTimeout(resolve, 2000))
@@ -519,6 +519,40 @@ describe('ExecutionDetailPage', () => {
     expect(notice).toHaveTextContent('transient')
     expect(notice).toHaveTextContent('(showing the last known state)')
     expect(screen.getByText('Nightly Regression')).toBeInTheDocument()
+  })
+
+  it('keeps the last execution on screen when a poll answers with no success', async () => {
+    vi.mocked(fetchExecution).mockResolvedValueOnce({
+      success: true,
+      data: buildExecution({ status: 'running' }) as never,
+    })
+    renderAt()
+    await screen.findByText('Nightly Regression')
+    vi.mocked(fetchExecution).mockResolvedValue({ success: false, data: null } as never)
+    const callsAtStart = vi.mocked(fetchExecution).mock.calls.length
+
+    // The second new poll starts after the page took the first one's answer
+    await waitFor(() => {
+      expect(vi.mocked(fetchExecution).mock.calls.length).toBeGreaterThan(callsAtStart + 1)
+    })
+
+    expect(screen.getByTestId('execution-detail-page')).toHaveTextContent('Nightly Regression')
+    expect(screen.queryByTestId('execution-detail-refresh-error')).not.toBeInTheDocument()
+  })
+
+  it('Back goes to the Executions list', async () => {
+    const { userEvent } = await import('@testing-library/user-event')
+    const user = userEvent.setup()
+    vi.mocked(fetchExecution).mockResolvedValue({
+      success: true,
+      data: buildExecution({ status: 'passed' }) as never,
+    })
+    renderAt()
+    await screen.findByText('Nightly Regression')
+
+    await user.click(screen.getByRole('link', { name: 'Back' }))
+
+    expect(await screen.findByTestId('executions-list')).toBeInTheDocument()
   })
 
   it('reports a generic reason when a poll tick rejects with a non-Error', async () => {

@@ -79,6 +79,7 @@ vi.mock('@/features/workbench/common/canvas/workflow-canvas/canvas-constants', a
   }
 })
 
+import { computeFreshNodeWidth } from '@/features/workbench/common/canvas/workflow-node/node-width'
 import { useCanvasDrop } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-drop'
 import { START_NODE_ID, START_NODE_POSITION } from '@/features/workbench/common/canvas/workflow-canvas/canvas-constants'
 
@@ -1365,5 +1366,21 @@ describe('useCanvasDrop', () => {
       expect(result.current.proximitySourceId).toBeNull()
       expect(result.current.proximityTargetPos).toBeNull()
     })
+  })
+})
+
+describe('useCanvasDrop - a Block from the palette', () => {
+  it('lands with its center at the pointer', () => {
+    vi.clearAllMocks()
+    mockStoreState.nodes = []
+    mockStoreState.edges = []
+    mockScreenToFlowPosition.mockImplementation((p: { x: number; y: number }) => ({ x: p.x * 2, y: p.y * 2 }))
+    const { result } = renderHook(() => useCanvasDrop({ isExecuting: false }))
+    act(() => result.current.handleDrop(createReactDragEvent()))
+    const node = mockAddNode.mock.calls[0][0]
+    expect(node.data.label).toBe('Shell Script')
+    expect(node.position.x + (node.width ?? computeFreshNodeWidth(node)) / 2).toBe(1000)
+    expect(node.position.y).toBeLessThan(600)
+    expect(node.position.y).toBeGreaterThan(500)
   })
 })

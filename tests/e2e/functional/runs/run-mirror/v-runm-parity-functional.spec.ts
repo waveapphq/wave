@@ -19,7 +19,7 @@
 import type { BrowserContext } from '@playwright/test'
 import { test, expect, type Page, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, FRONTEND_URL, E2E_ENV_NAME } from '../../../helpers/config'
-import { getLogEntries } from '../../../helpers/log-reader'
+import { getLogEntries, showSelect } from '../../../helpers/log-reader'
 import { SEL, resetOwnership, waitUntilHeld } from '../../../helpers/ownership'
 import { stubSessionRecovery, waitForCanvasLoad } from '../../../helpers/canvas'
 import {
@@ -101,14 +101,10 @@ async function generateJsonReport(
   return (await artifact.json()) as Record<string, any>
 }
 
-/** Show every entry on the watcher console: DEBUG floor (system logs default on). */
+/** The watcher console shows every line written: Show stands at INFO, the level tracked runs write from. */
 async function showAllLevels(page: Page): Promise<void> {
   await ensureConsoleExpanded(page)
-  await page
-    .locator('[data-testid="console-panel-header"] button[aria-label="Minimum log level"]')
-    .first()
-    .click()
-  await page.locator('[role="option"]', { hasText: 'DEBUG' }).first().click()
+  await expect(showSelect(page)).toHaveText('INFO')
 }
 
 test.describe('V-RUNM-PARITY-FUNCTIONAL: watched and unwatched runs leave the same record', () => {
@@ -185,6 +181,10 @@ test.describe('V-RUNM-PARITY-FUNCTIONAL: watched and unwatched runs leave the sa
       expect(watchedHistory.variables).toEqual(unwatchedHistory.variables)
       expect(comparableLogs(watchedHistory.logs)).toEqual(comparableLogs(unwatchedHistory.logs))
       expect(watchedHistory.environment_name).toBe(unwatchedHistory.environment_name)
+    })
+
+    await test.step('no DEBUG line was written, since the Run Log Level is INFO', () => {
+      expect(watchedHistory.logs.filter((entry) => (entry.level ?? '').toUpperCase() === 'DEBUG')).toEqual([])
     })
 
     await test.step('exported report log rows match one-for-one', async () => {

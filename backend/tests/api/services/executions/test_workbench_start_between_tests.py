@@ -19,7 +19,7 @@ from wavecore.api.services.tests import service as test_service
 from wavecore.api.services.workbench import _common as wb_common
 from wavecore.api.services.workbench import service as workbench_service
 
-ANOTHER_RUN = "Another run is in progress. Wait for it to end or stop it, then run again."
+ANOTHER_RUN = "Another run is in progress."
 WAIT_SECONDS = 10
 
 
@@ -78,6 +78,7 @@ DEBUG = {"pause_on_first_block": False, "pause_on_errors": True}
 # What each way to start a run from the Workbench adds to the plain Run request.
 TEST_STARTS: dict[str, dict[str, Any]] = {
     "run": {},
+    "run-with-runtime-options": {"debug_options": DEBUG, "log_level": "DEBUG"},
     "debug": {"breakpoints": [], "debug_options": DEBUG},
     "run-current": {"single_node_id": "say"},
     "run-from-here": {"start_node_id": "say"},

@@ -203,11 +203,11 @@ function useResultSelection(
   source: object | undefined,
   rows: HostKeyPreviewRow[],
 ): [RowSelectionState, (next: RowSelectionState) => void] {
-  const [changed, setChanged] = useState<{ source: object; selected: RowSelectionState } | null>(null)
+  const [changed, setChanged] = useState<{ source: object | undefined; selected: RowSelectionState } | null>(null)
   const initial = useMemo(() => defaultSelection(rows), [rows])
   const selected = source !== undefined && changed?.source === source ? changed.selected : initial
   const onChange = (next: RowSelectionState) => {
-    if (source !== undefined) setChanged({ source, selected: next })
+    setChanged({ source, selected: next })
   }
   return [selected, onChange]
 }
@@ -515,7 +515,7 @@ function AddHostsSession({ open, onOpenChange, stagedHosts, onAdd }: Readonly<Ad
             onDetect={detect.run}
           />
         ) : (
-          <div className="relative h-44 overflow-hidden rounded-md border">
+          <div className="relative h-44 overflow-hidden rounded-md border has-[.cm-focused]:ring-1 has-[.cm-focused]:ring-ring">
             <FillCodeMirror
               value={paste.text}
               onChange={paste.setText}

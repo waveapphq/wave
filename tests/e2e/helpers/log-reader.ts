@@ -1,8 +1,9 @@
 /** Run log readers: the run feed a page's runs send over the WebSocket, and the on-screen console scrolled top to bottom. */
 
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import type { ApiRun } from './api-run'
 import { BACKEND_PORT } from './config'
+import { setLogLevel } from './runtime-options'
 
 export interface LogEntry {
   level: string
@@ -16,14 +17,7 @@ export interface LogRow extends LogEntry {
   timestamp: string
 }
 
-/** Resolve once the browser has painted the next frame, so the virtualizer shows the rows of the new scroll position. */
-async function nextPaint(page: Page): Promise<void> {
-  await page.evaluate(
-    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
-  )
-}
-
-async function ensureConsoleOpen(page: Page): Promise<void> {
+export async function ensureConsoleOpen(page: Page): Promise<void> {
   const panel = page.locator('[data-testid="console-panel"]').first()
   await expect(panel).toBeVisible()
   const state = await panel.getAttribute('data-state')
@@ -46,95 +40,107 @@ export async function getLogEntries(page: Page): Promise<LogEntry[]> {
   return rows.map(({ level, source, message }) => ({ level, source, message }))
 }
 
-/**
- * Same traversal as getLogEntries, keeping each row's rendered timestamp.
- * Specs asserting on console ORDER read this: the timestamp is what the user
- * sees, so an ordering regression has to show up here.
- */
-export async function getLogRows(page: Page): Promise<LogRow[]> {
+interface HarvestedRow extends LogRow {
+  index: number
+  copyText: string
+}
+
+const HARVEST_LIMIT_MS = 60_000
+
+/** Read every row the console lists, first to last: older lines load first, and the scroll steps back wherever rows would be skipped. */
+export async function harvestRows(page: Page): Promise<HarvestedRow[]> {
   await ensureConsoleOpen(page)
   const container = page.locator('[role="log"]').first()
   await expect(container).toBeAttached()
-
-  await container.evaluate((el) => {
-    ;(el as HTMLElement).scrollTop = 0
-  })
-  await nextPaint(page)
-
-  interface IndexedEntry extends LogRow {
-    _id: string
-    _order: number
-  }
-  // The console virtualizes: rows live inside one translated container, so a
-  // row's offsetTop restarts per scroll window. `data-index` on the row
-  // wrapper is the authoritative position in the full list.
-  const collected = new Map<string, IndexedEntry>()
-
-  // Read currently-visible rows. Filtering by the nested message testid
-  // excludes the `log-entry-message` / `log-entry-source` spans that share
-  // the log-entry- prefix.
-  const rows = page.locator('[data-testid^="log-entry-"]').filter({
-    has: page.locator('[data-testid="log-entry-message"]'),
-  })
-  const readVisible = async () => {
-    const visible = await rows.evaluateAll((els) =>
-      els.map((el) => {
-        const indexAttr = el.closest('[data-index]')?.getAttribute('data-index')
-        return {
-          _id: el.getAttribute('data-testid') ?? '',
-          timestamp: (el.querySelector('.log-timestamp')?.textContent ?? '').trim(),
-          level: (el.querySelector('.level-badge')?.textContent ?? '').trim(),
-          source: (el.querySelector('[data-testid="log-entry-source"]')?.textContent ?? '').trim(),
-          message: (el.querySelector('[data-testid="log-entry-message"]')?.textContent ?? '').trim(),
-          // Virtualizer index when present, else the DOM offset.
-          _top: indexAttr !== null && indexAttr !== undefined
-            ? Number(indexAttr)
-            : (el as HTMLElement).offsetTop,
-        }
-      }),
-    )
-    for (const v of visible) {
-      if (!collected.has(v._id)) {
-        collected.set(v._id, {
-          _id: v._id,
-          _order: v._top,
-          timestamp: v.timestamp,
-          level: v.level,
-          source: v.source,
-          message: v.message,
+  const result = await container.evaluate(async (el, limitMs) => {
+    interface Row {
+      index: number
+      timestamp: string
+      level: string
+      source: string
+      message: string
+      copyText: string
+    }
+    const deadline = performance.now() + limitMs
+    const paint = () =>
+      new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    const text = (row: Element, selector: string) => (row.querySelector(selector)?.textContent ?? '').trim()
+    const read = () => {
+      const rows: Row[] = []
+      let size = 0
+      for (const row of Array.from(el.querySelectorAll('[data-testid^="log-entry-"][data-copy-text]'))) {
+        const index = Number(row.closest('[data-index]')?.getAttribute('data-index'))
+        size = Number(row.getAttribute('aria-setsize'))
+        rows.push({
+          index,
+          timestamp: text(row, '.log-timestamp'),
+          level: text(row, '.level-badge'),
+          source: text(row, '[data-testid="log-entry-source"]'),
+          message: text(row, '[data-testid="log-entry-message"]'),
+          copyText: row.getAttribute('data-copy-text') ?? '',
         })
       }
+      return { rows, size }
     }
-  }
+    const loading = () => el.closest('[data-testid="console-panel"]')?.querySelector('[data-testid="loading-indicator"]')
 
-  for (let i = 0; i < 400; i++) {
-    await readVisible()
-
-    // NOTE: no "stable size" early break - a single tall multiline entry
-    // (e.g. a DEBUG trace or a logged error map with a stack trace) can span
-    // several scroll steps without surfacing new rows, and breaking there
-    // silently drops everything below it. Only terminal: cannot scroll further.
-
-    // Scroll down by ~80% of the viewport for overlap, stop if we cannot.
-    const progressed = await container.evaluate((el) => {
-      const ht = el as HTMLElement
-      const before = ht.scrollTop
-      const next = before + Math.max(1, Math.floor(ht.clientHeight * 0.8))
-      ht.scrollTop = next
-      return ht.scrollTop > before
-    })
-    if (!progressed) {
-      await nextPaint(page)
-      await readVisible()
-      break
+    // The first line is reached once the top holds still and nothing older is loading.
+    const toStart = async () => {
+      let still = 0
+      let last = -1
+      while (still < 3 && performance.now() < deadline) {
+        el.scrollTop = 0
+        await paint()
+        const { rows, size } = read()
+        still = !loading() && size === last && (size === 0 || rows[0]?.index === 0) ? still + 1 : 0
+        last = size
+      }
     }
 
-    await nextPaint(page)
-  }
+    let kept = new Map<number, Row>()
+    let size = 0
+    while (performance.now() < deadline) {
+      await toStart()
+      kept = new Map()
+      let next = 0
+      let stuck = 0
+      while (performance.now() < deadline) {
+        const seen = read()
+        size = seen.size
+        if (size === 0) break
+        const first = seen.rows[0].index
+        if (first > next && stuck < 20) {
+          // Rows between the two windows were skipped.
+          stuck += 1
+          el.scrollTop = Math.max(0, el.scrollTop - Math.max(1, Math.floor(el.clientHeight * 0.4)))
+          await paint()
+          continue
+        }
+        stuck = 0
+        for (const row of seen.rows) kept.set(row.index, row)
+        while (kept.has(next)) next += 1
+        const before = el.scrollTop
+        el.scrollTop = before + Math.max(1, Math.floor(el.clientHeight * 0.8))
+        const progressed = el.scrollTop > before
+        await paint()
+        if (!progressed) {
+          for (const row of read().rows) kept.set(row.index, row)
+          break
+        }
+      }
+      size = read().size
+      // Lines that arrived while reading start the read over.
+      if (kept.size >= size) break
+    }
+    return { rows: [...kept.values()].sort((a, b) => a.index - b.index), size }
+  }, HARVEST_LIMIT_MS)
+  expect(result.rows.length, 'the reader holds every row the console lists').toBe(result.size)
+  return result.rows
+}
 
-  return Array.from(collected.values())
-    .sort((a, b) => a._order - b._order)
-    .map(({ timestamp, level, source, message }) => ({ timestamp, level, source, message }))
+/** The rows of getLogEntries with their timestamps as shown, for specs that check the console's order. */
+export async function getLogRows(page: Page): Promise<LogRow[]> {
+  return (await harvestRows(page)).map(({ timestamp, level, source, message }) => ({ timestamp, level, source, message }))
 }
 
 /**
@@ -145,54 +151,9 @@ export async function getLogTexts(page: Page): Promise<string[]> {
   return entries.map((e) => e.message)
 }
 
-/**
- * Collect every entry's data-copy-text (the full copyable message, newlines
- * preserved) by scrolling the virtualized console top-to-bottom. Multiline
- * combined entries (e.g. the HTTP DEBUG trace) keep their line breaks here,
- * while textContent flattens them.
- */
+/** Every entry's data-copy-text: the full copyable message, newlines kept, where textContent flattens them. */
 export async function getLogCopyTexts(page: Page): Promise<string[]> {
-  await ensureConsoleOpen(page)
-  const container = page.locator('[role="log"]').first()
-  await expect(container).toBeAttached()
-  await container.evaluate((el) => {
-    ;(el as HTMLElement).scrollTop = 0
-  })
-  await nextPaint(page)
-
-  const collected = new Map<string, { text: string; top: number }>()
-  for (let i = 0; i < 400; i++) {
-    const rows = page.locator('[data-testid^="log-entry-"]').filter({
-      has: page.locator('[data-testid="log-entry-message"]'),
-    })
-    const visible = await rows.evaluateAll((els) =>
-      els.map((el) => {
-        const indexAttr = el.closest('[data-index]')?.getAttribute('data-index')
-        return {
-          id: el.getAttribute('data-testid') ?? '',
-          text: el.getAttribute('data-copy-text') ?? '',
-          // Virtualizer index when present: offsetTop restarts per scroll window.
-          top: indexAttr !== null && indexAttr !== undefined
-            ? Number(indexAttr)
-            : (el as HTMLElement).offsetTop,
-        }
-      }),
-    )
-    for (const v of visible) {
-      if (!collected.has(v.id)) collected.set(v.id, { text: v.text, top: v.top })
-    }
-    const progressed = await container.evaluate((el) => {
-      const ht = el as HTMLElement
-      const before = ht.scrollTop
-      ht.scrollTop = before + Math.max(1, Math.floor(ht.clientHeight * 0.8))
-      return ht.scrollTop > before
-    })
-    if (!progressed) break
-    await nextPaint(page)
-  }
-  return Array.from(collected.values())
-    .sort((a, b) => a.top - b.top)
-    .map((e) => e.text)
+  return (await harvestRows(page)).map((row) => row.copyText)
 }
 
 /**
@@ -233,11 +194,20 @@ export async function clearConsoleLogs(page: Page): Promise<void> {
   await clearBtn.click()
 }
 
-/** Open the console and set its minimum level, e.g. DEBUG to show the masked `Inputs:` echo. */
+/** The console header's level filter. */
+export const showSelect = (page: Page): Locator =>
+  page.getByTestId('console-panel-header').getByRole('combobox', { name: 'Show', exact: true })
+
+/** Make the console show `level` and higher; call it before the run. DEBUG also sets the canvas's Log Level, since a level no run writes is not in the Show list. */
 export async function setConsoleMinimumLevel(page: Page, level: string): Promise<void> {
   await ensureConsoleOpen(page)
-  await page.locator('button[aria-label="Minimum log level"]').click()
-  await page.getByRole('option', { name: level, exact: true }).click()
+  if (level === 'DEBUG') await setLogLevel(page, level)
+  const show = showSelect(page)
+  if (((await show.textContent()) ?? '').trim() !== level) {
+    await show.click()
+    await page.getByRole('option', { name: level, exact: true }).click()
+  }
+  await expect(show).toHaveText(level)
 }
 
 /**
@@ -324,6 +294,19 @@ interface PageRuns {
   level: string
 }
 
+interface ResetChoices {
+  console_logs?: boolean
+}
+
+interface RunBody {
+  session_id?: string
+  reset?: ResetChoices
+}
+
+function forgetRuns(state: PageRuns): void {
+  for (const run of state.runs) state.cut.set(run, Number.POSITIVE_INFINITY)
+}
+
 const pageRuns = new WeakMap<Page, PageRuns>()
 
 /** Subscribe to a session's workbench and log topics and resolve once both are subscribed. */
@@ -381,21 +364,25 @@ export async function recordRuns(page: Page): Promise<void> {
   const state: PageRuns = { runs: [], cut: new Map(), level: 'INFO' }
   pageRuns.set(page, state)
   await page.route(RUN_START, async (route) => {
-    const body = route.request().postDataJSON() as { session_id?: string } | null
+    const body = route.request().postDataJSON() as RunBody | null
+    if (body?.reset?.console_logs) forgetRuns(state)
     if (body?.session_id) state.runs.push(await openRunFeed(body.session_id))
-    await route.fallback()
+    // DEBUG lines exist only for a run that asks for them.
+    if (body && state.level === 'DEBUG') await route.fallback({ postData: { ...body, log_level: 'DEBUG' } })
+    else await route.fallback()
   })
-  // Reset clears the console and drops its runs, so the feed forgets them too.
+  // A reset that clears the console drops its runs, so the feed forgets them too.
   page.on('request', (request) => {
     if (request.method() !== 'DELETE' || !RESET_SESSION.test(request.url())) return
-    for (const run of state.runs) state.cut.set(run, Number.POSITIVE_INFINITY)
+    const choices = request.postDataJSON() as ResetChoices | null
+    if (choices?.console_logs !== false) forgetRuns(state)
   })
   page.once('close', () => {
     for (const run of state.runs) run.socket.close()
   })
 }
 
-/** The minimum level the run feed reads at, as the console's Minimum log level sets it. */
+/** The lowest level the run feed reads; DEBUG also makes the runs started after this call write their DEBUG lines. */
 export async function setRunLogLevel(page: Page, level: string): Promise<void> {
   const state = pageRuns.get(page)
   if (!state) throw new Error('recordRuns(page) must run before setRunLogLevel')

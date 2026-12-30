@@ -7,6 +7,8 @@ mid-session is pushed to the running engine without re-starting the run.
 Error contract:
     - 404 body: ``^Workbench session '[^']+' not found$``
     - 409 body: ``^Cannot update debug options: session is '[^']+', not running$``
+    - 409 body of a run started outside the Workbench:
+      ``^This run was started outside the Workbench, so it cannot be paused$``
 """
 
 import asyncio
@@ -225,6 +227,28 @@ class TestUpdateDebugOptionsService:
             "pause_on_first_block": True,
             "pause_on_errors": True,
         }
+
+    @pytest.mark.parametrize("lineage", ["execution_id", "parent_execution_id"])
+    @pytest.mark.parametrize("live_status", ["running", "paused"])
+    def test_a_run_started_outside_the_workbench_is_refused(
+        self, lineage: str, live_status: str
+    ) -> None:
+        from wavecore.api.app import app
+
+        sid = str(uuid.uuid4())
+        session = _make_session(sid, status=live_status)
+        session[lineage] = str(uuid.uuid4())
+        _wb_common._workbench_sessions[sid] = session
+
+        response = TestClient(app).patch(
+            f"/workbench/{sid}/debug-options", json={"pause_on_errors": True}
+        )
+
+        assert response.status_code == 409, response.text
+        assert response.json()["error"]["message"] == (
+            "This run was started outside the Workbench, so it cannot be paused"
+        )
+        assert session["debug_options"]["pause_on_errors"] is False
 
     def test_no_op_when_neither_flag_provided(self) -> None:
         """Calling with both args None preserves existing options."""

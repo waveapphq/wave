@@ -66,7 +66,6 @@ export interface SuitesPageProps {
   selectedIds: string[]
   // Actions
   onNewSuite: () => void
-  onEditSuite: (suiteId: string) => void
   onDeleteSuite: (suiteId: string) => void
   onDuplicateSuite: (suiteId: string) => void
   onRunSuite: (suiteId: string) => void
@@ -111,7 +110,6 @@ export function SuitesPage({
   onRowSelectionChange,
   selectedIds,
   onNewSuite,
-  onEditSuite,
   onDeleteSuite,
   onDuplicateSuite,
   onRunSuite,
@@ -138,14 +136,12 @@ export function SuitesPage({
   const columns: ColumnDef<SuiteListItem, unknown>[] = useMemo(
     () =>
       getSuitesColumns({
-        onRowClick: onEditSuite,
         onRunSuite,
-        onEditSuite,
         onDeleteSuite,
         onDuplicateSuite,
         onExportSuite,
       }),
-    [onEditSuite, onRunSuite, onDeleteSuite, onDuplicateSuite, onExportSuite],
+    [onRunSuite, onDeleteSuite, onDuplicateSuite, onExportSuite],
   )
 
   // Check if any filters are active

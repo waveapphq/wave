@@ -5,6 +5,7 @@ import math
 from decimal import Decimal
 from typing import Any
 
+from wavecore.core.nested_walk import json_text
 from wavecore.core.number_rule import (
     MAX_FLOAT_SIG_DIGITS,
     MAX_INTEGER_DIGITS,
@@ -135,14 +136,10 @@ def _key_text(key: Any) -> str:
 def _json_text(value: Any) -> str:
     """A YAML structure as JSON text, every number in its exact digits (REQ-3.1.3.14); a key
     JSON cannot write and a value JSON has no form for (a YAML date) as its text."""
-    if isinstance(value, dict):
-        members = (
-            f"{json.dumps(_key_text(key), ensure_ascii=False)}: {_json_text(item)}"
-            for key, item in value.items()
-        )
-        return "{" + ", ".join(members) + "}"
-    if isinstance(value, list):
-        return "[" + ", ".join(_json_text(item) for item in value) + "]"
+    return json_text(value, _leaf_text, key_text=_key_text, space=" ")
+
+
+def _leaf_text(value: Any) -> str:
     if isinstance(value, Decimal):
         return decimal_to_str(value)
     if value is None or isinstance(value, str | int | float):

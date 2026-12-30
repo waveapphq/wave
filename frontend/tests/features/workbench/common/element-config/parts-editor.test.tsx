@@ -206,18 +206,18 @@ describe('rows render per part', () => {
     }
   })
 
-  it('keeps the indigo focus ring on the name, value and source boxes, flagged ones too', () => {
+  it('keeps the one gray focus ring on the name, value and source boxes, flagged ones too', () => {
     renderSheet([PLAIN_PART, FILE_PART])
     const boxes = ['part-name-0', 'part-value-0', 'part-name-1', 'part-source-1']
     for (const testId of boxes) {
-      expect(screen.getByTestId(testId)).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-indigo-500')
+      expect(screen.getByTestId(testId)).toHaveClass('focus-visible:ring-1', 'focus-visible:ring-ring')
     }
     fireEvent.change(screen.getByTestId('part-name-0'), { target: { value: '' } })
     fireEvent.change(screen.getByTestId('part-source-1'), { target: { value: '' } })
     expect(screen.getByTestId('part-name-0')).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByTestId('part-source-1')).toHaveAttribute('aria-invalid', 'true')
     for (const testId of boxes) {
-      expect(screen.getByTestId(testId)).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-indigo-500')
+      expect(screen.getByTestId(testId)).toHaveClass('focus-visible:ring-1', 'focus-visible:ring-ring')
     }
   })
 })

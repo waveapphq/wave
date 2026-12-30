@@ -18,6 +18,7 @@ from wavecore.api.services.workbench.block_source import node_source
 from wavecore.core.logging.log_safe import log_safe
 from wavecore.core.secrets import masking_settings
 from wavecore.core.table import Table
+from wavecore.plugins._pattern_process import holding_patterns
 
 logger = logging.getLogger(__name__)
 
@@ -174,7 +175,7 @@ def current_instance_path() -> tuple[str, ...]:
 def get_session_snapshot(session_id: str) -> dict[str, Any] | None:
     """Return the end-of-run snapshot the Historical Test Canvas needs.
 
-    Captures the session's live ``block_states``, ``lanes_taken`` and
+    Captures the session's live ``block_states``, ``block_runs``, ``lanes_taken`` and
     ``variables`` maps (kept up-to-date by the engine), plus its ``test_id``.
     Returns ``None`` when the session is unknown so callers can fall back to
     their default behavior. Used at terminal time by the executions
@@ -186,12 +187,15 @@ def get_session_snapshot(session_id: str) -> dict[str, Any] | None:
         return None
     block_states = session.get("block_states") or {}
     variables = session.get("variables") or {}
-    return {
+    snapshot = {
         "test_id": session.get("test_id"),
         "block_states": dict(block_states),
         "lanes_taken": copy_lanes(session),
         "variables": dict(variables),
     }
+    if session.get("block_runs"):
+        snapshot["block_runs"] = dict(session["block_runs"])
+    return snapshot
 
 
 def copy_lanes(session: Mapping[str, Any]) -> dict[str, list[str]]:
@@ -391,7 +395,7 @@ def _add_execution_log(
 ) -> None:
     """Add a log entry during workbench execution.
 
-    Logs to BOTH:
+    A line below the level the run writes goes nowhere; any other goes to BOTH:
     1. WebSocket stream (console panel) - for that specific execution
     2. Backend terminal - for complete system visibility
 
@@ -403,7 +407,7 @@ def _add_execution_log(
     from wavecore.api.services import log_streaming_service
     from wavecore.core.logging.formatter import format_source
 
-    log_streaming_service.add_log(
+    written = log_streaming_service.add_log(
         session_id=session_id,
         level=level,
         message=message,
@@ -412,6 +416,8 @@ def _add_execution_log(
         variant=variant,
         unmask=unmask,
     )
+    if written is None:
+        return
 
     terminal_msg = log_streaming_service.scrub_message(
         session_id, message, source, unmask=unmask, block_id=block_id
@@ -525,7 +531,9 @@ def entry_adjacency(
 def _clear_sessions_sync() -> None:
     """Clear all workbench sessions synchronously."""
     from wavecore.api.services import artifact_service
+    from wavecore.api.services.workbench import open_canvas
 
+    open_canvas.close_all()
     for task in _active_tasks.values():
         if task is not None and not task.done():
             task.cancel()
@@ -540,13 +548,16 @@ def _clear_sessions_sync() -> None:
 
 
 async def _clear_sessions() -> None:
-    """Clear all workbench sessions and cancel running tasks."""
+    """Clear all workbench sessions and what the open canvas owns, and cancel running tasks."""
+    from wavecore.api.services.workbench import open_canvas
+
     for _session_id, task in _active_tasks.items():
         if task is not None and not task.done():
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
 
+    open_canvas.close_all()
     _workbench_sessions.clear()
     _active_tasks.clear()
     _user_active_session.clear()
@@ -924,7 +935,8 @@ class DebugBlock:
         watch = _FailureWatch(_failure_watch.get())
         token = _failure_watch.set(watch)
         try:
-            attempt.status = await self.run(attempt)
+            with holding_patterns():
+                attempt.status = await self.run(attempt)
         except Exception as exc:
             attempt.error = exc
         finally:

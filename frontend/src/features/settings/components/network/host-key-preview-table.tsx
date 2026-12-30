@@ -114,7 +114,6 @@ export function HostKeyPreviewTable({
       columns={showHost ? PASTE_COLUMNS : DETECT_COLUMNS}
       data={rows}
       enableSorting={false}
-      defaultPageSize={0}
       entityName="keys"
       enableSelection
       canSelectRow={canSelectRow}

@@ -337,6 +337,19 @@ describe("performQuickAddInsert - anchor mode", () => {
     expect(getStore().edges).toHaveLength(1)
   })
 
+  it('places without linking when the Start on the canvas is already linked', () => {
+    seed(
+      [makeNode(START_NODE_ID, START_NODE_POSITION, { label: 'Start', elementType: 'start' }), makeNode('a', { x: 0, y: 200 })],
+      [{ id: 'edge-start-a', source: START_NODE_ID, target: 'a' }],
+    )
+    getStore().selectNode(START_NODE_ID)
+
+    const newId = performQuickAddInsert(PLUGIN_ITEM, 'anchor', makeDeps())
+
+    expect(getStore().nodes.map((n) => n.id)).toContain(newId)
+    expect(getStore().edges.map((e) => e.id)).toEqual(['edge-start-a'])
+  })
+
   it('links from the first FREE handle of a multi-egress anchor', () => {
     seed(
       [

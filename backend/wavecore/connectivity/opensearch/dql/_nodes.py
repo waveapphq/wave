@@ -99,22 +99,24 @@ def full_name(path: str, name: str) -> str:
 
 def leaves(node: Node, path: str = "") -> Iterator[tuple[str, Literal | Wildcard, str]]:
     """Each literal in text order with its slot (`field`, `free` or `value`) and nested path."""
-    if isinstance(node, And | Or):
-        for child in node.children:
-            yield from leaves(child, path)
-    elif isinstance(node, Not):
-        yield from leaves(node.child, path)
-    elif isinstance(node, Nested):
-        yield "field", node.path, path
-        yield from leaves(node.child, full_name(path, node.path.text()))
-    elif isinstance(node, Range):
-        yield "field", node.field, path
-        yield "value", node.bound.value, path
-    elif is_free_text(node.field):
-        yield "free", node.value, path
-    else:
-        yield "field", node.field, path
-        yield "value", node.value, path
+    waiting = [(node, path)]
+    while waiting:
+        node, path = waiting.pop()
+        if isinstance(node, And | Or):
+            waiting.extend((child, path) for child in reversed(node.children))
+        elif isinstance(node, Not):
+            waiting.append((node.child, path))
+        elif isinstance(node, Nested):
+            yield "field", node.path, path
+            waiting.append((node.child, full_name(path, node.path.text())))
+        elif isinstance(node, Range):
+            yield "field", node.field, path
+            yield "value", node.bound.value, path
+        elif is_free_text(node.field):
+            yield "free", node.value, path
+        else:
+            yield "field", node.field, path
+            yield "value", node.value, path
 
 
 def field_spans(node: Node) -> list[tuple[str, int, int]]:

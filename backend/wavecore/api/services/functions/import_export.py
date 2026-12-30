@@ -153,17 +153,16 @@ def _dependency_first(references: Mapping[str, Collection[str]]) -> list[str]:
     """The keys ordered so that each one follows the keys it references."""
     ordered: list[str] = []
     visited: set[str] = set()
-
-    def _visit(key: str) -> None:
-        if key in visited:
-            return
-        visited.add(key)
-        for dep in sorted(references.keys() & references[key]):
-            _visit(dep)
-        ordered.append(key)
-
     for key in references:
-        _visit(key)
+        waiting = [(key, False)]
+        while waiting:
+            current, placed = waiting.pop()
+            if placed:
+                ordered.append(current)
+            elif current not in visited:
+                visited.add(current)
+                needed = sorted(references.keys() & references[current], reverse=True)
+                waiting += [(current, True), *((dep, False) for dep in needed)]
     return ordered
 
 

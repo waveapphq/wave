@@ -1,24 +1,23 @@
 /**
- * VI-INT-04: Debug Split Button and Debug Options Popover (Idle State)
+ * VI-INT-04: Debug Split Button and Runtime Options (Idle State)
  *
- * Design Decisions: DEBUG-1 to DEBUG-8, RUN-5, RUN-6, RUN-10, RUN-11, RUN-12
+ * Design Decisions: DEBUG-1 to DEBUG-6, RUN-5, RUN-6, RUN-10, RUN-11, RUN-12
  * REQ: REQ-3.2.1.2 (Debug mode entry + options), REQ-3.2.1.5 (Debug Scope label)
  *
  * Pass Criteria:
  * 1. Debug split button is rendered in the idle canvas toolbar (DEBUG-1)
  * 2. Debug split button caret opens a dropdown with "Debug Scope" + "Debug All" (RUN-6 / DEBUG-2)
- * 3. Debug Options gear icon is rendered left of the Debug split button (RUN-10)
- * 4. Debug Options popover exposes exactly two checkboxes:
- *    - "Pause on first block" (RUN-11, DEBUG-8)
- *    - "Pause on errors" (RUN-11, DEBUG-8)
- * 5. Both checkboxes default to unchecked (DEBUG-5)
- * 6. Gear gets the primary/blue accent when either option is active (DEBUG-4)
+ * 3-6. Runtime Options stands between Debug and Run, holds exactly three checkboxes, all off at first, and is blue when one is on (RUN-10, RUN-11, DEBUG-4, DEBUG-5, DEBUG-6)
  */
 
-import { test, expect, type Page } from '../../helpers/playwright-fixtures'
+import { test, expect, type Locator, type Page } from '../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../helpers/canvas'
 import { BACKEND_PORT, ensureEnvironment } from '../../helpers/config'
+import { rectOf } from '../../helpers/list-fields'
 import { selectEnvironment } from '../../helpers/workbench'
+
+const optionsButton = (page: Page): Locator => page.getByRole('button', { name: 'Runtime Options', exact: true })
+const optionsMenu = (page: Page): Locator => page.getByRole('dialog', { name: 'Runtime Options', exact: true })
 
 async function openWorkbench(page: Page): Promise<void> {
   // Ensure the shared E2E environment exists so the Debug split button's
@@ -34,7 +33,7 @@ async function openWorkbench(page: Page): Promise<void> {
   await waitForCanvasLoad(page)
 }
 
-test.describe('VI-INT-04: Debug Split Button and Debug Options Popover', () => {
+test.describe('VI-INT-04: Debug Split Button and Runtime Options', () => {
   test('VI-INT-04-S1: Debug split button renders in idle toolbar', async ({ page }) => {
     await openWorkbench(page)
 
@@ -69,60 +68,52 @@ test.describe('VI-INT-04: Debug Split Button and Debug Options Popover', () => {
     await page.keyboard.press('Escape')
   })
 
-  test('VI-INT-04-S3: Debug Options gear renders left of Debug split button', async ({ page }) => {
+  test('VI-INT-04-S3: Runtime Options renders between Debug and Run', async ({ page }) => {
     await openWorkbench(page)
 
-    const gear = page.locator('[data-testid="debug-options-gear"]')
-    const debugBtn = page.locator('[data-testid="debug-button"]')
-    await expect(gear).toBeVisible()
-    await expect(debugBtn).toBeVisible()
-
-    // "Left of" the Debug button: gear's right edge should be before the
-    // Debug button's left edge in the toolbar layout.
-    const gearBox = await gear.boundingBox()
-    const btnBox = await debugBtn.boundingBox()
-    expect(gearBox).not.toBeNull()
-    expect(btnBox).not.toBeNull()
-    expect(gearBox!.x + gearBox!.width).toBeLessThanOrEqual(btnBox!.x + 1)
+    const options = optionsButton(page)
+    await expect(options).toBeVisible()
+    const debugCaret = await rectOf(page.getByTestId('debug-button-dropdown'), 'the Debug caret')
+    const box = await rectOf(options, 'Runtime Options')
+    const run = await rectOf(page.getByTestId('run-button'), 'Run')
+    expect(debugCaret.x + debugCaret.width, 'after Debug').toBeLessThanOrEqual(box.x + 1)
+    expect(box.x + box.width, 'before Run').toBeLessThanOrEqual(run.x + 1)
   })
 
-  test('VI-INT-04-S4: Debug Options popover has two checkboxes, both off by default', async ({
+  test('VI-INT-04-S4: Runtime Options has three checkboxes, all off by default', async ({
     page,
   }) => {
     await openWorkbench(page)
 
-    await page.locator('[data-testid="debug-options-gear"]').click()
-    const popover = page.locator('[data-testid="debug-options-popover"]')
-    await expect(popover).toBeVisible()
-    await expect(popover).toContainText('Pause on first block')
-    await expect(popover).toContainText('Pause on errors')
-
-    const first = popover.locator('[data-testid="pause-on-first-checkbox"]')
-    const errors = popover.locator('[data-testid="pause-on-errors-checkbox"]')
-    await expect(first).toBeVisible()
-    await expect(errors).toBeVisible()
-    await expect(first).toHaveAttribute('data-state', 'unchecked')
-    await expect(errors).toHaveAttribute('data-state', 'unchecked')
+    await optionsButton(page).click()
+    const menu = optionsMenu(page)
+    await expect(menu).toBeVisible()
+    await expect(menu.getByRole('checkbox')).toHaveCount(3)
+    for (const name of ['Reset State on Run', 'Pause on Errors', 'Pause on First Block']) {
+      const option = menu.getByRole('checkbox', { name, exact: true })
+      await expect(option).toBeVisible()
+      await expect(option).toHaveAttribute('data-state', 'unchecked')
+    }
   })
 
-  test('VI-INT-04-S5: Gear shows primary accent when any debug option is active', async ({
+  test('VI-INT-04-S5: Runtime Options shows the primary accent when an option is active', async ({
     page,
   }) => {
     await openWorkbench(page)
 
-    const gear = page.locator('[data-testid="debug-options-gear"]')
-    // With both options off, the gear must NOT have text-primary.
-    await expect(gear).not.toHaveClass(/text-primary/)
+    const options = optionsButton(page)
+    await expect(options).toBeVisible()
+    // With every option off, the button must NOT have text-primary.
+    await expect(options).not.toHaveClass(/text-primary/)
 
-    // Tick "Pause on first block".
-    await gear.click()
-    const popover = page.locator('[data-testid="debug-options-popover"]')
-    await expect(popover).toBeVisible()
-    await popover.locator('[data-testid="pause-on-first-checkbox"]').click()
+    await options.click()
+    const menu = optionsMenu(page)
+    await expect(menu).toBeVisible()
+    await menu.getByRole('checkbox', { name: 'Pause on First Block', exact: true }).click()
 
-    // Close popover, re-read gear class.
+    // Close the menu, re-read the button's class.
     await page.keyboard.press('Escape')
-    await expect(popover).not.toBeVisible()
-    await expect(gear).toHaveClass(/text-primary/)
+    await expect(menu).not.toBeVisible()
+    await expect(options).toHaveClass(/text-primary/)
   })
 })

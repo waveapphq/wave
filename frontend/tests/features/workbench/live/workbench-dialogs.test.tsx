@@ -50,14 +50,17 @@ function makeProps(overrides: Partial<Props> = {}): Props {
     executionActive: false,
     sessionArtifactCount: 0,
     uploadCount: 0,
-    showResetConfirmDialog: false,
-    onCancelResetConfirm: vi.fn(),
-    onConfirmReset: vi.fn(),
+    resetDialog: {
+      isOpen: false,
+      trigger: 'reset',
+      entityKind: 'test',
+      fileCount: 0,
+      onCancel: vi.fn(),
+      onConfirm: vi.fn(),
+    },
+    filesDialog: { isOpen: false, action: 'run', entityKind: 'test', fileCount: 0, onCancel: vi.fn(), onConfirm: vi.fn() },
     showEditModeNag: false,
     onCloseEditModeNag: vi.fn(),
-    showFunctionViewLeaveNotice: false,
-    onAcknowledgeFunctionViewLeave: vi.fn(),
-    onCancelFunctionViewLeave: vi.fn(),
     showSwitchTestDialog: false,
     currentTestName: null,
     onViewPendingWorkflow: vi.fn(),
@@ -139,46 +142,6 @@ describe('WorkbenchDialogs - edit-mode close nag', () => {
     await user.keyboard('{Escape}')
 
     expect(onCloseEditModeNag).toHaveBeenCalled()
-  })
-})
-
-describe('WorkbenchDialogs - library View leave notice', () => {
-  it('says the draft is dropped and passes OK on', async () => {
-    const user = userEvent.setup()
-    const onAcknowledgeFunctionViewLeave = vi.fn()
-    render(
-      <WorkbenchDialogs
-        {...makeProps({ showFunctionViewLeaveNotice: true, onAcknowledgeFunctionViewLeave })}
-      />,
-    )
-
-    const notice = screen.getByTestId('function-view-leave-notice')
-    expect(within(notice).getByText('Function still in edit mode')).toBeInTheDocument()
-    expect(notice).toHaveTextContent("Leaving the View drops this Function's unpublished draft.")
-    expect(screen.queryByTestId('edit-mode-nag-modal')).not.toBeInTheDocument()
-    await user.click(within(notice).getByRole('button', { name: 'OK' }))
-
-    expect(onAcknowledgeFunctionViewLeave).toHaveBeenCalledOnce()
-  })
-
-  it('treats Escape as cancel, so a stray key never drops the draft', async () => {
-    const user = userEvent.setup()
-    const onAcknowledgeFunctionViewLeave = vi.fn()
-    const onCancelFunctionViewLeave = vi.fn()
-    render(
-      <WorkbenchDialogs
-        {...makeProps({
-          showFunctionViewLeaveNotice: true,
-          onAcknowledgeFunctionViewLeave,
-          onCancelFunctionViewLeave,
-        })}
-      />,
-    )
-
-    await user.keyboard('{Escape}')
-
-    expect(onCancelFunctionViewLeave).toHaveBeenCalledOnce()
-    expect(onAcknowledgeFunctionViewLeave).not.toHaveBeenCalled()
   })
 })
 

@@ -16,7 +16,7 @@ versions:
       - "On error: Fail the block, or Record and continue with Success, Error and Reason"
 ---
 
-The OpenSearch plugin reads what the application under test wrote to an OpenSearch cluster, such as log lines and events, and the numbers OpenSearch works out from them, such as a count per minute or an average. It is one block with two modes, Search and Aggregate. It only reads: it never creates, changes or deletes anything in OpenSearch, and it writes no files. It works with OpenSearch 1.x, 2.x and 3.x, on the WAVE server, on a remote host inside a Remote Execution body, and through an SSH tunnel.
+The OpenSearch plugin reads what the application under test wrote to an OpenSearch cluster, such as log lines and events, and the numbers OpenSearch works out from them, such as a count per minute or an average. It is one block with two modes, Search and Aggregate. It only reads: it never creates, changes or deletes anything in OpenSearch, and it writes no files. It works with OpenSearch 1.x, 2.x and 3.x, on the WAVE host, on a remote host inside a Remote Execution body, and through an SSH tunnel.
 
 **Which mode:**
 
@@ -221,7 +221,7 @@ What a failure does depends on On error: Fail the block stops the test; Record a
 
 | Where | How |
 |-------|-----|
-| WAVE server | Where the block runs outside a Remote Execution body |
+| WAVE host | Where the block runs outside a Remote Execution body |
 | A remote host | Inside a Remote Execution body the block runs on the remote host and carries the R badge. The host needs nothing installed: WAVE's own OpenSearch client travels with the run and uses only the Python the host already has. DQL is turned into Query DSL there, where the block reaches the cluster |
 | Through an SSH tunnel | A Cluster URL on `127.0.0.1` or `localhost` at the Local Port of an open tunnel goes through that tunnel, as SQL and Netcat do. The certificate name check and the request's Host header use the tunnel's Remote Host, not `localhost`, so a cluster behind a proxy that routes by host name still answers |
 
@@ -251,9 +251,9 @@ Requests made from the WAVE host follow Settings > Network > Proxy, the ones Get
 - **API Key**: An API key the cluster issued; a secret (Authentication)
 - **Bearer Token**: A token such as a JSON Web Token; a secret (Authentication)
 - **Verify Server Certificate**: Check the cluster's certificate against CA Certificate when one is given, otherwise against the certificates WAVE trusts (Settings > Network > Certificates) (default: on) (TLS / Certificates, https only)
-- **CA Certificate**: The CA certificate: a file path, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as; when set, it is the only certificate this block trusts (TLS / Certificates, https only)
-- **Client Certificate**: A client certificate for mutual TLS: a file path, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as (TLS / Certificates, https only)
-- **Client Key**: The private key of the client certificate: a file path or a PEM string; a relative path starts at the home folder of the account the block runs as; a secret (TLS / Certificates, https only)
+- **CA Certificate**: The CA certificate: a file path, a `testdata://` or `artifact://` file, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as; when set, it is the only certificate this block trusts (TLS / Certificates, https only)
+- **Client Certificate**: A client certificate for mutual TLS: a file path, a `testdata://` or `artifact://` file, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as (TLS / Certificates, https only)
+- **Client Key**: The private key of the client certificate: a file path, a `testdata://` or `artifact://` file, or a PEM string; a relative path starts at the home folder of the account the block runs as; a secret (TLS / Certificates, https only)
 - **Time field**: The date field the window reads (default: `@timestamp`) (Advanced)
 - **Connect timeout**: Seconds to wait for the cluster to accept the connection and finish the TLS handshake (default: 30) (Advanced)
 - **On error**: Fail the block, or Record and continue (default: Fail the block) (Failure Handling)

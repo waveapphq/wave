@@ -782,6 +782,26 @@ describe('BlockValueField - masked secret (REQ-3.1.3.18)', () => {
     expect(nullButton('token')).not.toBeInTheDocument()
   })
 
+  it('a paste on the line of a shown secret changes nothing and shows no hint', async () => {
+    const user = userEvent.setup()
+    const { onChange } = renderField({
+      testId: 'token',
+      label: 'Token',
+      leftIcon: 'lock',
+      value: `${SECRET_ENVELOPE_PREFIX}c2VhbGVk`,
+      revealedText: 'hunter-2',
+      isSet: true,
+    })
+    focusLine(shown('hunter-2'))
+
+    await user.paste('other')
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(shown('hunter-2')).toBeInTheDocument()
+    expect(host()).not.toHaveTextContent('Open the editor to change it.')
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+
   it('after Delete & Edit, is a normal field with the lock icon and expand', () => {
     renderField({ testId: 'token', label: 'Token', leftIcon: 'lock', value: 'typed-now', isSet: true })
     expect(textbox()).toHaveValue('typed-now')
@@ -2149,7 +2169,7 @@ describe('BlockValueField - the masked face draws on the box fill', () => {
     const pencil = within(host()).getByRole('button', { name: 'Token: Edit protected value' })
     expect(pencil).toHaveClass('!bg-transparent', '!border-0', 'shadow-none')
     expect(pencil).not.toHaveClass('bg-transparent', 'border-0')
-    expect(pencil).toHaveClass('focus-visible:ring-2')
+    expect(pencil).toHaveClass('focus-visible:ring-1', 'focus-visible:ring-ring')
     expect(host().querySelector('svg.lucide-lock')).not.toBeNull()
     expect(pencil.querySelector('svg.lucide-pencil')).not.toBeNull()
     expect(pencil).toHaveTextContent(/^•{8}$/)

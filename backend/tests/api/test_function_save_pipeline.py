@@ -55,7 +55,6 @@ def _make_log_node(
     *,
     element_type: str = "log",
     message: str = "'ok'",
-    output_bindings: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     return {
         "id": node_id,
@@ -68,7 +67,7 @@ def _make_log_node(
             "config": {
                 "values": {"message": message, "level": "INFO"},
                 "profileBindings": [],
-                "outputBindings": output_bindings or {},
+                "outputBindings": {},
             },
             "displayName": node_id,
             "expressionFields": ["message"],
@@ -110,7 +109,7 @@ RE_DUPLICATE_OUTPUT_NAME = re.compile(r"^Function declares output '.+' more than
 RE_EMPTY_FUNCTION_BODY = re.compile(r"^Function '.+' has no blocks$")
 # Canonical save-pipeline message format: parameter-shaped text.
 RE_UNKNOWN_PLUGIN = re.compile(r"^References unknown plugin '.+'$")
-RE_UNKNOWN_FUNCTION = re.compile(r"^References unknown Function '.+'$")
+RE_UNKNOWN_FUNCTION = re.compile(r"^This Function is no longer in the library\.$")
 RE_REQUIRED_PARAM_MISSING = re.compile(r"^Required parameter '.+' is missing$")
 RE_OUTPUT_HAS_NO_PRODUCER = re.compile(r"^Declared output '.+' is not written by any block$")
 RE_INPUT_WRITE_FORBIDDEN = re.compile(r"^Writes to declared input '.+'; inputs are read-only$")
@@ -214,11 +213,7 @@ class TestPostFunctionsSurfacesEveryDimension:
             inputs=[{"name": "x", "type": "string", "required": True}],
             workflow={
                 "nodes": [
-                    _make_log_node(
-                        "n-1",
-                        message="'overwrite'",
-                        output_bindings={"line": "x"},
-                    ),
+                    _setter("n-1", {"x": "overwrite"}),
                 ],
                 "edges": [{"source": "start-node", "target": "n-1"}],
             },

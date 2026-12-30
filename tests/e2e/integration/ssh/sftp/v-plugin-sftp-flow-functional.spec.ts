@@ -44,6 +44,7 @@ import {
 import {
   dragPaletteItemToCanvas,
   expandPalette,
+  pointBelow,
   waitForViewportSettled,
   type PaletteDragSpec,
 } from '../../../helpers/canvas'
@@ -192,13 +193,9 @@ async function boxOf(locator: Locator, what: string) {
 /** Drop a palette block just under Start; the drop links it from Start. */
 async function dropUnderStart(page: Page, block: PaletteDragSpec): Promise<string> {
   await fitView(page)
-  const canvas = await boxOf(page.getByTestId('workflow-canvas'), 'the canvas')
-  const start = await boxOf(page.getByTestId(START), 'Start')
+  const point = await pointBelow(page, page.getByTestId(START).locator('.react-flow__handle'))
   const before = await canvasNodeIds(page)
-  await dragPaletteItemToCanvas(page, block, {
-    x: start.x - canvas.x + start.width / 2,
-    y: start.y - canvas.y + start.height + 60,
-  })
+  await dragPaletteItemToCanvas(page, block, point)
   const added = (await canvasNodeIds(page)).filter((id) => !before.includes(id))
   expect(added, 'exactly one block was dropped').toHaveLength(1)
   await expect(edgeOnCanvas(page, START, added[0]), 'the drop under Start links it').toHaveCount(1)

@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
-import { RunDialog, type Environment } from '@/components/shared/dialogs/run-dialog'
+import { RunDialog, type Environment, type StartFailure } from '@/components/shared/dialogs/run-dialog'
+import { ReplaceFilesDialog, type ReplaceFilesDialogProps } from '@/features/workbench/common/canvas/dialogs/replace-files-dialog'
 
 interface SuiteRunDialogHook {
+  filesDialog: ReplaceFilesDialogProps
   isOpen: boolean
   setIsOpen: (open: boolean) => void
   isStarting: boolean
@@ -13,7 +15,7 @@ interface SuiteRunDialogHook {
   toggleTest: (testId: string, selected: boolean) => void
   toggleAllTests: (selected: boolean) => void
   selectEnvironment: (envId: string | null) => void
-  submit: () => void
+  submit: () => Promise<StartFailure>
   close: () => void
 }
 
@@ -23,22 +25,25 @@ export function SuiteRunDialogView({
   hook: SuiteRunDialogHook
 }>): ReactNode {
   return (
-    <RunDialog
-      open={hook.isOpen}
-      onOpenChange={hook.setIsOpen}
-      entityType="suite"
-      entityName={hook.suiteToRun?.name ?? ''}
-      entityId={hook.suiteToRun?.id ?? ''}
-      suiteTests={{ tests: hook.suiteTests }}
-      onTestSelectionChange={hook.toggleTest}
-      onSelectAll={hook.toggleAllTests}
-      environments={hook.environments}
-      recentEnvironments={hook.recentEnvironments}
-      selectedEnvironmentId={hook.selectedEnvironmentId}
-      onEnvironmentSelect={hook.selectEnvironment}
-      onRun={hook.submit}
-      onCancel={hook.close}
-      isRunning={hook.isStarting}
-    />
+    <>
+      <RunDialog
+        open={hook.isOpen}
+        onOpenChange={hook.setIsOpen}
+        entityType="suite"
+        entityName={hook.suiteToRun?.name ?? ''}
+        entityId={hook.suiteToRun?.id ?? ''}
+        suiteTests={{ tests: hook.suiteTests }}
+        onTestSelectionChange={hook.toggleTest}
+        onSelectAll={hook.toggleAllTests}
+        environments={hook.environments}
+        recentEnvironments={hook.recentEnvironments}
+        selectedEnvironmentId={hook.selectedEnvironmentId}
+        onEnvironmentSelect={hook.selectEnvironment}
+        onRun={hook.submit}
+        onCancel={hook.close}
+        isRunning={hook.isStarting}
+      />
+      <ReplaceFilesDialog {...hook.filesDialog} />
+    </>
   )
 }

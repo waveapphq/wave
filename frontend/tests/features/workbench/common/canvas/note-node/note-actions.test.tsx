@@ -193,6 +193,58 @@ describe('NoteNode - color change', () => {
   })
 })
 
+describe('NoteNode - right-click menu entries', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  /** The kebab's entries carry a test id; the right-click menu's have only their name. */
+  const contextItem = (name: string) =>
+    screen.getAllByRole('menuitem', { name }).find((item) => !item.hasAttribute('data-testid'))!
+
+  it.each([
+    ['Duplicate', 'duplicate'],
+    ['Copy', 'copy'],
+    ['Cut', 'cut'],
+    ['Unlink', 'unlinkNode'],
+    ['Delete', 'deleteSelected'],
+  ] as const)('%s runs its own action', async (name, action) => {
+    const user = userEvent.setup()
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((run) => {
+      run(0)
+      return 1
+    })
+    await mountNote()
+
+    await user.click(contextItem(name))
+
+    const { duplicate, copy, cut, unlinkNode, deleteSelected } = mockStore
+    const ran = Object.entries({ duplicate, copy, cut, unlinkNode, deleteSelected })
+      .filter(([, run]) => run.mock.calls.length > 0)
+      .map(([key]) => key)
+    expect(ran).toEqual([action])
+  })
+})
+
+describe('NoteNode - text left as it was', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('leaving the edit writes nothing and adds no history entry', async () => {
+    const user = userEvent.setup()
+    await mountNote()
+    await user.click(screen.getByTestId('note-action-edit'))
+    expect(screen.getByTestId('note-text-editor')).toHaveValue('My note')
+
+    await user.click(screen.getByTestId('note-edit-accept'))
+
+    expect(screen.queryByTestId('note-text-editor')).not.toBeInTheDocument()
+    expect(mockStore.updateNode).not.toHaveBeenCalled()
+    expect(mockStore.commitHistory).not.toHaveBeenCalled()
+  })
+})
+
 describe('NoteNode - selection + context menu', () => {
   beforeEach(() => {
     vi.clearAllMocks()

@@ -122,7 +122,6 @@ function renderSuitesPage(props: Partial<SuitesPageProps> = {}) {
     rowSelection: {},
     onRowSelectionChange: vi.fn(),
     onNewSuite: vi.fn(),
-    onEditSuite: vi.fn(),
     onDeleteSuite: vi.fn(),
     onDuplicateSuite: vi.fn(),
     onRunSuite: vi.fn(),
@@ -371,17 +370,15 @@ describe('SuitesPage', () => {
       expect(screen.queryByRole('button', { name: /Move to Suite/i })).not.toBeInTheDocument()
     })
 
-    it('calls onEditSuite when Edit is selected', async () => {
+    it('Edit is a link to the suite (REQ-5.2.1.5)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const handleEditSuite = vi.fn()
 
-      renderSuitesPage({ onEditSuite: handleEditSuite })
+      renderSuitesPage()
       const firstRow = screen.getAllByTestId('suite-row')[0]
       await user.click(within(firstRow).getByTestId('row-actions-menu'))
-      await user.click(screen.getByRole('menuitem', { name: /Edit/i }))
 
-      expect(handleEditSuite).toHaveBeenCalledWith('suite-1')
+      expect(screen.getByRole('menuitem', { name: /Edit/i })).toHaveAttribute('href', '/suites/suite-1')
     })
 
     it('calls onDeleteSuite when Delete is selected', async () => {
@@ -746,7 +743,6 @@ describe('SuitesPage', () => {
             rowSelection={{}}
             onRowSelectionChange={vi.fn()}
             onNewSuite={vi.fn()}
-            onEditSuite={vi.fn()}
             onDeleteSuite={vi.fn()}
             onDuplicateSuite={vi.fn()}
             onRunSuite={vi.fn()}
@@ -795,17 +791,11 @@ describe('SuitesPage', () => {
   })
 
   describe('Table Sorting and Row Interaction', () => {
-    it('calls onEditSuite when row is clicked', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleEditSuite = vi.fn()
-
-      renderSuitesPage({ onEditSuite: handleEditSuite })
+    it('the name is a link to the suite (REQ-5.2.1.5)', () => {
+      renderSuitesPage()
       const firstRow = screen.getAllByTestId('suite-row')[0]
 
-      await user.click(within(firstRow).getByTestId('suite-name'))
-
-      expect(handleEditSuite).toHaveBeenCalledWith('suite-1')
+      expect(within(firstRow).getByTestId('suite-name')).toHaveAttribute('href', '/suites/suite-1')
     })
 
     it('handles column sort via SuitesTable', async () => {

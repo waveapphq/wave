@@ -64,6 +64,7 @@ from wavecore.core.functions.declarations import (
     declared_value_of,
 )
 from wavecore.core.functions.references import function_holders, nested_function_workflows
+from wavecore.core.nested_walk import Below, find_cycle, visit_in_order
 from wavecore.core.secrets import masking_settings
 from wavecore.core.secrets.masking import MASK_PLACEHOLDER
 from wavecore.core.secrets.sealing import (
@@ -504,9 +505,11 @@ def _drop_local_input_defaults(workflow: Any) -> None:
     """A secret input of a Function the Test holds keeps no default."""
     from wavecore.api.services.functions._storage import drop_secret_input_defaults
 
-    for holder in function_holders(workflow):
-        drop_secret_input_defaults(holder)
-        _drop_local_input_defaults(holder.get("workflow"))
+    waiting = [workflow]
+    while waiting:
+        for holder in function_holders(waiting.pop()):
+            drop_secret_input_defaults(holder)
+            waiting.append(holder.get("workflow"))
 
 
 def _declared_types(test: Mapping[str, Any]) -> dict[str, str]:
@@ -690,15 +693,6 @@ def _test_matches_status(test: dict[str, Any], status_list: list[str]) -> bool:
     return False
 
 
-_STATUS_SORT_ORDER = {
-    "running": 0,
-    "passed": 1,
-    "failed": 2,
-    "stopped": 3,
-    "never_run": 4,
-}
-
-
 def _build_latest_execution_by_test_id() -> dict[str, dict[str, Any]]:
     """Most recent execution record keyed by `entity_id` for tests."""
     from wavecore.api.services.executions._storage import (
@@ -773,12 +767,23 @@ def _patch_metadata_from_workbench_run(
     metadata["last_run"] = starts_by_test_id[test_id]
 
 
+def with_last_runs(tests: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Copies of the Tests with status and last_run of the latest run, tracked or Workbench."""
+    latest_by_test_id = _build_latest_execution_by_test_id()
+    _merge_finished_workbench_runs(latest_by_test_id)
+    workbench_starts = _workbench_run_starts()
+    # The metadata is copied too: the cached dict is shared.
+    copies = [{**test, "metadata": dict(test.get("metadata", {}))} for test in tests]
+    for test in copies:
+        _patch_metadata_from_latest_execution(test, latest_by_test_id)
+        _patch_metadata_from_workbench_run(test, workbench_starts)
+    return copies
+
+
 _SORT_KEY_FUNCS: dict[str, Any] = {
     "name": lambda t: t.get("name", "").lower(),
     "suite": lambda t: t.get("suite_count", 0),
-    "status": lambda t: _STATUS_SORT_ORDER.get(
-        t.get("metadata", {}).get("status", "never_run"), _STATUS_SORT_ORDER["never_run"]
-    ),
+    "status": lambda t: shared.last_status_sort_key(t.get("metadata", {}).get("status")),
     "lastRun": lambda t: t.get("metadata", {}).get("last_run") or "",
     "tags": lambda t: shared.tags_sort_key(t.get("metadata", {}).get("tags")),
     "createdAt": lambda t: t.get("created_at") or "",
@@ -797,19 +802,7 @@ def list_tests(
     sort_order: str | None = "asc",
 ) -> dict[str, Any]:
     """List tests with filtering and pagination."""
-    # Work on copies so metadata patching does not mutate the in-memory cache.
-    filtered_tests = [t.copy() for t in _list_all_tests()]
-    for t in filtered_tests:
-        # Copy metadata too; the cached dict is shared.
-        t["metadata"] = dict(t.get("metadata", {}))
-
-    # The Tests List shows live state from each test's latest run, tracked or Workbench.
-    latest_by_test_id = _build_latest_execution_by_test_id()
-    _merge_finished_workbench_runs(latest_by_test_id)
-    workbench_starts = _workbench_run_starts()
-    for t in filtered_tests:
-        _patch_metadata_from_latest_execution(t, latest_by_test_id)
-        _patch_metadata_from_workbench_run(t, workbench_starts)
+    filtered_tests = with_last_runs(_list_all_tests())
 
     if search:
         filtered_tests = _filter_by_search(filtered_tests, search)
@@ -858,7 +851,7 @@ def list_tests(
 
 
 def _kept_draft_secrets(test_id: str | None, holder_id: str | None) -> dict[str, Any]:
-    """The real secrets of the streamed draft a person continues, when this save is its save."""
+    """The real secrets of the shared draft a person continues, when this save is its save."""
     from wavecore.api.services.workbench import ownership
 
     return ownership.kept_draft_secrets(test_id, holder_id) or {}
@@ -1574,21 +1567,8 @@ def _cycle_dfs(
     path: list[str],
 ) -> str | None:
     """DFS traversal to find a cycle. Returns cycle string or None."""
-    visited.add(node)
-    rec_stack.add(node)
-    path.append(node)
-    for neighbor in adj.get(node, []):
-        if neighbor not in visited:
-            cycle_str = _cycle_dfs(neighbor, adj, visited, rec_stack, path)
-            if cycle_str:
-                return cycle_str
-        elif neighbor in rec_stack:
-            cycle_start = path.index(neighbor)
-            cycle = path[cycle_start:] + [neighbor]
-            return " -> ".join(cycle)
-    path.pop()
-    rec_stack.remove(node)
-    return None
+    cycle = find_cycle(node, lambda name: adj.get(name, []), visited, rec_stack, path)
+    return None if cycle is None else " -> ".join(cycle)
 
 
 def _check_cycle_and_append(
@@ -2789,7 +2769,7 @@ def _validate_top_level_shared_instance(
         )
 
 
-def _walk_local_function(
+def _check_local_function(
     payload: tuple[dict[str, Any], str, str],
     enclosing_path: list[dict[str, Any]],
     library: _FunctionLibrary,
@@ -2798,8 +2778,8 @@ def _walk_local_function(
     warnings: list[dict[str, Any]],
     *,
     removed: RemovedByFlow,
-) -> None:
-    """Validate one Function flow (a Local body or a Shared draft) and descend into it."""
+) -> Below:
+    """Validate one Function flow (a Local body or a Shared draft); the walk of its Blocks."""
     from wavecore.api.services.functions._storage import validate_function_for_save
 
     local_def, fid, flabel = payload
@@ -2820,10 +2800,7 @@ def _walk_local_function(
             errors=errors,
             warnings=warnings,
         )
-    body_nodes = (local_def.get("workflow") or {}).get("nodes") or []
-    _walk_function_instances(
-        body_nodes, body_path, library, context, errors, warnings, removed=removed, in_body=True
-    )
+    return Below(((local_def.get("workflow") or {}).get("nodes") or [], body_path, True))
 
 
 def _maybe_validate_top_level_shared(
@@ -2925,9 +2902,41 @@ def _draft_node_payload(
     return draft, node_id, label if isinstance(label, str) and label.strip() else node_id
 
 
+def _check_node(
+    node: dict[str, Any],
+    enclosing_path: list[dict[str, Any]],
+    library: _FunctionLibrary,
+    context: str,
+    errors: list[dict[str, Any]],
+    warnings: list[dict[str, Any]],
+    *,
+    removed: RemovedByFlow,
+    in_body: bool,
+) -> Iterator[Below]:
+    """Validate one Block as a Function instance; the walk of its body, if it holds one."""
+    payload = _local_function_node_payload(node)
+    if payload is not None:
+        yield _check_local_function(
+            payload, enclosing_path, library, context, errors, warnings, removed=removed
+        )
+        return
+    if not isinstance(node, dict):
+        return
+    data = node.get("data") or {}
+    if _is_shared_function_instance(data):
+        draft = _draft_node_payload(node, data)
+        if draft is not None:
+            yield _check_local_function(
+                draft, enclosing_path, library, context, errors, warnings, removed=removed
+            )
+        _emit_nested_editmode_guard(node, data, enclosing_path, context, errors, in_body=in_body)
+        _emit_self_reference_guard(node, data, enclosing_path, library.reference_index, errors)
+    if not in_body:
+        _maybe_validate_top_level_shared(node, library, errors)
+
+
 def _walk_function_instances(
     nodes: list[dict[str, Any]],
-    enclosing_path: list[dict[str, Any]],
     library: _FunctionLibrary,
     context: str,
     errors: list[dict[str, Any]],
@@ -2937,30 +2946,25 @@ def _walk_function_instances(
     in_body: bool = False,
 ) -> None:
     """Validate every Function instance reachable from ``nodes``."""
-    if len(enclosing_path) >= MAX_VALIDATION_DEPTH:
-        return
-    for node in nodes:
-        payload = _local_function_node_payload(node)
-        if payload is not None:
-            _walk_local_function(
-                payload, enclosing_path, library, context, errors, warnings, removed=removed
+
+    def _step(
+        nodes: list[dict[str, Any]], enclosing_path: list[dict[str, Any]], in_body: bool
+    ) -> Iterator[Below]:
+        if len(enclosing_path) >= MAX_VALIDATION_DEPTH:
+            return
+        for node in nodes:
+            yield from _check_node(
+                node,
+                enclosing_path,
+                library,
+                context,
+                errors,
+                warnings,
+                removed=removed,
+                in_body=in_body,
             )
-            continue
-        if not isinstance(node, dict):
-            continue
-        data = node.get("data") or {}
-        if _is_shared_function_instance(data):
-            draft = _draft_node_payload(node, data)
-            if draft is not None:
-                _walk_local_function(
-                    draft, enclosing_path, library, context, errors, warnings, removed=removed
-                )
-            _emit_nested_editmode_guard(
-                node, data, enclosing_path, context, errors, in_body=in_body
-            )
-            _emit_self_reference_guard(node, data, enclosing_path, library.reference_index, errors)
-        if not in_body:
-            _maybe_validate_top_level_shared(node, library, errors)
+
+    visit_in_order(_step, nodes, [], in_body)
 
 
 def _is_function_block_data(data: Mapping[str, Any]) -> bool:
@@ -3018,7 +3022,6 @@ def _validate_embedded_function_instances(
         return
     _walk_function_instances(
         nodes,
-        [],
         library,
         context,
         errors,
@@ -3038,9 +3041,7 @@ def nested_function_errors(
     errors: list[dict[str, Any]] = []
     library = _function_library(nodes, function_registry=function_registry)
     if library is not None:
-        _walk_function_instances(
-            nodes, [], library, context, errors, [], removed=removed, in_body=True
-        )
+        _walk_function_instances(nodes, library, context, errors, [], removed=removed, in_body=True)
     return errors
 
 
@@ -3392,42 +3393,33 @@ def _report_required_param(
 
 def _has_missing_assertion_ids(items: list[Any]) -> bool:
     """Check if any assertion item (literal, expression, group) is missing an id."""
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        item_type = item.get("type")
-        if item_type == "operator":
-            continue
-        # literal, expression, group must have a non-empty string id
-        item_id = item.get("id")
-        if not item_id or not isinstance(item_id, str):
-            return True
-        # Recurse into group items
-        if item_type == "group":
-            sub_items = item.get("items", [])
-            if isinstance(sub_items, list) and _has_missing_assertion_ids(sub_items):
-                return True
-    return False
+    return any(_lacks_id(item) for item in _identified_items(items))
+
+
+def _identified_items(items: list[Any]) -> Iterator[dict[str, Any]]:
+    """Every condition item that carries an id, a group before the items in it."""
+    waiting = [items]
+    while waiting:
+        for item in waiting.pop():
+            if not isinstance(item, dict) or item.get("type") == "operator":
+                continue
+            yield item
+            sub_items = item.get("items", []) if item.get("type") == "group" else []
+            if isinstance(sub_items, list):
+                waiting.append(sub_items)
+
+
+def _lacks_id(item: dict[str, Any]) -> bool:
+    item_id = item.get("id")
+    return not item_id or not isinstance(item_id, str)
 
 
 def _fix_missing_assertion_ids(items: list[Any]) -> int:
     """Generate UUIDs for assertion items missing an id. Returns count of IDs generated."""
-    count = 0
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        item_type = item.get("type")
-        if item_type == "operator":
-            continue
-        item_id = item.get("id")
-        if not item_id or not isinstance(item_id, str):
-            item["id"] = str(uuid.uuid4())
-            count += 1
-        if item_type == "group":
-            sub_items = item.get("items", [])
-            if isinstance(sub_items, list):
-                count += _fix_missing_assertion_ids(sub_items)
-    return count
+    lacking = [item for item in _identified_items(items) if _lacks_id(item)]
+    for item in lacking:
+        item["id"] = str(uuid.uuid4())
+    return len(lacking)
 
 
 # All 40 known plugin IDs (module-level constant)
@@ -4477,8 +4469,13 @@ def _parse_test_file(content: bytes, filename: str) -> dict[str, Any]:
         raise ValidationException(unparsable) from exc
     try:
         data = json.loads(text) if kind == "JSON" else load_yaml(text)
-    except (json.JSONDecodeError, yaml.YAMLError) as exc:
+    except json.JSONDecodeError as exc:
         raise ValidationException(f"Invalid {kind}: {exc}") from exc
+    except yaml.YAMLError as exc:
+        raise ValidationException(
+            f"Invalid {kind}: {exc}",
+            log_message=shared.unparsable_log_text(f"Invalid {kind}", exc),
+        ) from exc
     except ValueError as exc:
         # A number too long to read, or a date that does not exist
         raise ValidationException(unparsable) from exc

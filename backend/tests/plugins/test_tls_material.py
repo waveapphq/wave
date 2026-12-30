@@ -21,7 +21,13 @@ from tests.plugins.home_support import own_user_name
 from wavecore.connectivity.helm import _cli as helm_cli
 from wavecore.core.remote_exec.bundle import _vendored_sources, build_bundle
 from wavecore.plugins import _netcat_core, _ssh_session, _tls_material, http_client
-from wavecore.plugins._tls_material import PEM_MARKER, from_home, is_pem, read_pem
+from wavecore.plugins._tls_material import (
+    PEM_MARKER,
+    NotPemText,
+    from_home,
+    is_pem,
+    read_pem,
+)
 from wavecore.plugins.http_client import HTTPClientPlugin
 
 _MODULE = "wavecore.plugins._tls_material"
@@ -172,6 +178,18 @@ class TestReadPem:
 
         with pytest.raises(FileNotFoundError, match=f"^{re.escape(message)}$"):
             read_pem(str(missing))
+
+    @pytest.mark.parametrize("scheme", ["testdata://", "artifact://"])
+    def test_a_wave_reference_is_refused_on_the_remote_host(self, scheme: str) -> None:
+        message = (
+            f"{scheme} paths are not available on the remote host - "
+            "use an absolute or relative path on the remote host"
+        )
+
+        with pytest.raises(ValueError, match=f"^{re.escape(message)}$") as refused:
+            read_pem(f"{scheme}ca.pem")
+
+        assert isinstance(refused.value, NotPemText)
 
 
 class TestOneHome:

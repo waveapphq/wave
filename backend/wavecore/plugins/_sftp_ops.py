@@ -19,6 +19,7 @@ from typing import Any, NamedTuple
 import asyncssh
 
 from wavecore.connectivity.block_outputs import block_failure, block_success, summary_table
+from wavecore.core.nested_walk import Below, walk_in_order
 from wavecore.core.ssh.session_registry import SSHSessionRegistry
 from wavecore.plugins._file_ops import from_shown, iso_modified, shown
 from wavecore.plugins._file_paths import (
@@ -381,29 +382,38 @@ async def _followed(remote: _Remote, entries: list[RemoteEntry]) -> list[RemoteE
     ]
 
 
-async def walk_remote(
-    remote: _Remote, root: str, log: Log, prefix: str = ""
-) -> list[tuple[RemoteEntry, str]]:
+async def walk_remote(remote: _Remote, root: str, log: Log) -> list[tuple[RemoteEntry, str]]:
     """A folder download's tree read with readdir, with each entry's path below the root."""
     found: list[tuple[RemoteEntry, str]] = []
-    for name, attrs in await _listing(remote, root):
-        _check_name(name, root)
-        entry = RemoteEntry(posixpath.join(root, name), name, attrs)
+    folders = [(root, "", iter(await _listing(remote, root)))]
+    while folders:
+        folder, prefix, listing = folders[-1]
+        child = next(listing, None)
+        if child is None:
+            folders.pop()
+            continue
+        name, attrs = child
+        _check_name(name, folder)
+        entry = RemoteEntry(posixpath.join(folder, name), name, attrs)
         if attrs.type == _LINK:
             log("INFO", f"Skipped symbolic link {entry.path}")
             continue
         relative = prefix + name
         found.append((entry, relative))
         if attrs.type == _FOLDER:
-            found.extend(await walk_remote(remote, entry.path, log, f"{relative}/"))
+            inner = iter(await _listing(remote, entry.path))
+            folders.append((entry.path, f"{relative}/", inner))
     return found
 
 
-def walk_local(root: Path, log: Log, prefix: str = "") -> list[LocalEntry]:
+def walk_local(root: Path, log: Log) -> list[LocalEntry]:
     """Every file and folder below root, hidden names included; links skipped as sftp -r does."""
+    return list(walk_in_order(_local_step, root, log, ""))
+
+
+def _local_step(root: Path, log: Log, prefix: str) -> Iterator[LocalEntry | Below]:
     with _wave(root, "read"), os.scandir(root) as listing:
         children = sorted(listing, key=lambda child: child.name)
-    found: list[LocalEntry] = []
     for child in children:
         path = root / child.name
         if child.is_symlink():
@@ -413,10 +423,9 @@ def walk_local(root: Path, log: Log, prefix: str = "") -> list[LocalEntry]:
         with _wave(path, "read"):
             folder = child.is_dir()
             size = 0 if folder else child.stat().st_size
-        found.append(LocalEntry(path, relative, folder, size))
+        yield LocalEntry(path, relative, folder, size)
         if folder:
-            found.extend(walk_local(path, log, f"{relative}/"))
-    return found
+            yield Below((path, log, f"{relative}/"))
 
 
 def _local_tree(match: Path, log: Log) -> list[LocalEntry]:
@@ -613,13 +622,20 @@ def _entry_row(entry: RemoteEntry) -> list[Any]:
 async def _listed(remote: _Remote, folder: str, recursive: bool) -> list[RemoteEntry]:
     """A folder's listable entries (FIO-7): links and hidden folders skipped."""
     found: list[RemoteEntry] = []
-    for name, attrs in await _listing(remote, folder):
+    folders = [(folder, iter(await _listing(remote, folder)))]
+    while folders:
+        folder, listing = folders[-1]
+        child = next(listing, None)
+        if child is None:
+            folders.pop()
+            continue
+        name, attrs = child
         if attrs.type == _LINK or (attrs.type == _FOLDER and name.startswith(".")):
             continue
         entry = RemoteEntry(posixpath.join(folder, name), name, attrs)
         found.append(entry)
         if recursive and attrs.type == _FOLDER:
-            found.extend(await _listed(remote, entry.path, recursive))
+            folders.append((entry.path, iter(await _listing(remote, entry.path))))
     return found
 
 

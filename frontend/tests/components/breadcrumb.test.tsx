@@ -900,6 +900,8 @@ describe('Breadcrumb Component', () => {
       const menu = screen.getByRole('menu')
       expect(within(menu).getByRole('menuitem', { name: 'Regressions' })).toBeInTheDocument()
       expect(within(menu).getByRole('menuitem', { name: 'Regression 1' })).toBeInTheDocument()
+      expect(within(menu).getByRole('menuitem', { name: 'Regressions' })).toHaveAttribute('href', '/regressions')
+      expect(within(menu).getByRole('menuitem', { name: 'Regression 1' })).toHaveAttribute('href', '/regressions/reg-1')
     })
 
     it('clicking hidden item in dropdown navigates to that path', async () => {
@@ -993,6 +995,30 @@ describe('Breadcrumb Component', () => {
       await user.keyboard('{Escape}')
 
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
+
+    it('ignores another key, and Escape while the menu is closed', async () => {
+      const user = userEvent.setup()
+      const onKeyDown = vi.fn()
+      render(
+        <div onKeyDown={(event) => onKeyDown(event.key, event.defaultPrevented)}>
+          <BreadcrumbEllipsis
+            data-testid="ellipsis"
+            hiddenItems={[{ href: '/regressions', label: 'Regressions' }]}
+          />
+        </div>,
+        { wrapper: MemoryRouter }
+      )
+      screen.getByTestId('ellipsis').focus()
+
+      await user.keyboard('{ArrowDown}{Escape}')
+
+      expect(onKeyDown.mock.calls).toEqual([
+        ['ArrowDown', false],
+        ['Escape', false],
+      ])
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      expect(screen.getByTestId('ellipsis')).toHaveFocus()
     })
 
     it('pressing Escape on menu item closes dropdown', async () => {

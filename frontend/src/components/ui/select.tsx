@@ -123,24 +123,13 @@ const SelectItem = React.forwardRef<
   const [isSelected, setIsSelected] = React.useState(false)
 
   React.useEffect(() => {
-    const element = itemRef.current
-    if (element) {
-      // Check data-state attribute which Radix sets
-      const dataState = element.dataset.state
-      setIsSelected(dataState === 'checked')
-
-      // Set up a MutationObserver to watch for data-state changes
-      const observer = new MutationObserver((mutations) => {
-        for (const mutation of mutations) {
-          if (mutation.attributeName === 'data-state') {
-            const newState = element.dataset.state
-            setIsSelected(newState === 'checked')
-          }
-        }
-      })
-      observer.observe(element, { attributes: true, attributeFilter: ['data-state'] })
-      return () => observer.disconnect()
-    }
+    const element = itemRef.current!
+    // Check data-state attribute which Radix sets, now and on each change
+    const readState = () => setIsSelected(element.dataset.state === 'checked')
+    readState()
+    const observer = new MutationObserver(readState)
+    observer.observe(element, { attributes: true, attributeFilter: ['data-state'] })
+    return () => observer.disconnect()
   }, [])
 
   // Combine refs using callback ref pattern

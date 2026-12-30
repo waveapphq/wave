@@ -35,9 +35,11 @@ const mockSaveDraft = vi.fn()
 const mockClearDraft = vi.fn()
 const mockClearTestDraft = vi.fn()
 let mockDraft: Record<string, unknown> | null = null
+let mockTestDrafts: Record<string, { isDirty: boolean }> = {}
 
 vi.mock('@/features/workbench/hooks/use-draft-persistence', () => ({
   clearTestDraft: (testId: string) => mockClearTestDraft(testId),
+  readTestDraft: (testId: string) => mockTestDrafts[testId] ?? null,
   useDraftPersistence: () => ({
     draft: mockDraft,
     saveDraft: mockSaveDraft,
@@ -88,6 +90,7 @@ const storeFns = {
   nodes: [] as Array<{ id: string; data: Record<string, unknown> }>,
   edges: [] as Array<{ id: string; source: string; target: string }>,
   viewport: { x: 0, y: 0, zoom: 1 },
+  isCanvasReady: false,
   reset: vi.fn(),
   setNodes: vi.fn(),
   setEdges: vi.fn(),
@@ -120,6 +123,25 @@ function setupStore(overrides: Partial<typeof storeFns> = {}) {
   return state
 }
 
+/** A Local Function whose body holds one secret variable. */
+function functionWithLocal(variable: Record<string, unknown>) {
+  return {
+    id: 'fn-1',
+    type: 'workflowNode',
+    position: { x: 0, y: 0 },
+    data: {
+      label: 'Login',
+      nodeType: 'function',
+      elementType: 'function',
+      functionLifecycle: 'local',
+      localDefinition: { workflow: { nodes: [], edges: [] }, inputs: [], outputs: [], variables: [variable] },
+    },
+  }
+}
+
+const CANVAS_LOCAL = { id: 'var-token-1', name: 'token', type: 'string', value: 'typed-value', isSecret: true }
+const DRAFT_LOCAL = { id: 'var-token-1', name: 'token', type: 'string', value: 'typed-value', secret: true }
+
 // ---------------------------------------------------------------------------
 // Params helpers
 // ---------------------------------------------------------------------------
@@ -146,6 +168,7 @@ describe('useTestLifecycle', () => {
     // afterEach restores every mock, so the promise loadTest returns is re-armed here.
     mockLoadTest.mockResolvedValue(undefined)
     mockDraft = null
+    mockTestDrafts = {}
     mockIsLoadingTest = false
     storeFns.isDirty = false
     storeFns.dirtyConfigNodeIds = []
@@ -276,6 +299,23 @@ describe('useTestLifecycle', () => {
       renderHook(() => useTestLifecycle(params), { wrapper })
 
       expect(storeFns.setVariables).toHaveBeenCalledWith(vars)
+    })
+
+    it("puts a Function's local variables back with the ids the draft holds (REQ-5.2.7.16)", () => {
+      mockDraft = {
+        nodes: [functionWithLocal(DRAFT_LOCAL)],
+        edges: [],
+        viewport: { x: 0, y: 0, zoom: 1 },
+        testId: null,
+        testName: null,
+        isDirty: true,
+        variables: [],
+      }
+      setupStore()
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      renderHook(() => useTestLifecycle(defaultParams()), { wrapper })
+
+      expect(storeFns.setNodes).toHaveBeenCalledExactlyOnceWith([functionWithLocal(CANVAS_LOCAL)])
     })
 
     // A draft stores the variable types its Blocks declared when it was written,
@@ -689,6 +729,35 @@ describe('useTestLifecycle', () => {
       expect(params.setShowSwitchTestDialog).not.toHaveBeenCalled()
     })
 
+    it('brings back the edits a reload left behind before it asks about another Test (REQ-5.2.1.5)', () => {
+      mockTestDrafts = { 'test-1': { isDirty: true } }
+      setupStore({ editingTestId: 'test-1' })
+      const params = defaultParams()
+      const { result, rerender } = renderHook(() => useTestLifecycle(params), {
+        wrapper: createSimpleRouterWrapper(['/workbench?editTest=test-2']),
+      })
+
+      expect(mockLoadTest).toHaveBeenCalledExactlyOnceWith('test-1')
+      expect(params.setShowSwitchTestDialog).not.toHaveBeenCalled()
+
+      setupStore({ editingTestId: 'test-1', nodes: [{ id: 'log-1', data: {} }], isDirty: true })
+      rerender()
+
+      expect(params.setShowSwitchTestDialog).toHaveBeenCalledExactlyOnceWith(true)
+      expect(result.current.pendingEditTestId).toBe('test-2')
+      expect(mockLoadTest).toHaveBeenCalledTimes(1)
+    })
+
+    it('a reload opens the Test a run is at now, not the earlier one its address names (REQ-5.2.1.5)', () => {
+      setupStore({ editingTestId: 'test-1' })
+      renderHook(
+        () => useTestLifecycle({ ...defaultParams(), workbenchStatus: 'running', recoveredTestId: 'test-2', followsRun: true }),
+        { wrapper: createSimpleRouterWrapper(['/workbench?editTest=test-1']) },
+      )
+
+      expect(mockLoadTest.mock.calls.map(([testId]) => testId)).toEqual(['test-2'])
+    })
+
     it('waits for session recovery before processing editTest', () => {
       setupStore()
       const wrapper = createSimpleRouterWrapper(['/workbench?editTest=test-42'])
@@ -726,6 +795,20 @@ describe('useTestLifecycle', () => {
       renderHook(() => useTestLifecycle(params), { wrapper })
 
       expect(mockSaveDraft).toHaveBeenCalled()
+    })
+
+    it("keeps the ids of a Function's local variables, for a saved and an unsaved Test (REQ-5.2.7.16)", () => {
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      for (const editingTestId of ['test-42', null]) {
+        mockSaveDraft.mockClear()
+        setupStore({ nodes: [functionWithLocal(CANVAS_LOCAL)], editingTestId, isDirty: true })
+        const { unmount } = renderHook(() => useTestLifecycle(defaultParams()), { wrapper })
+
+        expect(mockSaveDraft).toHaveBeenCalledWith(
+          expect.objectContaining({ testId: editingTestId, nodes: [functionWithLocal(DRAFT_LOCAL)] }),
+        )
+        unmount()
+      }
     })
 
     it('does not auto-save draft when editingTestId is set', () => {
@@ -1013,6 +1096,25 @@ describe('useTestLifecycle', () => {
       expect(storeFns.requestFitView).toHaveBeenCalledTimes(1)
       expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
       expect(storeFns.setNodes).not.toHaveBeenCalled()
+    })
+
+    it('asks for no fit when a tab that already shows its own Test starts to watch (RUNM-11)', async () => {
+      setupStore({ editingTestId: 'own-test', nodes: [{ id: 'n1', data: {} }], isCanvasReady: true })
+      const role = { isMirroring: false }
+      const { result, rerender } = renderHook(
+        () => ({ lifecycle: useTestLifecycle({ ...defaultParams(), ...role }), navigate: useNavigate(), at: useLocation() }),
+        { wrapper: createSimpleRouterWrapper(['/workbench?editTest=own-test']) },
+      )
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
+
+      role.isMirroring = true
+      rerender()
+      await act(async () => {
+        await result.current.navigate('/workbench', { replace: true })
+      })
+
+      expect(result.current.at.search).toBe('')
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
     })
   })
 

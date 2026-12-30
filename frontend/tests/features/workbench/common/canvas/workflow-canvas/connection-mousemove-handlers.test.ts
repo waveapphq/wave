@@ -1193,5 +1193,27 @@ describe('createNewConnectionMouseMoveHandler', () => {
 
       expect(setters.setReplacementEdgeId).toHaveBeenCalledWith('edge-on-h2')
     })
+
+    it('keeps the nearer handle when it is listed first', () => {
+      mockStoreState.edges = [
+        { id: 'edge-on-h1', source: 'other', target: 'node-1', targetHandle: 'handle-1' },
+        { id: 'edge-on-h2', source: 'other', target: 'node-1', targetHandle: 'handle-2' },
+      ]
+      const setters = createNewConnSetters({
+        screenToFlowPosition: vi.fn().mockReturnValue({ x: 110, y: 127 }),
+      })
+      mockStoreState.nodes = [{ id: 'node-1', position: { x: 100, y: 100 } }]
+      const nodeLookup = new Map([
+        createNodeLookupEntry('node-1', 100, 100, 200, 80, [
+          { id: 'handle-1', x: 0, y: 20, width: 10, height: 10 },
+          { id: 'handle-2', x: 0, y: 40, width: 10, height: 10 },
+        ]),
+      ])
+      setters.rfStoreApi = { getState: () => ({ nodeLookup }) as never }
+
+      createNewConnectionMouseMoveHandler(setters)(createMouseEvent(110, 127))
+
+      expect(setters.setReplacementEdgeId).toHaveBeenLastCalledWith('edge-on-h1')
+    })
   })
 })

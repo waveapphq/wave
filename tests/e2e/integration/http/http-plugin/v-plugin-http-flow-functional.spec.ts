@@ -24,7 +24,7 @@ import crypto from 'node:crypto'
 import fs from 'fs'
 import path from 'path'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts, getLogCopyTexts } from '../../../helpers/log-reader'
+import { getLogTexts, getLogCopyTexts, setConsoleMinimumLevel } from '../../../helpers/log-reader'
 import {
   importValidateAndNavigate,
   getActiveSessionId,
@@ -113,14 +113,7 @@ function loadFixture(baseUrl: string): Record<string, any> {
 
 /** Console to DEBUG, pick an environment, run, and wait for a terminal status. */
 async function setDebugSelectRun(page: Page) {
-  const panel = page.locator('[data-testid="console-panel"]').first()
-  if ((await panel.getAttribute('data-state')) === 'collapsed') {
-    await page
-      .locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
-      .click()
-  }
-  await page.locator('button[aria-label="Minimum log level"]').click()
-  await page.getByRole('option', { name: 'DEBUG' }).click()
+  await setConsoleMinimumLevel(page, 'DEBUG')
   await selectEnvironment(page)
   await page.locator('[data-testid="run-button"]').click()
   const status = page.locator('[data-testid="workflow-status"]')

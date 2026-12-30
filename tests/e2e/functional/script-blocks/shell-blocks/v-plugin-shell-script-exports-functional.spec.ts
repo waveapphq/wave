@@ -10,6 +10,7 @@ import {
 } from '../../../helpers/fixture-import'
 import { expectNodeStatus, finishRun, startRun } from '../../../helpers/k8s-run'
 import { runEntries, recordRuns } from '../../../helpers/log-reader'
+import { setLogLevel } from '../../../helpers/runtime-options'
 import { openSessionEventCollector, type WsEvent } from '../../../helpers/ws-events'
 import { expectNoSecret, SECRET_MASK } from '../../../helpers/secret-canary'
 import { closeConfig, deleteTest, openConfig } from '../../../integration/block-settings/file-picker/picker'
@@ -46,6 +47,8 @@ function logEventsReading(events: WsEvent[], level: string, text: string): strin
 
 /** Start the run, then subscribe while the leading Delay holds it. */
 async function runWithCollector(page: Page, bookend: string) {
+  // The Outputs echo and the never-set export are DEBUG lines.
+  await setLogLevel(page, 'DEBUG')
   const status = await startRun(page)
   const sid = await getActiveSessionId(page)
   const collector = await openSessionEventCollector(page, sid, [`log:${sid}`, `variable:${sid}`])

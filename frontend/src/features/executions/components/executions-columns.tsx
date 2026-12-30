@@ -18,11 +18,9 @@ import {
 import type { DataTableColumnMeta } from '@/components/shared/data-table/types'
 import { formatDuration } from '@/lib/format-duration'
 import { ExecutionsRowActions } from '@/features/executions/components/executions-row-actions'
-import type { Execution, ExecutionType } from '@/features/executions/api/types'
+import { executionHref, type Execution, type ExecutionType } from '@/features/executions/api/types'
 
 export interface ExecutionsColumnCallbacks {
-  onRowClick: (executionId: string) => void
-  onView: (executionId: string) => void
   onExport: (executionId: string) => void
   onRerun: (executionId: string) => void
   onStop: (executionId: string) => void
@@ -47,7 +45,7 @@ export function getExecutionsColumns(
     nameColumn<Execution>({
       accessor: (row) => row.name,
       testId: 'execution-name',
-      onClick: (row) => callbacks.onRowClick(row.id),
+      href: executionHref,
     }),
     {
       id: 'type',
@@ -94,7 +92,6 @@ export function getExecutionsColumns(
       render: (row) => (
         <ExecutionsRowActions
           execution={row}
-          onView={callbacks.onView}
           onExport={callbacks.onExport}
           onRerun={callbacks.onRerun}
           onStop={callbacks.onStop}

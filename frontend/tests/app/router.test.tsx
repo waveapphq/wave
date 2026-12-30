@@ -5,8 +5,8 @@
  * navigation functionality that enables seamless client-side routing.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor, within, fireEvent, cleanup, configure } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest'
+import { act, render, screen, waitFor, within, fireEvent, cleanup, configure } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import {
@@ -15,7 +15,9 @@ import {
   AppRouterProvider,
 } from '../../src/app/router'
 import { ToastProvider } from '@/components/ui/toast'
+import { openPage } from '@/lib/route-utils'
 import { environmentRow } from '../utils/environment-window'
+import { authMockState } from '../setup'
 
 // Lazy-loaded route containers depend on useToast. These tests render routes
 // via RouterProvider directly, bypassing the App-level ToastProvider wiring.
@@ -264,6 +266,14 @@ describe('Router Configuration', () => {
       expect(sectionRoute).toBeDefined()
     })
 
+    it('defines the settings/general/:page route beside settings/:section', () => {
+      const rootRoute = routeConfig.find((r) => r.path === '/')
+      const generalRoute = rootRoute?.children?.find((r) => r.path === 'settings/general/:page')
+      expect(rootRoute?.children?.find((r) => r.path === 'settings/:section')).toBeDefined()
+      expect(generalRoute).toBeDefined()
+      expect(generalRoute?.element).toBeDefined()
+    })
+
     it('defines the settings/network/proxy/:subpage route beside settings/network/:page', () => {
       const rootRoute = routeConfig.find((r) => r.path === '/')
       const proxyRoute = rootRoute?.children?.find(
@@ -315,6 +325,34 @@ describe('Router Configuration', () => {
         const navElements = screen.getAllByRole('navigation')
         expect(navElements.length).toBeGreaterThan(0)
       })
+    })
+
+    it('opens the page of a link drawn outside the router', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({
+          success: true,
+          data: [],
+          pagination: { total: 0, page: 1, per_page: 25, total_pages: 1 },
+        }),
+      })
+      // The test setup replaces window.location with a fixed copy; the document keeps the real address.
+      const pathname = () => new URL(document.URL).pathname
+      const start = pathname()
+      // The app's router is one shared instance, so its address goes back.
+      onTestFinished(async () => {
+        act(() => openPage(start))
+        await waitFor(() => expect(pathname()).toBe(start))
+      })
+      render(<AppRouterProvider />)
+      expect(start).not.toBe('/suites')
+      expect(screen.queryByTestId('suites-page')).not.toBeInTheDocument()
+
+      act(() => openPage('/suites'))
+
+      await waitFor(() => expect(pathname()).toBe('/suites'))
+      expect(await screen.findByTestId('suites-page')).toBeInTheDocument()
     })
   })
 })
@@ -670,6 +708,23 @@ describe('Route Rendering', () => {
   })
 
   // Settings and Workbench routes are tested in their container test files.
+
+  describe('Login Route', () => {
+    afterEach(() => {
+      authMockState.isAuthenticated = true
+    })
+
+    it('shows the login page at /login', async () => {
+      authMockState.isAuthenticated = false
+      const router = createMemoryRouter(routeConfig, {
+        initialEntries: ['/login'],
+      })
+
+      render(<RouterProvider router={router} />)
+
+      expect(await screen.findByTestId('login-page')).toHaveTextContent('Login Page')
+    })
+  })
 
   describe('User Route', () => {
     it('renders user page at /user', async () => {
@@ -1445,11 +1500,13 @@ describe('TestsListPage Integration', () => {
     })
 
     // Also verify API was called with search param
-    const fetchCalls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls
-    const searchCall = fetchCalls.find((call: unknown[]) =>
-      typeof call[0] === 'string' && call[0].includes('search=login')
-    )
-    expect(searchCall).toBeTruthy()
+    await waitFor(() => {
+      const fetchCalls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls
+      const searchCall = fetchCalls.find((call: unknown[]) =>
+        typeof call[0] === 'string' && call[0].includes('search=login')
+      )
+      expect(searchCall).toBeTruthy()
+    })
   })
 
   it('handles bulk duplicate action', async () => {
@@ -1583,9 +1640,12 @@ describe('TestsListPage Integration', () => {
     })
     await user.click(screen.getByRole('menuitem', { name: /Duplicate/i }))
 
-    // The reason is named in a titled toast, not only in the console.
+    // The refused Test and its reason are named in a titled toast.
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith('Internal Server Error', 'Duplicate Failed')
+      expect(mockToastError).toHaveBeenCalledWith(
+        '0 of 1 tests were duplicated. Not duplicated: "Test One" (Internal Server Error).',
+        'Duplicate Failed',
+      )
     })
 
   })
@@ -1643,9 +1703,12 @@ describe('TestsListPage Integration', () => {
     })
     await user.click(screen.getByRole('menuitem', { name: /Duplicate/i }))
 
-    // A string rejection reaches the toast verbatim.
+    // A string rejection reaches the toast as the reason.
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith('network failure', 'Duplicate Failed')
+      expect(mockToastError).toHaveBeenCalledWith(
+        '0 of 1 tests were duplicated. Not duplicated: "Test One" (network failure).',
+        'Duplicate Failed',
+      )
     })
 
   })
@@ -2071,6 +2134,9 @@ describe('TestsListPage Integration', () => {
           ok: true,
           json: () => Promise.resolve(mockSuitesData),
         })
+      }
+      if (url.includes('/workbench/session/artifacts')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [] }) })
       }
       return Promise.reject(new Error('Unknown URL'))
     })
@@ -3481,11 +3547,13 @@ describe('SuitesListPage Integration', () => {
     })
 
     // Verify API was called with search param
-    const fetchCalls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls
-    const searchCall = fetchCalls.find((call: unknown[]) =>
-      typeof call[0] === 'string' && call[0].includes('search=test')
-    )
-    expect(searchCall).toBeTruthy()
+    await waitFor(() => {
+      const fetchCalls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls
+      const searchCall = fetchCalls.find((call: unknown[]) =>
+        typeof call[0] === 'string' && call[0].includes('search=test')
+      )
+      expect(searchCall).toBeTruthy()
+    })
   })
 
   it('handles bulk duplicate error', async () => {
@@ -3553,7 +3621,7 @@ describe('SuitesListPage Integration', () => {
       if (url.includes('/clone') && options?.method === 'POST') {
         return Promise.resolve({
           ok: true,
-          json: () => Promise.resolve({ data: { id: 'cloned-suite', name: 'Suite (Copy)' } }),
+          json: () => Promise.resolve({ cloned: [{ original_id: 'suite-1', cloned_id: 'cloned-suite' }], failed: [] }),
         })
       }
       if (url.includes('/suites')) {
@@ -3702,7 +3770,7 @@ describe('SuitesListPage Integration', () => {
       if (url.includes('/batch') && options?.method === 'DELETE') {
         return Promise.resolve({
           ok: true,
-          json: () => Promise.resolve({ deleted: ['suite-1'] }),
+          json: () => Promise.resolve({ deleted: ['suite-1'], failed: [] }),
         })
       }
       if (url.includes('/suites')) {
@@ -4067,6 +4135,9 @@ describe('SuitesListPage Integration', () => {
           ok: true,
           json: () => Promise.resolve(mockSuitesListData),
         })
+      }
+      if (url.includes('/workbench/session/artifacts')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [] }) })
       }
       return Promise.reject(new Error('Unknown URL'))
     })

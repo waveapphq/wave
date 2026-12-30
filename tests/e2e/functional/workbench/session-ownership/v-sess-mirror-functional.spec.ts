@@ -45,11 +45,11 @@ test.describe('V-SESS-MIRROR-FUNCTIONAL: live mirroring & read-only lock', () =>
     await expect(b.page.locator(SEL.banner)).toContainText('read-only, updates as they edit')
     await expect(b.page.locator(SEL.banner), 'no raw tab id in the banner').not.toContainText('Tab')
 
-    // Read-only lock vs the holder's live controls (env + debug gear).
+    // Read-only lock vs the holder's live controls (Environment + Runtime Options).
     await expect(a.page.locator(SEL.envSelector)).toBeEnabled()
-    await expect(a.page.locator(SEL.debugGear)).toBeEnabled()
+    await expect(a.page.locator(SEL.runtimeOptions)).toBeEnabled()
     await expect(b.page.locator(SEL.envSelector)).toBeDisabled()
-    await expect(b.page.locator(SEL.debugGear)).toBeDisabled()
+    await expect(b.page.locator(SEL.runtimeOptions)).toBeDisabled()
     await expect(b.page.locator(SEL.runButton)).toBeDisabled()
     await expect(b.page.locator(SEL.debugButton)).toBeDisabled()
 

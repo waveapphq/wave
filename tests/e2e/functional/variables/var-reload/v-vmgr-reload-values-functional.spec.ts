@@ -38,7 +38,7 @@ const rowValue = (page: Page, name: string): Locator =>
 
 const runtimeEye = (page: Page, name: string): Locator =>
   variableRow(page, name).getByRole('button', {
-    name: `Toggle runtime / definition view for ${name}`,
+    name: `Show runtime value of ${name}`,
     exact: true,
   })
 

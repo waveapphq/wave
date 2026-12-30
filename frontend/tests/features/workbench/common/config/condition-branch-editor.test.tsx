@@ -4,7 +4,7 @@
  * Tests for the If/Else branch editor component.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -49,7 +49,7 @@ import {
 import { SavePressed } from '../../../../utils/field-reveal'
 
 describe('ConditionBranchEditor', () => {
-  let onBranchesChange: ReturnType<typeof vi.fn>
+  let onBranchesChange: Mock<(branches: ConditionBranch[]) => void>
   const defaultVars = [{ name: 'myVar', type: 'string' }]
 
   beforeEach(() => {
@@ -174,6 +174,25 @@ describe('ConditionBranchEditor', () => {
       // Verify else is still last
       const lastCall = onBranchesChange.mock.calls[onBranchesChange.mock.calls.length - 1][0]
       expect(lastCall[lastCall.length - 1].type).toBe('else')
+    })
+
+    it('numbers a new branch after the numbered ones, past an id of another form', async () => {
+      const user = userEvent.setup()
+      const branches: ConditionBranch[] = [
+        { id: 'branch_3', type: 'if', label: '', conditions: [] },
+        { id: 'fallback', type: 'else', label: '' },
+      ]
+      render(
+        <ConditionBranchEditor
+          branches={branches}
+          availableVariables={defaultVars}
+          onBranchesChange={onBranchesChange}
+        />
+      )
+
+      await user.click(screen.getByTestId('add-else-if-button'))
+
+      expect(onBranchesChange.mock.lastCall![0].map((b) => b.id)).toEqual(['branch_3', 'branch_4', 'fallback'])
     })
 
     it('adds else branch at the end', async () => {

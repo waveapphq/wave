@@ -10,13 +10,12 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { cleanup, screen } from '@testing-library/react'
+import type { SortingState } from '@tanstack/react-table'
+import { DataTable } from '@/components/shared/data-table/data-table'
 import type { ReportListRow } from '@/features/reports/api/types'
-import {
-  getReportsColumns,
-  type ReportsColumnCallbacks,
-} from '@/features/reports/components/reports-columns'
+import { getReportsColumns } from '@/features/reports/components/reports-columns'
+import { renderInRouter as render } from '../../../utils/render-in-router'
 
 function makeRow(overrides: Partial<ReportListRow['reports']> = {}): ReportListRow {
   return {
@@ -46,13 +45,6 @@ const JSON_META = {
   generated_at: '2026-06-10T11:30:00+00:00',
 }
 
-function createCallbacks(): ReportsColumnCallbacks {
-  return {
-    onRowClick: vi.fn(),
-    onView: vi.fn(),
-  }
-}
-
 interface ColumnShape {
   id?: string
   enableSorting?: boolean
@@ -60,12 +52,12 @@ interface ColumnShape {
   cell?: (ctx: { row: { original: ReportListRow } }) => React.ReactNode
 }
 
-function getColumns(callbacks = createCallbacks()): ColumnShape[] {
-  return getReportsColumns(callbacks) as unknown as ColumnShape[]
+function getColumns(): ColumnShape[] {
+  return (getReportsColumns as (options: object) => unknown)({}) as ColumnShape[]
 }
 
-function renderCell(columnId: string, row: ReportListRow, callbacks = createCallbacks()) {
-  const column = getColumns(callbacks).find((c) => c.id === columnId)
+function renderCell(columnId: string, row: ReportListRow) {
+  const column = getColumns().find((c) => c.id === columnId)
   expect(column).toBeDefined()
   return render(<>{column!.cell!({ row: { original: row } })}</>)
 }
@@ -133,29 +125,62 @@ describe('getReportsColumns - cells', () => {
     expect(screen.getByTestId('report-cell')).toHaveTextContent('Not generated')
   })
 
-  it('actions cell renders the View action when a JSON report exists', async () => {
-    const user = userEvent.setup()
-    const callbacks = createCallbacks()
-    renderCell('actions', makeRow({ json: JSON_META }), callbacks)
+  it('actions cell renders the View action as a link when a JSON report exists', () => {
+    renderCell('actions', makeRow({ json: JSON_META }))
 
-    const view = screen.getByTestId('row-action-view')
-    expect(view).toHaveAccessibleName('View report')
+    const view = screen.getByRole('link', { name: 'View report' })
+    expect(view).toHaveAttribute('href', '/reports/exec-1')
     expect(screen.queryByTestId('row-action-generate')).toBeNull()
-
-    await user.click(view)
-    expect(callbacks.onView).toHaveBeenCalledWith('exec-1')
   })
 
-  it('actions cell renders the Generate action when no JSON report exists', async () => {
-    const user = userEvent.setup()
-    const callbacks = createCallbacks()
-    renderCell('actions', makeRow(), callbacks)
+  it('actions cell renders the Generate action as a link when no JSON report exists', () => {
+    renderCell('actions', makeRow())
 
-    const generate = screen.getByTestId('row-action-generate')
-    expect(generate).toHaveAccessibleName('Generate report')
+    const generate = screen.getByRole('link', { name: 'Generate report' })
+    expect(generate).toHaveAttribute('href', '/reports/exec-1')
     expect(screen.queryByTestId('row-action-view')).toBeNull()
+  })
+})
 
-    await user.click(generate)
-    expect(callbacks.onView).toHaveBeenCalledWith('exec-1')
+describe('getReportsColumns - in a table', () => {
+  function reportRow(id: string, name: string, entityType: 'test' | 'suite', endedAt: string): ReportListRow {
+    const row = makeRow()
+    return { ...row, execution: { ...row.execution, id, name, entity_type: entityType, ended_at: endedAt } }
+  }
+  const ROWS = [
+    reportRow('exec-a', 'Late test', 'test', '2026-06-12T00:00:00+00:00'),
+    reportRow('exec-b', 'Early suite', 'suite', '2026-06-10T00:00:00+00:00'),
+  ]
+
+  function renderTable(sorting: SortingState) {
+    render(
+      <DataTable
+        columns={getReportsColumns()}
+        data={ROWS}
+        getRowId={(row) => row.execution.id}
+        sorting={sorting}
+        onSortingChange={vi.fn()}
+      />,
+    )
+  }
+  const names = () => screen.getAllByTestId('report-name').map((cell) => cell.textContent)
+
+  it('the name links to the report of that execution', () => {
+    renderTable([])
+
+    expect(screen.getByRole('link', { name: 'Early suite' })).toHaveAttribute('href', '/reports/exec-b')
+  })
+
+  it.each([
+    ['type', 'the entity type'],
+    ['finishedAt', 'the end time'],
+  ])('sorts %s by %s', (id) => {
+    renderTable([])
+    expect(names()).toEqual(['Late test', 'Early suite'])
+    cleanup()
+
+    renderTable([{ id, desc: false }])
+
+    expect(names()).toEqual(['Early suite', 'Late test'])
   })
 })

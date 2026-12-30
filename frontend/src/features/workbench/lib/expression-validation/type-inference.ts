@@ -56,14 +56,11 @@ function inferCallType(
     if (returnType) return returnType
   }
   if (funcNode?.type === 'attribute') {
-    const methodName = funcNode.childForFieldName('attribute')?.text
-    const objNode = funcNode.childForFieldName('object')
-    if (methodName && objNode) {
-      const objType = inferNodeType(objNode, availableVariableNames, variableTypes)
-      if (objType !== 'unknown') {
-        const returnType = getMethodReturnType(methodName, objType)
-        if (returnType) return returnType
-      }
+    const methodName = funcNode.childForFieldName('attribute')!.text
+    const objType = inferNodeType(funcNode.childForFieldName('object')!, availableVariableNames, variableTypes)
+    if (objType !== 'unknown') {
+      const returnType = getMethodReturnType(methodName, objType)
+      if (returnType) return returnType
     }
   }
   return 'unknown'

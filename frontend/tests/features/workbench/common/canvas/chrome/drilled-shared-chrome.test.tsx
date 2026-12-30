@@ -160,6 +160,21 @@ describe('DrilledSharedChrome', () => {
     expect(getFunctionVersionMock).toHaveBeenCalledWith('lib-1', '1.0.0')
   })
 
+  it('finds a Shared node that sits after a Local Function without it', async () => {
+    mockInfo = { nodeId: 's1', editMode: false, sourceVersion: '1.0.0' }
+    store.editingTestId = 'test-1'
+    store.nodes = [
+      { id: 'fn-local', data: { localDefinition: { workflow: { nodes: [{ id: 'log-1', data: {} }] } } } },
+      { id: 's1', data: { functionId: 'lib-1' } },
+    ]
+    getFunctionVersionMock.mockResolvedValue({ definition: LIB_DEFINITION })
+
+    render(<DrilledSharedChrome />)
+    await userEvent.click(screen.getByLabelText('Edit Function'))
+
+    expect(getFunctionVersionMock).toHaveBeenCalledWith('lib-1', '1.0.0')
+  })
+
   it('is a no-op when the drilled node cannot be located', async () => {
     mockInfo = { nodeId: 's1', editMode: false, sourceVersion: '1.0.0' }
     store.editingTestId = 'test-1'

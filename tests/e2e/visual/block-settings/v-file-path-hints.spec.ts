@@ -27,11 +27,11 @@ const SFTP_MOVE_SOURCE_HELP =
 
 const TLS_HELP: Record<string, string> = {
   ca_cert:
-    'CA certificate (file path, variable reference, or PEM string); a relative path starts at the home folder of the account the block runs as. When set, it is the only certificate this block trusts',
+    'CA certificate (file path, testdata:// or artifact:// file, variable reference, or PEM string); a relative path starts at the home folder of the account the block runs as. When set, it is the only certificate this block trusts',
   client_cert:
-    'Client certificate for mutual TLS (file path, variable reference, or PEM string); a relative path starts at the home folder of the account the block runs as',
+    'Client certificate for mutual TLS (file path, testdata:// or artifact:// file, variable reference, or PEM string); a relative path starts at the home folder of the account the block runs as',
   client_key:
-    'Private key for the client certificate (file path or PEM string); a relative path starts at the home folder of the account the block runs as',
+    'Private key for the client certificate (file path, testdata:// or artifact:// file, or PEM string); a relative path starts at the home folder of the account the block runs as',
 }
 
 const TLS_GROUP = 'TLS / Certificates'

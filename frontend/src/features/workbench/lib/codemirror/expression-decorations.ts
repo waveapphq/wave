@@ -189,12 +189,8 @@ export function createTemplateHighlighter(issues: DecorationIssue[]) {
       if (openIdx === -1) break
       const closeIdx = doc.indexOf('}}', openIdx + 2)
       if (closeIdx === -1) break
-      const regionStart = openIdx
-      const regionEnd = closeIdx + 2
-      searchFrom = regionEnd
-      if (regionStart < regionEnd) {
-        ranges.push({ from: regionStart, to: regionEnd, mark: expressionMark })
-      }
+      searchFrom = closeIdx + 2
+      ranges.push({ from: openIdx, to: searchFrom, mark: expressionMark })
     }
 
     // Add issue decorations (reuse shared range mapper)

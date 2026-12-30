@@ -41,11 +41,11 @@ function openRegressionRun(executionId: string, suites = SUITES) {
   )
 }
 
-function openSuiteRun(executionId: string) {
+function openSuiteRun(executionId: string, tests = MANY_TESTS) {
   cleanup()
   render(
     <MemoryRouter>
-      <SuiteExecutionTable executionId={executionId} tests={MANY_TESTS} />
+      <SuiteExecutionTable executionId={executionId} tests={tests} />
     </MemoryRouter>,
   )
 }
@@ -127,6 +127,29 @@ describe('RegressionExecutionTable - a Suite closed in a search result', () => {
     expect(toggleOf('Auth Suite', 'Expand')).toBeInTheDocument()
     expect(toggleOf('Shop Suite', 'Collapse')).toBeInTheDocument()
     expect(screen.getByText('Checkout')).toBeInTheDocument()
+  })
+})
+
+describe('SuiteExecutionTable - search', () => {
+  it('shows the matching Tests of any status when no status is chosen', async () => {
+    const user = userEvent.setup()
+    openSuiteRun('exec-1', [
+      test('t1', 'Login'),
+      { ...test('t2', 'Login by token'), status: 'excluded' },
+      test('t3', 'Checkout'),
+    ])
+    expect(screen.queryByText('Login by token')).not.toBeInTheDocument()
+
+    await user.click(screen.getByTestId('filter-status'))
+    for (const status of ['Passed', 'Failed', 'Running', 'Pending', 'Skipped', 'Stopped']) {
+      await user.click(screen.getByRole('option', { name: status }))
+    }
+    await user.keyboard('{Escape}')
+    await user.type(searchBox(), 'Login')
+
+    await waitFor(() => expect(screen.queryByText('Checkout')).not.toBeInTheDocument())
+    expect(screen.getByText('Login')).toBeInTheDocument()
+    expect(screen.getByText('Login by token')).toBeInTheDocument()
   })
 })
 

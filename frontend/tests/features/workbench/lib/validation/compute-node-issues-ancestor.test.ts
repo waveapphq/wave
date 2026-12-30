@@ -189,7 +189,7 @@ const MISSING_WHO = {
 const DESCENDANT_ALERT = {
   code: 'CONTAINS_INVALID_DESCENDANT',
   severity: 'error',
-  message: 'This Function contains a block with validation issues',
+  message: 'A Block inside this Function has issues.',
 }
 
 describe('computeNodeIssues - a Function Block nested in a Function flow has the badges it has at the root', () => {
@@ -243,5 +243,24 @@ describe('computeNodeIssues - a Function Block nested in a Function flow has the
     expect(result.get('deep-fn')).toEqual([MISSING_WHO])
     expect(result.get('middle-1')).toEqual([DESCENDANT_ALERT])
     expect(result.get('outer-1')).toEqual([DESCENDANT_ALERT])
+  })
+})
+
+describe('computeNodeIssues - an edited library or Shared Function', () => {
+  const editing = (body: AnyNode[]): AnyNode => {
+    const node = localFn('edited', body)
+    return { ...node, data: { ...node.data, functionLifecycle: 'shared', functionId: 'lib-1', editMode: true } }
+  }
+
+  it('flags the Block that misses a setting and the Function around it', () => {
+    const result = computeNodeIssues([editing([failingLog()])], [])
+    expect(result.get('leaf-log')?.map((issue) => issue.code)).toEqual(['REQUIRED_PARAM_MISSING'])
+    expect(result.get('edited')?.map((issue) => issue.code)).toEqual(['CONTAINS_INVALID_DESCENDANT'])
+  })
+
+  it('lights every Function around an edited one', () => {
+    const result = computeNodeIssues([localFn('outer', [editing([failingLog()])])], [])
+    expect(hasAlert(result, 'leaf-log')).toBe(true)
+    expect(hasAlert(result, 'outer')).toBe(true)
   })
 })

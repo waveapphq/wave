@@ -51,3 +51,5 @@ export const NODE_MIN_WIDTH = 160
 export const NODE_FUNCTION_MIN_WIDTH = 192
 export const NODE_MAX_WIDTH = 360
 export const NODE_DEFAULT_HEIGHT = 44
+/** The body, the 28 px status bar and its border, as a new Block is drawn. */
+export const NODE_FRESH_HEIGHT = NODE_DEFAULT_HEIGHT + 29

@@ -202,23 +202,6 @@ def _build_adjacency(edges: list[Mapping[str, Any]]) -> dict[str, list[tuple[str
     return adj
 
 
-def _gather_log_outputs(plugin_id: str, resolved_params: Mapping[str, Any]) -> dict[str, Any]:
-    """Return synthetic outputs a plugin exposes for binding.
-
-    The log plugin exposes the rendered message as ``line`` - it is the only
-    side effect the plugin produces, and Function bodies need a way to capture
-    it. Plugins whose ``output_schema`` declares named outputs surface them
-    through the plugin's own return value (handled by the engine path); this
-    helper just covers the log case.
-    """
-    if plugin_id == "log":
-        message = resolved_params.get("message")
-        if message is None:
-            return {}
-        return {"line": message}
-    return {}
-
-
 async def _walk_body(
     function_def: Mapping[str, Any],
     local_vars: dict[str, Any],
@@ -359,7 +342,12 @@ async def _walk_body_with_engine(
         captured_halt = await _drain_body_queue(
             node_map, adj, local_vars, session, session_id, entry or BodyEntry()
         )
-    _collect_declared_outputs(local_vars, function_outputs, declared_output_names)
+    from wavecore.plugins._verb_bridge import evaluate_off_loop
+
+    await evaluate_off_loop(
+        local_vars,
+        lambda seen: _collect_declared_outputs(seen, function_outputs, declared_output_names),
+    )
     return captured_halt, mark["scope_failed"]
 
 

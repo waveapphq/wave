@@ -6,14 +6,14 @@
  * everything they need from here.
  */
 
-import { useCallback, useMemo } from 'react'
+import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { Eye, Download } from 'lucide-react'
-import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
+import { useAddressPaging } from '@/hooks/use-data-table'
+import { useUrlListFilters, type FilterKinds } from '@/hooks/use-url-list-filters'
 import { Button } from '@/components/ui/button'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
-import type { Column } from '@/components/shared/filters/entity-filters'
 import { downloadExecutionExport } from '@/features/executions/api/export'
 
 export interface ExecutionTestRow {
@@ -72,6 +72,19 @@ export const DEFAULT_TEST_FILTERS: ExecutionFilters = {
   tags: [],
 }
 
+const FILTER_KINDS: FilterKinds<ExecutionFilters> = { search: 'text', status: 'list', tags: 'list' }
+
+/** The filters and page of a run table, kept in the address (REQ-5.2.1.50). */
+export function useRunTableAddress(tableKey: string) {
+  const paging = useAddressPaging({ defaultPageSize: 25, sizeKey: `page-size.${tableKey}` })
+  const { filters, handleFilterChange } = useUrlListFilters<ExecutionFilters>({
+    kinds: FILTER_KINDS,
+    pageSize: paging.pageSize,
+    defaultStatus: TEST_STATUS_DEFAULT,
+  })
+  return { filters, handleFilterChange, paging }
+}
+
 export function isTestViewable(status: string): boolean {
   // 'skipped' means the test actually ran but its Halt plugin short-circuited
   // with skipped status - there IS a recorded canvas to view. 'excluded'
@@ -83,37 +96,6 @@ export function isTestViewable(status: string): boolean {
     status === 'stopped' ||
     status === 'skipped'
   )
-}
-
-/** The columns of one run table, kept for the browser session under the table's key (REQ-5.2.1.50). */
-export function useColumnToggle(
-  tableKey: string,
-  columnSpecs: Array<{ id: string; label: string }>,
-  defaultVisible: string[],
-) {
-  const [visibleColumnIds, setVisibleColumnIds] = useSessionLayoutState(`${tableKey}.columns`, defaultVisible)
-
-  const columnDefs = useMemo<Column[]>(
-    () => columnSpecs.map((c) => ({ id: c.id, label: c.label, visible: visibleColumnIds.includes(c.id) })),
-    [visibleColumnIds, columnSpecs],
-  )
-
-  const handleColumnToggle = useCallback(
-    (columnId: string, visible: boolean) => {
-      setVisibleColumnIds(
-        visible ? [...visibleColumnIds, columnId] : visibleColumnIds.filter((id) => id !== columnId),
-      )
-    },
-    [visibleColumnIds, setVisibleColumnIds],
-  )
-
-  const columnVisibility = useMemo(() => {
-    const vis: Record<string, boolean> = {}
-    for (const c of columnSpecs) vis[c.id] = visibleColumnIds.includes(c.id)
-    return vis
-  }, [visibleColumnIds, columnSpecs])
-
-  return { columnDefs, handleColumnToggle, columnVisibility }
 }
 
 /** Row-level export. A failed download reports where the user is looking. */

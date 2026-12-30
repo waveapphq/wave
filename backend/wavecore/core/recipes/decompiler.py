@@ -1,7 +1,7 @@
 """Canvas -> recipe readback: invert the compiler, flag inexpressible wiring and settings."""
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 from wavecore.api.services.block_schema import block_schema
@@ -14,6 +14,7 @@ from wavecore.core.layout.engine import (
     _is_section_handle,
     _section_sort_key,
 )
+from wavecore.core.nested_walk import Step, find_cycle, map_nested, run_walk
 from wavecore.core.recipes.model import CONDITION_MARKERS, CONTROL_STEP_KEYWORDS, readback_keys
 from wavecore.core.recipes.typed_elements import readback_element_types
 from wavecore.core.recipes.validator import (
@@ -83,13 +84,7 @@ def _plain_readback(value: Any, *, template_place: bool) -> Any:
     """Plain stored data in the shortest form that compiles back to itself."""
     if template_place and is_template_value(value):
         return {"literal": value}
-    if _is_form_shaped(value):
-        return {"literal": value}
-    if isinstance(value, dict):
-        return {key: _plain_readback(item, template_place=False) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_plain_readback(item, template_place=False) for item in value]
-    return value
+    return map_nested(value, lambda item: {"literal": item} if _is_form_shaped(item) else item)
 
 
 def _readback_value(value: Any, kind: str, *, template_place: bool) -> Any:
@@ -103,17 +98,18 @@ def _readback_value(value: Any, kind: str, *, template_place: bool) -> Any:
 
 def _address(value: Any, path: str) -> bool:
     """Whether a dotted place below a stored value names something the value holds."""
-    if isinstance(value, dict):
-        if path in value:
-            return True
+    while not (isinstance(value, dict) and path in value):
         head, dot, rest = path.partition(".")
-        return bool(dot) and head in value and _address(value[head], rest)
-    if isinstance(value, list):
-        head, dot, rest = path.partition(".")
-        if not head.isdigit() or int(head) >= len(value):
+        if isinstance(value, dict) and dot and head in value:
+            value = value[head]
+        elif isinstance(value, list) and head.isdigit() and int(head) < len(value):
+            if not dot:
+                return True
+            value = value[int(head)]
+        else:
             return False
-        return not dot or _address(value[int(head)], rest)
-    return False
+        path = rest
+    return True
 
 
 class _Flags:
@@ -304,7 +300,7 @@ class _Walker:
     def flow(self) -> list[dict[str, Any]]:
         starts = [str(e["target"]) for e in self.edges if str(e["source"]) == START_NODE_ID]
         head = starts[0] if starts else None
-        steps, _exit = self._walk(head)
+        steps, _exit = run_walk(self._walk, head)
         return steps
 
     def side_notes(self) -> list[dict[str, Any]]:
@@ -351,7 +347,7 @@ class _Walker:
             return bool(section)
         return False
 
-    def _walk(self, head: str | None) -> tuple[list[dict[str, Any]], str | None]:
+    def _walk(self, head: str | None) -> Step[tuple[list[dict[str, Any]], str | None]]:
         steps: list[dict[str, Any]] = []
         current = head
         while current is not None and current in self.by_id and current not in self.visited:
@@ -361,7 +357,7 @@ class _Walker:
             section, then_edge, plain = self._classify(current)
             if self._is_construct(elem, section):
                 egress = then_edge if then_edge is not None else self._plain_egress(elem, plain)
-                step, current = self._construct(node, elem, section, egress)
+                step, current = yield from self._construct(node, elem, section, egress)
                 steps.append(step)
                 continue
             steps.append(self._leaf(node, elem))
@@ -379,24 +375,25 @@ class _Walker:
         elem: str,
         section: list[dict[str, Any]],
         then_edge: dict[str, Any] | None,
-    ) -> tuple[dict[str, Any], str | None]:
+    ) -> Step[tuple[dict[str, Any], str | None]]:
         if elem in _THEN_EGRESS:
-            return self._then_construct(node, elem, section, then_edge)
-        return self._rejoin_construct(node, elem, section)
+            return (yield from self._then_construct(node, elem, section, then_edge))
+        return (yield from self._rejoin_construct(node, elem, section))
 
-    def _walk_section(self, edge: dict[str, Any]) -> tuple[list[dict[str, Any]], str | None]:
+    def _walk_section(self, edge: dict[str, Any]) -> Step[tuple[list[dict[str, Any]], str | None]]:
         target = str(edge["target"])
         if target in self.rejoins:
             return [], target
-        return self._walk(target)
+        section: tuple[list[dict[str, Any]], str | None] = yield (target,)
+        return section
 
     def _rejoin_construct(
         self, node: dict[str, Any], elem: str, section: list[dict[str, Any]]
-    ) -> tuple[dict[str, Any], str | None]:
+    ) -> Step[tuple[dict[str, Any], str | None]]:
         branch_steps: dict[str, list[dict[str, Any]]] = {}
         exit_target: str | None = None
         for edge in section:
-            sub, sub_exit = self._walk_section(edge)
+            sub, sub_exit = yield from self._walk_section(edge)
             branch_steps[str(edge["sourceHandle"])] = sub
             if sub_exit is not None:
                 exit_target = sub_exit
@@ -408,7 +405,7 @@ class _Walker:
         elem: str,
         section: list[dict[str, Any]],
         then_edge: dict[str, Any] | None,
-    ) -> tuple[dict[str, Any], str | None]:
+    ) -> Step[tuple[dict[str, Any], str | None]]:
         loop = elem in _LOOP_ELEMENTS
         if loop:
             data = node.get("data") or {}
@@ -416,7 +413,7 @@ class _Walker:
             self.loop_stack.append((str(node.get("id") or ""), name))
         section_steps: dict[str, list[dict[str, Any]]] = {}
         for edge in section:
-            sub, _sub_exit = self._walk_section(edge)
+            sub, _sub_exit = yield from self._walk_section(edge)
             section_steps[str(edge["sourceHandle"])] = sub
         if loop:
             self.loop_stack.pop()
@@ -1039,7 +1036,9 @@ class _Walker:
             condition["value_type"] = item["value_type"]
         return condition
 
-    def _decompile_condition(self, node: dict[str, Any], item: Any, place: str, index: int) -> Any:
+    def _decompile_condition(
+        self, node: dict[str, Any], item: Any, place: str, index: int
+    ) -> Step[Any]:
         """One condition item of the list at ``place``."""
         item_type = item.get("type") if isinstance(item, dict) else None
         if item_type == "expression":
@@ -1050,8 +1049,7 @@ class _Walker:
         if item_type == "literal":
             return self._decompile_comparison(item)
         if item_type == "group":
-            items = item.get("items") or []
-            return {"group": self._decompile_conditions(node, items, f"{place}.{index}.items")}
+            return {"group": (yield node, item.get("items") or [], f"{place}.{index}.items")}
         self._lose_item(node, str(item_type), place)
         return item
 
@@ -1065,6 +1063,11 @@ class _Walker:
         self, node: dict[str, Any], items: list[Any], place: str
     ) -> list[Any]:
         """A stored condition list in its recipe form."""
+        return run_walk(self._conditions_step, node, items, place)
+
+    def _conditions_step(
+        self, node: dict[str, Any], items: list[Any], place: str
+    ) -> Step[list[Any]]:
         written: list[Any] = []
         joined = True
         for index, item in enumerate(items):
@@ -1078,7 +1081,7 @@ class _Walker:
                 continue
             if not joined:
                 self._lose_joins(node, place)
-            written.append(self._decompile_condition(node, item, place, index))
+            written.append((yield from self._decompile_condition(node, item, place, index)))
             joined = False
         return written
 
@@ -1095,34 +1098,17 @@ class _Walker:
 # Inexpressibility predicate (near-tree)
 
 
-def _cycle_from(
-    node_id: str,
-    by_id: dict[str, Any],
-    outgoing: dict[str, list[dict[str, Any]]],
-    color: dict[str, int],
-) -> str | None:
-    color[node_id] = 1
-    for edge in outgoing.get(node_id, []):
-        target = str(edge["target"])
-        if target not in by_id or color[target] == 2:
-            continue
-        if color[target] == 1:
-            return target
-        cycle = _cycle_from(target, by_id, outgoing, color)
-        if cycle is not None:
-            return cycle
-    color[node_id] = 2
-    return None
-
-
 def _find_cycle(by_id: dict[str, Any], outgoing: dict[str, list[dict[str, Any]]]) -> str | None:
-    color: dict[str, int] = dict.fromkeys(by_id, 0)
+    visited: set[str] = set()
+
+    def _targets(node_id: str) -> Iterator[str]:
+        targets = (str(edge["target"]) for edge in outgoing.get(node_id, []))
+        return (target for target in targets if target in by_id)
+
     for node_id in by_id:
-        if color[node_id] != 0:
-            continue
-        cycle = _cycle_from(node_id, by_id, outgoing, color)
+        cycle = find_cycle(node_id, _targets, visited, set(), [])
         if cycle is not None:
-            return cycle
+            return cycle[0]
     return None
 
 

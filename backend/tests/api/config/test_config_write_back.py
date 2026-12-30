@@ -366,6 +366,7 @@ class TestSavedKeysOnly:
         ("key", "value", "line"),
         [
             ("logging.level", "DEBUG", "  level: INFO"),
+            ("logging.run_level", "WARN", "  run_level: INFO"),
             ("secret_masking.credential_inputs", True, "  credential_inputs: false"),
             (_LOCK, True, "    lock_trusted_hosts: false"),
             (
@@ -385,6 +386,13 @@ class TestSavedKeysOnly:
             ),
             ("backup.schedule.last_run", "2026-10-04T10:00:00+00:00", "    last_run: null"),
             ("backup.schedule.last_run_status", "success", "    last_run_status: null"),
+            (
+                "workbench.runtime_options.pause_on_errors",
+                True,
+                "    pause_on_errors: false",
+            ),
+            ("workbench.console.system_logs", False, "    system_logs: true"),
+            ("workbench.console.text_size", 14, "    text_size: 12"),
         ],
     )
     def test_saving_a_key_changes_only_its_own_line(
@@ -673,13 +681,19 @@ class TestSavedEntityTypes:
 class TestMissingSections:
     @pytest.mark.parametrize(
         ("section", "key"),
-        [("backup", "backup.schedule.enabled"), ("secret_masking", _FLAG)],
-        ids=["last-section", "middle-section"],
+        [
+            ("workbench", "workbench.runtime_options.pause_on_errors"),
+            ("backup", "backup.schedule.enabled"),
+            ("secret_masking", _FLAG),
+        ],
+        ids=["workbench", "backup", "secret-masking"],
     )
     def test_missing_section_is_appended_at_the_end_of_the_file(
         self, section: str, key: str, example_config: Path, load_config: Callable[..., Any]
     ) -> None:
-        before = _without_section(example_config.read_text(encoding="utf-8"), section)
+        example = example_config.read_text(encoding="utf-8")
+        assert f"{section}:" in example.splitlines()
+        before = _without_section(example, section)
         load_config(before)
 
         get_config().save({key: True})
@@ -1161,6 +1175,16 @@ class TestSettingTheNextStartWouldRefuse:
                 "LOUD",
                 "logging.level must be one of DEBUG, INFO, WARN, ERROR, FATAL",
             ),
+            (
+                "logging.run_level",
+                "LOUD",
+                "logging.run_level must be one of DEBUG, INFO, WARN, ERROR, FATAL",
+            ),
+            (
+                "workbench.console.text_size",
+                19,
+                "workbench.console.text_size must be a whole number from 10 to 18",
+            ),
             ("mcp.enabled", "yes", "mcp.enabled must be true or false"),
             ("mcp.port", "+8765", "mcp.port must be a whole number from 1024 to 65535"),
             ("mcp.auth_username", 5, "mcp.auth_username must be text"),
@@ -1191,6 +1215,8 @@ class TestSettingTheNextStartWouldRefuse:
         ],
         ids=[
             "unknown-level",
+            "unknown-run-level",
+            "text-size-out-of-range",
             "switch-as-text",
             "port-as-text-with-a-plus",
             "username-as-number",
@@ -1682,7 +1708,7 @@ class TestRefusedSaveKeepsTheFileValuesToItself:
         config_file.write_text(_TWICE, encoding="utf-8")
 
         with caplog.at_level("DEBUG"):
-            response = client.put("/admin/secret-masking", json={"run_output": True})
+            response = client.put("/settings/secret-masking", json={"run_output": True})
 
         assert response.status_code == 500
         assert "found duplicate key" in response.json()["error"]["message"]
@@ -1697,7 +1723,7 @@ class TestRefusedSaveOnARoute:
     ) -> None:
         before = _state(read_only_config)
 
-        response = client.put("/admin/secret-masking", json={"run_output": True})
+        response = client.put("/settings/secret-masking", json={"run_output": True})
 
         assert response.status_code == 500
         error = response.json()["error"]
@@ -1707,4 +1733,4 @@ class TestRefusedSaveOnARoute:
         )
         assert _state(read_only_config) == before
         assert get_config().get(_FLAG) is False
-        assert client.get("/admin/secret-masking").json()["run_output"] is False
+        assert client.get("/settings/secret-masking").json()["run_output"] is False

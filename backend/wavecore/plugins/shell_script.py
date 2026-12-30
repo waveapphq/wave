@@ -1,4 +1,4 @@
-"""Shell Script: runs a script on the WAVE server under the named shell (REQ-3.4.1.1)."""
+"""Shell Script: runs a script on the WAVE host under the named shell (REQ-3.4.1.1)."""
 
 import asyncio
 import shutil
@@ -24,6 +24,7 @@ from wavecore.plugins._local_process_common import (
     fail_or_record,
     failure_parameter,
     local_output_core,
+    match_apart,
     not_started,
     resolve_script_file,
     resolve_shell,
@@ -49,6 +50,7 @@ from wavecore.plugins._local_process_runtime import (
     stream_values,
     working_dir_setting,
 )
+from wavecore.plugins._pattern_process import pattern_process
 from wavecore.plugins._shared_params import require_positive
 from wavecore.plugins._shell_capture import (
     DOT_SOURCE,
@@ -193,7 +195,7 @@ class ShellScriptPlugin(PluginBase):
             "category": "system",
             "proxy_support": "unsupported",
             "description": (
-                "Runs a shell script on the WAVE server under the shell named in its Shell "
+                "Runs a shell script on the WAVE host under the shell named in its Shell "
                 "row, with arguments, input variables and variable exports read back as the "
                 "types of the WAVE variables they bind to."
             ),
@@ -207,7 +209,7 @@ class ShellScriptPlugin(PluginBase):
                     "enum_values": ["source", "file"],
                     "description": (
                         "Source runs the script typed here. File runs a script file from "
-                        "Test Data, Artifacts or the WAVE server."
+                        "Test Data, Artifacts or the WAVE host."
                     ),
                 },
                 shell_parameter(NOUN, DEFAULT_SHELL),
@@ -229,7 +231,7 @@ class ShellScriptPlugin(PluginBase):
                     "required_when": {"field": "script_type", "values": ["file"]},
                     "description": (
                         "The script file to run: testdata://, artifact:// or an absolute or "
-                        "relative path on the WAVE server. It runs under the shell named "
+                        "relative path on the WAVE host. It runs under the shell named "
                         "above, whatever its first line says."
                     ),
                 },
@@ -326,8 +328,9 @@ class ShellScriptPlugin(PluginBase):
                 script_path,
                 *arguments,
             ]
-            spec = launch_spec(params, context, argv, cwd, env, patterns)
-            outcome = await run_local_process(spec, stop_reporter(context))
+            spec = launch_spec(params, context, argv, cwd, env, patterns, match_apart)
+            with pattern_process():
+                outcome = await run_local_process(spec, stop_reporter(context))
             outputs = stream_values(outcome)
             timeout = setting(params, "timeout", 300)
             message, reason = judge_outcome(outcome, NOUN, timeout, spec.secret_streams)

@@ -518,4 +518,17 @@ describe('useNodeActions.isUnreachable - topology', () => {
     expect(renderActions('b').result.current.isUnreachable).toBe(false)
     expect(renderActions('c').result.current.isUnreachable).toBe(false)
   })
+
+  it('reaches a Block over two paths from Start, and what follows it', () => {
+    reset([plugin('a'), plugin('b'), plugin('joined'), plugin('after')], [
+      { id: 'e0', source: 'start-node', target: 'a' },
+      { id: 'e1', source: 'start-node', target: 'b' },
+      { id: 'e2', source: 'a', target: 'joined' },
+      { id: 'e3', source: 'b', target: 'joined' },
+      { id: 'e4', source: 'joined', target: 'after' },
+    ])
+
+    expect(renderActions('joined').result.current.isUnreachable).toBe(false)
+    expect(renderActions('after').result.current.isUnreachable).toBe(false)
+  })
 })

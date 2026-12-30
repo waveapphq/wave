@@ -96,12 +96,12 @@ describe('LoopTargetSelector', () => {
     })
 
     // No error messages should be shown when valid and has options
-    expect(screen.queryByText('This control must be placed inside a loop body')).not.toBeInTheDocument()
+    expect(screen.queryByText('This Block is not inside a loop.')).not.toBeInTheDocument()
   })
 
   it('renders with no loops - shows disabled dropdown and error message', () => {
     mockFindEnclosingLoops.mockReturnValue([])
-    mockValidateLoopTarget.mockReturnValue({ valid: false, error: 'Block is not inside any loop' })
+    mockValidateLoopTarget.mockReturnValue({ valid: false, error: 'This Block is not inside a loop.' })
 
     render(
       <LoopTargetSelector
@@ -118,7 +118,7 @@ describe('LoopTargetSelector', () => {
     expect(screen.getByText('No loops detected')).toBeInTheDocument()
 
     // Should show the error message for controls not inside a loop
-    expect(screen.getByText('This control must be placed inside a loop body')).toBeInTheDocument()
+    expect(screen.getByText('This Block is not inside a loop.')).toBeInTheDocument()
   })
 
   it('auto-selects innermost (last) loop when value is empty and options exist', () => {
@@ -165,7 +165,7 @@ describe('LoopTargetSelector', () => {
     ])
     mockValidateLoopTarget.mockReturnValue({
       valid: false,
-      error: 'Target is not an enclosing loop',
+      error: 'This Block is not inside the chosen loop.',
     })
 
     render(
@@ -177,10 +177,10 @@ describe('LoopTargetSelector', () => {
     )
 
     // Should show the validation error
-    expect(screen.getByText('Target is not an enclosing loop')).toBeInTheDocument()
+    expect(screen.getByText('This Block is not inside the chosen loop.')).toBeInTheDocument()
 
     // Should NOT show the "no loops" error since there are options
-    expect(screen.queryByText('This control must be placed inside a loop body')).not.toBeInTheDocument()
+    expect(screen.queryByText('This Block is not inside a loop.')).not.toBeInTheDocument()
   })
 
   it('does NOT render validation error when valid', () => {
@@ -198,8 +198,8 @@ describe('LoopTargetSelector', () => {
     )
 
     // No error text should appear
-    expect(screen.queryByText('Target is not an enclosing loop')).not.toBeInTheDocument()
-    expect(screen.queryByText('This control must be placed inside a loop body')).not.toBeInTheDocument()
+    expect(screen.queryByText('This Block is not inside the chosen loop.')).not.toBeInTheDocument()
+    expect(screen.queryByText('This Block is not inside a loop.')).not.toBeInTheDocument()
   })
 
   it('calls onChange when user selects a different loop', async () => {
@@ -240,7 +240,7 @@ describe('LoopTargetSelector', () => {
     ])
     mockValidateLoopTarget.mockReturnValue({
       valid: false,
-      error: 'Target loop is required',
+      error: 'Choose the loop this Block acts on.',
     })
 
     const onChange = vi.fn()
@@ -254,7 +254,7 @@ describe('LoopTargetSelector', () => {
 
     // The validation error should NOT show because value is empty
     // (the auto-select useEffect handles the empty case)
-    expect(screen.queryByText('Target loop is required')).not.toBeInTheDocument()
+    expect(screen.queryByText('Choose the loop this Block acts on.')).not.toBeInTheDocument()
   })
 
   it('does not show validation error when validation has no error message', () => {
@@ -274,6 +274,6 @@ describe('LoopTargetSelector', () => {
     )
 
     // No error should be shown because validation.error is undefined
-    expect(screen.queryByText('This control must be placed inside a loop body')).not.toBeInTheDocument()
+    expect(screen.queryByText('This Block is not inside a loop.')).not.toBeInTheDocument()
   })
 })

@@ -91,7 +91,7 @@ export async function startApiRun(page: Page, cellId: string, testId: string): P
   const run: ApiRun = { sessionId, socket, workbench: [], logs: [], wake: new Set() }
   await subscribe(run, [`workbench:${sessionId}`, `log:${sessionId}`])
   const response = await page.request.post(`${BACKEND_URL}/workbench/run`, {
-    data: { test_id: testId, environment_id: await e2eEnvironmentId(page), session_id: sessionId },
+    data: { test_id: testId, environment_id: await e2eEnvironmentId(page), session_id: sessionId, log_level: 'DEBUG' },
   })
   const body = await response.json().catch(() => null)
   expect(response.ok(), `${cellId}: the run starts (${response.status()} ${JSON.stringify(body)})`).toBeTruthy()

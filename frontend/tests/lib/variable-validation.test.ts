@@ -19,6 +19,7 @@ import {
   overCapNumberLines,
   inferStoredElementType,
   serializeComplexForCode,
+  extractBareExpressions,
 } from '@/lib/variable-validation'
 import type { VariableRow } from '@/lib/variable-types'
 import { MASK_PLACEHOLDER, SECRET_ENVELOPE_PREFIX } from '@/lib/secret-envelope'
@@ -734,6 +735,10 @@ describe('inferColumnType', () => {
     expect(inferColumnType('hello')).toBe('string')
     expect(inferColumnType('   ')).toBe('string')
   })
+
+  it('infers string for an object', () => {
+    expect(inferColumnType({ id: 1 })).toBe('string')
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -961,5 +966,21 @@ describe('serializeArrayForCode - items held as {x}', () => {
     expect(serializeArrayForCode(['a', 'n'], ['string', 'string'], 'pretty', new Set([1]))).toBe(
       '[\n  "a",\n  {{ n }}\n]',
     )
+  })
+})
+
+describe('overCapNumberLines - broken JSON', () => {
+  it('names no slot after a top-level string that no colon follows', () => {
+    const lines = overCapNumberLines('{\n  "a": 1,\n  "b" 12345678901234567890\n}')
+
+    expect([...lines]).toEqual([['a', 3]])
+  })
+})
+
+describe('extractBareExpressions', () => {
+  it('ends at the outer close when it holds a nested {{ }} pair', () => {
+    const { exprs } = extractBareExpressions('{"a": {{ pick({{ b }}, 1) }}, "c": "d"}')
+
+    expect(exprs).toEqual(['pick({{ b }}, 1)'])
   })
 })

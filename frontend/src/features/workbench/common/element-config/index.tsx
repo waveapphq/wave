@@ -35,10 +35,9 @@ import { SaveBlockedNote } from '@/components/shared/child-editors/save-blocked-
 import { FieldRevealContext, useFieldRevealScope } from '@/components/shared/fields/field-reveal'
 import { UnsavedChangesDialog } from '@/components/shared/child-editors/unsaved-changes-dialog'
 import { formErrorsNote, saveBlockedNote, type ChildEditorStatus } from '@/lib/child-editors'
+import { getElementTypeLabel } from '@/features/workbench/lib/element-type-label'
 import { savedBlockFields, type SavedBlockFields } from '@/features/workbench/lib/saved-block-fields'
 import { MAX_BLOCK_NAME_LENGTH } from '@/lib/field-constraints'
-import { getPluginById } from '@/features/workbench/lib/plugin-definitions'
-import { getControlById } from '@/features/workbench/lib/control-definitions'
 import { getGroupMeta, getSecretMaskFields } from '@/features/workbench/lib/node-parameters'
 import { resolveEffectiveReveal } from '@/features/workbench/lib/node-parameters/secret-reveal'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
@@ -361,15 +360,6 @@ function BlockFooterActions({
   )
 }
 
-/** Palette display label for an element type ("http-client" -> "HTTP"). */
-function getElementTypeLabel(elementType: string): string {
-  return (
-    getPluginById(elementType)?.name ??
-    getControlById(elementType)?.name ??
-    elementType
-  )
-}
-
 export function ElementConfigModal({
   isOpen,
   onClose,
@@ -642,11 +632,10 @@ export function ElementConfigModal({
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-xs"
               aria-label="Close"
               onClick={handleSheetClose}
               onPointerDown={(event) => event.stopPropagation()}
-              className="h-7 w-7"
             >
               <X className="h-4 w-4" />
             </Button>

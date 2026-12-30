@@ -389,7 +389,7 @@ test.describe('V-RUNM-MCP-FUNCTIONAL: assistant-held runs, auto-yield and hand-b
     })
     expect(second.isError, 'the conflict surfaces in the tool reply').toBe(true)
     expect(String(second.payload.text ?? JSON.stringify(second.payload))).toBe(
-      'Error executing tool start_execution: Another run is in progress. Wait for it to end or stop it, then run again.',
+      'Error executing tool start_execution: Another run is in progress.',
     )
 
     expect(await pollExecutionTerminal(request, firstExec)).toBe('passed')

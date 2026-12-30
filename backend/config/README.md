@@ -48,6 +48,8 @@ message names the file, and the setting when one is at fault.
 | The top level of the file is not a mapping | `Config file {path} does not hold a YAML mapping` |
 | A setting from the Settings pages holds a value WAVE cannot accept | `Config file {path}: {key} {rule}`, for example `Config file /etc/wave/config.yaml: mcp.port must be a whole number from 1024 to 65535` |
 | `server.port` is not a whole number from 1 to 65535, or `server.worker_count` is not a whole number of 1 or more | `Config file {path}: {key} {rule}`, for example `Config file /etc/wave/config.yaml: server.port must be a whole number from 1 to 65535` |
+| `logging.level` or `logging.run_level` is not one of the five levels | `Config file {path}: {key} must be one of DEBUG, INFO, WARN, ERROR, FATAL` |
+| A `workbench` option is not `true` or `false`, or `workbench.console.text_size` is not a whole number from 10 to 18 | `Config file {path}: {key} must be true or false` or `Config file {path}: workbench.console.text_size must be a whole number from 10 to 18` |
 | `WAVE_LOG_LEVEL` is set to an unknown level | `WAVE_LOG_LEVEL must be one of DEBUG, INFO, WARN, ERROR, FATAL: {value}` |
 
 Only the first problem found is reported. The data folder and the secret key
@@ -58,13 +60,13 @@ have startup checks of their own; see `storage.base_path` and
 
 The file is YAML and its top level is a mapping of sections: `server`,
 `storage`, `logging`, `integration`, `security`, `secret_masking`, `network`,
-`mcp` and `backup`. Any other section is ignored, and WAVE logs one WARN line
+`mcp`, `backup` and `workbench`. Any other section is ignored, and WAVE logs one WARN line
 for each one when it loads the file, so a typo'd section name is easy to find:
 `Config file {path}: unknown section '{name}' is ignored`.
 
 A key the file does not hold takes its default, and a section that sets only
 some of its keys keeps the defaults of the others. In the sections the Settings
-pages write (`secret_masking`, `network`, `mcp`, `backup`), a boolean must be
+pages write (`secret_masking`, `network`, `mcp`, `backup`, `workbench`), a boolean must be
 `true` or `false` (a number is refused), and an unknown key is kept in the file
 and ignored.
 
@@ -74,7 +76,8 @@ next start.
 ## Saved from Settings
 
 The Settings pages write this WAVE's own settings into the config file when the
-admin saves a page: the log level, secret masking, the SSH lock and default host
+admin saves a page: the WAVE Log Level and the Run Log Level, the defaults of the
+Workbench's runtime and console options, secret masking, the SSH lock and default host
 key action, the choice of public certificate authorities, the proxy, the MCP
 server and the periodic backup schedule. The table below names the page that
 saves each key.
@@ -125,11 +128,12 @@ write access to the folder as well as to the file.
 | `security.secret_key` | string | none | Base64 of 32 bytes. Seals every stored secret and profile credential. Make one with `poetry run wave-new-secret-key`. Startup fails if it is missing, malformed, or cannot decrypt existing data | - |
 | `security.secrets_input_dir` | string | `""` | Server-side directory the recipe `value_from_file` secret mode reads from. Empty disables that mode. `WAVE_MCP_SECRETS_DIR` overrides it | - |
 | `server.debug` | boolean | `false` | When false, API error responses are sanitized rather than exposing internals | - |
-| `logging.level` | string | `INFO` | The log level: `DEBUG`, `INFO`, `WARN`, `ERROR` or `FATAL`. `WAVE_LOG_LEVEL` overrides it at startup | General |
-| `secret_masking.run_output` | boolean | `false` | `true` reveals secrets in run output (logs, console, reports, execution history). It is also the default that each block's own run-output masking choice follows | General |
-| `secret_masking.test_variables` | boolean | `false` | `true` reveals a test's secret variable values in the Workbench | General |
-| `secret_masking.shared_variables` | boolean | `false` | `true` reveals secret values in the global, regression and suite variable editors | General |
-| `secret_masking.credential_inputs` | boolean | `false` | `true` reveals stored values in plugin credential input fields | General |
+| `logging.level` | string | `INFO` | WAVE Log Level, what the WAVE server writes to its own log: `DEBUG`, `INFO`, `WARN`, `ERROR` or `FATAL`. `WAVE_LOG_LEVEL` overrides it at startup | Logging |
+| `logging.run_level` | string | `INFO` | Run Log Level, what Tests, Suites, Regressions and Functions write when they run: the same five levels. A line below it is written nowhere. No environment variable sets it. A run started outside the Workbench keeps the level it started with, and the Workbench can set another level for the open Test or Function | Logging |
+| `secret_masking.run_output` | boolean | `false` | `true` reveals secrets in run output (logs, console, reports, execution history). It is also the default that each block's own run-output masking choice follows | Secret Masking |
+| `secret_masking.test_variables` | boolean | `false` | `true` reveals a test's secret variable values in the Workbench | Secret Masking |
+| `secret_masking.shared_variables` | boolean | `false` | `true` reveals secret values in the global, regression and suite variable editors | Secret Masking |
+| `secret_masking.credential_inputs` | boolean | `false` | `true` reveals stored values in plugin credential input fields | Secret Masking |
 | `network.ssh_hosts.lock_trusted_hosts` | boolean | `false` | Locks the trusted SSH hosts list. While it is locked, `accept-new` acts as `strict` | SSH Hosts |
 | `network.ssh_hosts.default_block_action` | string | `disabled` | `strict`, `accept-new` or `disabled`: the host key action stamped into newly placed SSH Session Open blocks. It cannot be `accept-new` while `lock_trusted_hosts` is true | SSH Hosts |
 | `network.certificates.public_source` | string | `builtin` | The public certificate authorities WAVE trusts: `builtin` (WAVE's built-in list) or `host` (this WAVE host's store) | Certificates |
@@ -159,10 +163,18 @@ write access to the folder as well as to the file.
 | `backup.schedule.secrets` | string | `mask` | How a backup holds secrets: `mask`, `encrypted` or `plaintext` | Periodic Backup |
 | `backup.schedule.last_run` | timestamp or null | `null` | When the last scheduled backup ran | Written by WAVE after each scheduled run |
 | `backup.schedule.last_run_status` | string or null | `null` | The result of the last scheduled backup: `success` or `failed` | Written by WAVE after each scheduled run |
+| `workbench.runtime_options.reset_state_on_run` | boolean | `false` | Whether a run from the Workbench toolbar resets the open Test or Function first. This and the seven keys below are what each Test or Function starts with; a change in the Workbench holds until it is closed | Workbench |
+| `workbench.runtime_options.pause_on_errors` | boolean | `false` | Whether a run in the Workbench pauses when a Block fails | Workbench |
+| `workbench.runtime_options.pause_on_first_block` | boolean | `false` | Whether a debug run pauses before its first Block | Workbench |
+| `workbench.console.timestamps` | boolean | `true` | Whether the console shows the time column | Workbench |
+| `workbench.console.level` | boolean | `true` | Whether the console shows the level column | Workbench |
+| `workbench.console.source` | boolean | `true` | Whether the console shows the source column | Workbench |
+| `workbench.console.system_logs` | boolean | `true` | Whether the console shows WAVE's own `SYSTEM` lines | Workbench |
+| `workbench.console.text_size` | integer | `12` | The console's text size, from 10 to 18 | Workbench |
 
 The remaining declared keys (`server.host`, `server.port`,
 `server.worker_count`, `server.timeout`, `storage.file_storage_path`,
-`storage.backup_path`, the `logging` keys other than `level`, `integration.*`)
+`storage.backup_path`, the `logging` keys other than `level` and `run_level`, `integration.*`)
 are accepted and returned by the config API but nothing reads them. Setting them
 changes nothing, except that a `server.port` or `server.worker_count` WAVE cannot
 accept stops the start. The listen address and port come from uvicorn's `--host` /

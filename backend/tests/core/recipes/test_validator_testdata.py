@@ -245,3 +245,47 @@ class TestWildcardTestdataReference:
         findings = validate(upload_recipe(reference), None)
 
         assert [item for item in findings if item["code"] == CODE] == [envelope(reference)]
+
+
+TLS_STEPS = [
+    pytest.param("http-client", {"method": "GET", "url": "https://api.example"}, id="http"),
+    pytest.param(
+        "sql-client",
+        {
+            "database_type": "postgresql",
+            "host": "db",
+            "database": "wave",
+            "username": "wave",
+            "sql": "SELECT 1",
+            "tls": True,
+        },
+        id="sql",
+    ),
+    pytest.param(
+        "opensearch", {"url": "https://os.example:9200", "index": "logs"}, id="opensearch"
+    ),
+]
+
+
+class TestTlsRows:
+    """A TLS file row is checked as any other file row is (REQ-4.5.16)."""
+
+    @pytest.mark.parametrize("row", ["ca_cert", "client_cert", "client_key"])
+    @pytest.mark.parametrize(("block", "settings"), TLS_STEPS)
+    def test_only_a_missing_file_warns(
+        self, testdata_root: Path, block: str, settings: dict[str, Any], row: str
+    ) -> None:
+        (testdata_root / "examples" / "held.pem").write_text("-----BEGIN", encoding="utf-8")
+        codes = {}
+        for name in ("held", "missing"):
+            step = {
+                "block": block,
+                "settings": {**settings, row: f"testdata://examples/{name}.pem"},
+            }
+            findings = validate(make_recipe([step]), [str(testdata_root)])
+            codes[name] = [item["problem"] for item in findings if item["code"] == CODE]
+
+        assert codes == {
+            "held": [],
+            "missing": [PROBLEM.format(value="testdata://examples/missing.pem")],
+        }

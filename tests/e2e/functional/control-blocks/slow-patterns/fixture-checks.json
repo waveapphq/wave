@@ -1,0 +1,171 @@
+{
+  "name": "Slow pattern checks",
+  "version": "1.0.0",
+  "description": "An Assert that matches a regex, an Assert over a table filter, and a bookend Log",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "slow-check",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "Slow check",
+          "elementType": "assert",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Slow check",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "assertions": [
+                {
+                  "id": "slow-literal",
+                  "type": "literal",
+                  "variable": "body",
+                  "value_type": "string",
+                  "operator": "matches_regex",
+                  "reference_value": "(a+)+$",
+                  "reference_is_expression": false
+                }
+              ],
+              "mode": "single",
+              "fail_current_scope": false
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "slow-filter",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 200
+        },
+        "data": {
+          "label": "Slow filter",
+          "elementType": "assert",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Slow filter",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "assertions": [
+                {
+                  "id": "slow-expression",
+                  "type": "expression",
+                  "expression": "len(rows.filter('c').matches_regex('(a+)+$')) == 0"
+                }
+              ],
+              "mode": "single",
+              "fail_current_scope": false
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "checks-done",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 300
+        },
+        "data": {
+          "label": "Checks done",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Checks done",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'slow-checks-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "start-node",
+        "target": "slow-check",
+        "type": "default"
+      },
+      {
+        "id": "e2",
+        "source": "slow-check",
+        "target": "slow-filter",
+        "type": "default"
+      },
+      {
+        "id": "e3",
+        "source": "slow-filter",
+        "target": "checks-done",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "body": {
+      "value": "__BODY__",
+      "type": "string",
+      "scope": "test"
+    },
+    "rows": {
+      "value": {
+        "columns": [
+          {
+            "name": "c",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          [
+            "__CELL__"
+          ]
+        ]
+      },
+      "type": "table",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

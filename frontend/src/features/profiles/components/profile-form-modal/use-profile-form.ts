@@ -357,13 +357,13 @@ export function useProfileForm({
       ...formData,
       name: formData.name.trim(),
       description: formData.description.trim(),
+      declaredSecretNames,
     })
   }
 
   const handleDelete = () => {
-    if (profile) {
-      onDelete(profile.id)
-    }
+    // Delete shows only while an existing profile is edited.
+    onDelete(profile!.id)
   }
 
   // Computed values

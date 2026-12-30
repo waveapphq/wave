@@ -18,9 +18,10 @@ after a console reset.
    prints its bound response headers map
 2. Open the HTTP node config, expand "Secrets", and UNCHECK `Set-Cookie` under
    "Mask specific fields" (reveal); apply the config and save the workbench
-3. Run to `passed` and read the console
+3. Set Log Level to DEBUG and Show to INFO, run to `passed`, read the console and generate the report
 4. Re-open the config and RE-CHECK `Set-Cookie` (re-mask); apply and save
-5. Reset the console (entries accumulate across runs) and re-run
+5. Clear the console (entries accumulate across runs) and re-run; the window that deletes the last run's
+   files, the report, is answered with Run
 
 ## Validation
 

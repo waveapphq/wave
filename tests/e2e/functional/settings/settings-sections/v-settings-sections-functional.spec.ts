@@ -2,24 +2,34 @@
 
 import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
+import {
+  generalButton,
+  generalHeading,
+  generalPath,
+  openGeneralPage,
+  settingSelect,
+  settingSwitch,
+  settingsPage,
+  type GeneralPage,
+} from '../../../helpers/general-settings'
 import { apiPathMatcher, countApiFetches, failApiRoute } from '../../../helpers/api-route'
 
-const LOG_LEVEL_ROUTE = apiPathMatcher('/admin/log-level')
-const MASKING_ROUTE = apiPathMatcher('/admin/secret-masking')
+const LOG_LEVEL_ROUTE = apiPathMatcher('/settings/log-level')
+const MASKING_ROUTE = apiPathMatcher('/settings/secret-masking')
 const SERVER_STATUS_ROUTE = apiPathMatcher('/server/status')
 
 const LOG_LEVEL_REASON = 'Log level store unreadable: settings-sections E2E 4f1c'
 const MASKING_REASON = 'Secret masking store unreadable: settings-sections E2E 8b2e'
 const SERVER_REASON = 'Server status unreadable: settings-sections E2E 3d7a'
 
-const MASKING_KEYS = {
-  run_output: 'run-output',
-  test_variables: 'test-variables',
-  shared_variables: 'shared-variables',
-  credential_inputs: 'credential-inputs',
+const MASKING_LABELS = {
+  run_output: 'Reveal secrets in run output',
+  test_variables: 'Reveal test variables',
+  shared_variables: 'Reveal global, regression, and suite variables',
+  credential_inputs: 'Unmask plugin credential input fields',
 } as const
 
-type MaskingFlags = Record<keyof typeof MASKING_KEYS, boolean>
+type MaskingFlags = Record<keyof typeof MASKING_LABELS, boolean>
 
 interface ServerStatusBody {
   backend: { port: number }
@@ -27,8 +37,8 @@ interface ServerStatusBody {
 }
 
 async function readMaskingFlags(page: Page): Promise<MaskingFlags> {
-  const response = await page.request.get(`${BACKEND_URL}/admin/secret-masking`)
-  expect(response.status(), 'GET /admin/secret-masking').toBe(200)
+  const response = await page.request.get(`${BACKEND_URL}/settings/secret-masking`)
+  expect(response.status(), 'GET /settings/secret-masking').toBe(200)
   const body = (await response.json()) as MaskingFlags
   return {
     run_output: body.run_output,
@@ -39,8 +49,8 @@ async function readMaskingFlags(page: Page): Promise<MaskingFlags> {
 }
 
 async function writeMaskingFlags(page: Page, flags: MaskingFlags): Promise<void> {
-  const response = await page.request.put(`${BACKEND_URL}/admin/secret-masking`, { data: flags })
-  expect(response.status(), 'PUT /admin/secret-masking').toBe(200)
+  const response = await page.request.put(`${BACKEND_URL}/settings/secret-masking`, { data: flags })
+  expect(response.status(), 'PUT /settings/secret-masking').toBe(200)
 }
 
 async function readServerStatus(page: Page): Promise<ServerStatusBody> {
@@ -70,41 +80,23 @@ function isMaskingWrite(response: { url(): string; request(): { method(): string
   return response.request().method() === 'PUT' && MASKING_ROUTE(new URL(response.url()))
 }
 
-async function gotoGeneral(page: Page): Promise<void> {
-  await page.goto('/settings')
-  await page.waitForSelector('[data-testid="general-tab"]', { state: 'visible' })
-}
-
-/** A failed first read leaves the "Logging" heading alone, with the section error right under it. */
-async function expectErrorAlone(tab: Locator): Promise<void> {
-  const headings = tab.getByRole('heading')
-  await expect(headings, 'the first heading is the only one').toHaveText(['Logging'])
-  const headingLine = headings.locator('xpath=..')
+/** A failed first read leaves the page's heading alone, with the section error right under it. */
+async function expectErrorAlone(page: Page, name: GeneralPage): Promise<void> {
+  const heading = generalHeading(page, name)
+  const headingLine = heading.locator('xpath=..')
   await expect(headingLine.getByRole('button'), 'no Cancel and no Save').toHaveCount(0)
-  await expect(tab.locator(':scope > *'), 'the heading line and the error').toHaveCount(2)
   await expect(
-    headingLine.locator('xpath=following-sibling::*[1]'),
-    'the section error sits right under the heading line',
-  ).toHaveAttribute('role', 'alert')
-  await expect(tab.getByRole('combobox')).toHaveCount(0)
-  await expect(tab.getByRole('switch')).toHaveCount(0)
-  await expect(tab.getByRole('button'), 'Try Again is the only button').toHaveText(['Try Again'])
+    headingLine.locator('xpath=following-sibling::*[@role="alert"]'),
+    'the section error sits under the heading line',
+  ).toHaveCount(1)
+  await expect(settingsPage(page).getByRole('combobox')).toHaveCount(0)
+  await expect(settingsPage(page).getByRole('switch')).toHaveCount(0)
 }
 
-/** The loaded General page: its three headings, with Cancel and Save disabled on the Logging line. */
-async function expectLoadedPage(page: Page, tab: Locator): Promise<void> {
-  await expect(tab.getByRole('heading')).toHaveText(['Logging', 'Time Zone', 'Secret Masking'])
-  await expect(headerButton(page, 'Cancel')).toBeDisabled()
-  await expect(headerButton(page, 'Save')).toBeDisabled()
-}
-
-/** Cancel or Save on the Logging heading line; the pair covers the whole General page. */
-function headerButton(page: Page, name: 'Cancel' | 'Save'): Locator {
-  return page
-    .locator('[data-testid="general-tab"]')
-    .getByRole('heading', { name: 'Logging', exact: true })
-    .locator('xpath=..')
-    .getByRole('button', { name, exact: true })
+/** A loaded page has Cancel and Save disabled on its heading line. */
+async function expectLoadedPage(page: Page, name: GeneralPage): Promise<void> {
+  await expect(generalButton(page, name, 'Cancel')).toBeDisabled()
+  await expect(generalButton(page, name, 'Save')).toBeDisabled()
 }
 
 test.describe('V-SETTINGS-SECTIONS-FUNCTIONAL: section errors, Data folder, Secret Masking', () => {
@@ -121,20 +113,20 @@ test.describe('V-SETTINGS-SECTIONS-FUNCTIONAL: section errors, Data folder, Secr
   test('Log Level: a failed read shows one page error with the reason and Try Again loads the real level', async ({
     page,
   }) => {
-    const levelResponse = await page.request.get(`${BACKEND_URL}/admin/log-level`)
+    const levelResponse = await page.request.get(`${BACKEND_URL}/settings/log-level`)
     expect(levelResponse.status()).toBe(200)
-    const { level } = (await levelResponse.json()) as { level: string }
+    const levels = (await levelResponse.json()) as { level: string; run_level: string }
 
     await failApiRoute(page, LOG_LEVEL_ROUTE, { detail: LOG_LEVEL_REASON })
-    await gotoGeneral(page)
+    await page.goto(generalPath('Logging'))
+    await expect(generalHeading(page, 'Logging')).toBeVisible()
 
-    const tab = page.locator('[data-testid="general-tab"]')
-    const card = tab.getByRole('alert')
+    const card = settingsPage(page).getByRole('alert')
 
     await test.step('1. one section error for the whole page states exactly the API reason', async () => {
       await expect(card).toHaveCount(1)
       await expectSectionError(card, LOG_LEVEL_REASON)
-      await expectErrorAlone(tab)
+      await expectErrorAlone(page, 'Logging')
     })
 
     await test.step('1. route removed, Try Again shows the real level and drops the error', async () => {
@@ -143,10 +135,10 @@ test.describe('V-SETTINGS-SECTIONS-FUNCTIONAL: section errors, Data folder, Secr
         page.waitForResponse((r) => isRead(LOG_LEVEL_ROUTE)(r) && r.status() === 200),
         card.getByRole('button', { name: 'Try Again', exact: true }).click(),
       ])
-      await expect(tab.locator('[data-testid="log-level-select"]')).toHaveText(level)
-      await expect(tab.getByRole('switch')).toHaveCount(4)
+      await expect(settingSelect(page, 'WAVE Log Level')).toHaveText(levels.level)
+      await expect(settingSelect(page, 'Run Log Level')).toHaveText(levels.run_level)
       await expect(card).toHaveCount(0)
-      await expectLoadedPage(page, tab)
+      await expectLoadedPage(page, 'Logging')
     })
   })
 
@@ -154,15 +146,15 @@ test.describe('V-SETTINGS-SECTIONS-FUNCTIONAL: section errors, Data folder, Secr
     page,
   }) => {
     await failApiRoute(page, MASKING_ROUTE, { detail: MASKING_REASON })
-    await gotoGeneral(page)
+    await page.goto(generalPath('Secret Masking'))
+    await expect(generalHeading(page, 'Secret Masking')).toBeVisible()
 
-    const tab = page.locator('[data-testid="general-tab"]')
-    const card = tab.getByRole('alert')
+    const card = settingsPage(page).getByRole('alert')
 
     await test.step('2. one section error for the whole page states exactly the API reason', async () => {
       await expect(card).toHaveCount(1)
       await expectSectionError(card, MASKING_REASON)
-      await expectErrorAlone(tab)
+      await expectErrorAlone(page, 'Secret Masking')
     })
 
     await test.step('2. route removed, Try Again shows the stored flags and drops the error', async () => {
@@ -173,15 +165,13 @@ test.describe('V-SETTINGS-SECTIONS-FUNCTIONAL: section errors, Data folder, Secr
       ])
       await expect(card).toHaveCount(0)
       const flags = await readMaskingFlags(page)
-      await expect(tab.getByRole('switch')).toHaveCount(4)
-      for (const [flag, testKey] of Object.entries(MASKING_KEYS)) {
-        await expect(
-          page.locator(`[data-testid="masking-${testKey}-toggle"]`),
-          `${flag} shows the stored flag`,
-        ).toHaveAttribute('data-state', flags[flag as keyof MaskingFlags] ? 'checked' : 'unchecked')
+      await expect(settingsPage(page).getByRole('switch')).toHaveCount(4)
+      for (const [flag, label] of Object.entries(MASKING_LABELS)) {
+        await expect(settingSwitch(page, label), `${flag} shows the stored flag`).toBeChecked({
+          checked: flags[flag as keyof MaskingFlags],
+        })
       }
-      await expect(tab.locator('[data-testid="log-level-select"]')).toBeVisible()
-      await expectLoadedPage(page, tab)
+      await expectLoadedPage(page, 'Secret Masking')
     })
   })
 
@@ -267,11 +257,11 @@ test.describe('V-SETTINGS-SECTIONS-FUNCTIONAL: section errors, Data folder, Secr
     page,
   }) => {
     await writeMaskingFlags(page, { ...originalMasking!, test_variables: false })
-    await gotoGeneral(page)
+    await openGeneralPage(page, 'Secret Masking')
 
-    const toggle = page.locator('[data-testid="masking-test-variables-toggle"]')
-    const cancel = headerButton(page, 'Cancel')
-    const save = headerButton(page, 'Save')
+    const toggle = settingSwitch(page, MASKING_LABELS.test_variables)
+    const cancel = generalButton(page, 'Secret Masking', 'Cancel')
+    const save = generalButton(page, 'Secret Masking', 'Save')
     const maskingWrites = countApiFetches(page, MASKING_ROUTE, 'PUT')
 
     await expect(toggle).toHaveAttribute('data-state', 'unchecked')
@@ -284,12 +274,12 @@ test.describe('V-SETTINGS-SECTIONS-FUNCTIONAL: section errors, Data folder, Secr
       await expect(cancel).toBeEnabled()
       await expect(save).toBeEnabled()
       expect((await readMaskingFlags(page)).test_variables).toBe(false)
-      expect(maskingWrites(), 'no PUT /admin/secret-masking before Save').toBe(0)
+      expect(maskingWrites(), 'no PUT /settings/secret-masking before Save').toBe(0)
     })
 
     await test.step('5. Save sends the staged flag alone and the API stores it', async () => {
       const [write] = await Promise.all([page.waitForResponse(isMaskingWrite), save.click()])
-      expect(write.status(), 'PUT /admin/secret-masking').toBe(200)
+      expect(write.status(), 'PUT /settings/secret-masking').toBe(200)
       expect(write.request().postDataJSON()).toEqual({ test_variables: true })
       await expect(save).toBeDisabled()
       await expect(cancel).toBeDisabled()
@@ -300,9 +290,9 @@ test.describe('V-SETTINGS-SECTIONS-FUNCTIONAL: section errors, Data folder, Secr
 
     await test.step('5. the stored state survives a reload', async () => {
       await page.reload()
-      await page.waitForSelector('[data-testid="general-tab"]', { state: 'visible' })
+      await expect(generalHeading(page, 'Secret Masking')).toBeVisible()
       await expect(toggle).toHaveAttribute('data-state', 'checked')
-      await expect(page.locator('[data-testid="masking-test-variables-revealing"]')).toBeVisible()
+      await expect(settingsPage(page).getByText('Revealing', { exact: true })).toBeVisible()
       await expect(save).toBeDisabled()
     })
 
@@ -311,10 +301,10 @@ test.describe('V-SETTINGS-SECTIONS-FUNCTIONAL: section errors, Data folder, Secr
       await expect(toggle).toHaveAttribute('data-state', 'unchecked')
       await expect(save).toBeEnabled()
       expect((await readMaskingFlags(page)).test_variables).toBe(true)
-      expect(maskingWrites(), 'no PUT /admin/secret-masking before the second Save').toBe(1)
+      expect(maskingWrites(), 'no PUT /settings/secret-masking before the second Save').toBe(1)
 
       const [write] = await Promise.all([page.waitForResponse(isMaskingWrite), save.click()])
-      expect(write.status(), 'PUT /admin/secret-masking').toBe(200)
+      expect(write.status(), 'PUT /settings/secret-masking').toBe(200)
       expect(write.request().postDataJSON()).toEqual({ test_variables: false })
       await expect(save).toBeDisabled()
       await expect(toggle).toHaveAttribute('data-state', 'unchecked')

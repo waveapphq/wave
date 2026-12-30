@@ -63,11 +63,11 @@ historical regressions cannot recur:
 
 ---
 
-# V-CONSOLE-SETTINGS-PERSIST-FUNCTIONAL: Shared Persisted Display Settings
+# V-CONSOLE-SETTINGS-PERSIST-FUNCTIONAL: How Long a Display Option Lasts
 
-Guard: console display settings survive a reload. They are one remembered
-per-browser preference shared by the live console, the Execution History
-console, and the report log panel.
+A display option changed in the Workbench holds for the open Test, one changed
+in Workbench history until the page is left, and the report's Logs panel
+remembers its own columns.
 
 ## Prerequisites
 
@@ -83,24 +83,20 @@ console, and the report log panel.
 ## Steps
 
 1. Run the fixture tracked; pre-generate its JSON report
-2. In the live console: toggle all four display switches off and step the
-   text size to 14; assert the persisted preference; reload and re-assert
-3. Open the Execution History console: same switch states, hidden columns,
-   14px rows, system rows filtered; toggle Timestamps back on there
-4. Open the report log panel: the three shared column toggles apply, text
-   size stays at the report default (12px), system rows are NOT filtered;
-   toggle Source on from the report Columns picker
-5. Return to the history console and assert the report-made change applies
+2. Open the Test; switch the four display options off, step the text size to
+   14, reload
+3. Open the run in history; change the same options there
+4. Open the report; hide its Source column and reload
+5. Open history again, then the Test, close it and open it again
 
 ## Validation
 
-- **Persistence:** `wave-console-display-settings` carries every change and
-  survives reload
-- **Cross-surface:** live, history and report consoles all read AND write the
-  same preference
-- **Report reduction:** exactly the three column toggles follow the shared
-  preference on the report panel; text size and the system-log filter stay
-  workbench/history-only
+- **Open Test:** the changed options are there after the reload and after the
+  trip to history and the report; after the close they are the defaults
+- **History:** starts from the defaults both times; its change hides the
+  columns and the SYSTEM rows and sets the rows to 14px
+- **Report:** its columns start on at 12px; the hidden column stays hidden after
+  a reload and changes nothing in history
 
 ---
 

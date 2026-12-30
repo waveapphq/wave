@@ -65,6 +65,16 @@ vi.mock('@/features/settings/api/environments/crud', () => ({
   }),
 }))
 
+vi.mock('@/features/settings/api/admin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/settings/api/admin')>()),
+  fetchLogLevel: vi.fn(async () => 'INFO'),
+  fetchMaskingSettings: vi.fn(async () => ({
+    run_output: false,
+    test_variables: false,
+    shared_variables: false,
+  })),
+}))
+
 vi.mock('@/features/tests/api/crud', () => ({
   fetchTests: vi.fn().mockResolvedValue({
     data: [],
@@ -523,6 +533,48 @@ describe('Route-Based Lazy Loading', () => {
       ])
     })
 
+    /** A lazy page whose code loads but whose render throws while `broken` is set. */
+    async function showBrokenPage() {
+      vi.useRealTimers()
+      const page = { broken: true }
+      function Page() {
+        if (page.broken) throw new Error('Render failed')
+        return <div>Page content</div>
+      }
+      const load = vi.fn(async () => ({ default: Page }))
+      const LazyPage = lazy(load)
+      render(
+        <MemoryRouter>
+          <RouteErrorBoundary>
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <LazyPage />
+            </Suspense>
+          </RouteErrorBoundary>
+        </MemoryRouter>,
+      )
+      expect(await screen.findByText('Render failed')).toBeInTheDocument()
+      const retry = () => userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+      return { page, load, retry }
+    }
+
+    it('shows a page again on Retry without loading its code a second time when only its render failed', async () => {
+      const { page, load, retry } = await showBrokenPage()
+      page.broken = false
+      await retry()
+      expect(await screen.findByText('Page content')).toBeInTheDocument()
+      expect(load).toHaveBeenCalledTimes(1)
+    })
+
+    it('loads no code again on a Retry that fails in the render once more', async () => {
+      const { page, load, retry } = await showBrokenPage()
+      await retry()
+      expect(await screen.findByText('Render failed')).toBeInTheDocument()
+      page.broken = false
+      await retry()
+      expect(await screen.findByText('Page content')).toBeInTheDocument()
+      expect(load).toHaveBeenCalledTimes(1)
+    })
+
     it('clears a caught error when the route path changes', async () => {
       function Boom(): never {
         throw new Error('Name "m1" already exists in this scope')
@@ -643,6 +695,92 @@ describe('Route-Based Lazy Loading', () => {
         caughtErrorReport('Always fails', 'RouteErrorBoundary'),
         routeErrorLog('Always fails'),
       ])
+    })
+
+    describe('Lazy pages in an earlier state', () => {
+      beforeEach(() => {
+        vi.useRealTimers()
+      })
+
+      it('shows a page that is already loaded', async () => {
+        const load = vi.fn(async () => ({ default: () => <div>Loaded page</div> }))
+        const LoadedPage = lazy(load)
+        const page = (
+          <RouteErrorBoundary>
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <LoadedPage />
+            </Suspense>
+          </RouteErrorBoundary>
+        )
+        const first = render(page, { wrapper: MemoryRouter })
+        expect(await screen.findByText('Loaded page')).toBeInTheDocument()
+        first.unmount()
+
+        await act(async () => {
+          render(page, { wrapper: MemoryRouter })
+        })
+
+        expect(screen.getByText('Loaded page')).toBeInTheDocument()
+        expect(load).toHaveBeenCalledTimes(1)
+        expect(consoleError).not.toHaveBeenCalled()
+      })
+
+      it('retries a loaded page whose component threw without loading it again', async () => {
+        const user = userEvent.setup()
+        let broken = true
+        function Page() {
+          if (broken) throw new Error('No data yet')
+          return <div>Recovered page</div>
+        }
+        const load = vi.fn(async () => ({ default: Page }))
+        const LoadedPage = lazy(load)
+        render(
+          <RouteErrorBoundary>
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <LoadedPage />
+            </Suspense>
+          </RouteErrorBoundary>,
+          { wrapper: MemoryRouter }
+        )
+        expect(await screen.findByText('No data yet')).toBeInTheDocument()
+
+        broken = false
+        await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+        expect(await screen.findByText('Recovered page')).toBeInTheDocument()
+        expect(load).toHaveBeenCalledTimes(1)
+      })
+
+      it('keeps the error of a page that failed before this boundary showed it', async () => {
+        const user = userEvent.setup()
+        const load = vi.fn(() => Promise.reject(new Error('Chunk is missing')))
+        const FailedPage = lazy(load)
+        // The boundary caches the loaders of the pages among its own children only
+        function Section() {
+          return <FailedPage />
+        }
+        const first = render(
+          <RouteErrorBoundary>
+            <Section />
+          </RouteErrorBoundary>,
+          { wrapper: MemoryRouter }
+        )
+        expect(await screen.findByText('Chunk is missing')).toBeInTheDocument()
+        first.unmount()
+        render(
+          <RouteErrorBoundary>
+            <FailedPage />
+          </RouteErrorBoundary>,
+          { wrapper: MemoryRouter }
+        )
+        expect(await screen.findByText('Chunk is missing')).toBeInTheDocument()
+
+        await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+        expect(await screen.findByText('Chunk is missing')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+        expect(load).toHaveBeenCalledTimes(1)
+      })
     })
 
     it('shows helpful error message', async () => {

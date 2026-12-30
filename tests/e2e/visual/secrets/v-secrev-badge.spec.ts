@@ -69,7 +69,7 @@ function buildBadgeFixture(): Record<string, unknown> {
 test.describe('V-SECREV-BADGE: canvas reveal badge', () => {
   test.beforeEach(async ({ page }) => {
     // System run_output off so the badge is driven only by the block settings.
-    await page.request.put(`${BACKEND_URL}/admin/secret-masking`, {
+    await page.request.put(`${BACKEND_URL}/settings/secret-masking`, {
       data: { run_output: false, test_variables: false, shared_variables: false, credential_inputs: false },
     })
   })
@@ -98,7 +98,7 @@ test.describe('V-SECREV-BADGE: canvas reveal badge', () => {
   test('a system-wide run-output reveal silences per-block badges entirely', async ({ page }) => {
     // Under a deployment-wide reveal every block reveals,
     // so no per-block badge should light - not even the Always-reveal block.
-    await page.request.put(`${BACKEND_URL}/admin/secret-masking`, {
+    await page.request.put(`${BACKEND_URL}/settings/secret-masking`, {
       data: { run_output: true },
     })
     try {
@@ -113,7 +113,7 @@ test.describe('V-SECREV-BADGE: canvas reveal badge', () => {
       await expect(maskNode.locator('[data-testid="node-reveal-alert"]')).toHaveCount(0)
     } finally {
       // Never leak a revealed flag to another spec sharing this backend process.
-      await page.request.put(`${BACKEND_URL}/admin/secret-masking`, {
+      await page.request.put(`${BACKEND_URL}/settings/secret-masking`, {
         data: { run_output: false },
       })
     }

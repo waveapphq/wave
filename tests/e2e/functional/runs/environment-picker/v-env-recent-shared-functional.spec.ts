@@ -4,10 +4,9 @@ import { test, expect, type APIRequestContext, type Locator, type Page } from '.
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { releaseWorkbenchOwnership } from '../../../helpers/fn-seed'
 import { seedFinishedRun } from '../../../helpers/seed-execution'
-import { toastWith } from '../../../helpers/toasts'
+import { openToasts } from '../../../helpers/toasts'
 import {
   RUN_IN_PROGRESS,
-  RUN_NOT_STARTED,
   deleteEntities,
   e2eEnvironmentId,
   executionStatus,
@@ -102,12 +101,11 @@ async function cancelDialog(dialog: Locator): Promise<void> {
   await expect(dialog).toBeHidden()
 }
 
-/** Press Run and expect the refusal toast with the dialog still open. */
+/** Press Run and expect the refusal in the dialog, still open, with no toast. */
 async function expectRunRefused(page: Page, dialog: Locator, what: string): Promise<void> {
   await dialog.getByTestId('run-dialog-run').click()
-  const toast = toastWith(page, RUN_NOT_STARTED)
-  await expect(toast, `${what}: the start is refused`).toHaveCount(1, { timeout: 10_000 })
-  await expect(toast, `${what}: the toast says why`).toContainText(RUN_IN_PROGRESS)
+  await expect(dialog.getByRole('alert'), `${what}: the dialog says why`).toHaveText(RUN_IN_PROGRESS)
+  await expect(openToasts(page), `${what}: no toast`).toHaveCount(0)
   await expect(dialog, `${what}: the dialog stays open`).toBeVisible()
 }
 

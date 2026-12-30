@@ -163,6 +163,20 @@ describe('Groups and limits', () => {
   })
 })
 
+describe('A toast that came and left at once', () => {
+  it('draws no card and leaves the open toasts alone', async () => {
+    show(['success', 'Saved'], ['error', 'Run failed'])
+    act(() => {
+      api.toast({ id: 'brief', variant: 'info', message: 'Undone: Add block' })
+      api.dismiss('brief')
+    })
+    expect(screen.queryByText('Undone: Add block')).not.toBeInTheDocument()
+    expect(toastTexts()).toEqual(['Saved', 'Run failed'])
+    await wait(MOVES)
+    expect(toastTexts()).toEqual(['Saved', 'Run failed'])
+  })
+})
+
 describe('The same error or warning again', () => {
   it.each([
     ['error', 'alert'],
@@ -389,6 +403,22 @@ describe('Roles and keyboard', () => {
     await user.keyboard(' ')
     expect(toastTexts()).toEqual(['W1'])
     expect(closeButton(toastWith('W1'))).toHaveFocus()
+  })
+
+  it('does not open for a focus the browser does not show, such as from a mouse press', async () => {
+    show(['success', 'S1'], ['error', 'E1'])
+    const button = closeButton(toastWith('S1'))
+    const matches = button.matches.bind(button)
+    vi.spyOn(button, 'matches').mockImplementation(
+      (selector: string) => selector !== ':focus-visible' && matches(selector),
+    )
+
+    act(() => button.focus())
+
+    expect(button).toHaveFocus()
+    expect(closable()).toEqual([])
+    await wait(LIFE + MOVES)
+    expect(toastTexts()).toEqual(['E1'])
   })
 
   it('closes again when focus leaves, and the time goes on', async () => {

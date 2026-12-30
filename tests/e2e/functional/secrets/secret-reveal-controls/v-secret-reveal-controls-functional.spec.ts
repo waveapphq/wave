@@ -32,10 +32,10 @@ function loadFixture(): Record<string, unknown> {
 }
 
 async function setMaskingFlags(page: Page, partial: MaskingFlags): Promise<void> {
-  const resp = await page.request.put(`${BACKEND_URL}/admin/secret-masking`, { data: partial })
+  const resp = await page.request.put(`${BACKEND_URL}/settings/secret-masking`, { data: partial })
   expect(
     resp.ok(),
-    `PUT /admin/secret-masking failed: ${resp.status()} - ${await resp.text()}`,
+    `PUT /settings/secret-masking failed: ${resp.status()} - ${await resp.text()}`,
   ).toBeTruthy()
 }
 

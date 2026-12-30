@@ -22,8 +22,8 @@ the others mirror read-only.
 ## Specs
 
 - `v-sess-mirror-functional.spec.ts` - live canvas + variable mirroring, the
-  read-only lock (canvas `data-readonly`, environment selector, debug gear,
-  Run, Debug, Variable Manager create + row mutation), the holder liveness
+  read-only lock (canvas `data-readonly`, environment selector, Runtime
+  Options, Run, Debug, Variable Manager create + row mutation), the holder liveness
   signal and the "N watching" pill, and the assistant-held See connection
   deep-link.
 - `v-sess-takeover-functional.spec.ts` - request / approve / deny, force
@@ -35,6 +35,12 @@ the others mirror read-only.
   browse-away / reload / come-back walk with a watcher present, the
   holder keeping the session while it is away from the Workbench, and a
   mirroring tab opening another test without an unsaved-changes dialog.
+- `v-sess-draft-secrets-functional.spec.ts` with `fixture-draft-secrets.json` - the holder types a new
+  value over a secret variable, a credential field, a secret Variable Setter row, a secret Function
+  input and a secret Function local, and saves nothing. A watching tab and one that joins later get
+  each of them only masked or sealed, read from their socket frames. After a take-over, after a reload
+  of the tab that typed and after a reload of the tab that took over, Run uses the typed values (each
+  Log prints their last 12 characters) and Save stores them (read from the plaintext export).
 
 ## Validation
 

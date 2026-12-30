@@ -27,5 +27,5 @@ The spec seeds twelve Environments beside the built-in Local, one Test, one Suit
 - **Click:** only the fill with the checkmark moves, no row does
 - **Search:** one list from A to Z with no labels, or "No environments found"; clearing it brings the list back with the filled row in view
 - **Manage Environments:** below the list, in view wherever the list is scrolled
-- **Sizes:** 400px wide, 360 to 624px high with a footer and 566px without; Suites and Regressions 800 by 616px; never higher than 90% of the browser window; a search changes nothing
+- **Sizes:** 400px wide, 360 to 624px high with a footer and 566px without; Suites and Regressions 960 by 680px; never higher than 90% of the browser window; a search changes nothing
 - **First frame:** the window stands at its final place and size, over a darkened page

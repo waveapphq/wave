@@ -8,7 +8,7 @@
  * list describing the server-paged Functions half.
  */
 
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, type Mock } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -184,8 +184,8 @@ interface RenderOptions {
   hasSelection?: boolean
   items?: QuickAddItem[]
   functions?: QuickAddFunctionsState
-  onInsert?: ReturnType<typeof vi.fn>
-  onOpenChange?: ReturnType<typeof vi.fn>
+  onInsert?: Mock<React.ComponentProps<typeof QuickAddPopover>['onInsert']>
+  onOpenChange?: Mock<React.ComponentProps<typeof QuickAddPopover>['onOpenChange']>
 }
 
 function renderPopover(options: RenderOptions = {}) {
@@ -603,6 +603,7 @@ describe('Quick Insert - revealing the moved highlight', () => {
     const { onInsert } = renderPopover({ items: LONG_ITEMS })
     getItem('plugin-10').remove()
     const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
+    spy.mockClear()
 
     fireEvent.keyDown(getInput(), { key: 'PageDown' })
 

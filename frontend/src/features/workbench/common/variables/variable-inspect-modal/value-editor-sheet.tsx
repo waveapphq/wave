@@ -1125,11 +1125,10 @@ export function ValueEditorSheet({
         <Button
           type="button"
           variant="ghost"
-          size="icon"
+          size="icon-xs"
           aria-label="Close value editor"
           onClick={requestClose}
           onPointerDown={(event) => event.stopPropagation()}
-          className="h-7 w-7"
         >
           <X className="h-4 w-4" />
         </Button>

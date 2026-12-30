@@ -15,6 +15,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { EntityPickerModal, type PickerItem } from '@/components/shared/dialogs/entity-picker-modal'
 import type { ReactNode } from 'react'
 
@@ -219,6 +220,18 @@ describe('EntityPickerModal', () => {
     fireEvent.click(screen.getByText('Cancel'))
 
     expect(props.onClose).toHaveBeenCalled()
+    expect(props.onSelect).not.toHaveBeenCalled()
+  })
+
+  it('calls onClose without onSelect on Escape', async () => {
+    const user = userEvent.setup()
+    const { props } = renderModal()
+    await user.click(await screen.findByText('Login Test'))
+    expect(screen.getByTestId('picker-add-btn')).toHaveTextContent('Add Selected (1)')
+
+    await user.keyboard('{Escape}')
+
+    expect(props.onClose).toHaveBeenCalledTimes(1)
     expect(props.onSelect).not.toHaveBeenCalled()
   })
 
@@ -810,14 +823,16 @@ describe('EntityPickerModal', () => {
     expect(screen.getByTestId('picker-tag-filter')).toHaveTextContent('Tags')
   })
 
-  it('falls back to the Never Run badge for a status it does not know', async () => {
-    const odd: PickerItem[] = [{ id: 't7', name: 'Odd Test', tags: [], status: 'queued' }]
-    renderModal({ fetchItems: vi.fn(async () => ({ items: odd, total: odd.length })) })
+  it.each([
+    ['running', 'Running'],
+    ['stopped', 'Stopped'],
+    ['skipped', 'Skipped'],
+  ])('shows a row whose last status is %s as %s (REQ-5.2.1.36)', async (status, label) => {
+    const rows: PickerItem[] = [{ id: 't7', name: 'Odd Test', tags: [], status }]
+    renderModal({ fetchItems: vi.fn(async () => ({ items: rows, total: rows.length })) })
+    expect(await screen.findByText('Odd Test')).toBeInTheDocument()
 
-    await waitFor(() => {
-      expect(screen.getByText('Odd Test')).toBeInTheDocument()
-    })
-    expect(screen.getByText('Never Run')).toBeInTheDocument()
+    expect(screen.getByText(label)).toBeInTheDocument()
   })
 
   it('offers no clear control until a tag is picked', async () => {

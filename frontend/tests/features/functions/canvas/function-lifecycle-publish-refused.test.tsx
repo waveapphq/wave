@@ -405,6 +405,43 @@ describe('first publish refused for its Blocks', () => {
     expect(pulsing()).toEqual(['http-1', 'shell-1'])
   })
 
+  describe('one row names no Block', () => {
+    function refusalWithRowWithoutBlock(): FunctionsApiError {
+      const refusal = blockRefusal() as FunctionsApiError & { details: Array<Record<string, unknown>> }
+      refusal.details[1] = { code: 'NO_END', message: 'The Function has no End', fix_action: null }
+      return refusal
+    }
+
+    async function openRefusal() {
+      publishMock.mockRejectedValueOnce(refusalWithRowWithoutBlock())
+      const user = userEvent.setup()
+      openFirstPublish('saved')
+      await user.click(screen.getByRole('button', { name: /^publish$/i }))
+      return { user, modal: await screen.findByTestId('validation-error-dialog') }
+    }
+
+    it('pulses only the Block a row names', async () => {
+      const { user, modal } = await openRefusal()
+
+      await user.click(within(modal).getByRole('button', { name: 'HTTP Call' }))
+
+      await waitFor(() => expect(screen.queryByTestId('validation-error-dialog')).not.toBeInTheDocument())
+      expect(useWorkflowStore.getState().selectedNodeIds).toEqual(['http-1'])
+      expect(pulsing()).toEqual(['http-1'])
+    })
+
+    it('a jump from the row without a Block selects nothing on the canvas inside that Function', async () => {
+      const { user, modal } = await openRefusal()
+      act(() => useWorkflowStore.setState({ drillPath: [{ nodeId: 'fn-local', label: 'Fetch Order' }] }))
+
+      await user.click(within(modal).getByRole('button', { name: 'NO_END' }))
+
+      await waitFor(() => expect(screen.queryByTestId('validation-error-dialog')).not.toBeInTheDocument())
+      expect(useWorkflowStore.getState().drillPath.map((entry) => entry.nodeId)).toEqual(['fn-local'])
+      expect(useWorkflowStore.getState().selectedNodeIds).toEqual([])
+    })
+  })
+
   it('keeps the one-line error for a refusal with one message and no Block', async () => {
     publishMock.mockRejectedValueOnce(new FunctionsApiError(409, "Function name 'Fetch Order' is already in use"))
     const user = userEvent.setup()

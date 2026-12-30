@@ -111,7 +111,7 @@ describe('CanvasActionBar - mirrored run state', () => {
   it('never renders the debug options gear for a watcher', () => {
     renderBar({ editingLocked: true, mirroredRun: MIRRORED_RUN })
 
-    expect(screen.queryByTestId('debug-options-gear')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Runtime Options' })).not.toBeInTheDocument()
   })
 
   it('keeps the left editing group visible and disabled', () => {
@@ -138,7 +138,7 @@ describe('CanvasActionBar - states the mirrored run does not change', () => {
     expect(screen.getByTestId('run-button')).toBeDisabled()
     expect(screen.getByTestId('debug-button')).toBeDisabled()
     expect(screen.getByTestId('environment-selector')).toBeDisabled()
-    expect(screen.getByTestId('debug-options-gear')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Runtime Options' })).toBeDisabled()
     expect(screen.getByTestId('environment-selector')).not.toHaveTextContent('Env:')
   })
 

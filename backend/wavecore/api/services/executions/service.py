@@ -9,12 +9,12 @@ import json
 import logging
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
 from wavecore.api.exceptions import ConflictException, NotFoundException, ValidationException
-from wavecore.api.services import artifact_service
+from wavecore.api.services import artifact_service, log_level
 from wavecore.api.services.environments import service as environment_service
 from wavecore.api.services.executions import orchestrator
 from wavecore.api.services.executions._storage import (
@@ -34,6 +34,7 @@ from wavecore.api.services.executions._storage import (
     _get_runtime_state,
     _init_runtime_state,
     _load_execution,
+    _load_merged_logs,
     _load_runs,
     _load_snapshot,
     _load_test_logs,
@@ -53,6 +54,9 @@ from wavecore.api.services.workbench._common import (
     register_terminal_callback,
 )
 from wavecore.core.artifacts import log_writer
+
+if TYPE_CHECKING:
+    from wavecore.api.services.log_streaming_service import LogFilter
 
 logger = logging.getLogger(__name__)
 
@@ -359,7 +363,9 @@ def _persist_new_execution(
     _save_execution(execution)
     _execution_storage[execution_id] = execution
     _save_composition(execution_id, composition)
-    _init_runtime_state(execution_id, started_at, composition, selected_run_ids)
+    state = _init_runtime_state(execution_id, started_at, composition, selected_run_ids)
+    # One run has one level from start to end, whatever Settings saves meanwhile (REQ-4.7.18).
+    state["log_level"] = log_level.run_level()
 
     exec_vars = variables.copy() if variables else {}
     _execution_variables[execution_id] = exec_vars
@@ -946,6 +952,8 @@ def _persist_terminal_snapshot(session_id: str, execution: dict[str, Any], statu
         "lanes_taken": snapshot_source.get("lanes_taken") or {},
         "variables": variables,
     }
+    if "block_runs" in snapshot_source:
+        snapshot["block_runs"] = snapshot_source["block_runs"]
     workflow = execution.get("workflow_snapshot")
     if workflow is not None:
         snapshot["workflow"] = workflow
@@ -987,7 +995,7 @@ def _write_failure_artifact(execution: dict[str, Any]) -> None:
     Aggregates the ERROR/FATAL log entries of the execution into one structured
     failure summary, each entry projected to its causal block and scope.
     """
-    from wavecore.api.services.executions._storage import _load_composition, _load_merged_logs
+    from wavecore.api.services.executions._storage import _load_composition
     from wavecore.api.services.storage_paths import get_artifacts_storage_path
     from wavecore.core.artifacts import store
 
@@ -1305,8 +1313,11 @@ def paginate_execution_logs(
     execution_id: str,
     before: tuple[int, int | None] | None,
     limit: int,
+    shown: "LogFilter | None" = None,
+    start: int = 0,
 ) -> dict[str, Any] | None:
-    """Return a page of merged console entries in chronological order.
+    """Return a page of merged console entries in chronological order, the
+    first ``start`` lines left out.
 
     ``before`` is the opaque cursor ``(chronology_index, child_seq |
     None)``; the caller wraps it as ``"<idx>:<seq|x>"`` on the wire.
@@ -1316,11 +1327,20 @@ def paginate_execution_logs(
     _ensure_cache_loaded()
     if execution_id not in _execution_storage:
         return None
-    entries, prev_cursor = log_streaming_service.fetch_execution_logs(execution_id, before, limit)
+    entries, prev_cursor = log_streaming_service.fetch_execution_logs(
+        execution_id, before, limit, shown, start
+    )
     return {
         "entries": entries,
         "prev_cursor": _format_cursor(prev_cursor),
     }
+
+
+def count_execution_logs(execution_id: str, shown: "LogFilter", start: int = 0) -> dict[str, Any]:
+    """The counts of every merged line after the first ``start``."""
+    from wavecore.api.services import log_streaming_service
+
+    return log_streaming_service.log_counts(_load_merged_logs(execution_id)[start:], shown)
 
 
 def _format_cursor(cursor: tuple[int, int | None] | None) -> str | None:

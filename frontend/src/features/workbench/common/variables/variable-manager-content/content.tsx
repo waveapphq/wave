@@ -623,16 +623,20 @@ export function VariableManagerContent({
   // Loading skeleton
   if (isLoading) {
     return (
-      <div className="flex flex-col h-full" data-testid="variable-manager-skeleton" aria-busy="true">
-        <div className="p-2 border-b">
-          <div className="h-8 bg-muted animate-pulse rounded" />
+      <>
+        {/* Outside the busy area, whose changes a screen reader may hold back. */}
+        <output className="sr-only">Loading variables</output>
+        <div className="flex flex-col h-full" data-testid="variable-manager-skeleton" aria-busy="true">
+          <div className="p-2 border-b">
+            <div className="h-8 bg-muted animate-pulse rounded" />
+          </div>
+          <div className="flex-1 p-2 space-y-2">
+            <div className="h-4 w-20 bg-muted animate-pulse rounded" />
+            <div className="h-8 bg-muted animate-pulse rounded" />
+            <div className="h-8 bg-muted animate-pulse rounded" />
+          </div>
         </div>
-        <div className="flex-1 p-2 space-y-2">
-          <div className="h-4 w-20 bg-muted animate-pulse rounded" />
-          <div className="h-8 bg-muted animate-pulse rounded" />
-          <div className="h-8 bg-muted animate-pulse rounded" />
-        </div>
-      </div>
+      </>
     )
   }
 

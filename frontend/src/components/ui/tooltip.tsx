@@ -102,6 +102,56 @@ export interface ConditionalTooltipProps {
   /** Controlled open, so code can show the hint on a key press. */
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  /** The body holds a control: the pointer can enter it and Tab reaches it (SHELL-7e). */
+  interactive?: boolean
+  /** The body as plain text, for a screen reader, where the body holds a control. */
+  contentLabel?: string
+}
+
+/** Keyboard reach of a control inside a hint: Tab enters from the trigger and leaves to what follows it, Escape closes. */
+function useKeyboardReach({ open, onOpenChange }: Pick<ConditionalTooltipProps, 'open' | 'onOpenChange'>) {
+  const [selfOpen, setSelfOpen] = React.useState(false)
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  const isOpen = open ?? selfOpen
+
+  const setOpen = (next: boolean) => {
+    setSelfOpen(next)
+    onOpenChange?.(next)
+  }
+  const isInside = (target: EventTarget | null) => contentRef.current?.contains(target as Node | null) === true
+  // The body is drawn a second time, hidden, for screen readers; only the visible copy takes focus.
+  const control = () => contentRef.current?.querySelector<HTMLElement>('button, a[href]')
+
+  return {
+    open: isOpen,
+    setOpen,
+    triggerProps: {
+      ref: triggerRef,
+      onKeyDown: (event: React.KeyboardEvent) => {
+        const target = isOpen && event.key === 'Tab' && !event.shiftKey ? control() : null
+        if (!target) return
+        event.preventDefault()
+        target.focus()
+      },
+      onBlur: (event: React.FocusEvent) => {
+        if (isInside(event.relatedTarget)) event.preventDefault()
+      },
+    },
+    contentProps: {
+      ref: contentRef,
+      onKeyDown: (event: React.KeyboardEvent) => {
+        if (event.key !== 'Tab' && event.key !== 'Escape') return
+        // Tab moves on from the trigger, where the browser takes it from here.
+        triggerRef.current?.focus()
+        if (event.shiftKey) event.preventDefault()
+        if (event.key === 'Escape') setOpen(false)
+      },
+      onBlur: (event: React.FocusEvent) => {
+        if (!isInside(event.relatedTarget) && event.relatedTarget !== triggerRef.current) setOpen(false)
+      },
+    },
+  }
 }
 
 export function ConditionalTooltip({
@@ -115,8 +165,11 @@ export function ConditionalTooltip({
   wide = false,
   open,
   onOpenChange,
+  interactive = false,
+  contentLabel,
 }: Readonly<ConditionalTooltipProps>) {
   React.useEffect(listenForReturnedFocus, [])
+  const reach = useKeyboardReach({ open, onOpenChange })
   if (content === undefined || content === null || content === '') {
     return children
   }
@@ -128,15 +181,17 @@ export function ConditionalTooltip({
     <RadixTooltip.Provider
       delayDuration={resolvedDelay}
       skipDelayDuration={0}
-      disableHoverableContent
+      disableHoverableContent={!interactive}
     >
-      <RadixTooltip.Root open={open} onOpenChange={onOpenChange}>
-        <RadixTooltip.Trigger asChild onFocus={keepClosedUnlessKeyboardFocus}>
+      <RadixTooltip.Root open={interactive ? reach.open : open} onOpenChange={interactive ? reach.setOpen : onOpenChange}>
+        <RadixTooltip.Trigger asChild onFocus={keepClosedUnlessKeyboardFocus} {...(interactive ? reach.triggerProps : undefined)}>
           {children}
         </RadixTooltip.Trigger>
         <RadixTooltip.Portal>
           <RadixTooltip.Content
             data-slot="tooltip-content"
+            aria-label={contentLabel}
+            {...(interactive ? reach.contentProps : undefined)}
             side={side}
             align={align}
             sideOffset={sideOffset}

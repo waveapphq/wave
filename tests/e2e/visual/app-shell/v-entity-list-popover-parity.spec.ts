@@ -40,7 +40,7 @@ interface SurfaceShape {
 async function captureSurface(popoverContent: Locator): Promise<SurfaceShape> {
   // The Radix popover content (parent of the listTestId-tagged div) carries
   // sizing classes; the inner div carries max-h + overflow; the first <p>
-  // inside is the sticky label; the first row button/div carries the row
+  // inside is the sticky label; the first row link/div carries the row
   // layout.
   const parent = popoverContent.locator('xpath=..')
   const contentClass = (await parent.getAttribute('class')) ?? ''
@@ -48,8 +48,8 @@ async function captureSurface(popoverContent: Locator): Promise<SurfaceShape> {
   const headerEl = popoverContent.locator('p').first()
   const headerText = (await headerEl.textContent())?.trim() ?? ''
   const headerClass = (await headerEl.getAttribute('class')) ?? ''
-  // First row is either a button (href set) or a div (no href).
-  const rowEl = popoverContent.locator('button, div[data-testid]:not([data-testid$="-list"])').first()
+  // First row is either a link (href set) or a div (no href).
+  const rowEl = popoverContent.locator('a[href], div[data-testid]:not([data-testid$="-list"])').first()
   const rowClass = (await rowEl.getAttribute('class')) ?? ''
 
   // Embed the header sticky check into the returned headerText assertions.
@@ -144,13 +144,10 @@ test.describe('V-ENTITY-LIST-POPOVER-PARITY: shared chrome across surfaces', () 
     expect(detailShape.contentClass).toBe(multiSuiteShape.contentClass)
   })
 
-  test('V-ENTITY-LIST-POPOVER-PARITY-S2: row entries with href render as buttons (clickable)', async ({
+  test('V-ENTITY-LIST-POPOVER-PARITY-S2: row entries with href render as links', async ({
     page,
   }) => {
-    // All three surfaces use href on every row -> rows render as <button>
-    // elements (entity-list-popover.tsx line 115). Static <div> rows (no href)
-    // are only used by the collision-resolution modal which is covered by
-    // its unit test.
+    // A row with no address is static text; only the collision window has such rows.
     await page.goto('/tests')
     await page.waitForSelector('[data-testid="tests-page"]', { state: 'visible' })
     await page.locator(`[data-row-id="${T_MULTI}"] [data-testid="test-suite"]`).click()
@@ -158,8 +155,7 @@ test.describe('V-ENTITY-LIST-POPOVER-PARITY: shared chrome across surfaces', () 
     const popover = page.locator('[data-testid="test-suite-list"]')
     await expect(popover).toBeVisible()
 
-    // Three suite rows, each rendered as a clickable button.
-    const buttons = popover.locator('button')
-    await expect(buttons).toHaveCount(3)
+    // Three suite rows, each a link to its Suite page.
+    await expect(popover.getByRole('link')).toHaveCount(3)
   })
 })

@@ -11,9 +11,10 @@ import { useNavigate } from 'react-router-dom'
 import { fetchSuiteTests } from '@/features/suites/api/crud'
 import { startExecution } from '@/features/executions/api/executions'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
+import { useReplaceFilesGuard } from '@/features/workbench/hooks/use-replace-files-guard'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
-import { RUN_NOT_STARTED_TITLE, useFailureToast } from '@/hooks/use-failure-toast'
+import type { StartFailure } from '@/components/shared/dialogs/run-dialog'
 
 interface RunTestRow {
   id: string
@@ -29,7 +30,8 @@ interface UseSuiteRunDialogDeps {
 export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDeps>) {
   const navigate = useNavigate()
   const { error: toastError } = useToast()
-  const { report: reportStartFailure } = useFailureToast(RUN_NOT_STARTED_TITLE)
+
+  const { requestStart, dialog: filesDialog } = useReplaceFilesGuard()
 
   const [isOpen, setIsOpen] = useState(false)
   const [isStarting, setIsStarting] = useState(false)
@@ -81,10 +83,11 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
     setSuiteTests((prev) => prev.map((t) => ({ ...t, selected })))
   }, [])
 
-  const submit = useCallback(async () => {
+  const start = useCallback(async (): Promise<StartFailure> => {
     const environmentId = envSelect.selectedEnvironmentId
-    if (!suiteToRun || !environmentId) return
+    if (!suiteToRun || !environmentId) return undefined
     setIsStarting(true)
+    let failure: StartFailure
     try {
       const selectedIds = suiteTests.filter((t) => t.selected).map((t) => t.id)
       const execution = await startExecution({
@@ -101,12 +104,15 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
       setSuiteTests([])
       void navigate(`/executions/${execution.id}`)
     } catch (err) {
-      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it.
-      reportStartFailure(err)
-    } finally {
-      setIsStarting(false)
+      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it, and the dialog says why.
+      failure = toFailureDetail(err).message
     }
-  }, [suiteToRun, envSelect, suiteTests, navigate, reportStartFailure])
+    setIsStarting(false)
+    return failure
+  }, [suiteToRun, envSelect, suiteTests, navigate])
+
+  // The run may delete the files of the open Test, so the window asks first (ARTIF-17).
+  const submit = useCallback(() => requestStart(start), [requestStart, start])
 
   const selectAllValue = useMemo(() => suiteTests.every((t) => t.selected), [suiteTests])
 
@@ -127,5 +133,6 @@ export function useSuiteRunDialog({ environments }: Readonly<UseSuiteRunDialogDe
     selectEnvironment: envSelect.selectEnvironment,
     presetEnvironment: envSelect.presetEnvironment,
     submit,
+    filesDialog,
   }
 }

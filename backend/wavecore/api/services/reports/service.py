@@ -36,7 +36,7 @@ VALID_REPORT_FORMATS = ("html", "json")
 _IN_PROGRESS_STATUSES = ("running", "paused")
 _ACTIVE_JOB_STATUSES = ("pending", "running")
 
-_VALID_LIST_STATUSES = ("passed", "failed", "stopped")
+_VALID_LIST_STATUSES = ("passed", "failed", "stopped", "skipped")
 _VALID_LIST_TYPES = ("test", "suite", "regression")
 _VALID_LIST_SORTS = ("started_at", "name", "status", "triggered_by", "type", "duration")
 _VALID_LIST_ORDERS = ("asc", "desc")

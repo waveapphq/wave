@@ -34,13 +34,14 @@
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
-import { getLogTexts } from '../../../helpers/log-reader'
+import { getLogTexts, setConsoleMinimumLevel } from '../../../helpers/log-reader'
 import {
   importFixtureTest,
   importValidateAndNavigate,
   getActiveSessionId,
   getSessionVariables,
 } from '../../../helpers/fixture-import'
+import { setLogLevel } from '../../../helpers/runtime-options'
 import { selectEnvironment } from '../../../helpers/workbench'
 import { openSessionEventCollector } from '../../../helpers/ws-events'
 import {
@@ -196,6 +197,9 @@ test.describe('V-SECRET-LEAK-CANARY-FUNCTIONAL', () => {
     // for late subscribers - the leading Delay node holds the run while we grab
     // the session id and subscribe.
     await selectEnvironment(page)
+    // The Inputs and Outputs echoes are DEBUG lines; the console itself is read at INFO.
+    await setLogLevel(page, 'DEBUG')
+    await setConsoleMinimumLevel(page, 'INFO')
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 10_000 })
@@ -239,7 +243,7 @@ test.describe('V-SECRET-LEAK-CANARY-FUNCTIONAL', () => {
     })
 
     await test.step('HTTP block: engine masks body+headers in the DEBUG Outputs line, status_code stays visible', async () => {
-      // The console DOM defaults to INFO, but the raw log:<sid> WS topic carries
+      // The console is read at INFO, but the raw log:<sid> WS topic carries
       // every level, so the collector's events include the DEBUG harness I/O
       // lines. Assert on them directly.
       const messages = ((await collector.harvest()) as Array<{ message?: unknown }>)
@@ -307,6 +311,9 @@ test.describe('V-SECRET-LEAK-CANARY-FUNCTIONAL', () => {
     await importValidateAndNavigate(page, loadFixture('fixture-error.json'))
 
     await selectEnvironment(page)
+    // The Inputs and Outputs echoes are DEBUG lines; the console itself is read at INFO.
+    await setLogLevel(page, 'DEBUG')
+    await setConsoleMinimumLevel(page, 'INFO')
     await page.locator('[data-testid="run-button"]').click()
     const status = page.locator('[data-testid="workflow-status"]')
     await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 10_000 })
@@ -367,6 +374,9 @@ test.describe('V-SECRET-LEAK-CANARY-FUNCTIONAL', () => {
 
     await toggleBreakpoint(page, 'log-var-proof')
     await selectEnvironment(page)
+    // The Inputs and Outputs echoes are DEBUG lines; the console itself is read at INFO.
+    await setLogLevel(page, 'DEBUG')
+    await setConsoleMinimumLevel(page, 'INFO')
     await page.locator('[data-testid="debug-button"]').click()
 
     const status = page.locator('[data-testid="workflow-status"]')
@@ -574,7 +584,7 @@ test.describe('V-SECRET-LEAK-CANARY-FUNCTIONAL', () => {
     // Reveal is a live-display concern; the persisted execution record - logs,
     // snapshot, and end-of-run variables - is a masked surface, so a temporary
     // reveal must never bake plaintext into any of those files.
-    const revealResp = await page.request.put(`${BACKEND_URL}/admin/secret-masking`, {
+    const revealResp = await page.request.put(`${BACKEND_URL}/settings/secret-masking`, {
       data: { run_output: true },
     })
     expect(revealResp.ok(), `enabling run_output failed: ${revealResp.status()}`).toBeTruthy()
@@ -614,7 +624,7 @@ test.describe('V-SECRET-LEAK-CANARY-FUNCTIONAL', () => {
       expectNoSecret(varsJson, 'execution variables under reveal', RUN_SECRETS)
     } finally {
       // Never leak a revealed flag to another spec sharing this backend process.
-      await page.request.put(`${BACKEND_URL}/admin/secret-masking`, {
+      await page.request.put(`${BACKEND_URL}/settings/secret-masking`, {
         data: { run_output: false },
       })
       await page.request.delete(`${BACKEND_URL}/profiles/${profileId}`)

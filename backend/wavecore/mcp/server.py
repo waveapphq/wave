@@ -209,10 +209,12 @@ def _on_loop(handler: Callable[..., Any]) -> Callable[..., Awaitable[Any]]:
 
     @functools.wraps(handler)
     async def adapter(**kwargs: Any) -> Any:
-        result = handler(**kwargs)
-        if inspect.isawaitable(result):
-            return await result
-        return result
+        try:
+            result = handler(**kwargs)
+            return await result if inspect.isawaitable(result) else result
+        except Exception as exc:
+            # The SDK keeps any other error's text from the client, which needs it to go on.
+            raise ToolError(str(exc)) from exc
 
     return adapter
 

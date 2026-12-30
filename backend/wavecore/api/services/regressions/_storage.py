@@ -8,7 +8,11 @@ import yaml
 
 from wavecore.api.exceptions import ValidationException
 from wavecore.api.services.executions import service as execution_service
-from wavecore.api.services.shared import execution_last_run, stored_variable_values
+from wavecore.api.services.shared import (
+    execution_last_run,
+    last_status_sort_key,
+    stored_variable_values,
+)
 from wavecore.api.services.storage_paths import (
     entity_dir,
     get_regressions_storage_path,
@@ -155,14 +159,14 @@ def _get_regression_tests_count(regression: dict[str, Any]) -> int:
 def _map_regression_status(raw_status: str) -> str:
     """Map execution status to regression display status.
 
-    A regression with an execution has run, so a non-terminal or stopped run
+    A regression with an execution has run, so a non-terminal, stopped or skipped run
     reports as such rather than contradicting its own last_run timestamp."""
     if raw_status in ("completed", "passed"):
         return "passed"
     if raw_status in ("failed", "error"):
         return "failed"
-    if raw_status == "stopped":
-        return "stopped"
+    if raw_status in ("stopped", "skipped"):
+        return raw_status
     return "running"
 
 
@@ -242,6 +246,8 @@ def _make_regression_sort_key(sort_by: str, reverse: bool) -> Any:
         if sort_by == "tags":
             joined = ",".join(sorted(r.get("tags") or [], key=str.lower)).lower()
             return (joined, joined)
+        if sort_by == "status":
+            return last_status_sort_key(r.get("status"))
         value = r.get(sort_by)
         if value is None:
             return ("zzz", "zzz") if not reverse else ("", "")

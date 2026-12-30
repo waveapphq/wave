@@ -4,6 +4,18 @@ import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { BACKEND_URL, ensureEnvironment } from '../../../helpers/config'
 import { logNode, startEdge } from '../../../helpers/fn-seed'
+import {
+  DISPLAY_OPTIONS,
+  clearConsoleButton,
+  consoleHeader,
+  copyLogsButton,
+  displaySwitch,
+  downloadLogsButton,
+  openDisplayOptions,
+  setShow,
+  showLevels,
+  showSelect,
+} from '../../../helpers/console-panel'
 import { selectEnvironment as selectE2eEnvironment } from '../../../helpers/workbench'
 
 /** Helper to expand the console panel */
@@ -11,6 +23,13 @@ async function expandConsole(page: Page) {
   const toggleButton = page.locator('[data-testid="console-panel-header"] button[aria-label="Toggle console"]')
   await toggleButton.click()
   await expect(page.locator('[data-testid="console-panel"]').first()).toHaveAttribute('data-state', 'expanded')
+}
+
+/** An empty canvas, with no run another spec left. */
+async function openEmptyWorkbench(page: Page) {
+  await page.request.delete(`${BACKEND_URL}/workbench/session`)
+  await page.goto('/workbench')
+  await waitForCanvasLoad(page)
 }
 
 test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
@@ -28,179 +47,52 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
 
   // Level Dropdown Tests
 
-  test('V-CANVAS-06-S1: Level dropdown shows all 5 levels', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const levelDropdown = header.locator('button[aria-label="Minimum log level"]')
-    await expect(levelDropdown).toBeVisible()
-
-    // Click to open dropdown
-    await levelDropdown.click()
-
-    // Wait for listbox to be visible
-    const listbox = page.locator('[role="listbox"]')
-    await expect(listbox).toBeVisible({ timeout: 5000 })
-
-    // Verify all 5 levels are present
-    await expect(page.locator('[role="option"]', { hasText: 'DEBUG' })).toBeVisible()
-    await expect(page.locator('[role="option"]', { hasText: 'INFO' })).toBeVisible()
-    await expect(page.locator('[role="option"]', { hasText: 'WARN' })).toBeVisible()
-    await expect(page.locator('[role="option"]', { hasText: 'ERROR' })).toBeVisible()
-    await expect(page.locator('[role="option"]', { hasText: 'FATAL' })).toBeVisible()
+  test('V-CANVAS-06-S1: Show lists only the levels being written, INFO and higher', async ({ page }) => {
+    await openEmptyWorkbench(page)
+    await expect(consoleHeader(page).getByText('Show:', { exact: true })).toBeVisible()
+    expect(await showLevels(page)).toEqual(['INFO', 'WARN', 'ERROR', 'FATAL'])
   })
 
-  test('V-CANVAS-06-S2: Default level is INFO', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const levelDropdown = header.locator('button[aria-label="Minimum log level"]')
-
-    // Default should show INFO
-    await expect(levelDropdown).toContainText('INFO')
+  test('V-CANVAS-06-S2: Show starts at INFO', async ({ page }) => {
+    await openEmptyWorkbench(page)
+    await expect(showSelect(page)).toHaveText('INFO')
   })
 
-  test('V-CANVAS-06-S3: Level dropdown can be changed', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const levelDropdown = header.locator('button[aria-label="Minimum log level"]')
-
-    // Open dropdown
-    await levelDropdown.click()
-    const listbox = page.locator('[role="listbox"]')
-    await expect(listbox).toBeVisible()
-
-    // Select DEBUG
-    await page.locator('[role="option"]', { hasText: 'DEBUG' }).click()
-
-    // Verify selection changed
-    await expect(levelDropdown).toContainText('DEBUG')
+  test('V-CANVAS-06-S3: Show can be changed', async ({ page }) => {
+    await openEmptyWorkbench(page)
+    await setShow(page, 'WARN')
   })
 
-  // Settings Popover Tests
+  // Display Options
 
-  test('V-CANVAS-06-S4: Settings popover opens on gear click', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const header = page.locator('[data-testid="console-panel-header"]')
-    await expect(header).toBeVisible()
-
-    const settingsButton = header.locator('button[aria-label="Console settings"]')
-    await expect(settingsButton).toBeVisible()
-
-    // Click settings button
-    await settingsButton.click()
-
-    // Popover should appear with "Display Options" heading
-    // Try both role="dialog" and data-radix-popper-content-wrapper patterns
-    const displayOptions = page.getByText('Display Options')
-    await expect(displayOptions).toBeVisible({ timeout: 5000 })
+  test('V-CANVAS-06-S4: the gear opens Display Options with its groups and Manage Defaults', async ({ page }) => {
+    await openEmptyWorkbench(page)
+    const menu = await openDisplayOptions(page)
+    await expect(menu.getByText('Columns', { exact: true })).toBeVisible()
+    await expect(menu.getByText('Lines', { exact: true })).toBeVisible()
+    await expect(menu.getByRole('button', { name: 'Manage Defaults', exact: true })).toBeVisible()
+    await expect(menu.getByRole('button', { name: 'Restore Defaults', exact: true })).toHaveCount(0)
   })
 
-  test('V-CANVAS-06-S5: Settings has Show Timestamps toggle', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
+  for (const [index, option] of DISPLAY_OPTIONS.entries()) {
+    test(`V-CANVAS-06-S${index + 5}: Display Options has a ${option} switch, on by default`, async ({ page }) => {
+      await openEmptyWorkbench(page)
+      await openDisplayOptions(page)
+      await expect(displaySwitch(page, option)).toBeChecked()
+    })
+  }
 
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const settingsButton = header.locator('button[aria-label="Console settings"]')
-    await settingsButton.click()
-
-    // Find timestamps toggle
-    const timestampsRow = page.locator('[data-testid="settings-row-timestamps"]')
-    await expect(timestampsRow).toBeVisible()
-    await expect(timestampsRow.getByText('Show Timestamps')).toBeVisible()
-
-    // Switch should be present
-    const timestampsSwitch = timestampsRow.locator('button[role="switch"]')
-    await expect(timestampsSwitch).toBeVisible()
-  })
-
-  test('V-CANVAS-06-S6: Settings has Show Level toggle', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const settingsButton = header.locator('button[aria-label="Console settings"]')
-    await settingsButton.click()
-
-    const levelRow = page.locator('[data-testid="settings-row-level"]')
-    await expect(levelRow).toBeVisible()
-    await expect(levelRow.getByText('Show Level')).toBeVisible()
-  })
-
-  test('V-CANVAS-06-S7: Settings has Show Source toggle', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const settingsButton = header.locator('button[aria-label="Console settings"]')
-    await settingsButton.click()
-
-    const sourceRow = page.locator('[data-testid="settings-row-source"]')
-    await expect(sourceRow).toBeVisible()
-    await expect(sourceRow.getByText('Show Source')).toBeVisible()
-  })
-
-  test('V-CANVAS-06-S8: Settings has Text Size controls with +/- buttons', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const settingsButton = header.locator('button[aria-label="Console settings"]')
-    await settingsButton.click()
-
-    const fontSizeRow = page.locator('[data-testid="settings-row-font-size"]')
-    await expect(fontSizeRow).toBeVisible()
-    await expect(fontSizeRow.getByText('Text Size')).toBeVisible()
-
-    // Should have + and - buttons
-    const decreaseButton = fontSizeRow.locator('button[aria-label="Decrease text size"]')
-    const increaseButton = fontSizeRow.locator('button[aria-label="Increase text size"]')
-    await expect(decreaseButton).toBeVisible()
-    await expect(increaseButton).toBeVisible()
-
-    // Should show current font size (default 12)
-    const fontSizeDisplay = page.locator('[data-testid="font-size-display"]')
-    await expect(fontSizeDisplay).toContainText('12')
-  })
-
-  test('V-CANVAS-06-S9: Settings font size buttons work', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const settingsButton = header.locator('button[aria-label="Console settings"]')
-    await settingsButton.click()
-
-    const fontSizeRow = page.locator('[data-testid="settings-row-font-size"]')
-    const increaseButton = fontSizeRow.locator('button[aria-label="Increase text size"]')
-    const fontSizeDisplay = page.locator('[data-testid="font-size-display"]')
-
-    // Click increase
-    await increaseButton.click()
-    await expect(fontSizeDisplay).toContainText('13')
-
-    // Click increase again
-    await increaseButton.click()
-    await expect(fontSizeDisplay).toContainText('14')
-  })
-
-  test('V-CANVAS-06-S10: Settings has Show System Logs toggle', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const settingsButton = header.locator('button[aria-label="Console settings"]')
-    await settingsButton.click()
-
-    const systemLogsRow = page.locator('[data-testid="settings-row-system-logs"]')
-    await expect(systemLogsRow).toBeVisible()
-    await expect(systemLogsRow.getByText('Show System Logs')).toBeVisible()
+  test('V-CANVAS-06-S9: the Text Size buttons step the size from 12', async ({ page }) => {
+    await openEmptyWorkbench(page)
+    const menu = await openDisplayOptions(page)
+    await expect(menu.getByText('Text Size', { exact: true })).toBeVisible()
+    await expect(menu.getByText('12', { exact: true })).toBeVisible()
+    const increase = menu.getByRole('button', { name: 'Increase text size', exact: true })
+    await increase.click()
+    await expect(menu.getByText('13', { exact: true })).toBeVisible()
+    await increase.click()
+    await expect(menu.getByText('14', { exact: true })).toBeVisible()
+    await expect(menu.getByRole('button', { name: 'Restore Defaults', exact: true })).toBeVisible()
   })
 
   // Error Badge and Filter Tests (with execution)
@@ -263,153 +155,49 @@ test.describe('V-CANVAS-06: Console Expanded with Filtering', () => {
     await expect(header).toHaveAttribute('role', 'toolbar')
   })
 
-  // Settings Toggle Functionality Tests
-
-  test('V-CANVAS-06-S14: Timestamps toggle is checked by default', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const settingsButton = header.locator('button[aria-label="Console settings"]')
-    await settingsButton.click()
-
-    const timestampsRow = page.locator('[data-testid="settings-row-timestamps"]')
-    const timestampsSwitch = timestampsRow.locator('button[role="switch"]')
-
-    // Default should be checked (showTimestamps: true)
-    await expect(timestampsSwitch).toHaveAttribute('data-state', 'checked')
+  test('V-CANVAS-06-S17: a switch can be set off and on again', async ({ page }) => {
+    await openEmptyWorkbench(page)
+    await openDisplayOptions(page)
+    const timestamps = displaySwitch(page, 'Timestamps')
+    await timestamps.click()
+    await expect(timestamps).not.toBeChecked()
+    await timestamps.click()
+    await expect(timestamps).toBeChecked()
   })
 
-  test('V-CANVAS-06-S15: Level toggle is checked by default', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
+  // Text Size limits
 
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const settingsButton = header.locator('button[aria-label="Console settings"]')
-    await settingsButton.click()
-
-    const levelRow = page.locator('[data-testid="settings-row-level"]')
-    const levelSwitch = levelRow.locator('button[role="switch"]')
-
-    await expect(levelSwitch).toHaveAttribute('data-state', 'checked')
-  })
-
-  test('V-CANVAS-06-S16: Source toggle is checked by default', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const settingsButton = header.locator('button[aria-label="Console settings"]')
-    await settingsButton.click()
-
-    const sourceRow = page.locator('[data-testid="settings-row-source"]')
-    const sourceSwitch = sourceRow.locator('button[role="switch"]')
-
-    await expect(sourceSwitch).toHaveAttribute('data-state', 'checked')
-  })
-
-  test('V-CANVAS-06-S17: Toggles can be toggled off', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const settingsButton = header.locator('button[aria-label="Console settings"]')
-    await settingsButton.click()
-
-    const timestampsRow = page.locator('[data-testid="settings-row-timestamps"]')
-    const timestampsSwitch = timestampsRow.locator('button[role="switch"]')
-
-    // Toggle off
-    await timestampsSwitch.click()
-    await expect(timestampsSwitch).toHaveAttribute('data-state', 'unchecked')
-
-    // Toggle back on
-    await timestampsSwitch.click()
-    await expect(timestampsSwitch).toHaveAttribute('data-state', 'checked')
-  })
-
-  // Font Size Limits Tests
-
-  test('V-CANVAS-06-S18: Font size cannot go below 10', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const settingsButton = header.locator('button[aria-label="Console settings"]')
-    await settingsButton.click()
-
-    const fontSizeRow = page.locator('[data-testid="settings-row-font-size"]')
-    const decreaseButton = fontSizeRow.locator('button[aria-label="Decrease text size"]')
-    const fontSizeDisplay = page.locator('[data-testid="font-size-display"]')
-
-    // Decrease until minimum (12 -> 11 -> 10)
-    await decreaseButton.click()
-    await expect(fontSizeDisplay).toContainText('11')
-    await decreaseButton.click()
-    await expect(fontSizeDisplay).toContainText('10')
-
-    // Button should be disabled at minimum
-    await expect(decreaseButton).toBeDisabled()
-  })
-
-  test('V-CANVAS-06-S19: Font size cannot go above 18', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const header = page.locator('[data-testid="console-panel-header"]')
-    const settingsButton = header.locator('button[aria-label="Console settings"]')
-    await settingsButton.click()
-
-    const fontSizeRow = page.locator('[data-testid="settings-row-font-size"]')
-    const increaseButton = fontSizeRow.locator('button[aria-label="Increase text size"]')
-    const fontSizeDisplay = page.locator('[data-testid="font-size-display"]')
-
-    // Increase until maximum (12 -> 13 -> ... -> 18)
-    for (let i = 12; i < 18; i++) {
-      await increaseButton.click()
-    }
-    await expect(fontSizeDisplay).toContainText('18')
-
-    // Button should be disabled at maximum
-    await expect(increaseButton).toBeDisabled()
-  })
+  for (const { id, button, steps, limit } of [
+    { id: 'S18', button: 'Decrease text size', steps: 2, limit: '10' },
+    { id: 'S19', button: 'Increase text size', steps: 6, limit: '18' },
+  ]) {
+    test(`V-CANVAS-06-${id}: ${button} stops at ${limit}`, async ({ page }) => {
+      await openEmptyWorkbench(page)
+      const menu = await openDisplayOptions(page)
+      const step = menu.getByRole('button', { name: button, exact: true })
+      for (let i = 0; i < steps; i++) await step.click()
+      await expect(menu.getByText(limit, { exact: true })).toBeVisible()
+      await expect(step).toBeDisabled()
+    })
+  }
 
   // Header Button Order Tests
 
-  test('V-CANVAS-06-S20: Header buttons in correct order: Level -> Copy -> Settings -> Clear', async ({ page }) => {
-    await page.goto('/workbench')
-    await waitForCanvasLoad(page)
-
-    const levelDropdown = page.locator('button[aria-label="Minimum log level"]')
-    const copyButton = page.locator('button[aria-label="Copy logs"]')
-    const settingsButton = page.locator('button[aria-label="Console settings"]')
-    const clearButton = page.locator('button[aria-label="Clear console"]')
-
-    const levelBox = await levelDropdown.boundingBox()
-    const copyBox = await copyButton.boundingBox()
-    const settingsBox = await settingsButton.boundingBox()
-    const clearBox = await clearButton.boundingBox()
-
-    expect(levelBox).not.toBeNull()
-    expect(copyBox).not.toBeNull()
-    expect(settingsBox).not.toBeNull()
-    expect(clearBox).not.toBeNull()
-
-    // Verify left-to-right order
-    expect(
-      levelBox!.x,
-      'Level dropdown should be before Copy button'
-    ).toBeLessThan(copyBox!.x)
-
-    expect(
-      copyBox!.x,
-      'Copy button should be before Settings button'
-    ).toBeLessThan(settingsBox!.x)
-
-    expect(
-      settingsBox!.x,
-      'Settings button should be before Clear button'
-    ).toBeLessThan(clearBox!.x)
+  test('V-CANVAS-06-S20: Header controls in order: Show, Copy, Download, Settings, Clear', async ({ page }) => {
+    await openEmptyWorkbench(page)
+    const controls = [
+      showSelect(page),
+      copyLogsButton(page),
+      downloadLogsButton(page),
+      page.locator('button[aria-label="Console settings"]'),
+      clearConsoleButton(page),
+    ]
+    const lefts: number[] = []
+    for (const control of controls) {
+      await expect(control).toBeVisible()
+      lefts.push((await control.boundingBox())!.x)
+    }
+    expect(lefts, 'left to right').toEqual([...lefts].sort((a, b) => a - b))
   })
 
   // Console Icon Style Tests

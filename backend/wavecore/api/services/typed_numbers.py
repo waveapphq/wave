@@ -49,15 +49,21 @@ def _store_declaration_numbers(definition: MutableMapping[str, Any]) -> None:
 def store_workflow_numbers(workflow: Any, declared_types: Mapping[str, str]) -> None:
     """Every Block of one scope keeps its typed numbers in wire form, a disabled one too; each
     Function it holds is walked with the types that Function declares."""
-    for node in scope_blocks(workflow if isinstance(workflow, Mapping) else {}, include_muted=True):
-        data = node.get("data")
-        if not isinstance(data, dict):
-            continue
-        for holder in function_holders({"nodes": [node]}):
-            store_definition_numbers(holder)
-        config = data.get("config")
-        if isinstance(config, dict) and isinstance(config.get("values"), dict):
-            config["values"] = block_numbers(data, stored_number, declared_types)
+    waiting: list[tuple[Any, Mapping[str, str]]] = [(workflow, declared_types)]
+    while waiting:
+        scope, types = waiting.pop()
+        for node in scope_blocks(scope if isinstance(scope, Mapping) else {}, include_muted=True):
+            data = node.get("data")
+            if not isinstance(data, dict):
+                continue
+            for holder in function_holders({"nodes": [node]}):
+                _store_declaration_numbers(holder)
+                waiting.append(
+                    (holder.get("workflow"), types_of_function(holder, every_input=True))
+                )
+            config = data.get("config")
+            if isinstance(config, dict) and isinstance(config.get("values"), dict):
+                config["values"] = block_numbers(data, stored_number, types)
 
 
 def store_definition_numbers(definition: MutableMapping[str, Any]) -> None:

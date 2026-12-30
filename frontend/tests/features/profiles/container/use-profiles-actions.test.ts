@@ -86,7 +86,6 @@ interface ActionsProps {
 
 function renderActions(initialProps: ActionsProps = {}) {
   const loadData = vi.fn().mockResolvedValue(undefined)
-  const setError = vi.fn()
   const view = renderHook(
     (props: ActionsProps) =>
       useProfilesActions(
@@ -94,11 +93,10 @@ function renderActions(initialProps: ActionsProps = {}) {
         props.environments ?? ENVIRONMENTS,
         props.environmentsFailed ?? false,
         loadData,
-        setError,
       ),
     { initialProps },
   )
-  return { ...view, loadData, setError }
+  return { ...view, loadData }
 }
 
 describe('useProfilesActions - handleModalSubmit description', () => {
@@ -192,13 +190,13 @@ describe('useProfilesActions - handleEditProfile types an unprovided field by it
   it('shows the reason when a profile cannot be read', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     fetchProfile.mockRejectedValue(new Error('Profile read failed'))
-    const { result, setError } = renderActions()
+    const { result } = renderActions()
 
     await act(async () => {
       await result.current.handleEditProfile('profile-1')
     })
 
-    expect(setError).toHaveBeenCalledWith('Profile read failed')
+    expect(toastError).toHaveBeenCalledWith('Profile read failed', 'Profile Not Opened')
   })
 
   it('still opens when the schema cannot be read', async () => {
@@ -457,5 +455,35 @@ describe('useProfilesActions - handleConfirmDelete', () => {
     await act(async () => result.current.handleConfirmDelete())
 
     expect(deleteProfile).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useProfilesActions - the delete dialog', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('stays closed for an id that is not in the list', () => {
+    const { result } = renderActions({ profiles: [makeApiProfile()] })
+
+    act(() => result.current.handleDeleteProfile('profile-gone'))
+    expect(result.current.deleteDialogOpen).toBe(false)
+
+    act(() => result.current.handleDeleteProfile('profile-1'))
+    expect(result.current.deleteDialogOpen).toBe(true)
+  })
+
+  it('cannot be closed while the delete runs', async () => {
+    let finish!: () => void
+    deleteProfile.mockReturnValue(new Promise<void>((resolve) => { finish = resolve }))
+    const { result } = renderActions({ profiles: [makeApiProfile()] })
+    act(() => result.current.handleDeleteProfile('profile-1'))
+    act(() => result.current.handleConfirmDelete())
+
+    act(() => result.current.handleCloseDeleteDialog())
+    expect(result.current.deleteDialogOpen).toBe(true)
+
+    await act(async () => finish())
+    expect(result.current.deleteDialogOpen).toBe(false)
   })
 })

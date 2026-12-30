@@ -9,13 +9,14 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ColumnDef } from '@tanstack/react-table'
 import type { ComponentProps } from 'react'
 
 import { NetworkTable } from '@/features/settings/components/network/network-table'
 import { pickPageSize } from '../../../../utils/table-layout'
+import { renderInRouter as render } from '../../../../utils/render-in-router'
 
 interface ServerRow {
   id: string
@@ -159,6 +160,22 @@ describe('NetworkTable', () => {
       await waitFor(() => {
         expect(bodyRows()).toHaveLength(3)
       })
+    })
+
+    it('shows every row again and empties the box when Clear search is pressed', async () => {
+      const user = userEvent.setup()
+      renderTable()
+      await user.type(screen.getByPlaceholderText('Search servers…'), 'dave')
+      await waitFor(() => {
+        expect(firstCellTexts()).toEqual(['bravo'])
+      })
+
+      await user.click(screen.getByRole('button', { name: 'Clear search' }))
+
+      await waitFor(() => {
+        expect(firstCellTexts()).toEqual(['alpha', 'bravo', 'charlie'])
+      })
+      expect(screen.getByPlaceholderText('Search servers…')).toHaveValue('')
     })
 
     it('returns to the first page when the search changes', async () => {
