@@ -134,14 +134,13 @@ class TestResolveErrors:
 
 
 class TestForce:
-    async def test_force_with_person_holder_transfers_without_suspend(self) -> None:
+    async def test_force_with_person_holder_transfers(self) -> None:
         with patch.object(ownership, "_emit") as mock_emit:
             ownership.claim("h1", "Holder One", "person")
             mock_emit.reset_mock()
             ownership.force_takeover("r1", "Requester One")
 
         assert ownership.get_holder() == REQ_ONE
-        assert ownership.get_suspended() is None
         mock_emit.assert_called_once_with({"event": "holder_changed", "holder": REQ_ONE})
 
     async def test_force_with_no_holder_transfers(self) -> None:
@@ -202,7 +201,6 @@ class TestReleaseHandsToPending:
 
         assert ownership.get_holder() == REQ_ONE
         assert ownership._pending_takeover is None
-        assert ownership.get_suspended() is None
         assert mock_emit.call_args_list == [
             call({"event": "takeover_resolved", "outcome": "granted", "new_holder": REQ_ONE}),
             call({"event": "holder_changed", "holder": REQ_ONE}),

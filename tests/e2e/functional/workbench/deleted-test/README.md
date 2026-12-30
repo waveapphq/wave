@@ -1,6 +1,6 @@
 # V-DELETED-TEST-FUNCTIONAL: A Test Deleted While Open
 
-Every read or write of the open Test that the server answers with "not found" raises the Test not found dialog (REQ-5.2.1.22).
+Every read or write of the open Test that the server answers with "not found" raises the No Longer Available window (REQ-5.2.1.22).
 
 ## Prerequisites
 
@@ -15,8 +15,8 @@ Every read or write of the open Test that the server answers with "not found" ra
 
 ## Validation
 
-- Dirty: body "The test "<name>" is no longer on the server, so your changes cannot be saved to it. Save them as a new test, keep them on the canvas as a draft, or discard them."; buttons Discard changes, Keep on canvas, Save as new test; focus on Save as new test
+- Dirty: title "No Longer Available", body "Test "<name>" was deleted. Save your changes as a new Test, keep them on the canvas as a draft, or discard them."; buttons Discard changes, Keep on canvas, Save as new test; focus on Save as new test
 - Save as new test opens New Test with the old name; Create Test stores a new Test with both Blocks; a taken name shows "Test with name '<name>' already exists"
 - Cancel of the New Test dialog and Keep on canvas leave an unbound Draft Workflow with the work
-- Clean: "Close" only; no Could not load card on any read
+- Clean: body "Test "<name>" was deleted. Close clears the canvas and starts a new draft."; "Close" only; a link to a Test whose name the tab never knew says "This Test was deleted." in place of the first sentence; no Could not load card on any read
 - The watching tab shows no dialog and no card

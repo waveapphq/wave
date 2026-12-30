@@ -115,7 +115,7 @@ test.describe('V-CTRL-FOR-DISABLED-01: disabled For loop', () => {
 
     await page.setViewportSize({ width: 1280, height: 900 })
     // Clear any stale cross-worker workbench session first, else its recovery
-    // modal ("Test not found") covers the toolbar and blocks the env selector.
+    // window ("No Longer Available") covers the toolbar and blocks the env selector.
     await page.request.delete(`${BASE}/workbench/session/`).catch(() => {})
     await page.goto(`/workbench?editTest=${testId}`)
     await page.evaluate(() => localStorage.clear())

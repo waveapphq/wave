@@ -38,6 +38,7 @@ function makeDeps(): SessionRecoveryDeps {
     isConnected: true,
     connect: vi.fn(async () => undefined),
     subscribe: vi.fn((topic: string) => ({ topic, unsubscribe: vi.fn() })),
+    subscribeAsync: vi.fn(async (topic: string) => ({ topic, unsubscribe: vi.fn() })),
     handleWebSocketEvent: vi.fn(),
     handleVariableEvent: vi.fn(),
   } as unknown as SessionRecoveryDeps

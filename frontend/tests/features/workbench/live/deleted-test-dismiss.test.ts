@@ -1,5 +1,5 @@
 /**
- * The two answers to the "Test not found" dialog.
+ * The two answers to the window of a deleted Test.
  *
  * What each one leaves behind is the whole contract. Discard leaves an empty
  * draft the user can work in, no test identity, no dead backend session, and a

@@ -308,6 +308,8 @@ class TestRunLifecycleAnnounce:
             "environment_id": self.ENVIRONMENT_ID,
             "environment_name": "Staging",
             "status": "running",
+            "execution_id": None,
+            "started_by": "person",
         }
 
     def test_tracked_test_run_announces(self) -> None:
@@ -320,8 +322,10 @@ class TestRunLifecycleAnnounce:
             lineage=workbench_service.RunLineage(execution_id=session_id),
         )
 
-        assert ownership.get_run_state() is not None
-        assert ownership.get_run_state()["session_id"] == session_id
+        run = ownership.get_run_state()
+        assert run is not None
+        assert run["session_id"] == session_id
+        assert run.get("execution_id") == session_id
 
     def test_suite_child_run_never_announces(self) -> None:
         from wavecore.api.services.workbench import service as workbench_service

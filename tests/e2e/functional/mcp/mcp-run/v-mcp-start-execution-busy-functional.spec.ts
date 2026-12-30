@@ -1,7 +1,7 @@
-/** V-MCP-START-EXECUTION-BUSY: start_execution during a run answers the one-run-at-a-time sentence (REQ-5.2.7.10). */
+/** V-MCP-START-EXECUTION-BUSY: start_execution refuses a second run and a deleted Test or Environment, each in one sentence (REQ-5.2.7.10). */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
-import { E2E_ENV_NAME } from '../../../helpers/config'
+import { BACKEND_URL, E2E_ENV_NAME } from '../../../helpers/config'
 import { enableMcpUntilRestart, resetMcpSettings } from '../../../helpers/mcp'
 import { resetOwnership } from '../../../helpers/ownership'
 import {
@@ -66,5 +66,31 @@ test.describe('V-MCP-START-EXECUTION-BUSY: start_execution while a run is in pro
     expect(await executionsOf(request, otherId), 'the refused Test start stored no run').toEqual([])
     expect(await executionsOf(request, suiteId), 'the refused Suite start stored no run').toEqual([])
     expect(await waitForRunEnd(request, firstRun), 'the first run goes on and passes').toBe('passed')
+  })
+
+  test('a deleted Test and a deleted Environment are refused by their reference, and nothing is created', async ({ request }) => {
+    const goneId = await seedQuickTest(request, uniqueName(`${PREFIX} gone`))
+    const otherId = await seedQuickTest(request, uniqueName(`${PREFIX} kept`))
+    tests.push(otherId)
+    const environment = await request.post(`${BACKEND_URL}/environments/`, {
+      data: { name: uniqueName(`${PREFIX} environment`), description: '' },
+    })
+    expect(environment.ok(), `POST /environments: ${environment.status()}`).toBeTruthy()
+    const environmentId = String((await environment.json()).data.id)
+    for (const path of [`/tests/${goneId}`, `/environments/${environmentId}`]) {
+      expect((await request.delete(`${BACKEND_URL}${path}`)).ok(), `DELETE ${path}`).toBeTruthy()
+    }
+
+    expectRaised(
+      callMcp('start_execution', { entity_type: 'test', ref: goneId, environment: E2E_ENV_NAME }),
+      'start_execution',
+      `Test '${goneId}' not found`,
+    )
+    expectRaised(
+      callMcp('start_execution', { entity_type: 'test', ref: otherId, environment: environmentId }),
+      'start_execution',
+      `Environment '${environmentId}' not found`,
+    )
+    expect(await executionsOf(request, otherId), 'the refused start stored no run').toEqual([])
   })
 })

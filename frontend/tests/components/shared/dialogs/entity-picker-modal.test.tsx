@@ -118,6 +118,33 @@ describe('EntityPickerModal', () => {
     })
   })
 
+  it.each([
+    ['answers', (older: { resolve: (value: FetchResult) => void }) => older.resolve({ items: PAGE1, total: 3 })],
+    ['fails', (older: { reject: (reason: Error) => void }) => older.reject(new Error('too late'))],
+  ])('keeps the rows of the last search when an older one %s after it (REQ-5.2.1.35)', async (_case, end) => {
+    let settle!: { resolve: (value: FetchResult) => void; reject: (reason: Error) => void }
+    const older = new Promise<FetchResult>((resolve, reject) => { settle = { resolve, reject } })
+    const fetchItems = vi.fn(async ({ search }: FetchParams): Promise<FetchResult> => {
+      if (search === 'alpha') return older
+      return { items: search === 'beta' ? PAGE2 : [], total: search === 'beta' ? PAGE2.length : 0 }
+    })
+    renderModal({ fetchItems })
+    await screen.findByTestId('picker-empty')
+    const box = screen.getByRole('searchbox')
+    fireEvent.change(box, { target: { value: 'alpha' } })
+    await waitFor(() => expect(fetchItems).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'alpha' })))
+    fireEvent.change(box, { target: { value: 'beta' } })
+    expect(await screen.findByText('Profile Test')).toBeInTheDocument()
+
+    await act(async () => {
+      end(settle)
+      await Promise.resolve()
+    })
+
+    expect(screen.getByText('Profile Test')).toBeInTheDocument()
+    expect(screen.queryByText('Login Test')).not.toBeInTheDocument()
+  })
+
   it('requests the first page with page=1 and perPage=25 on open', async () => {
     const fetchItems = vi.fn(async () => ({ items: PAGE1, total: PAGE1.length }))
     renderModal({ fetchItems })

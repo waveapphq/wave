@@ -136,7 +136,7 @@ describe('useCredentialReveal', () => {
     expect(block?.detail.message).toBe('network')
   })
 
-  it('raises the Test not found dialog, not the retry card, when the open test is gone (REQ-5.2.1.22)', async () => {
+  it('raises the window of a deleted Test, not the retry card, when the open test is gone (REQ-5.2.1.22)', async () => {
     mockFetch.mockRejectedValue(Object.assign(new Error('Test not found'), { status: 404 }))
     useWorkflowStore.getState().setEditingTest('test-1', 'Test One')
     useMaskingSettingsStore.setState({ credentialInputs: true })

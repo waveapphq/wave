@@ -1128,6 +1128,20 @@ describe('runFunctionStandalone', () => {
     expect(body.debug).toEqual({ breakpoints: [] })
   })
 
+  it('keeps what the refusal names as gone', async () => {
+    const details = { missing: { entity: false, environment: true, suites: [], tests: [] } }
+    const message = "Environment with ID 'env-1' not found"
+    ;(global.fetch as unknown as Mock).mockResolvedValue(
+      mockFetchResponse({ status: 404, json: { success: false, error: { code: 'NOT_FOUND', message, details } } }),
+    )
+
+    await expect(runFunctionStandalone('fn-1', { version: '1.0.0', environmentId: 'env-1' })).rejects.toMatchObject({
+      message,
+      status: 404,
+      details,
+    })
+  })
+
   it('throws FunctionsApiError on a backend error', async () => {
     ;(global.fetch as unknown as Mock).mockResolvedValue(
       mockFetchResponse(errorEnvelope(404, "Function 'fn-1' version '9.9.9' not found", 'NOT_FOUND')),

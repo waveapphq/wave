@@ -3,7 +3,8 @@
 Verify that the holder's run is mirrored live to every watcher (banner phrase,
 reflected environment, progressive console stream, block paint, live variable
 values), that assistant-held runs borrow the session with auto-yield and hand
-it back silently, that a browsing watcher is a free read-only surface, and
+it back silently, that a take-over changes who controls a run and never what a
+tab shows of it, that a run's states and lines belong to its Test, that a browsing watcher is a free read-only surface, and
 that mirroring is strictly broadcast-only (a watched run leaves exactly the
 same record as an unwatched one).
 
@@ -29,11 +30,14 @@ same record as an unwatched one).
 
 | Spec | Covers |
 |------|--------|
-| `v-runm-person-functional.spec.ts` | Person-held run: running-live banner, run env readout vs differing local selection, Focus-Current-only toolbar, progressive arrivals (>= 3 distinct times), mid-run backlog join, paint + live variables, post-run persistence, take-over mid-run via the approval protocol with the run surviving |
-| `v-runm-mcp-functional.spec.ts` | Assistant runs: auto-yield with no dialog, a running-live banner naming the client by its title (`Claude Code (MCP)` for a client named `claude-code`), silent hand-back with clean inherit and the environment picker keeping the run's environment, the picker left as it was when that environment is deleted while the run plays, attribution by the client's name (`mcp:claude-code`), dirty-holder refusal (run starts unmirrored), clean-again yields, suites never borrow, synchronous busy-guard conflict in the tool reply, immediate take-over grant against a run-holder that also ends the mirror of the run in a third watching tab, amend convergence (no stale resurrect), watch build binding the new test, the run fitting the whole test in a tab panned away (RUNM-11) |
+| `v-runm-person-functional.spec.ts` | Person-held run: running-live banner, run env readout vs differing local selection, Focus-Current-only toolbar, progressive arrivals (>= 3 distinct times), mid-run backlog join, paint + live variables, post-run persistence, take-over mid-run via the approval protocol: Stop for the taker, the run read to its end in both tabs |
+| `v-runm-mcp-functional.spec.ts` | Assistant runs: auto-yield with no dialog, a running-live banner naming the client by its title (`Claude Code (MCP)` for a client named `claude-code`), silent hand-back with clean inherit and the environment picker keeping the run's environment, the picker left as it was when that environment is deleted while the run plays, attribution by the client's name (`mcp:claude-code`), dirty-holder refusal (run starts unmirrored), clean-again yields, suites never borrow, synchronous busy-guard conflict in the tool reply, immediate take-over grant against a run-holder, with Stop for the taker and the run followed to its end in both tabs, amend convergence (no stale resurrect), watch build binding the new test, the run fitting the whole test in a tab panned away (RUNM-11) |
 | `v-runm-parity-functional.spec.ts` | Broadcast-only proof: watched vs unwatched runs of the same test produce identical report log rows, identical history payloads (apart from ids, timestamps and measured durations), and the mirror's live lines equal the Execution History repaint |
 | `v-runm-browse-functional.spec.ts` | Browsing watcher: browsing banner + Watch Session pill, holder edits/runs never move the browsed view, Watch Session mid-run attaches into the live run, closing the mirrored test flips to browsing with no snap-back |
-| `v-runm-holder-foreign-run-functional.spec.ts` | Holder tab with test A open follows a tracked run of test B started over REST: shows running while it is in flight, then leaves running with B's verdict and offers Run again once B ends |
+| `v-runm-holder-foreign-run-functional.spec.ts` | Holder tab with test A open while a tracked run of test B started over REST goes: it stays Idle on A with no badge, no line and no Stop, Run is refused, and B's end changes nothing |
+| `v-runm-take-over-follow-functional.spec.ts` | A take-over during a person's run, a paused debug run, an assistant's run and a run started from a list: taker, former holder and a third tab show every Block, value and line to the end; Stop and the step buttons at the taker only; the taker cannot edit; its reload during the run; the run's environment at the end |
+| `v-runm-late-tab-functional.spec.ts` | A tab opened during an assistant's run and one opened after it, with and without a take-over; a Test opened by link after a stopped debug run of another Test; the tabs that go to the results page: from a Run window and from View Running |
+| `v-runm-next-test-functional.spec.ts` | The next Test after an own, a watched and a taken-over run is clean in holder and watcher; an assistant's run takes the place of a tab's own Test; Reset in a watching tab |
 
 ## Validation
 
@@ -51,11 +55,18 @@ same record as an unwatched one).
   the tab's environment picker, empty before the run, shows the run's
   environment, enabled; when that environment was deleted through the API
   while the run played, the picker shows what it showed before the run
-- **Take Over during an assistant's run:** a third tab that was watching
-  stops mirroring the run at the take-over, while the run is still in flight:
-  its banner shows a person holder and reads `read-only, updates as they edit`,
-  the `Env:` readout is gone and no Stop is offered; the taker offers Run
-  again, not a Stop for the assistant's run
+- **Take Over during a run, a person's or an assistant's:** every tab shows the
+  run on to its end; the taker has no banner, reads Running and has Stop, the
+  other tabs read `read-only, running live` with the `Env:` readout and no Stop;
+  at the end the taker's environment control holds the run's environment and Run
+  and Reset are on
+- **Results page:** only a tab that started the run in a Run window, came by View
+  Running, or was opened during a run a person started from a list goes there; a
+  tab that took over never does
+- **Run state belongs to its Test:** the next Test reads Idle with no badge and an
+  empty Console in every tab; a finished run shows again only on its own Test
+- **Reset in a watching tab:** the window has `Run State`, locked on, and `Console
+  Logs` only; it clears that tab and leaves the holder's tab, files and session
 - **Parity:** log rows compared on (level, source, message) one-for-one in
   order; history payloads compared on block states, end-of-run variables and
   sequenced log rows

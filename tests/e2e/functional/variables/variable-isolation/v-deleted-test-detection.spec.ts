@@ -13,12 +13,11 @@ import fs from 'fs'
 import path from 'path'
 
 /** Clean-canvas body, minus the leading test name the dialog interpolates. */
-const CLEAN_BODY = 'is no longer on the server. Close clears the canvas and starts a new draft.'
+const CLEAN_BODY = 'was deleted. Close clears the canvas and starts a new draft.'
 
 /** Dirty-canvas body, minus the leading test name. */
 const DIRTY_BODY =
-  'is no longer on the server, so your changes cannot be saved to it. ' +
-  'Save them as a new test, keep them on the canvas as a draft, or discard them.'
+  'was deleted. Save your changes as a new Test, keep them on the canvas as a draft, or discard them.'
 
 /** The generic pre-run toast every NON-404 failure must still show. */
 const PRERUN_TOAST = 'Failed to validate test before running.'
@@ -74,7 +73,7 @@ async function openFixtureThenDeleteIt(page: Page): Promise<string> {
 async function expectCleanVariant(page: Page): Promise<void> {
   const dialog = deletedModal(page)
   await expect(dialog).toBeVisible({ timeout: 15000 })
-  await expect(dialog.getByRole('heading', { name: 'Test not found' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'No Longer Available' })).toBeVisible()
   await expect(dialog).toContainText(CLEAN_BODY)
   // The copy must not claim the user was away: the user is the one pressing the button.
   await expect(dialog).not.toContainText(/while you were away/i)
@@ -257,7 +256,7 @@ test.describe('Deleted Test Detection', () => {
 
     const dialog = deletedModal(page)
     await expect(dialog).toBeVisible({ timeout: 15000 })
-    await expect(dialog.getByRole('heading', { name: 'Test not found' })).toBeVisible()
+    await expect(dialog.getByRole('heading', { name: 'No Longer Available' })).toBeVisible()
     await expect(dialog).toContainText(DIRTY_BODY)
     await expect(dialog).not.toContainText(CLEAN_BODY)
     await expect(dialog).not.toContainText(/while you were away/i)

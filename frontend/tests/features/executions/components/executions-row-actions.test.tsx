@@ -64,14 +64,21 @@ describe('ExecutionsRowActions', () => {
     })
 
     it.each([
-      ['test', '/executions/history/exec-1'],
-      ['suite', '/executions/exec-1'],
-      ['regression', '/executions/exec-1'],
-    ] as const)('View of a %s run is a link to its page (REQ-5.2.1.5)', (type, href) => {
-      renderRowActions({ execution: createExecution({ type }) })
+      ['test', 'passed', '/executions/history/exec-1'],
+      ['suite', 'passed', '/executions/exec-1'],
+      ['regression', 'passed', '/executions/exec-1'],
+      ['suite', 'running', '/executions/exec-1'],
+    ] as const)('View of a %s run that is %s is a link to its page (REQ-5.2.1.5)', (type, status, href) => {
+      renderRowActions({ execution: createExecution({ type, status }) })
 
       expect(screen.getByRole('link', { name: /^View / })).toHaveAttribute('href', href)
     })
+  })
+
+  it.each(['running', 'paused'])('View of a %s Test run opens its live page (REQ-5.2.1.40)', (status) => {
+    renderRowActions({ execution: createExecution({ type: 'test', status: status as Execution['status'] }) })
+
+    expect(screen.getByRole('link', { name: /^View / })).toHaveAttribute('href', '/executions/exec-1')
   })
 
   describe('Export action', () => {

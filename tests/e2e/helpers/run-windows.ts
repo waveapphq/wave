@@ -1,6 +1,7 @@
 /** The windows that ask before a run's results or files go: Reset, the last run's files, close and switch (REQ-5.2.1.23). */
 
 import { expect, type Locator, type Page } from '@playwright/test'
+import { apiPathMatcher } from './api-route'
 import { BACKEND_URL, E2E_ENV_NAME } from './config'
 
 export type ResetChoice = 'Run State' | 'Console Logs' | 'Variable Values' | 'Input Values' | 'Files'
@@ -87,4 +88,52 @@ export async function runInRunWindow(page: Page, environment = E2E_ENV_NAME): Pr
   await win.getByRole('searchbox', { name: 'Search environments' }).fill(environment)
   await win.getByRole('button', { name: environment, exact: true }).first().click()
   await win.getByRole('button', { name: 'Run', exact: true }).click()
+}
+
+/** The strip at the bottom left of a Run window says why Run is off (REQ-5.2.1.28). */
+export const NOTHING_PICKED = 'Select an Environment and at least one Test.'
+export const NO_ENVIRONMENT = 'Select an Environment.'
+export const NO_TEST = 'Select at least one Test.'
+
+/** The amber strip: something is not picked yet. */
+export const amberStrip = (dialog: Locator): Locator => dialog.getByTestId('run-dialog-footer').getByRole('status')
+/** The red strip: another run is in progress, or a pressed Run failed. */
+export const redStrip = (dialog: Locator): Locator => dialog.getByTestId('run-dialog-footer').getByRole('alert')
+export const startButton = (dialog: Locator): Locator => dialog.getByTestId('run-dialog-run')
+
+/** Run is off and the one strip is amber with this reason. */
+export async function expectMissingPick(dialog: Locator, reason: string, what: string): Promise<void> {
+  await expect(amberStrip(dialog), what).toHaveText(reason)
+  await expect(redStrip(dialog), `${what}: one strip`).toHaveCount(0)
+  await expect(startButton(dialog), `${what}: Run is off`).toBeDisabled()
+}
+
+/** No reason holds: no strip, and Run is on. */
+export async function expectCanStart(dialog: Locator, what: string): Promise<void> {
+  await expect(startButton(dialog), `${what}: Run is on`).toBeEnabled()
+  await expect(amberStrip(dialog), what).toHaveCount(0)
+  await expect(redStrip(dialog), what).toHaveCount(0)
+}
+
+/** The window that names what was deleted or taken away (REQ-5.2.1.28). */
+export const goneWindow = (page: Page): Locator =>
+  page.getByRole('alertdialog', { name: 'No Longer Available', exact: true })
+
+/** The warning window shows this one line and these buttons, in order. */
+export async function expectGone(page: Page, line: string, buttons: string[]): Promise<Locator> {
+  const win = goneWindow(page)
+  await expect(win, line).toBeVisible({ timeout: 10_000 })
+  await expect(win.getByText(line, { exact: true })).toBeVisible()
+  await expect(win.getByRole('button')).toHaveText(buttons)
+  await expect(win.getByRole('button', { name: buttons.at(-1), exact: true }), 'the last button has the focus').toBeFocused()
+  return win
+}
+
+/** While `when` holds, answer the page's question about a run in progress with no: the moment before the window hears of one. */
+export async function hideRunInProgress(page: Page, when: () => boolean): Promise<void> {
+  await page.route(apiPathMatcher('/executions/in-progress'), async (route) => {
+    if (route.request().method() !== 'GET' || !when()) return route.fallback()
+    const response = await route.fetch()
+    return route.fulfill({ response, json: { success: true, data: { in_progress: false } } })
+  })
 }

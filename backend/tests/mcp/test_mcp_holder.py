@@ -2,8 +2,8 @@
 
 Covers wavecore.mcp.state.mcp_holder_label and the MCP-holder branches of
 wavecore.api.services.workbench.ownership (mcp-kind claim projection, graceful
-handoff on release-after-request, forced-takeover suspension, and request
-outcome by holder kind).
+handoff on release-after-request, forced take-over, and request outcome by
+holder kind).
 """
 
 import contextlib
@@ -77,7 +77,7 @@ class TestMcpClaims:
 
 
 class TestGracefulReleaseAfterRequest:
-    async def test_release_after_request_hands_over_without_suspending(self) -> None:
+    async def test_release_after_request_hands_over(self) -> None:
         from wavecore.api.services.workbench import ownership
         from wavecore.mcp import state as mcp_state
 
@@ -90,23 +90,29 @@ class TestGracefulReleaseAfterRequest:
             result = ownership.release("s1", "handoff")
 
         holder = result["holder"]
+        assert holder is not None
         assert holder["id"] == "r1"
         assert holder["kind"] == "person"
-        assert ownership.get_suspended() is None
 
 
-class TestForceSuspends:
-    async def test_force_takeover_suspends_the_mcp_holder(self) -> None:
+class TestForceOverAnAssistant:
+    """The assistant is out for good; what it streamed stays as an ordinary unsaved draft."""
+
+    async def test_a_forced_take_over_keeps_no_record_of_the_assistant(self) -> None:
         from wavecore.api.services.workbench import ownership
         from wavecore.mcp import state as mcp_state
 
         mcp_state.register_session("s1", "claude-code", "2.1.0", "127.0.0.1")
         with patch.object(ownership, "_emit"):
             ownership.claim("s1", mcp_state.mcp_holder_label("s1"), "mcp")
+            frame = ownership.apply_draft(
+                "s1", {"nodes": [{"id": "n1"}], "edges": [], "variables": {}, "dirty": True}
+            )
             result = ownership.force_takeover("r1", "Ashley")
 
         assert result["holder"]["id"] == "r1"
-        assert ownership.get_suspended() == {"holder_id": "s1", "label": "claude-code (MCP)"}
+        assert ownership.get_shared_draft() == frame
+        assert [name for name in vars(ownership) if "suspended" in name] == []
 
 
 class TestRunHeldWrite:
@@ -187,7 +193,6 @@ class TestRunHeldWrite:
         holder = ownership.get_holder()
         assert holder is not None
         assert holder["id"] == "r1"
-        assert ownership.get_suspended() is None
 
     async def test_forced_displacement_mid_write_is_tolerated(self) -> None:
         from wavecore.api.services.workbench import ownership
@@ -207,7 +212,128 @@ class TestRunHeldWrite:
         holder = ownership.get_holder()
         assert holder is not None
         assert holder["id"] == "r1"
-        assert ownership.get_suspended() == {"holder_id": "s1", "label": "claude-code (MCP)"}
+
+
+RUN_IN_THE_WORKBENCH: dict[str, Any] = {
+    "session_id": "live-session-1",
+    "test_id": "test-1",
+    "test_name": "Nightly Smoke",
+    "environment_id": "env-1",
+    "environment_name": "Staging",
+    "status": "running",
+}
+RUN_REFUSAL = {
+    "step": "test",
+    "code": "SESSION_HELD",
+    "severity": "error",
+    "problem": "Another run is in progress",
+    "fix": "Wait for it to end or ask the person to stop it, then retry.",
+}
+UNSAVED_WORK_REFUSAL = {
+    "step": "test",
+    "code": "SESSION_HELD",
+    "severity": "error",
+    "problem": "The workbench session is already held",
+    "fix": (
+        "Another editor currently holds the workbench session. Ask them to release "
+        "it or hand it over, then retry."
+    ),
+}
+
+
+def _workbench_session(status: str, **lineage: Any) -> None:
+    """The user's Workbench session with its run in ``status``."""
+    from wavecore.api.services.workbench import _common as wb_common
+
+    session_id = "live-session-1"
+    wb_common._workbench_sessions[session_id] = {
+        "session_id": session_id,
+        "status": status,
+        "execution_id": None,
+        "parent_execution_id": None,
+        **lineage,
+    }
+    wb_common._user_active_session[wb_common.DEFAULT_USER_ID] = session_id
+
+
+@pytest.mark.usefixtures("clear_execution_state")
+class TestARefusedFastWriteSaysWhatBlocksIt:
+    """A run in the Workbench has a refusal of its own; anything else keeps today's."""
+
+    @staticmethod
+    def _write(result_key: str) -> dict[str, Any]:
+        from wavecore.mcp.tools import author
+
+        result: dict[str, Any] = author.run_held_write(
+            "s1", result_key, lambda: pytest.fail("write must not run")
+        )
+        return result
+
+    @pytest.mark.parametrize("result_key", ["created", "amended"])
+    @pytest.mark.parametrize("status", ["running", "paused"])
+    async def test_a_persons_run_is_named_as_the_reason(self, status: str, result_key: str) -> None:
+        from wavecore.api.services.workbench import ownership
+
+        _workbench_session(status)
+        with patch.object(ownership, "_emit"):
+            ownership.claim("u1", "User One", "person")
+            ownership.set_run_state(RUN_IN_THE_WORKBENCH)
+
+            result = self._write(result_key)
+
+        assert result == {result_key: False, "findings": [RUN_REFUSAL]}
+        assert ownership.get_holder() == {"id": "u1", "label": "User One", "kind": "person"}
+
+    async def test_the_run_of_another_assistant_is_named_too(self) -> None:
+        from wavecore.api.services.workbench import ownership
+
+        _workbench_session("running", execution_id="live-session-1")
+        with patch.object(ownership, "_emit"):
+            ownership.claim("s2", "other-client (MCP)", "mcp")
+            ownership.set_run_state(RUN_IN_THE_WORKBENCH)
+
+            result = self._write("created")
+
+        assert result == {"created": False, "findings": [RUN_REFUSAL]}
+
+    async def test_unsaved_work_keeps_its_text_after_the_run_and_during_a_suite_run(self) -> None:
+        from wavecore.api.services.workbench import ownership
+
+        _workbench_session("running")
+        with patch.object(ownership, "_emit"):
+            ownership.claim("u1", "User One", "person")
+            ownership.set_holder_dirty("u1", True)
+            ownership.set_run_state(RUN_IN_THE_WORKBENCH)
+            during_the_run = self._write("created")
+            ownership.set_run_state(None)
+            _workbench_session("passed")
+            after_the_run = self._write("created")
+            _workbench_session("running", parent_execution_id="suite-execution-1")
+            during_a_suite_run = self._write("created")
+
+        assert during_the_run["findings"] == [RUN_REFUSAL]
+        assert after_the_run["findings"] == [UNSAVED_WORK_REFUSAL]
+        assert during_a_suite_run["findings"] == [UNSAVED_WORK_REFUSAL]
+
+
+class TestAFastWriteDuringItsOwnRun:
+    """The write ends only a holding it began, and the tab is told that something was written."""
+
+    async def test_the_run_keeps_the_session(self) -> None:
+        from wavecore.api.services.workbench import ownership
+        from wavecore.mcp.tools import author
+
+        with patch.object(ownership, "_emit") as mock_emit:
+            ownership.claim("s1", "claude-code (MCP)", "mcp")
+            ownership.set_run_state(RUN_IN_THE_WORKBENCH)
+            mock_emit.reset_mock()
+
+            result = author.run_held_write("s1", "created", lambda: {"created": True})
+
+        assert result == {"created": True}
+        assert ownership.get_holder() == {"id": "s1", "label": "claude-code (MCP)", "kind": "mcp"}
+        assert ownership.get_run_state() == RUN_IN_THE_WORKBENCH
+        mock_emit.assert_not_called()
 
 
 class TestSessionIdFromContext:
@@ -388,6 +514,47 @@ class TestEveryAssistantReleaseHandsBack:
             run_tools._release_run_slot("s1")
 
         assert ownership.get_holder() == {"id": "h1", "label": "Holder One", "kind": "person"}
+
+    async def test_the_hand_back_after_a_run_says_that_the_assistant_wrote_during_it(
+        self, connected_tab: Any
+    ) -> None:
+        from wavecore.api.services.workbench import ownership
+        from wavecore.mcp.tools import author
+
+        person = {"id": "h1", "label": "Holder One", "kind": "person"}
+        await connected_tab("h1")
+        with patch.object(ownership, "_emit") as mock_emit:
+            ownership.claim("h1", "Holder One")
+            ownership.claim("s1", "claude-code (MCP)", "mcp")
+            ownership.set_run_state(RUN_IN_THE_WORKBENCH)
+            author.run_held_write("s1", "amended", lambda: {"amended": True})
+            assert ownership.get_holder()["id"] == "s1"
+            ownership.set_run_state(None)
+            mock_emit.reset_mock()
+
+            ownership.release("s1", "handoff")
+
+        mock_emit.assert_called_once_with(
+            {"event": "holder_changed", "holder": person, "reason": "handoff", "wrote": True}
+        )
+
+    async def test_a_later_hand_back_does_not_carry_an_older_write(
+        self, connected_tab: Any
+    ) -> None:
+        from wavecore.api.services.workbench import ownership
+        from wavecore.mcp.tools import author
+
+        await connected_tab("h1")
+        with patch.object(ownership, "_emit") as mock_emit:
+            ownership.claim("h1", "Holder One")
+            author.run_held_write("s1", "amended", lambda: {"amended": True})
+            first = mock_emit.call_args.args[0]
+            ownership.claim("s1", "claude-code (MCP)", "mcp")
+            ownership.release("s1", "handoff")
+            second = mock_emit.call_args.args[0]
+
+        assert first.get("wrote") is True
+        assert "wrote" not in second
 
 
 class TestRequestOutcomeByKind:

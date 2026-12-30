@@ -1,4 +1,4 @@
-/** V-DELETED-TEST-FUNCTIONAL: every read or write of a Test deleted while open raises Test not found (REQ-5.2.1.22). */
+/** V-DELETED-TEST-FUNCTIONAL: every read or write of a Test deleted while open raises the No Longer Available window (REQ-5.2.1.22). */
 
 import { randomUUID } from 'node:crypto'
 import type { BrowserContext } from '@playwright/test'
@@ -14,10 +14,10 @@ import { canvasBlockIds, openBlockSheet, saveBlockSheet, saveBtn } from '../../.
 const LOG_ID = 'deleted-test-log'
 const DELAY_MS = '5'
 const DIRTY_BODY = (name: string): string =>
-  `The test "${name}" is no longer on the server, so your changes cannot be saved to it. ` +
-  'Save them as a new test, keep them on the canvas as a draft, or discard them.'
+  `Test "${name}" was deleted. Save your changes as a new Test, keep them on the canvas as a draft, or discard them.`
 const CLEAN_BODY = (name: string): string =>
-  `The test "${name}" is no longer on the server. Close clears the canvas and starts a new draft.`
+  `Test "${name}" was deleted. Close clears the canvas and starts a new draft.`
+const TITLE = 'No Longer Available'
 
 const created: string[] = []
 
@@ -100,7 +100,7 @@ async function revealFlagsOn(page: Page): Promise<void> {
 async function expectDirtyDialog(page: Page, name: string): Promise<void> {
   const dialog = modal(page)
   await expect(dialog).toBeVisible({ timeout: 15_000 })
-  await expect(dialog.getByRole('heading', { name: 'Test not found' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: TITLE, exact: true })).toBeVisible()
   await expect(dialog).toContainText(DIRTY_BODY(name))
   const actions = dialog.getByRole('button')
   await expect(actions).toHaveText(['Discard changes', 'Keep on canvas', 'Save as new test'])
@@ -110,7 +110,7 @@ async function expectDirtyDialog(page: Page, name: string): Promise<void> {
 async function expectCleanDialog(page: Page, name: string): Promise<void> {
   const dialog = modal(page)
   await expect(dialog).toBeVisible({ timeout: 15_000 })
-  await expect(dialog.getByRole('heading', { name: 'Test not found' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: TITLE, exact: true })).toBeVisible()
   await expect(dialog).toContainText(CLEAN_BODY(name))
   await expect(dialog.getByRole('button')).toHaveText(['Close'])
   await expect(blockedCard(page), 'no Try Again card that 404s forever').toHaveCount(0)
@@ -228,8 +228,8 @@ test.describe('V-DELETED-TEST-FUNCTIONAL: unsaved work on a deleted Test', () =>
     await discardAndStay.click()
 
     await expect(modal(page)).toBeVisible({ timeout: 15_000 })
-    await expect(modal(page).getByRole('heading', { name: 'Test not found' })).toBeVisible()
-    await expect(modal(page)).toContainText(`The test "${name}" is no longer on the server`)
+    await expect(modal(page).getByRole('heading', { name: TITLE, exact: true })).toBeVisible()
+    await expect(modal(page)).toContainText(`Test "${name}" was deleted.`)
     await expect(blockedCard(page)).toHaveCount(0)
   })
 })
@@ -240,6 +240,21 @@ test.describe('V-DELETED-TEST-FUNCTIONAL: reads of a clean deleted Test', () => 
     await page.reload()
     await expectCleanDialog(page, name)
     await modal(page).getByRole('button', { name: 'Close' }).click()
+    await expect(breadcrumb(page)).toContainText('Draft Workflow')
+  })
+
+  test('a link to a Test deleted before this tab knew its name says This Test was deleted', async ({ page }) => {
+    const { id, name } = await seed(page.request, 'no-name')
+    await deleteTest(page.request, id)
+    await page.goto(`/workbench?editTest=${id}`)
+    const dialog = modal(page)
+    await expect(dialog).toBeVisible({ timeout: 15_000 })
+    await expect(dialog.getByRole('heading', { name: TITLE, exact: true })).toBeVisible()
+    await expect(dialog).toContainText('This Test was deleted. Close clears the canvas and starts a new draft.')
+    await expect(dialog).not.toContainText(name)
+    await expect(dialog.getByRole('button')).toHaveText(['Close'])
+    await dialog.getByRole('button', { name: 'Close' }).click()
+    await expect(dialog).toHaveCount(0)
     await expect(breadcrumb(page)).toContainText('Draft Workflow')
   })
 

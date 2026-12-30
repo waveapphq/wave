@@ -11,7 +11,9 @@ import { readRuntimeOptions, useCanvasOptionsStore } from '@/features/workbench/
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { workbenchApi } from '@/features/workbench/api/workbench'
 import { useLogStore } from '@/features/workbench/stores/log-store'
-import { keepChosenEnvironment } from '../../../utils/environment-window'
+import { environmentRow, keepChosenEnvironment, shownLines } from '../../../utils/environment-window'
+import { refusal } from '../../../utils/fake-api'
+import { fetchEnvironmentNames } from '@/features/settings/api/environments/crud'
 import { validateTest } from '@/features/tests/api/validation'
 
 // Lightweight apiClient over the global fetch mock (full Response objects are
@@ -91,6 +93,7 @@ vi.mock('@/features/workbench/api/workbench', () => ({
     stepInto: vi.fn(),
     repeatStep: vi.fn(),
     getSessionVariables: vi.fn(async () => ({})),
+    getSessionStatus: vi.fn(async () => ({ session_id: 'run-1', status: 'passed' })),
     setVariableOverride: vi.fn(),
     listSessionArtifacts: vi.fn(async () => ({ items: [] })),
     deleteSessionArtifact: vi.fn(async () => undefined),
@@ -156,7 +159,7 @@ const TWO_ITEMS = {
   ],
 }
 
-function renderContainer(address = '/workbench') {
+function renderContainer(address: string | { pathname: string; state: object } = '/workbench') {
   const router = createMemoryRouter(
     [
       {
@@ -390,6 +393,78 @@ describe('WorkbenchContainer - the windows before a run', () => {
     })
     // One request resets and starts, so a refused start clears nothing.
     expect(workbenchApi.clearSession).not.toHaveBeenCalled()
+  })
+
+  describe('with an Environment that was deleted elsewhere (REQ-5.2.1.28)', () => {
+    const DEVELOPMENT = { id: 'a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d', name: 'Development', tags: [] }
+    const LAB = { id: 'b2c3d4e5-f6a7-4b5c-9d8e-0f1a2b3c4d5e', name: 'Lab', tags: [] }
+    const LINE = 'Environment "Development" was deleted.'
+    const deleteDevelopment = () => vi.mocked(fetchEnvironmentNames).mockResolvedValue([LAB])
+
+    beforeEach(() => {
+      vi.mocked(fetchEnvironmentNames).mockResolvedValue([DEVELOPMENT, LAB])
+    })
+    afterEach(() => {
+      vi.mocked(fetchEnvironmentNames).mockResolvedValue([DEVELOPMENT])
+    })
+
+    async function selectNew() {
+      const warning = screen.getByRole('alertdialog', { name: 'No Longer Available' })
+      await user.click(within(warning).getByRole('button', { name: 'Select New' }))
+      expect(await screen.findByRole('dialog', { name: 'Select Environment' })).toBeInTheDocument()
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+      await waitFor(() => expect(shownLines(['Development', 'Lab'])).not.toContain('Development'))
+      expect(environmentRow('Lab')).not.toHaveAttribute('aria-current', 'true')
+    }
+
+    it.each([
+      ["Delete the Last Run's Files?", async () => {}],
+      ['Reset Session?', () => turnOn('Reset State on Run')],
+    ])('says so in place of %s, and Select New opens the Environment window without it', async (question, prepare) => {
+      await renderWithPassedSession()
+      await prepare()
+      deleteDevelopment()
+      await pressRun()
+
+      expect(await screen.findByRole('alertdialog', { name: 'No Longer Available' })).toHaveAccessibleDescription(LINE)
+      expect(screen.queryByRole('alertdialog', { name: question })).not.toBeInTheDocument()
+      expect(workbenchApi.startRun).not.toHaveBeenCalled()
+      await selectNew()
+    })
+
+    async function pressRefusedRun() {
+      vi.mocked(workbenchApi.getCurrentSession).mockResolvedValue(null)
+      vi.mocked(workbenchApi.listSessionArtifacts).mockResolvedValue({ items: [] })
+      vi.mocked(workbenchApi.startRun).mockRejectedValue(
+        refusal(404, `Environment with ID '${DEVELOPMENT.id}' not found`, { environment: true }),
+      )
+      act(() => useWorkflowStore.getState().setEditingTest('test-456', 'Recovered Test'))
+      renderContainer()
+      await waitFor(() => expect(screen.getByTestId('run-button')).toBeEnabled())
+      deleteDevelopment()
+      await pressRun()
+      await waitFor(() => expect(workbenchApi.startRun).toHaveBeenCalledTimes(1))
+    }
+
+    it('says so for a refused start in place of the toast, and Select New opens the Environment window without it', async () => {
+      await pressRefusedRun()
+
+      expect(await screen.findByRole('alertdialog', { name: 'No Longer Available' })).toHaveAccessibleDescription(LINE)
+      expect(screen.queryByText('Run Error')).not.toBeInTheDocument()
+      await selectNew()
+    })
+
+    it('chooses it no more after Cancel, so the next Run asks for an Environment', async () => {
+      await pressRefusedRun()
+
+      await user.click(within(await screen.findByRole('alertdialog', { name: 'No Longer Available' })).getByRole('button', { name: 'Cancel' }))
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      await pressRun()
+      expect(await screen.findByText('Select an Environment.')).toBeInTheDocument()
+      expect(workbenchApi.startRun).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('opens no window on the first run, with Reset State on Run on', async () => {
@@ -781,22 +856,60 @@ describe('WorkbenchContainer - tracked session gating', () => {
     expect(within(sheet).queryByRole('button', { name: /^Delete / })).not.toBeInTheDocument()
   })
 
-  it('closes the test, clears the session and opens the execution when a tracked run has finished', async () => {
-    vi.mocked(workbenchApi.getCurrentSession).mockResolvedValue({
-      ...TRACKED_RUNNING_SESSION,
-      status: 'passed',
-      execution_id: 'exec-tracked-done',
-    } as never)
-    vi.mocked(workbenchApi.clearSession).mockResolvedValue({ cleared: true })
-    act(() => {
-      useWorkflowStore.getState().setEditingTest('test-456', 'Recovered Test')
+  describe('a tracked run that had finished before the page opened', () => {
+    beforeEach(() => {
+      vi.mocked(workbenchApi.getCurrentSession).mockResolvedValue({
+        ...TRACKED_RUNNING_SESSION,
+        status: 'passed',
+        execution_id: 'exec-tracked-done',
+      } as never)
+      vi.mocked(workbenchApi.clearSession).mockResolvedValue({ cleared: true })
     })
 
-    const { router } = renderContainer()
+    async function recovered() {
+      await screen.findByTestId('workflow-canvas')
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      })
+    }
 
-    expect(await screen.findByText('Execution detail')).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/executions/exec-tracked-done')
-    expect(workbenchApi.clearSession).toHaveBeenCalledTimes(1)
-    expect(useWorkflowStore.getState().editingTestId).toBeNull()
+    it('closes the test, clears the session and opens the execution in the tab that came to follow it', async () => {
+      act(() => {
+        useWorkflowStore.getState().setEditingTest('test-456', 'Recovered Test')
+      })
+
+      const { router } = renderContainer({ pathname: '/workbench', state: { followRun: 'exec-tracked-done' } })
+
+      expect(await screen.findByText('Execution detail')).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe('/executions/exec-tracked-done')
+      expect(workbenchApi.clearSession).toHaveBeenCalledTimes(1)
+      expect(useWorkflowStore.getState().editingTestId).toBeNull()
+    })
+
+    it('leaves any other tab in the Workbench, Idle on another Test, and the session alone (REQ-3.2.1.1)', async () => {
+      act(() => {
+        useWorkflowStore.getState().setEditingTest('test-other', 'Other Test')
+      })
+
+      const { router } = renderContainer()
+      await recovered()
+
+      expect(router.state.location.pathname).toBe('/workbench')
+      expect(workbenchApi.clearSession).not.toHaveBeenCalled()
+      expect(screen.getByTestId('workflow-status')).toHaveAttribute('data-status', 'idle')
+    })
+
+    it('shows its result again on its own Test (REQ-3.2.1.1)', async () => {
+      act(() => {
+        useWorkflowStore.getState().setEditingTest('test-456', 'Recovered Test')
+      })
+
+      const { router } = renderContainer()
+      await recovered()
+
+      expect(router.state.location.pathname).toBe('/workbench')
+      expect(screen.getByTestId('workflow-status')).toHaveAttribute('data-status', 'passed')
+      expect(workbenchApi.clearSession).not.toHaveBeenCalled()
+    })
   })
 })

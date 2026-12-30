@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * The shared "Test not found" sink.
+ * The shared sink for a Test deleted while it is open.
  *
  * Load, run and save all meet the same 404 on the open test. One reporter
  * decides whether a failure is that state, so no surface has to re-derive it.

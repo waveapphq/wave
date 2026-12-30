@@ -214,6 +214,55 @@ class TestClaimConflictStillRuns:
         assert ownership.get_holder() == {"id": "h1", "label": "Holder One", "kind": "person"}
 
 
+class TestARunDuringTheAssistantsOwnWatchedChange:
+    """The change goes on: the run starts beside it, unmirrored, and never ends its holding."""
+
+    def _start_while_holding(self) -> tuple[str, dict[str, Any]]:
+        from wavecore.mcp.tools import run as run_tools
+
+        session_id = _register_client()
+        test = create_test_entity("Run Beside A Change")
+        ownership.claim(session_id, "claude-code (MCP)", "mcp")
+        started = run_tools.start_execution(
+            "test",
+            test["id"],
+            TEST_ENVIRONMENT_ID,
+            client_name="claude-code",
+            session_id=session_id,
+        )
+        return session_id, started
+
+    def test_the_run_starts_unmirrored(self) -> None:
+        session_id, started = self._start_while_holding()
+
+        assert started["mirrored"] is False
+        assert started["status"] == "running"
+        assert started["execution_id"] in _stored_executions()
+        assert ownership.get_holder()["id"] == session_id
+
+    def test_the_end_of_the_run_leaves_the_change_its_holding(self) -> None:
+        session_id, started = self._start_while_holding()
+
+        wb_common._notify_terminal(started["execution_id"], "passed")
+
+        assert ownership.get_holder() == {
+            "id": session_id,
+            "label": "claude-code (MCP)",
+            "kind": "mcp",
+        }
+
+    def test_a_run_that_fails_to_launch_leaves_the_change_its_holding(self) -> None:
+        from wavecore.api.services.executions import service as execution_service
+
+        with (
+            patch.object(execution_service, "start_execution", side_effect=RuntimeError("boom")),
+            pytest.raises(RuntimeError, match=r"^boom$"),
+        ):
+            self._start_while_holding()
+
+        assert ownership.get_holder() is not None
+
+
 class TestSuiteAndRegressionNeverMirror:
     """Only the workbench-shaped TEST run occupies the surface."""
 

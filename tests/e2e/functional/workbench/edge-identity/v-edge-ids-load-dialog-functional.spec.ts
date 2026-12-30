@@ -160,7 +160,7 @@ test.describe('V-EDGE-IDS-LOAD-FUNCTIONAL: the load dialog\'s Fix on a Test dele
     await cleanUp(request, testIds)
   })
 
-  test('Fix All raises the Test not found dialog a Save raises, not the retry toast', async ({ page, request }) => {
+  test('Fix All raises the No Longer Available window a Save raises, not the retry toast', async ({ page, request }) => {
     const doc = crossScopeOnly()
     const testId = await persist(request, doc, 'load-fix-deleted', testIds)
     const name = String((await storedTest(request, testId)).name)
@@ -195,11 +195,11 @@ test.describe('V-EDGE-IDS-LOAD-FUNCTIONAL: the load dialog\'s Fix on a Test dele
 
     await fixAll.click()
 
-    await test.step('Fix All raises the Test not found dialog in place of the load dialog', async () => {
+    await test.step('Fix All raises the No Longer Available window in place of the load dialog', async () => {
       await expect(deleted, 'the fix endpoint answered 404 for the open Test').toBeVisible({ timeout: 15_000 })
-      await expect(deleted.getByRole('heading', { name: 'Test not found' })).toBeVisible()
+      await expect(deleted.getByRole('heading', { name: 'No Longer Available' })).toBeVisible()
       await expect(deleted).toContainText(
-        `The test "${name}" is no longer on the server. Close clears the canvas and starts a new draft.`,
+        `Test "${name}" was deleted. Close clears the canvas and starts a new draft.`,
       )
       const actions = deleted.getByRole('button')
       await expect(actions, 'a clean canvas offers the one non-destructive answer').toHaveCount(1)

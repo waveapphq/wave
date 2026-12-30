@@ -49,6 +49,8 @@ export interface SpawnedBackend {
   readonly exitCode: number | null
   /** Ends the process; the folder stays until `removeSpawnedBackends`. */
   stop(): Promise<void>
+  /** Ends the process at once, as a crash does: it gets no chance to say goodbye. */
+  kill(): Promise<void>
 }
 
 export interface SpawnOptions {
@@ -175,6 +177,11 @@ export async function spawnBackend(options: SpawnOptions = {}): Promise<SpawnedB
         signal('SIGKILL')
         await end
       }
+    },
+    kill: async () => {
+      if (ended) return
+      signal('SIGKILL')
+      await end
     },
   }
   running.push(backend)

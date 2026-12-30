@@ -736,6 +736,43 @@ async function mockPageRequestInFlight(): Promise<void> {
     })
   })
 
+  describe('A connection that fails', () => {
+    async function mountWith(connections: boolean[]) {
+      let isConnected = connections[0]
+      vi.mocked(await import('@/features/workbench/stores/websocket-store')).useWebSocketStore.mockImplementation(() => ({
+        isConnected,
+        subscribe: mockSubscribe,
+        connect: mockConnect.mockRejectedValue(new Error('Connection failed')),
+      }))
+      const { useLogSubscription } = await import('../../../../src/features/workbench/hooks/use-log-subscription')
+      const { rerender } = renderHook(() => useLogSubscription('session-123', 'INFO'))
+      for (const next of connections.slice(1)) {
+        isConnected = next
+        rerender()
+      }
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(mockConnect).toHaveBeenCalled()
+    }
+
+    it('is said in a console that never had one for this run', async () => {
+      await mountWith([false])
+
+      expect(mockAddEntry).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          message: "Console not connected - this run's log will not appear: Connection failed",
+        }),
+      )
+    })
+
+    it('is not said in a console that had one and lost it (REQ-3.2.1.1)', async () => {
+      await mountWith([true, false])
+
+      expect(mockAddEntry).not.toHaveBeenCalled()
+    })
+  })
+
   describe('Error Handling', () => {
     it('handles subscription errors gracefully', async () => {
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})

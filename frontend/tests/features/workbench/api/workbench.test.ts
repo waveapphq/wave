@@ -35,6 +35,25 @@ describe('Workbench API', () => {
     vi.restoreAllMocks()
   })
 
+  describe('getSessionStatus', () => {
+    it('reads the end of a session that is over', async () => {
+      const ended = { session_id: 'session-1', status: 'stopped', current_block: null, progress: null }
+      vi.mocked(apiClient.get).mockResolvedValue({ data: ended, meta: { requestId: '' }, status: 200 })
+
+      expect(workbenchApi).toHaveProperty('getSessionStatus')
+      await expect(workbenchApi.getSessionStatus('session-1')).resolves.toEqual(ended)
+      expect(apiClient.get).toHaveBeenCalledExactlyOnceWith('/workbench/session-1/status')
+    })
+
+    it('rejects with 404 for a session this start of WAVE never had', async () => {
+      const gone = Object.assign(new Error("Workbench session 'session-1' not found or expired"), { status: 404 })
+      vi.mocked(apiClient.get).mockRejectedValue(gone)
+
+      expect(workbenchApi).toHaveProperty('getSessionStatus')
+      await expect(workbenchApi.getSessionStatus('session-1')).rejects.toBe(gone)
+    })
+  })
+
   describe('startRun', () => {
     it('sends POST request with correct parameters', async () => {
       vi.mocked(apiClient.post).mockResolvedValue({

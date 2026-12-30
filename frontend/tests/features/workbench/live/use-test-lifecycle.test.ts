@@ -1460,23 +1460,27 @@ describe('useTestLifecycle', () => {
         expect(fetchTest).not.toHaveBeenCalled()
       })
 
-      it('in a watching tab reads no suites of its own', async () => {
+      it.each([
+        ['that watches', { isMirroring: true }],
+        ['whose last role was watching, before the watch shows', { isMirroring: false }],
+      ])('in a tab %s reads the suites of the Test it shows again (REQ-5.2.1.35)', async (_case, roles) => {
         vi.mocked(fetchTest).mockResolvedValue(CHECKOUT as never)
-
-        mountOver([OPEN_BLOCK], { isMirroring: true })
-        await settle()
-
-        expect(fetchTest).not.toHaveBeenCalled()
-      })
-
-      it('in a tab whose last role is watching, before the watch shows, reads no suites and raises no dialog', async () => {
-        vi.mocked(fetchTest).mockRejectedValue(notFound())
         useWorkbenchSessionStore.setState({ isHolder: false, isWatching: true })
 
-        mountOver([OPEN_BLOCK], { isMirroring: false })
-        await settle()
+        mountOver([OPEN_BLOCK], roles)
 
-        expect(fetchTest).not.toHaveBeenCalled()
+        await vi.waitFor(() => expect(setEditingTestSuiteIds).toHaveBeenCalledWith(['suite-1']))
+        expect(fetchTest).toHaveBeenCalledExactlyOnceWith('test-7')
+        expect(storeFns.setNamespaceVariables).toHaveBeenCalledWith('suite', [{ name: 'base_url', type: 'string' }])
+      })
+
+      it('in a watching tab raises no dialog for a Test that is gone', async () => {
+        vi.mocked(fetchTest).mockRejectedValue(notFound())
+
+        mountOver([OPEN_BLOCK], { isMirroring: true })
+
+        await vi.waitFor(() => expect(fetchTest).toHaveBeenCalledExactlyOnceWith('test-7'))
+        await settle()
         expect(useDeletedTestStore.getState().info).toBeNull()
         expect(usePageBlockStore.getState().block).toBeNull()
       })

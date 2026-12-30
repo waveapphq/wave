@@ -92,9 +92,9 @@ Every Test is named `V-EDGE-IDS <step> <unique>` and every library Function
   Test keeps every wire as stored
 - **Fix on a deleted Test:** the load validation lists no repeated id and gives
   the cross-scope wire `Remove the cross-scope edge`; the dialog offers Fix All
-  and Save is off. After the delete, Fix All raises the `Test not found`
-  dialog a Save raises on a clean canvas (`The test "<name>" is no longer on
-  the server. Close clears the canvas and starts a new draft.`, one Close
+  and Save is off. After the delete, Fix All raises the `No Longer
+  Available` window a Save raises on a clean canvas (`Test "<name>" was deleted.
+  Close clears the canvas and starts a new draft.`, one Close
   button) in place of the load dialog, and no
   `Failed to apply automatic fixes. Please try again.` toast shows. Close
   leaves an empty `Draft Workflow` canvas

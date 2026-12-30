@@ -179,7 +179,8 @@ test.describe('V-RUNM-PERSON-FUNCTIONAL: watcher mirrors a person-held run', () 
     await granted.getByRole('button', { name: 'Start editing' }).click()
     await expect(b.locator(SEL.banner)).toHaveCount(0)
 
-    // The former holder flips to watching and the run continues to terminal.
+    // The former holder flips to watching, the taker gets Stop, and the run continues to terminal in both.
+    await expect(b.locator('[data-testid="action-stop-button"]')).toBeVisible()
     await expect(a.locator(SEL.bannerPerson)).toBeVisible({ timeout: 10_000 })
     await ensureConsoleExpanded(a)
     // The run continues to completion: its last line still reaches the former
@@ -190,5 +191,7 @@ test.describe('V-RUNM-PERSON-FUNCTIONAL: watcher mirrors a person-held run', () 
         message: 'the run continues after the hand-over',
       })
       .toContain('runm-line-5-final')
+    for (const tab of [a, b]) await expect.poll(async () => watcherStatus(tab), { timeout: 15_000 }).toBe('passed')
+    await expect(b.locator(SEL.runButton)).toBeEnabled()
   })
 })

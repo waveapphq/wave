@@ -88,7 +88,11 @@ vi.mock('@/features/tests/api/crud', () => ({
   updateTestMetadata: vi.fn(async () => ({})),
   updateTest: vi.fn(async () => ({})),
 }))
-vi.mock('@/features/executions/api/executions', () => ({ startExecution: vi.fn() }))
+vi.mock('@/features/executions/api/executions', () => ({
+  startExecution: vi.fn(),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
+}))
 
 vi.mock('@/features/tests/api/export-import', () => ({
   exportTest: vi.fn(async () => new Blob()),
@@ -871,7 +875,7 @@ describe('TestsListContainer - a refused start and the address', () => {
   it('a refused start shows in the Run dialog with no toast, and goes at the next press of Run (REQ-5.2.7.10)', async () => {
     const user = userEvent.setup()
     vi.mocked(startExecution).mockRejectedValueOnce(
-      Object.assign(new Error('Another run is in progress.'), { status: 409 }),
+      Object.assign(new Error('The Test "Test 1" has issues.'), { status: 400 }),
     )
     const { router } = renderTestsListContainer()
     await user.click(await screen.findByRole('button', { name: 'Run Test 1' }))
@@ -880,12 +884,37 @@ describe('TestsListContainer - a refused start and the address', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Run' }))
     await waitFor(() => expect(startExecution).toHaveBeenCalledTimes(1))
 
-    expect(await within(dialog).findByRole('alert', { name: 'Another run is in progress.' })).toBeInTheDocument()
+    expect(await within(dialog).findByRole('alert', { name: 'The Test "Test 1" has issues.' })).toBeInTheDocument()
     expect(screen.queryByText('Run not started')).not.toBeInTheDocument()
 
     vi.mocked(startExecution).mockResolvedValue({ id: 'exec-1' })
     await user.click(within(dialog).getByRole('button', { name: 'Run' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/workbench'))
+  })
+
+  it('Run on a Test that was deleted elsewhere says so, and Back to Tests reads the list again (REQ-5.2.1.28)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(startExecution).mockRejectedValueOnce(
+      Object.assign(new Error("Test with ID 'test-1' not found"), {
+        status: 404,
+        details: { missing: { entity: true, environment: false, suites: [], tests: [] } },
+      }),
+    )
+    const { router } = renderTestsListContainer()
+    await user.click(await screen.findByRole('button', { name: 'Run Test 1' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(await within(dialog).findByRole('button', { name: 'Test Environment' }))
+    const reads = vi.mocked(fetchTests).mock.calls.length
+    await user.click(within(dialog).getByRole('button', { name: 'Run' }))
+    await waitFor(() => expect(startExecution).toHaveBeenCalledTimes(1))
+
+    const warning = await screen.findByRole('alertdialog', { name: 'No Longer Available' })
+    expect(warning).toHaveAccessibleDescription('Test "Test 1" was deleted.')
+    await user.click(within(warning).getByRole('button', { name: 'Back to Tests' }))
+
+    await waitFor(() => expect(vi.mocked(fetchTests).mock.calls.length).toBeGreaterThan(reads))
+    expect(router.state.location.pathname).toBe('/tests')
+    expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
   })
 
   it('a finished search is one step; Back reads the list as it was (REQ-5.2.1.50)', async () => {

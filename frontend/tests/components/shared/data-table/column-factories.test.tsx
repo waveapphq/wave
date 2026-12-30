@@ -227,6 +227,22 @@ describe('expandableNameColumn', () => {
     expect(screen.getByTestId('dec-c')).toBeInTheDocument()
   })
 
+  it('draws what leads the header before its name', () => {
+    renderTree(
+      expandableNameColumn<TreeRow>({
+        accessor: (r) => r.name,
+        testId: 'tree-name',
+        isExpandable: (r) => r.kind === 'parent',
+        headerLeading: <span data-testid="leading">#</span>,
+      }),
+    )
+
+    const leading = screen.getByTestId('leading')
+
+    expect(screen.getByRole('columnheader')).toContainElement(leading)
+    expect(leading.compareDocumentPosition(screen.getByText('Name')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('renders a plain child row without indent or decoration by default', async () => {
     const user = userEvent.setup()
     const col = expandableNameColumn<TreeRow>({

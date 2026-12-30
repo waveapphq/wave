@@ -84,6 +84,7 @@ vi.mock('@/hooks/use-environments', () => ({
     useEnvironmentsMock(primary)
     return {
       environments: [{ id: 'env-1', name: 'Development' }],
+      readLatest: async () => [{ id: 'env-1', name: 'Development' }],
       loading: false,
       error: null,
     }
@@ -92,6 +93,8 @@ vi.mock('@/hooks/use-environments', () => ({
 
 vi.mock('@/features/executions/api/executions', () => ({
   startExecution: vi.fn(),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
 }))
 
 // The injected workbench value cell, mocked to surface the structured value
@@ -591,6 +594,13 @@ describe('RegressionDetailPage', () => {
 
     await waitFor(() => expect(confirm()).toBeDisabled())
     expectBusyButton(confirm(), 'Delete')
+  })
+
+  it('names the pencils of its sidebar for a screen reader (REQ-5.2.1.32)', async () => {
+    renderWithRouter()
+
+    expect(await screen.findByRole('button', { name: 'Edit Details' })).toBe(screen.getByTestId('edit-details-btn'))
+    expect(screen.getByRole('button', { name: 'Edit Variables' })).toBe(screen.getByTestId('edit-variables-btn'))
   })
 
   it('opens edit details dialog when edit button is clicked', async () => {

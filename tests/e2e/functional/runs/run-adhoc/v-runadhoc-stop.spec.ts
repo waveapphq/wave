@@ -16,7 +16,7 @@ const STOP_LINE = 'Stopped by user'
 
 // The test-level framing an ad-hoc run must never write.
 const TEST_LEVEL_FRAMING =
-  /execution started|completed successfully|execution stopped by user|halted with status|canceled by backend shutdown/i
+  /execution started|completed successfully|execution stopped by user|halted with status|canceled by backend shutdown|stopped because the session was reset|was interrupted/i
 
 function loadFixture(): Record<string, unknown> {
   const raw = fs.readFileSync(path.resolve(__dirname, 'fixture-stop.json'), 'utf-8')

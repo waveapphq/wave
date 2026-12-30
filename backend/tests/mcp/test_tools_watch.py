@@ -1549,6 +1549,117 @@ RUN_IN_FLIGHT = {
 }
 
 
+RUN_REFUSAL = {
+    "step": "test",
+    "code": "SESSION_HELD",
+    "severity": "error",
+    "problem": "Another run is in progress",
+    "fix": "Wait for it to end or ask the person to stop it, then retry.",
+}
+
+
+@pytest.mark.usefixtures("clear_execution_state")
+class TestAPersonsRunRefusesAStream:
+    """A build or a watched change is told that a run goes in the Workbench."""
+
+    @pytest.mark.parametrize("status", ["running", "paused"])
+    @pytest.mark.parametrize("kind", ["build", "change"])
+    async def test_the_refusal_names_the_run_and_the_next_step(
+        self, kind: str, status: str
+    ) -> None:
+        from wavecore.api.services.workbench import _common as wb_common
+        from wavecore.api.services.workbench import ownership
+
+        name = f"Refused By A Run {kind} {status}"
+        test_id = created_test(recipe_of(ALPHA_CHARLIE, name)) if kind == "change" else None
+        revised = recipe_of(REVISED_FLOW, name if test_id else f"{name} New")
+        stream = change_of(name, revised) if test_id else build_of(revised)
+        session_id = RUN_IN_FLIGHT["session_id"]
+        wb_common._workbench_sessions[session_id] = {
+            "session_id": session_id,
+            "status": status,
+            "execution_id": None,
+            "parent_execution_id": None,
+        }
+        wb_common._user_active_session[wb_common.DEFAULT_USER_ID] = session_id
+        before = stored_test_ids()
+        with (
+            patch.object(ownership, "_emit"),
+            patch.object(ownership, "apply_draft") as frames,
+        ):
+            ownership.claim("u1", "User One", "person")
+            ownership.set_run_state(RUN_IN_FLIGHT)
+            result = await stream()
+
+        assert result == {result_key(result): False, "findings": [RUN_REFUSAL]}
+        frames.assert_not_called()
+        assert stored_test_ids() == before
+        assert ownership.get_holder() == {"id": "u1", "label": "User One", "kind": "person"}
+
+
+@pytest.mark.usefixtures("clear_execution_state", "mock_workbench_start")
+class TestAStreamOutlivesWhatItsSessionDoesMeanwhile:
+    """A fast create and a run of the same session leave its watched change going."""
+
+    async def _change_with(self, monkeypatch: Any, name: str, act: Callable[[], Any]) -> Any:
+        """Play a change of the Test ``name`` and ``act`` once its first frame is out."""
+        from wavecore.api.services.workbench import ownership
+
+        real_broadcast = ownership.broadcast_draft
+        acted: list[Any] = []
+
+        async def act_on_the_first_frame(payload: dict[str, Any]) -> None:
+            await real_broadcast(payload)
+            if not acted:
+                acted.append(act())
+
+        with (
+            patch.object(ownership, "_emit"),
+            patch.object(ownership, "broadcast_draft", side_effect=act_on_the_first_frame),
+        ):
+            changed = await amend_live(monkeypatch, name, recipe_of(REVISED_FLOW, name))
+        return changed, acted[0]
+
+    async def test_a_fast_create_leaves_the_change_going(self, monkeypatch: Any) -> None:
+        from wavecore.mcp.tools import author
+
+        test_id = created_test(recipe_of(ALPHA_CHARLIE, "Outlives A Create"))
+
+        def create() -> dict[str, Any]:
+            return author.run_held_write(
+                "s1",
+                "created",
+                lambda: author.create_test_from_recipe(simple_recipe("Made Meanwhile")),
+            )
+
+        changed, created = await self._change_with(monkeypatch, "Outlives A Create", create)
+
+        assert created["created"] is True
+        assert changed["amended"] is True
+        assert labels_of(stored_test(test_id)["workflow"]) == ["Inserted", "Alpha", "Charlie"]
+
+    async def test_a_run_leaves_the_change_going(self, monkeypatch: Any) -> None:
+        from tests.conftest import TEST_ENVIRONMENT_ID
+        from wavecore.api.services.workbench import _common as wb_common
+        from wavecore.mcp.tools import run as run_tools
+
+        test_id = created_test(recipe_of(ALPHA_CHARLIE, "Outlives A Run"))
+        other_id = created_test(simple_recipe("Run Meanwhile"))
+
+        def run_to_its_end() -> dict[str, Any]:
+            started = run_tools.start_execution(
+                "test", other_id, TEST_ENVIRONMENT_ID, session_id="s1"
+            )
+            wb_common._notify_terminal(started["execution_id"], "passed")
+            return started
+
+        changed, started = await self._change_with(monkeypatch, "Outlives A Run", run_to_its_end)
+
+        assert changed["amended"] is True
+        assert started["mirrored"] is False
+        assert labels_of(stored_test(test_id)["workflow"]) == ["Inserted", "Alpha", "Charlie"]
+
+
 class TestAStreamOfASessionThatHoldsTheSlotAlready:
     """A session holding the slot for its own run or stream is refused another stream, which
     would otherwise end that holding early."""

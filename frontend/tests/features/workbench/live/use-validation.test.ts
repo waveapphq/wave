@@ -562,7 +562,7 @@ describe('useValidation', () => {
       expect(state.reset).not.toHaveBeenCalled()
     })
 
-    it('raises the Test not found dialog in place of the load dialog when the open Test is gone', async () => {
+    it('raises the window of a deleted Test in place of the load dialog when the open Test is gone', async () => {
       const state = setupStore({ editingTestId: 'test-99', editingTestName: 'Payment smoke' })
       mockFixTest.mockRejectedValue(
         Object.assign(new Error("Test with ID 'test-99' not found"), { status: 404, code: 'NOT_FOUND' }),

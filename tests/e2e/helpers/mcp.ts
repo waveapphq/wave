@@ -319,6 +319,99 @@ export function startCancelableCall(port: number, tool: string, args: Record<str
   return { result, cancel: () => child.stdin.end('cancel\n') }
 }
 
+// One SDK client whose calls all belong to one session: each input line is a call, answered on a line of its own.
+const TOOL_SESSION_PROGRAM = [
+  'import asyncio, json, sys',
+  'from mcp import types',
+  'from mcp.client import Client',
+  '',
+  'async def main():',
+  '    loop = asyncio.get_running_loop()',
+  '    reader = asyncio.StreamReader(limit=2**24)',
+  '    await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)',
+  '    info = types.Implementation(name=sys.argv[2], title=sys.argv[3] or None, version="1.0.0")',
+  '    async with Client(sys.argv[1], client_info=info) as client:',
+  '        async def answer(call):',
+  '            try:',
+  '                result = await client.call_tool(call["tool"], call["args"])',
+  '                text = result.content[0].text if result.content else ""',
+  '                is_error = bool(result.is_error)',
+  '            except Exception as error:',
+  '                text, is_error = str(error), True',
+  '            try:',
+  '                payload = json.loads(text)',
+  '            except ValueError:',
+  '                payload = {"text": text}',
+  '            print(json.dumps({"id": call["id"], "isError": is_error, "payload": payload}), flush=True)',
+  '        pending = set()',
+  '        while line := await reader.readline():',
+  '            pending.add(asyncio.ensure_future(answer(json.loads(line))))',
+  '        await asyncio.gather(*pending)',
+  '',
+  'asyncio.run(main())',
+].join('\n')
+
+export interface ToolSession {
+  /** Call a tool; calls may overlap, as an assistant that works on two things does. */
+  call(tool: string, args: Record<string, unknown>): Promise<McpToolResult>
+  /** Wait for the open calls and end the session. */
+  close(): Promise<void>
+}
+
+/** One assistant whose tool calls all come from the same MCP session, on the endpoint at `port`. */
+export function openToolSession(port: number, client: McpClientInfo): ToolSession {
+  const child = spawn(
+    'poetry',
+    ['run', 'python', '-c', TOOL_SESSION_PROGRAM, mcpEndpointUrl(port), client.name, client.title ?? ''],
+    { cwd: BACKEND_DIR },
+  )
+  const waiting = new Map<number, { resolve: (result: McpToolResult) => void; reject: (error: Error) => void }>()
+  let next = 0
+  let buffered = ''
+  let stderr = ''
+  let running = true
+  child.stdout.on('data', (chunk) => {
+    buffered += String(chunk)
+    const lines = buffered.split('\n')
+    buffered = lines.pop() ?? ''
+    for (const line of lines) {
+      const { id, ...result } = JSON.parse(line) as McpToolResult & { id: number }
+      waiting.get(id)?.resolve(result)
+      waiting.delete(id)
+    }
+  })
+  child.stderr.on('data', (chunk) => {
+    stderr += String(chunk)
+  })
+  // A client that already exited has no input left to end.
+  child.stdin.on('error', () => undefined)
+  const exited = new Promise<void>((resolve) => {
+    const ended = (): void => {
+      running = false
+      for (const call of waiting.values()) call.reject(new Error(`the MCP session ended: ${stderr}`))
+      waiting.clear()
+      resolve()
+    }
+    child.once('close', ended)
+    child.once('error', ended)
+  })
+  return {
+    call: (tool, args) =>
+      new Promise<McpToolResult>((resolve, reject) => {
+        const id = (next += 1)
+        waiting.set(id, { resolve, reject })
+        child.stdin.write(`${JSON.stringify({ id, tool, args })}\n`)
+      }),
+    close: async () => {
+      if (!running) return
+      const timer = setTimeout(() => child.kill('SIGKILL'), TOOL_CALL_TIMEOUT_MS)
+      child.stdin.end()
+      await exited
+      clearTimeout(timer)
+    },
+  }
+}
+
 // The SDK client for answers of several content items, printing every text item: a listing sends one per row.
 const CALL_ITEMS_PROGRAM = [
   'import asyncio, json, sys',

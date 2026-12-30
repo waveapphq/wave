@@ -40,6 +40,7 @@ import {
   deleteSuite,
   fetchSuitesList,
   fetchSuitesTags,
+  fetchSuiteTests,
 } from '@/features/suites/api/crud'
 import { fetchEnvironmentNames } from '@/features/settings/api/environments/crud'
 import { SuitesListContainer } from '@/features/suites/container/container'
@@ -104,6 +105,26 @@ beforeEach(() => {
   mockList.mockResolvedValue(listOk() as unknown as Awaited<ReturnType<typeof fetchSuitesList>>)
   mockTags.mockResolvedValue(['smoke'])
   mockEnvironmentNames.mockResolvedValue([])
+})
+
+describe('SuitesListContainer - Run on a Suite that was deleted elsewhere (REQ-5.2.1.28)', () => {
+  it('says so, and Back to Suites reads the list again', async () => {
+    vi.mocked(fetchSuiteTests).mockRejectedValue(Object.assign(new Error('Suite not found'), { status: 404, type: 'not_found' }))
+    const user = userEvent.setup()
+    const { router } = renderContainer()
+    const row = (await screen.findByText('Smoke')).closest('tr')!
+    const reads = mockList.mock.calls.length
+    await user.click(within(row).getByTestId('row-action-run'))
+    await waitFor(() => expect(fetchSuiteTests).toHaveBeenCalledTimes(1))
+
+    const window = await screen.findByRole('alertdialog', { name: 'No Longer Available' })
+    expect(window).toHaveAccessibleDescription('Suite "Smoke" was deleted.')
+    await user.click(within(window).getByRole('button', { name: 'Back to Suites' }))
+
+    await waitFor(() => expect(mockList).toHaveBeenCalledTimes(reads + 1))
+    expect(router.state.location.pathname).toBe('/suites')
+    expect(window).not.toBeInTheDocument()
+  })
 })
 
 describe('SuitesListContainer', () => {

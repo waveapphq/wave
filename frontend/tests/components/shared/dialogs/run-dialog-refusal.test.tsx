@@ -5,7 +5,11 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 
-vi.mock('@/features/executions/api/executions', () => ({ startExecution: vi.fn() }))
+vi.mock('@/features/executions/api/executions', () => ({
+  startExecution: vi.fn(),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
+}))
 vi.mock('@/features/suites/api/crud', () => ({ fetchSuiteTests: vi.fn() }))
 vi.mock('@/features/regressions/api/crud', () => ({ fetchRegressionSuitesWithTests: vi.fn() }))
 vi.mock('@/features/workbench/api/workbench', () => ({
@@ -22,18 +26,20 @@ import { RegressionRunDialogView } from '@/features/regressions/components/regre
 import { ToastContainer, ToastProvider } from '@/components/ui/toast'
 import { moveSeparatorsAway } from '../../../utils/separator-box'
 
-const RUN_BUSY = 'Another run is in progress.'
+const REFUSED = 'The Test "Login" has issues.'
 const ENVIRONMENTS = [
   { id: 'env-1', name: 'Development' },
   { id: 'env-2', name: 'Staging' },
 ]
+/** What the page reads: its list and the read of a window that opens. */
+const ENVIRONMENTS_READ = { environments: ENVIRONMENTS, readLatest: async () => ENVIRONMENTS }
 const TESTS = [
   { id: 't1', name: 'Login' },
   { id: 't2', name: 'Logout' },
 ]
 
 function SuitePage() {
-  const dialog = useSuiteRunDialog({ environments: ENVIRONMENTS })
+  const dialog = useSuiteRunDialog(ENVIRONMENTS_READ)
   return (
     <>
       <button onClick={() => dialog.openForSuite('x-1', 'Nightly')}>Open</button>
@@ -43,7 +49,7 @@ function SuitePage() {
 }
 
 function RegressionPage() {
-  const dialog = useRegressionRunDialog({ environments: ENVIRONMENTS })
+  const dialog = useRegressionRunDialog(ENVIRONMENTS_READ)
   return (
     <>
       <button onClick={() => dialog.openForRegression('x-1', 'Nightly')}>Open</button>
@@ -66,7 +72,7 @@ beforeEach(() => {
   vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue([
     { id: 's1', name: 'Auth', tests: TESTS },
   ] as unknown as Awaited<ReturnType<typeof fetchRegressionSuitesWithTests>>)
-  vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
+  vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(REFUSED), { status: 400 }))
 })
 
 describe.each([
@@ -98,7 +104,7 @@ describe.each([
     const opened = await open()
     await opened.user.click(runButton())
     await waitFor(() => expect(startExecution).toHaveBeenCalledTimes(1))
-    expect(await footer().findByRole('alert', { name: RUN_BUSY })).toHaveTextContent(RUN_BUSY)
+    expect(await footer().findByRole('alert', { name: REFUSED })).toHaveTextContent(REFUSED)
     return opened
   }
 
@@ -109,18 +115,9 @@ describe.each([
     const cancel = footer().getByRole('button', { name: 'Cancel' })
     expect(line.compareDocumentPosition(cancel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByText('Run not started')).not.toBeInTheDocument()
-    expect(screen.getAllByText(RUN_BUSY)).toHaveLength(1)
+    expect(screen.getAllByText(REFUSED)).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Development' })).toHaveAttribute('aria-current', 'true')
     expect(runButton()).toBeEnabled()
-  })
-
-  it('shows any other reason in the same line with its own text', async () => {
-    vi.mocked(startExecution).mockRejectedValue(new Error('The Test "Login" has issues.'))
-    const { user } = await open()
-    await user.click(runButton())
-
-    expect(await footer().findByRole('alert')).toHaveTextContent('The Test "Login" has issues.')
-    expect(screen.queryByText('Run not started')).not.toBeInTheDocument()
   })
 
   it('goes at the next press of Run, before the answer', async () => {
@@ -183,7 +180,7 @@ describe('Run Regression dialog - a whole Suite left out', () => {
     await user.click(screen.getByRole('button', { name: 'Open' }))
     await user.click(await screen.findByRole('button', { name: 'Development' }))
     await user.click(runButton())
-    expect(await footer().findByRole('alert')).toHaveTextContent(RUN_BUSY)
+    expect(await footer().findByRole('alert')).toHaveTextContent(REFUSED)
 
     await user.click(screen.getByTestId('suite-group-checkbox'))
 

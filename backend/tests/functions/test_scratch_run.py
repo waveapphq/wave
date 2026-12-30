@@ -68,6 +68,22 @@ def client() -> Any:
 
 
 @pytest.fixture(autouse=True)
+def _environment(clear_environment_storage: None) -> None:
+    """The Environment the runs name; a run with one that does not exist is refused."""
+    from wavecore.api.services.environments import service as environment_service
+
+    environment = {
+        "id": _VALID_ENVIRONMENT_ID,
+        "name": "Library Environment",
+        "tags": [],
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+    }
+    environment_service._save_environment(environment)
+    environment_service._environments[_VALID_ENVIRONMENT_ID] = environment
+
+
+@pytest.fixture(autouse=True)
 def _clear_workbench_sessions() -> Any:
     """Reset workbench session state around each test.
 

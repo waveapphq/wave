@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import TEST_ENVIRONMENT_ID
 from wavecore.api.exceptions import NotFoundException
 from wavecore.api.services.workbench import _common as _wb_common
 from wavecore.api.services.workbench import service as workbench_service
@@ -277,7 +278,7 @@ async def _finished_standalone_session() -> str:
         function_def=dict(_STANDALONE_DEFINITION),
         function_name="standalone_fn",
         function_id=str(uuid.uuid4()),
-        environment_id=str(uuid.uuid4()),
+        environment_id=TEST_ENVIRONMENT_ID,
     )
     session_id: str = started["session_id"]
     await asyncio.wait_for(_wb_common._active_tasks[session_id], timeout=10.0)
