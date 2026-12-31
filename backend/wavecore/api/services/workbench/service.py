@@ -1416,6 +1416,7 @@ class _FunctionRun:
     ``canvases`` go from the Test canvas to the canvas holding ``target_id``; ``path`` is the
     instance path of the Function whose body runs. ``entry`` None runs the whole body (Run
     Scope, painted on the instance); otherwise the run starts at a node inside the body.
+    ``in_test`` is False for a library Function run on its own.
     """
 
     canvases: list[FunctionCanvas]
@@ -1424,6 +1425,7 @@ class _FunctionRun:
     target_id: str
     entry: BodyEntry | None = None
     definition: dict[str, Any] | None = None
+    in_test: bool = True
 
 
 def _plan_function_run(
@@ -1578,7 +1580,6 @@ def _stage_scoped_function_session(
     debug: DebugRunOptions | None,
     previous: dict[str, Any] | None = None,
     environment_name: str | None = None,
-    in_test: bool = True,
     test_variables: _TestVariables | None = None,
     seed: Mapping[tuple[str, ...], Mapping[str, Mapping[str, Any]]] | None = None,
 ) -> dict[str, Any]:
@@ -1660,15 +1661,17 @@ def _stage_scoped_function_session(
         "function_seed": dict(seed),
         "run_body": {"nodes": run.canvases[0].nodes, "edges": run.canvases[0].edges},
         "variable_types": dict(test_variables.types),
-        "root_path": () if in_test else run.path,
+        "root_path": () if run.in_test else run.path,
         "scope_mode": "function",
         "scoped_function_node_id": run.path[-1],
         "artifacts_dir": artifacts_dir,
-        "testdata_dirs": ([str(storage_paths.get_test_testdata_path(test_id))] if in_test else []),
+        "testdata_dirs": (
+            [str(storage_paths.get_test_testdata_path(test_id))] if run.in_test else []
+        ),
         "secret_registry": secret_registry,
         "secret_variable_names": secret_names,
         "ssh_session_registry": _session_registry(carried.ssh_session_registry, session_id),
-        "_is_adhoc": in_test,
+        "_is_adhoc": run.in_test,
     }
     _workbench_sessions[session_id] = session_data
     _user_active_session[user_id] = session_id
@@ -1838,7 +1841,11 @@ def start_standalone_function_run(
     staged = _standalone_seed(variables, function_variables)
     seed = _checked_seed({"nodes": [function_node]}, staged, function_id)
     run = _FunctionRun(
-        [FunctionCanvas([function_node], [])], function_node, root, _STANDALONE_FUNCTION_NODE_ID
+        [FunctionCanvas([function_node], [])],
+        function_node,
+        root,
+        _STANDALONE_FUNCTION_NODE_ID,
+        in_test=False,
     )
     start = _staged_start(ScopedStart(), seed.get(root) or {})
     return _stage_scoped_function_session(
@@ -1852,7 +1859,6 @@ def start_standalone_function_run(
         warnings=_scoped_run_warnings(start.clean),
         session_id=session_id,
         debug=debug,
-        in_test=False,
         seed=seed,
     )
 

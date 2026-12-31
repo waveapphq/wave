@@ -249,7 +249,8 @@ class TestWhatIsWritten:
 
         session_id = _run(canvas, test_id)
 
-        assert refused and set(refused) == {_kept_path(test_id)}
+        assert refused
+        assert set(refused) == {_kept_path(test_id)}
         assert any(
             record.levelno >= logging.WARNING
             and any(text in _logged(record) for text in ("No space left on device", test_id))

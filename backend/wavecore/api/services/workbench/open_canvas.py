@@ -101,15 +101,7 @@ def clear(user_id: str, choices: ResetChoices) -> bool:
     holder = active if active in canvas.sessions else canvas.kept_files_of
     kept = None if choices.files else holder
     ending = [*canvas.sessions, active, canvas.kept_files_of]
-    unwinding: set[str] = set()
-    for session_id in dict.fromkeys(ending):
-        if session_id is None:
-            continue
-        if end_session(session_id, forgets_lines=choices.console_logs):
-            unwinding.add(session_id)
-        # Wipe-by-id only touches sessions/; tracked execution dirs stay.
-        if session_id != kept:
-            artifact_service.wipe_session_artifacts(session_id)
+    unwinding = _end_sessions(ending, kept, forgets_lines=choices.console_logs)
     if choices.console_logs:
         for session_id in canvas.sessions:
             if session_id not in unwinding:
@@ -119,6 +111,20 @@ def clear(user_id: str, choices: ResetChoices) -> bool:
     if canvas.sessions or kept is not None:
         _canvases[user_id] = canvas
     return True
+
+
+def _end_sessions(ending: list[str | None], kept: str | None, forgets_lines: bool) -> set[str]:
+    """End each session once and wipe its files but the kept one's; those still unwinding."""
+    unwinding: set[str] = set()
+    for session_id in dict.fromkeys(ending):
+        if session_id is None:
+            continue
+        if end_session(session_id, forgets_lines=forgets_lines):
+            unwinding.add(session_id)
+        # Wipe-by-id only touches sessions/; tracked execution dirs stay.
+        if session_id != kept:
+            artifact_service.wipe_session_artifacts(session_id)
+    return unwinding
 
 
 def end_session(session_id: str, forgets_lines: bool = False) -> bool:

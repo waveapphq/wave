@@ -62,9 +62,10 @@ def _stored_test_id() -> str:
 class TestStartScopedFunctionRunErrors:
     def test_conflicting_active_session_raises(self) -> None:
         _make_running_session_for_user()
+        test_id = _stored_test_id()
         with pytest.raises(ConflictException, match=ANOTHER_RUN):
             workbench_service._start_scoped_function_run(
-                test_id=_stored_test_id(),
+                test_id=test_id,
                 environment_id=TEST_ENVIRONMENT_ID,
                 user_id=_wb_common.DEFAULT_USER_ID,
                 scope=_FN_SCOPE,
@@ -82,9 +83,10 @@ class TestStartScopedFunctionRunErrors:
             "execution_id": "exec-1",
         }
         workbench_service._user_active_session[_wb_common.DEFAULT_USER_ID] = sid
+        test_id = _stored_test_id()
         with pytest.raises(ConflictException, match=ANOTHER_RUN):
             workbench_service._start_scoped_function_run(
-                test_id=_stored_test_id(),
+                test_id=test_id,
                 environment_id=TEST_ENVIRONMENT_ID,
                 user_id=_wb_common.DEFAULT_USER_ID,
                 scope=_FN_SCOPE,
@@ -102,9 +104,10 @@ class TestStartScopedFunctionRunErrors:
             "execution_id": execution_id,
         }
         workbench_service._user_active_session[_wb_common.DEFAULT_USER_ID] = sid
+        test_id = _stored_test_id()
         with pytest.raises(ConflictException, match=ANOTHER_RUN):
             workbench_service._start_scoped_function_run(
-                test_id=_stored_test_id(),
+                test_id=test_id,
                 environment_id=TEST_ENVIRONMENT_ID,
                 user_id=_wb_common.DEFAULT_USER_ID,
                 scope=_FN_SCOPE,

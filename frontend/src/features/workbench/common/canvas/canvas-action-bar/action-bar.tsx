@@ -104,7 +104,7 @@ export function CanvasActionBar({
 }: Readonly<CanvasActionBarProps>): ReactNode {
   const [envWindow, setEnvWindow] = useState<RunDialogAction | null>(null)
   // The Environment picked in a window that starts a run; the starting button makes it the chosen one.
-  const [pickedId, setPickedEnv] = useState<string | null>(null)
+  const [pickedId, setPickedId] = useState<string | null>(null)
   // A pick that left the list is none.
   const pickedEnv = availableEnvironments.some((env) => env.id === pickedId) ? pickedId : null
   const [answeredRequest, setAnsweredRequest] = useState(environmentRequest)
@@ -137,13 +137,13 @@ export function CanvasActionBar({
   const closeEnvWindow = () => setEnvWindow(null)
 
   const openEnvWindow = (action: RunDialogAction) => {
-    setPickedEnv(null)
+    setPickedId(null)
     setEnvWindow(action)
   }
 
   const handleEnvironmentPick = (environment: string) => {
     if (envWindow !== 'select') {
-      setPickedEnv(environment)
+      setPickedId(environment)
       return
     }
     onEnvironmentChange?.(environment)

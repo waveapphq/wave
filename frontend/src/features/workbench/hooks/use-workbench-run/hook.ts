@@ -153,6 +153,18 @@ function useStatusWithRef(
   return [status, commitStatus, statusRef]
 }
 
+// Writes the ref beside the state, so event handlers and polling never read a stale session id.
+function useSessionId(
+  sessionIdRef: RefObject<string | null>,
+): [string | null, (next: string | null) => void] {
+  const [sessionId, setSessionId] = useState<string | null>(null)
+  const commitSessionId = useCallback((next: string | null) => {
+    sessionIdRef.current = next
+    setSessionId(next)
+  }, [sessionIdRef])
+  return [sessionId, commitSessionId]
+}
+
 export interface UseWorkbenchRunOptions {
   /** Called with the Environment of each run this page started. */
   onRunStarted?: (environmentId: string) => void
@@ -188,7 +200,8 @@ export function useWorkbenchRun({
   // commits its state update, otherwise they POST to a finished (or
   // already-cleared) backend session.
   const [status, setStatus, statusRef] = useStatusWithRef('idle')
-  const [sessionId, setSessionIdState] = useState<string | null>(null)
+  const sessionIdRef = useRef<string | null>(null)
+  const [sessionId, setSessionId] = useSessionId(sessionIdRef)
   const [testId, setTestId] = useState<string | null>(null)
   const [websocketTopic, setWebsocketTopic] = useState<string | null>(null)
   const [currentBlock, setCurrentBlock] = useState<CurrentBlock | null>(null)
@@ -233,12 +246,6 @@ export function useWorkbenchRun({
   // child session is picked up mid-run. Drives the "follow next child"
   // path instead of the "redirect to detail view" path on terminal.
   const parentExecutionIdRef = useRef<string | null>(null)
-  // A ref beside the state, so event handlers and polling never read a stale session id.
-  const sessionIdRef = useRef<string | null>(null)
-  const setSessionId = useCallback((next: string | null) => {
-    sessionIdRef.current = next
-    setSessionIdState(next)
-  }, [])
   // What the run shown, or on its way here, is a run of.
   const runEntityRef = useRef<string | null>(null)
   // A watched run names no execution in the breadcrumb.

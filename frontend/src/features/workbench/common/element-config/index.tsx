@@ -145,7 +145,7 @@ function ScriptRunHost({
   const { environments, readLatest } = useEnvironments()
   const pausedHere = useWorkflowStore((s) => s.pausedNodeId === nodeId)
   const [envDialogOpen, setEnvDialogOpen] = useState(false)
-  const [pickedEnv, setDialogEnv] = useState<string | null>(null)
+  const [pickedEnv, setPickedEnv] = useState<string | null>(null)
   // A pick that left the list is none.
   const dialogEnv = environments.some((env) => env.id === pickedEnv) ? pickedEnv : null
   const draftRef = useRef<SavedBlockFields | null>(null)
@@ -180,7 +180,7 @@ function ScriptRunHost({
       runCurrent(environment.selected)
       return
     }
-    setDialogEnv(null)
+    setPickedEnv(null)
     setEnvDialogOpen(true)
   }
 
@@ -216,7 +216,7 @@ function ScriptRunHost({
         environments={environments}
         recentEnvironments={environment.recent ?? NO_RECENT_ENVIRONMENTS}
         selectedEnvironmentId={dialogEnv}
-        onEnvironmentSelect={setDialogEnv}
+        onEnvironmentSelect={setPickedEnv}
         onRun={handleConfirmEnvironment}
         onCancel={() => setEnvDialogOpen(false)}
       />

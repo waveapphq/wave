@@ -108,6 +108,11 @@ function hasDraftEdits(testId: string | null): testId is string {
   return testId !== null && readTestDraft(testId)?.isDirty === true
 }
 
+/** Opening a Test ends the run on the canvas, unless it is a run of that very Test. */
+function leavesRunBehind(status: string, runGoesAlong: boolean): boolean {
+  return status !== 'idle' && !runGoesAlong
+}
+
 export interface TestLifecycleResult {
   // Draft persistence
   draft: ReturnType<typeof useDraftPersistence>['draft']
@@ -361,8 +366,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     // Its saved Blocks are on the canvas before its unsaved edits, so only the end of the load can ask.
     if (broughtBack.current !== null && isLoadingTest) return
     // Unsaved edits a reload left in the draft of the open Test come back first, so the question is about them.
-    const mayHoldEdits = !isMirroring && canvasEmpty
-    if (mayHoldEdits && broughtBack.current !== editingTestId && hasDraftEdits(editingTestId)) {
+    if (!isMirroring && canvasEmpty && broughtBack.current !== editingTestId && hasDraftEdits(editingTestId)) {
       broughtBack.current = editingTestId
       loadTest(editingTestId).catch(alreadyReported)
       return
@@ -376,7 +380,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     // rather than its own work, so it has nothing to save or discard.
     // A run of the very Test that opens goes on with it.
     const runGoesAlong = recoveredTestId === editTestId
-    const leavesRun = workbenchStatus !== 'idle' && !runGoesAlong
+    const leavesRun = leavesRunBehind(workbenchStatus, runGoesAlong)
     if (!isMirroring && (isDirty || draft?.isDirty || leavesRun || hasDirtySheets)) {
       setPendingEditTestId(editTestId)
       setShowSwitchTestDialog(true)

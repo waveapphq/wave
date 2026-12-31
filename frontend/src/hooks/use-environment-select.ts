@@ -84,7 +84,7 @@ export interface EnvironmentSelectState {
 }
 
 export function useEnvironmentSelect(environments: EnvironmentRef[]): EnvironmentSelectState {
-  const [pickedId, setSelectedEnvironmentId] = useState<string | null>(null)
+  const [pickedId, setPickedId] = useState<string | null>(null)
   // A pick that the list no longer holds, or does not hold yet, is none.
   const selectedEnvironmentId = environments.some((env) => env.id === pickedId) ? pickedId : null
   // A dialog cannot tell an unread list from an answer, so only the Workbench prunes.
@@ -102,8 +102,8 @@ export function useEnvironmentSelect(environments: EnvironmentRef[]): Environmen
     environments,
     recentEnvironments,
     selectedEnvironmentId,
-    selectEnvironment: setSelectedEnvironmentId,
-    presetEnvironment: setSelectedEnvironmentId,
+    selectEnvironment: setPickedId,
+    presetEnvironment: setPickedId,
     recordRecent,
   }
 }

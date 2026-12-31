@@ -73,7 +73,8 @@ function deletedSentence(environments: Named[], suites: Named[], tests: Named[])
   const verb = environments.length + suites.length + tests.length === 1 ? 'was' : 'were'
   const last = parts.at(-1)!
   const before = parts.slice(0, -1).join(', ')
-  return [`${before ? `${before} and ${last}` : last} ${verb} deleted.`]
+  const all = before ? `${before} and ${last}` : last
+  return [`${all} ${verb} deleted.`]
 }
 
 function takenOutSuites(suites: Named[]): string[] {
@@ -135,15 +136,18 @@ export function describeGone(missing: MissingPicks, offered: OfferedPicks): Gone
 
 // The window
 
+// Lets the keyboard reach the scroll box; set from code, like the app's other focusable regions.
+function makeFocusable(box: HTMLFieldSetElement | null) {
+  if (box) box.tabIndex = 0
+}
+
 function GoneList({ groups, labelId }: Readonly<{ groups: GoneGroup[]; labelId: string }>) {
   return (
-    <div
+    <fieldset
+      ref={makeFocusable}
       data-item-list
-      role="group"
       aria-labelledby={labelId}
-      // A list that scrolls is reached by Tab.
-      tabIndex={0}
-      className="max-h-64 min-w-0 space-y-2 overflow-y-auto rounded border bg-subtle p-2 text-left text-sm"
+      className="max-h-64 min-w-0 space-y-2 overflow-y-auto overscroll-contain rounded border bg-subtle p-2 text-left text-sm"
     >
       {groups.map((group) => (
         <div key={group.id}>
@@ -169,7 +173,7 @@ function GoneList({ groups, labelId }: Readonly<{ groups: GoneGroup[]; labelId: 
           )}
         </div>
       ))}
-    </div>
+    </fieldset>
   )
 }
 
