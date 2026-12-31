@@ -25,6 +25,7 @@ const {
   mockStoreReset,
   mockRequestFitView,
   handlerRef,
+  connection,
 } = vi.hoisted(() => {
   const handlerRef: { current: (payload: Record<string, unknown>, meta: unknown) => void } = { current: () => {} }
   const mockUnsubscribe = vi.fn()
@@ -69,6 +70,7 @@ const {
     mockStoreReset: vi.fn(),
     mockRequestFitView: vi.fn(),
     handlerRef,
+    connection: { isConnected: true },
   }
 })
 
@@ -77,7 +79,7 @@ vi.mock('@/features/workbench/api/ownership', async (importOriginal) => ({
   ownershipApi,
 }))
 vi.mock('@/features/workbench/stores/websocket-store', () => ({
-  useWebSocketStore: () => ({ isConnected: true, subscribe: mockSubscribe, connect: mockConnect }),
+  useWebSocketStore: () => ({ isConnected: connection.isConnected, subscribe: mockSubscribe, connect: mockConnect }),
 }))
 vi.mock('@/features/workbench/stores/workflow-store', () => ({
   useWorkflowStore: Object.assign(() => {}, {
@@ -106,6 +108,7 @@ vi.mock('@/components/ui/toast', async (importOriginal) => ({
 
 import { useSessionOwnership } from '@/features/workbench/hooks/use-session-ownership'
 import { useWorkbenchSessionStore } from '@/features/workbench/stores/workbench-session-store'
+import { useConnectionMonitor } from '@/services/connection-monitor'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { getSessionId } from '@/lib/session-identity'
 import { storedLocalFunctionBodies } from '@/features/workbench/lib/canonical-workflow'
@@ -167,6 +170,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   handlerRef.current = () => {}
+  connection.isConnected = true
   ownershipApi.getOwnership.mockResolvedValue(FREE)
   ownershipApi.claim.mockResolvedValue(HOLDER_ME)
   ownershipApi.heartbeat.mockResolvedValue(undefined)
@@ -612,6 +616,95 @@ describe('useSessionOwnership - the holder disappears', () => {
 
     expect(result.current.isHolder).toBe(false)
     expect(result.current.isMirroring).toBe(true)
+  })
+})
+
+describe('useSessionOwnership - the session is free once a lost connection is back', () => {
+  type Rendered = ReturnType<typeof mount>
+
+  /** The connection drops, with no answer until it is back; then the server answers with `ownership`. */
+  async function reconnectTo(rendered: Rendered, ownership: object): Promise<Rendered> {
+    ownershipApi.getOwnership.mockReturnValue(new Promise(() => {}))
+    connection.isConnected = false
+    rendered.rerender()
+    await flush()
+    ownershipApi.getOwnership.mockResolvedValue(ownership)
+    connection.isConnected = true
+    rendered.rerender()
+    await flush()
+    return rendered
+  }
+
+  /** The end of an outage mounts the page content anew. */
+  async function rebuildTo(rendered: Rendered, ownership: object): Promise<Rendered> {
+    act(() => useConnectionMonitor.setState((state) => ({ dataEpoch: state.dataEpoch + 1 })))
+    rendered.unmount()
+    ownershipApi.getOwnership.mockResolvedValue(ownership)
+    const next = mount()
+    await flush()
+    return next
+  }
+
+  const WAYS: Array<[string, typeof reconnectTo]> = [
+    ['a reconnect', reconnectTo],
+    ['a rebuild of the page', rebuildTo],
+  ]
+
+  async function watch(ownership: object): Promise<Rendered> {
+    ownershipApi.getOwnership.mockResolvedValue(ownership)
+    const rendered = mount()
+    await flush()
+    expect(rendered.result.current.isMirroring).toBe(true)
+    expect(rendered.result.current.browsingAway).toBe(false)
+    return rendered
+  }
+
+  function expectDetached({ result }: Rendered): void {
+    expect(ownershipApi.claim).not.toHaveBeenCalled()
+    expect(result.current.isHolder).toBe(false)
+    expect(result.current.isMirroring).toBe(true)
+    expect(result.current.browsingAway).toBe(true)
+    expect(result.current.holderLabel).toBeNull()
+  }
+
+  const holds = (id: string, label: string) =>
+    act(() => handlerRef.current({ event: 'holder_changed', holder: { id, label, kind: 'person' } }, {}))
+
+  it.each(WAYS)('a tab that watched a person claims nothing after %s and stays read-only and detached', async (_way, comeBack) => {
+    const back = await comeBack(await watch(HELD_BY_OTHER), FREE)
+    expectDetached(back)
+
+    expectDetached(await reconnectTo(back, FREE))
+  })
+
+  it.each(WAYS)('watches on after %s when the same person holds again', async (_way, comeBack) => {
+    const back = await comeBack(await watch(HELD_BY_OTHER), FREE)
+    expectDetached(back)
+
+    holds('other', 'Ashley')
+
+    expect(back.result.current.browsingAway).toBe(false)
+    expect(back.result.current.isMirroring).toBe(true)
+    expect(back.result.current.holderLabel).toBe('Ashley')
+  })
+
+  it.each(WAYS)('stays detached after %s when another person holds', async (_way, comeBack) => {
+    const back = await comeBack(await watch(HELD_BY_OTHER), FREE)
+    expectDetached(back)
+
+    holds('third', 'Robin')
+
+    expect(back.result.current.browsingAway).toBe(true)
+    expect(back.result.current.isMirroring).toBe(true)
+    expect(back.result.current.holderLabel).toBe('Robin')
+  })
+
+  it.each(WAYS)('a tab that watched an assistant claims it after %s', async (_way, comeBack) => {
+    const back = await comeBack(await watch(HELD_BY_MCP), FREE)
+
+    expect(ownershipApi.claim).toHaveBeenCalledTimes(1)
+    expect(back.result.current.isHolder).toBe(true)
+    expect(back.result.current.isMirroring).toBe(false)
   })
 })
 

@@ -40,7 +40,7 @@ async function seed(request: APIRequestContext, what: string, blockId: string, h
   return { id, name }
 }
 
-/** Run a Test, Suite or Regression to its end as a tracked run; returns its id. */
+/** Run a Test or Suite to its end as a tracked run; returns its id. */
 async function finishedRun(request: APIRequestContext, type: 'test' | 'suite', id: string): Promise<string> {
   const run = await startTrackedRun(request, type, id, await e2eEnvironmentId(request))
   expect(await waitForRunEnd(request, run)).toBe('passed')

@@ -199,6 +199,25 @@ describe('Open in Workbench', () => {
     )
   })
 
+  it('Discard & Open New also deletes the draft the browser keeps for that Test', async () => {
+    const draftKey = 'wave-workbench-draft:test-open'
+    await fromBothPages(
+      () => {
+        openCheckout(true)
+        localStorage.setItem(draftKey, JSON.stringify({ testId: 'test-open', isDirty: true }))
+      },
+      async ({ user, address }) => {
+        await question()
+        expect(localStorage.getItem(draftKey)).not.toBeNull()
+
+        await user.click(screen.getByRole('button', { name: 'Discard & Open New' }))
+
+        await waitFor(() => expect(address()).toBe(TARGET))
+        expect(localStorage.getItem(draftKey)).toBeNull()
+      },
+    )
+  })
+
   it('Save & Open New saves the open Test first', async () => {
     await fromBothPages(
       () => openCheckout(true),
@@ -211,6 +230,34 @@ describe('Open in Workbench', () => {
         expect(apiCalls(SAVE)[0].body).toMatchObject({ name: 'Checkout' })
         expect(apiCalls(CLEAR)).toHaveLength(1)
         expect(openCanvas().editingTestId).toBeNull()
+      },
+    )
+  })
+
+  it('Save & Open New shows the wait and turns the other buttons off until the save is answered', async () => {
+    let answerSave: () => void = () => {}
+    await fromBothPages(
+      () => {
+        openCheckout(true)
+        answerApi(SAVE, () => new Promise((resolve) => {
+          answerSave = () => resolve({ id: 'test-open', name: 'Checkout' })
+        }))
+      },
+      async ({ user, address, home }) => {
+        const buttons = within(await question()).getAllByRole('button')
+        const save = screen.getByRole('button', { name: 'Save & Open New' })
+        expect(buttons).toHaveLength(3)
+        for (const button of buttons) expect(button).toBeEnabled()
+
+        await user.click(save)
+
+        await waitFor(() => expect(apiCalls(SAVE)).toHaveLength(1))
+        expect(save).toHaveAttribute('aria-busy', 'true')
+        for (const button of buttons) expect(button).toBeDisabled()
+        expect(address()).toBe(home)
+
+        answerSave()
+        await waitFor(() => expect(address()).toBe(TARGET))
       },
     )
   })
@@ -365,6 +412,64 @@ describe('Open in Workbench', () => {
         await waitFor(() => expect(address()).toBe(TARGET))
         expect(apiCalls(CLEAR)).toHaveLength(1)
         expect(openCanvas().functionViewMode).toBeNull()
+      },
+    )
+  })
+})
+
+describe('Open in Workbench with a canvas that is no saved Test', () => {
+  it('Publish & Open New stays with the published Function when the session cannot be cleared', async () => {
+    await fromBothPages(
+      () => {
+        openCheckout(true)
+        openCanvas().setEditingTest(null, null)
+        useWorkflowStore.setState({
+          functionViewMode: { functionId: 'fn-1', version: '1.0.0', name: 'Check' } as never,
+          drillPath: [{ nodeId: 'n-1' }] as never,
+        })
+        answerApi(CLEAR, () => { throw refusal(503, 'Service Unavailable') })
+      },
+      async ({ user, address }) => {
+        await question()
+        await user.click(screen.getByRole('button', { name: 'Publish & Open New' }))
+
+        useWorkflowStore.setState({ publishEditModeDialogNodeId: null })
+
+        expect(await screen.findByText('Session Not Cleared')).toBeInTheDocument()
+        expect(address()).toBe('/workbench?viewFunction=fn-1&version=1.0.0')
+        expect(openCanvas().functionViewMode).not.toBeNull()
+        expect(openCanvas().nodes).toHaveLength(2)
+      },
+    )
+  })
+
+  it('names a running draft that has no Test name', async () => {
+    await fromBothPages(
+      () => answerApi(SESSION, () => session('running', { test_name: undefined })),
+      async ({ address, home }) => {
+        expect(await question()).toHaveAccessibleName('Test is Running')
+        expect(await question()).toHaveTextContent('"Draft Workflow" is currently running in the Workbench.')
+        expect(address()).toBe(home)
+      },
+    )
+  })
+
+  it('Save & Open New on a draft never saved goes on with no save, and leaves the draft the browser keeps', async () => {
+    await fromBothPages(
+      () => {
+        openCheckout(true)
+        openCanvas().setEditingTest(null, null)
+        localStorage.setItem('wave-workbench-draft', '{"testId":null}')
+      },
+      async ({ user, address }) => {
+        await question()
+        await user.click(screen.getByRole('button', { name: 'Save & Open New' }))
+
+        await waitFor(() => expect(address()).toBe(TARGET))
+        expect(screen.queryByText('Save Failed')).not.toBeInTheDocument()
+        expect(apiCalls(CLEAR)).toHaveLength(1)
+        expect(localStorage.getItem('wave-workbench-draft')).toBe('{"testId":null}')
+        localStorage.removeItem('wave-workbench-draft')
       },
     )
   })

@@ -8,6 +8,7 @@ type Frame = Record<string, unknown>
 let sockets: FakeSocket[] = []
 let holdsConfirmations = false
 let refuses = false
+let holdsOpening = false
 
 class FakeSocket {
   readyState = 0
@@ -20,11 +21,14 @@ class FakeSocket {
     sockets.push(this)
     queueMicrotask(() => {
       if (refuses) this.close(1006)
-      else if (this.readyState === 0) {
-        this.readyState = 1
-        this.onopen?.()
-      }
+      else if (!holdsOpening) this.open()
     })
+  }
+
+  open(): void {
+    if (this.readyState !== 0) return
+    this.readyState = 1
+    this.onopen?.()
   }
 
   send(raw: string): void {
@@ -48,6 +52,9 @@ const live = () => sockets[sockets.length - 1]
 
 /** The topics asked for on the connection of this moment, oldest first. */
 export const askedTopics = () => live().sent.filter((frame) => frame.type === 'subscribe').map((frame) => frame.topic)
+
+/** The topics the page let go of on the connection of this moment, oldest first. */
+export const releasedTopics = () => live().sent.filter((frame) => frame.type === 'unsubscribe').map((frame) => frame.topic)
 
 /** Keeps every confirmation back until `confirm` gives it. */
 export function holdConfirmations(): void {
@@ -84,8 +91,25 @@ export async function openConnection(): Promise<void> {
   sockets = []
   holdsConfirmations = false
   refuses = false
+  holdsOpening = false
   globalThis.WebSocket = FakeSocket as unknown as typeof WebSocket
   await act(async () => useWebSocketStore.getState().connect())
+}
+
+/** Every connection from here on fails, until `reconnect` lets the page join. */
+export function refuseConnections(): void {
+  refuses = true
+}
+
+/** Another part of the page connects, and the connection stays on its way until `finishConnection`. */
+export function beginConnection(): void {
+  holdsOpening = true
+  act(() => void useWebSocketStore.getState().connect())
+}
+
+export async function finishConnection(): Promise<void> {
+  holdsOpening = false
+  await act(async () => live().open())
 }
 
 export async function dropConnection(): Promise<void> {

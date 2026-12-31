@@ -104,29 +104,19 @@ export async function deleteExecution(executionId: string): Promise<void> {
   await apiClient.delete(`/executions/${executionId}`)
 }
 
-/**
- * Start a new execution
- *
- * Creates a new execution for the specified entity (test, suite, or regression)
- * in the specified environment. When `selectedTests` is supplied, the backend
- * scopes the run to the subset:
- * - For a suite: an array of test IDs.
- * - For a regression: an array of `{ suiteId, testId }` pairs so the same
- *   test id appearing in multiple suites of the regression can be selected
- *   independently per suite context.
- * Tests are atomic, so `selectedTests` is not valid for test-type runs.
- */
 export interface StartExecutionPair {
   suiteId: string
   testId: string
 }
 
-export async function startExecution(params: {
+export interface StartExecutionParams {
   type: string
   id: string
   environmentId: string
   selectedTests?: string[] | StartExecutionPair[]
-}): Promise<{ id: string }> {
+}
+
+function toStartBody(params: StartExecutionParams): Record<string, unknown> {
   const body: Record<string, unknown> = {
     type: params.type,
     id: params.id,
@@ -135,8 +125,24 @@ export async function startExecution(params: {
   if (params.selectedTests !== undefined) {
     body.selected_tests = serializeSelectedTests(params.selectedTests)
   }
-  const response = await apiClient.post<{ id: string }>('/executions', body)
+  return body
+}
+
+/** `selectedTests` holds test IDs for a suite and suite and test pairs for a regression; it is not valid for a test. */
+export async function startExecution(params: StartExecutionParams): Promise<{ id: string }> {
+  const response = await apiClient.post<{ id: string }>('/executions', toStartBody(params))
   return { id: response.data.id }
+}
+
+/** Rejects with the refusal a start would get, and starts nothing. */
+export async function checkExecution(params: StartExecutionParams): Promise<void> {
+  await apiClient.post('/executions/check', toStartBody(params))
+}
+
+/** Whether any run goes: a run of a list, of the Workbench, or one that is paused. */
+export async function fetchRunInProgress(): Promise<boolean> {
+  const response = await apiClient.get<{ in_progress: boolean }>('/executions/in-progress')
+  return response.data.in_progress
 }
 
 function serializeSelectedTests(

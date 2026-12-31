@@ -13,6 +13,7 @@ import { useEffect, useRef, useCallback } from 'react'
 import { useWebSocketStore } from '@/features/workbench/stores/websocket-store'
 import { useLogStore, type LogStoreHook } from '@/features/workbench/stores/log-store'
 import { LOG_LEVELS, type LogLevel } from '@/lib/log-levels'
+import { alreadyReported } from '@/lib/already-reported'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { randomUUID } from '@/lib/uuid'
 import { LOG_PAGE_SIZE, type LogEntry } from '@/types/console'
@@ -76,6 +77,8 @@ export function useLogSubscription(
   const subscriptionRef = useRef<Subscription | null>(null)
   const previousLevelRef = useRef<LogLevel>(level)
   const hasMountedRef = useRef(false)
+  // The run whose log had a connection once; a lost one is told by the offline notice.
+  const connectedForRef = useRef<string | null>(null)
 
   const { isConnected, subscribe, connect } = useWebSocketStore()
   const addEntry = useLines((state) => state.addEntry)
@@ -198,8 +201,10 @@ export function useLogSubscription(
     }
 
     // Ensure connection
-    if (!isConnected) {
-      connect().catch(reportNotConnected)
+    if (isConnected) connectedForRef.current = sessionId
+    else {
+      const report = connectedForRef.current === sessionId ? alreadyReported : reportNotConnected
+      connect().catch(report)
     }
 
     const topic = `log:${sessionId}`

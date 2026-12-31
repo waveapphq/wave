@@ -374,7 +374,7 @@ describe('WorkbenchDialogs - deleted test dialog', () => {
     )
 
     const modal = within(screen.getByTestId('deleted-test-modal'))
-    expect(modal.getByText(/^The test is no longer on the server\./)).toBeInTheDocument()
+    expect(modal.getByText(/^This Test was deleted\./)).toBeInTheDocument()
   })
 
   it('opens the New Test dialog with an empty name when the deleted test had none', async () => {

@@ -13,6 +13,8 @@ from typing import Any
 from wavecore.api.services.workbench import _common as _wb_common
 from wavecore.api.services.workbench import node_helpers as _wb_node_helpers
 from wavecore.api.services.workbench._common import (
+    RUN_INTERRUPTED,
+    STOP_REASON_RESET,
     STOP_REASON_SHUTDOWN,
     STOP_REASON_USER,
     BlockAttempt,
@@ -892,43 +894,52 @@ async def _complete_block_execution(
     )
 
 
+def _cancellation_lines(
+    session: dict[str, Any], test_name: str
+) -> tuple[str, tuple[str, str] | None]:
+    """Why each interrupted Block stopped, and the level and text of the run's own last line."""
+    reason = session.get("stop_reason")
+    is_function = session.get("scope_mode") == "function"
+    if reason == "user":
+        stopped = ("WARN", f"Test '{test_name}' execution stopped by user")
+        return STOP_REASON_USER, None if is_function else stopped
+    if reason == "reset":
+        kind = "Function" if is_function else "Test"
+        return (
+            STOP_REASON_RESET,
+            ("WARN", f"{kind} '{test_name}' stopped because the session was reset"),
+        )
+    return STOP_REASON_SHUTDOWN, ("FATAL", f"Test '{test_name}' canceled by backend shutdown")
+
+
 async def _handle_workflow_cancellation(
     session: dict[str, Any], session_id: str, test_name: str
 ) -> None:
-    """Handle workflow cancellation.
+    """End a canceled run as stopped, for one of three reasons.
 
-    User-initiated stops land here with ``session["stop_reason"] ==
-    "user"`` (tagged by ``workbench.stop_workbench_run``). Anything else
-    is a backend shutdown canceling asyncio tasks wholesale -
-    surfaced as FATAL so the execution detail console makes the
-    distinction clear.
+    ``session["stop_reason"]`` is ``"user"`` for Stop, ``"reset"`` for a session cleared under
+    its run, and unset for a shutdown of WAVE, which cancels every task. A shutdown writes the
+    one line a tab writes itself when it finds that WAVE restarted (REQ-3.2.1.1); a Test of a
+    Suite or Regression run keeps two lines of its own. Either way the event says ``interrupted``.
     """
     session["status"] = WorkbenchStatus.STOPPED.value
-    stopped_by_user = session.get("stop_reason") == "user"
-    settled = _settle_interrupted_blocks(
-        session, session_id, STOP_REASON_USER if stopped_by_user else STOP_REASON_SHUTDOWN
-    )
-    await _paint_settled_blocks(session_id, settled)
-
-    is_adhoc = bool(session.get("_is_adhoc"))
-    if stopped_by_user:
-        if not is_adhoc:
-            _add_execution_log(
-                session_id,
-                "WARN",
-                f"Test '{test_name}' execution stopped by user",
-                "SYSTEM",
-                variant="warning",
-            )
-    elif not is_adhoc:
-        _add_execution_log(
-            session_id,
-            "FATAL",
-            f"Test '{test_name}' canceled by backend shutdown",
-            "SYSTEM",
-            variant="error",
-        )
-    await _broadcast_event(session_id, {"type": "execution_completed", "status": "stopped"})
+    session["interrupted"] = session.get("stop_reason") is None
+    event: dict[str, Any] = {"type": "execution_completed", "status": "stopped"}
+    if session["interrupted"]:
+        event["interrupted"] = True
+    if session["interrupted"] and session.get("parent_execution_id") is None:
+        settled = _settle_interrupted_blocks(session, session_id, None)
+        await _paint_settled_blocks(session_id, settled)
+        _add_execution_log(session_id, "ERROR", RUN_INTERRUPTED, "SYSTEM", variant="error")
+    else:
+        block_reason, line = _cancellation_lines(session, test_name)
+        settled = _settle_interrupted_blocks(session, session_id, block_reason)
+        await _paint_settled_blocks(session_id, settled)
+        if line is not None and not session.get("_is_adhoc"):
+            level, message = line
+            variant = "error" if level == "FATAL" else "warning"
+            _add_execution_log(session_id, level, message, "SYSTEM", variant=variant)
+    await _broadcast_event(session_id, event)
     _notify_terminal(session_id, "stopped")
 
 

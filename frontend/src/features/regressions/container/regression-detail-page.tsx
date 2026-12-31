@@ -162,8 +162,8 @@ export function RegressionDetailPage(): ReactNode {
   // Run dialog - same hook the list container uses
   const [primary, setPrimary] = useState<PrimaryState>('pending')
   const blocking = useBlockingReads(primary)
-  const { environments } = useEnvironments(primary)
-  const runDialog = useRegressionRunDialog({ environments })
+  const { environments, readLatest } = useEnvironments(primary)
+  const runDialog = useRegressionRunDialog({ environments, readLatest })
 
   // Sidebar state
   const [sidebarOpen, setSidebarOpen] = useSessionLayoutState('regressions.detail.sidebar.open', true)

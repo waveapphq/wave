@@ -168,6 +168,35 @@ async def get_execution_statistics(
     return _create_success_response(data=result)
 
 
+@router.get("/in-progress")
+async def get_run_in_progress() -> Response:
+    """Whether a run is in progress, by the check that refuses a start (REQ-5.2.1.28)."""
+    return _create_success_response(data={"in_progress": execution_service.run_in_progress()})
+
+
+def _started_entity(request: StartExecutionRequest) -> tuple[str, str]:
+    """The type and ID of what a start names; either one left out is refused."""
+    if not request.type:
+        raise ValidationException("Field 'type' is required")
+    if not request.id:
+        raise ValidationException("Field 'id' is required")
+    return request.type, request.id
+
+
+@router.post("/check")
+async def check_execution_start(request: StartExecutionRequest) -> Response:
+    """Answer ready, or the refusal a start with this body would get; nothing is written."""
+    entity_type, entity_id = _started_entity(request)
+    execution_service.check_start(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        environment_id=request.environment_id,
+        variables=request.variables,
+        selected_tests=request.selected_tests,
+    )
+    return _create_success_response(data={"ready": True})
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def start_execution(request: StartExecutionRequest) -> Response:
     """Start a new execution.
@@ -178,16 +207,10 @@ async def start_execution(request: StartExecutionRequest) -> Response:
     Returns:
         Created execution details.
     """
-    # Validate required fields
-    if not request.type:
-        raise ValidationException("Field 'type' is required")
-
-    if not request.id:
-        raise ValidationException("Field 'id' is required")
-
+    entity_type, entity_id = _started_entity(request)
     result = execution_service.start_execution(
-        entity_type=request.type,
-        entity_id=request.id,
+        entity_type=entity_type,
+        entity_id=entity_id,
         environment_id=request.environment_id,
         variables=request.variables,
         profile_id=request.profile,

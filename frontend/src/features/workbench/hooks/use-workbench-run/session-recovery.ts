@@ -1,13 +1,12 @@
 /**
  * Session Recovery
  *
- * Recovers a workbench run session on mount. Hydrates state from a
- * previously running session and re-subscribes to WebSocket events.
+ * Follows a workbench run: listens first, then reads and shows it (REQ-5.2.7.15).
  */
 
 import type React from 'react'
 import { useEffect, type RefObject } from 'react'
-import { workbenchApi } from '@/features/workbench/api/workbench'
+import { workbenchApi, type WorkbenchSessionResponse } from '@/features/workbench/api/workbench'
 import { useCanvasOptionsStore } from '@/features/workbench/stores/canvas-options-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import type { Subscription } from '@/services/websocket-client'
@@ -15,6 +14,7 @@ import type { BlockExecution, ExecutionStatus } from '@/features/workbench/store
 import { useHistoricalBreadcrumb } from '@/features/workbench/hooks/use-breadcrumb-context/history-override'
 import { usePageBlock } from '@/hooks/use-page-block'
 import { startBlockingRead } from '@/hooks/use-blocking-reads'
+import { alreadyReported } from '@/lib/already-reported'
 import type { SessionVariablesRestoredMessage } from '@/features/workbench/hooks/use-variable-updates'
 import type { WorkbenchStatus, CurrentBlock, Progress } from './types'
 
@@ -32,48 +32,46 @@ interface StoredSkipMarks {
 
 export type SessionOutcome = 'success' | 'failed' | 'stopped' | 'skipped'
 
-export interface SessionRecoveryDeps {
-  /**
-   * Skip the recovery fetch (and immediately mark recovery complete).
-   * Used when a parent `WorkbenchRunSharedContext.Provider` already owns the
-   * session, so the duplicate hook instance shouldn't fire its own fetch.
-   */
-  skipFetch?: boolean
-  setSessionId: React.Dispatch<React.SetStateAction<string | null>>
+/** What showing a session writes to. */
+export interface ShowSessionDeps {
+  setSessionId: (sessionId: string | null) => void
   setTestId: React.Dispatch<React.SetStateAction<string | null>>
   setWebsocketTopic: React.Dispatch<React.SetStateAction<string | null>>
   setStatus: (next: WorkbenchStatus) => void
   setCurrentBlock: React.Dispatch<React.SetStateAction<CurrentBlock | null>>
   setProgress: React.Dispatch<React.SetStateAction<Progress | null>>
-  setIsSessionRecoveryComplete: React.Dispatch<React.SetStateAction<boolean>>
   setExecutionId: React.Dispatch<React.SetStateAction<string | null>>
   setParentExecutionId: React.Dispatch<React.SetStateAction<string | null>>
   setSessionTestName: React.Dispatch<React.SetStateAction<string | null>>
 
-  subscriptionRef: RefObject<Subscription | null>
-  variableSubscriptionRef: RefObject<Subscription | null>
   executionIdRef: RefObject<string | null>
   executionIdTrackedRef: RefObject<string | null>
   parentExecutionIdRef: RefObject<string | null>
-  /**
-   * Ref to the Live Workbench's tracked-terminal handler. Fast-completing
-   * test runs can reach a terminal state BEFORE the viewer subscribes,
-   * so the ``execution_completed`` WebSocket event never arrives at this
-   * page. Firing the same handler from session recovery covers that
-   * timing hole with one code path for both fast and slow test runs.
-   */
-  trackedTerminalHandlerRef?: RefObject<((executionId: string) => void) | null>
 
   startStoreExecution: (testId: string) => string
   updateBlockExecution: (executionId: string, blockId: string, updates: Partial<BlockExecution>) => void
   completeStoreExecution: (executionId: string, status: SessionOutcome, result?: unknown) => void
+}
 
-  isConnected: boolean
-  connect: () => Promise<void>
-  subscribe: (topic: string, handler: (payload: unknown) => void) => Subscription
+/** What following a run needs beside that. */
+export interface FollowRunDeps {
+  subscriptionRef: RefObject<Subscription | null>
+  variableSubscriptionRef: RefObject<Subscription | null>
+  /** Resolves once the live connection stands, or cannot be waited for any longer. */
+  connected: () => Promise<void>
+  subscribeAsync: (topic: string, handler: (payload: unknown) => void) => Promise<Subscription>
   handleWebSocketEvent: (payload: unknown) => void
   handleVariableEvent: (payload: unknown) => void
+  /** The run is over on this page, so an answer about it comes too late. */
+  isOver: (sessionId: string) => boolean
+  /** Shows the state the session was read with. */
+  show: (session: WorkbenchSessionResponse) => void
+  /** The server's session is another one: shows how this one ended, or that WAVE restarted since. */
+  showEnd: (sessionId: string, end: SessionEnd) => void
 }
+
+/** How a session ended; `restart` when this start of WAVE never had it. */
+export type SessionEnd = WorkbenchStatus | 'restart'
 
 // ===========================================================================
 // Status Mapping Helpers
@@ -92,7 +90,10 @@ function mapBlockStatus(backendStatus: string): ExecutionStatus {
   return (BLOCK_STATUS_MAP[backendStatus] ?? 'pending') as ExecutionStatus
 }
 
-const TERMINAL_STATUSES = new Set(['passed', 'failed', 'stopped', 'skipped'])
+const TERMINAL_STATUSES: ReadonlySet<string> = new Set(['passed', 'failed', 'stopped', 'skipped'])
+
+/** A failed read of a run on screen is tried again this much later. */
+const READ_AGAIN_MS = 1500
 
 const SESSION_STATUS_MAP: Record<string, SessionOutcome> = {
   passed: 'success',
@@ -109,7 +110,7 @@ function mapSessionStatus(status: string): SessionOutcome {
 // ===========================================================================
 
 function hydrateSessionState(
-  deps: SessionRecoveryDeps,
+  deps: ShowSessionDeps,
   session: {
     session_id: string
     test_id: string
@@ -186,7 +187,7 @@ export function takeRecoveredRunMarks(testId: string): RunMarks | null {
 }
 
 function restoreBlockStates(
-  deps: SessionRecoveryDeps,
+  deps: ShowSessionDeps,
   execId: string,
   blockStates: Record<string, string>,
 ): void {
@@ -195,30 +196,10 @@ function restoreBlockStates(
   }
 }
 
-async function subscribeToRunningSession(
-  deps: SessionRecoveryDeps,
-  session: { websocket_topic: string; session_id: string },
-): Promise<void> {
-  if (!deps.isConnected) {
-    await deps.connect()
-  }
-  deps.subscriptionRef.current = deps.subscribe(
-    session.websocket_topic,
-    deps.handleWebSocketEvent
-  )
-  deps.variableSubscriptionRef.current = deps.subscribe(
-    `variable:${session.session_id}`,
-    deps.handleVariableEvent,
-  )
-}
-
-/** Reads every variable scope the session holds and hands the values and Current edits to the panel (REQ-3.2.1.6). */
-async function restoreSessionVariables(
-  deps: SessionRecoveryDeps,
-  session: { session_id: string; variable_scopes?: Array<string | null> } | null,
-): Promise<void> {
-  const scopes = session?.variable_scopes ?? []
-  if (session === null || scopes.length === 0) return
+/** Reads every variable scope the session holds, for the panel (REQ-3.2.1.6); null when it holds none. */
+async function readSessionVariables(session: WorkbenchSessionResponse): Promise<SessionVariablesRestoredMessage | null> {
+  const scopes = session.variable_scopes ?? []
+  if (scopes.length === 0) return null
   const read = await Promise.all(
     scopes.map(async (scope) => {
       const functionPath = scope === null ? [] : scope.split(',')
@@ -228,8 +209,7 @@ async function restoreSessionVariables(
       }
     }),
   )
-  const message: SessionVariablesRestoredMessage = { type: 'session_variables_restored', scopes: read }
-  deps.handleVariableEvent(message)
+  return { type: 'session_variables_restored', scopes: read }
 }
 
 // Skip marks of a live run, kept per tab so a reload shows them (REQ-3.2.2.2)
@@ -267,15 +247,8 @@ export function useSkipMarksPersistence(sessionId: string | null, skip: boolean)
 // Hook
 // ===========================================================================
 
-/**
- * Hydrates a workbench session (either on mount or after a sequential
- * child-test transition). Returns true if the session was hydrated,
- * false when there's nothing to restore.
- */
-export async function hydrateWorkbenchSession(
-  deps: SessionRecoveryDeps,
-  session: Awaited<ReturnType<typeof workbenchApi.getCurrentSession>>,
-): Promise<boolean> {
+/** Shows a session as it was read: its status, its Blocks with their lanes, its marks; false when there is none. */
+export function hydrateWorkbenchSession(deps: ShowSessionDeps, session: WorkbenchSessionResponse | null): boolean {
   if (!session) return false
 
   restoreSkipMarks(session)
@@ -292,27 +265,165 @@ export async function hydrateWorkbenchSession(
     deps.updateBlockExecution(execId, blockId, { lanes })
   }
 
-  if (TERMINAL_STATUSES.has(session.status)) {
+  if (isOverStatus(session.status)) {
     deps.completeStoreExecution(execId, mapSessionStatus(session.status))
-    // Fast-completing tracked test runs: the test finished BEFORE this
-    // viewer mounted, so the ``execution_completed`` WS event that
-    // normally drives the redirect never fires here. Fall back to the
-    // same terminal handler the event path uses. Sequential
-    // suite/regression children (``parent_execution_id`` set) follow
-    // their own follow-next-child flow and must not take this branch.
-    const trackedId = session.execution_id
-    if (trackedId && !session.parent_execution_id) {
-      deps.trackedTerminalHandlerRef?.current?.(trackedId)
-    }
-  } else {
-    await subscribeToRunningSession(deps, session)
   }
   return true
 }
 
+export function isOverStatus(status: string): boolean {
+  return TERMINAL_STATUSES.has(status)
+}
+
+/** Shows an ended session with its values; nothing more will come of it. */
+export async function showEndedSession(
+  deps: Pick<FollowRunDeps, 'show' | 'handleVariableEvent'>,
+  session: WorkbenchSessionResponse,
+): Promise<void> {
+  const variables = await readSessionVariables(session)
+  deps.show(session)
+  if (variables) deps.handleVariableEvent(variables)
+}
+
+/** One run this page follows; a newer one, or leaving it, ends it. */
+export interface FollowedRun {
+  sessionId: string
+  /** Asks the server for the run's true state again and shows it; rejects when that cannot be read. */
+  read: () => Promise<void>
+  /** The same, tried again until it is read; settles after the first try. */
+  readUntilKnown: () => Promise<void>
+  /** Listens first, so nothing between the read and the first event is lost; the first `read` shows both. */
+  listen: () => Promise<void>
+  stop: () => void
+}
+
+export function releaseSubscriptions({
+  subscriptionRef,
+  variableSubscriptionRef,
+}: Pick<FollowRunDeps, 'subscriptionRef' | 'variableSubscriptionRef'>): void {
+  subscriptionRef.current?.unsubscribe()
+  subscriptionRef.current = null
+  variableSubscriptionRef.current?.unsubscribe()
+  variableSubscriptionRef.current = null
+}
+
+export function followRun(deps: FollowRunDeps, sessionId: string): FollowedRun {
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+  // What came before the first read is known, in order; null once events show at once.
+  let kept: Array<() => void> | null = null
+
+  const receive = (handle: (payload: unknown) => void) => (payload: unknown) => {
+    if (stopped) return
+    if (kept) kept.push(() => handle(payload))
+    else handle(payload)
+  }
+
+  const applyKept = () => {
+    const events = kept ?? []
+    kept = null
+    for (const apply of events) apply()
+  }
+
+  // Without a connection the read still tells the state of now; the next connection listens again.
+  const subscribeOrNone = async (topic: string, handler: (payload: unknown) => void): Promise<Subscription | null> => {
+    try {
+      return await deps.subscribeAsync(topic, handler)
+    } catch {
+      return null
+    }
+  }
+
+  const listen = async (): Promise<void> => {
+    releaseSubscriptions(deps)
+    kept = []
+    await deps.connected()
+    const topics = [
+      { topic: `workbench:${sessionId}`, handle: deps.handleWebSocketEvent, ref: deps.subscriptionRef },
+      { topic: `variable:${sessionId}`, handle: deps.handleVariableEvent, ref: deps.variableSubscriptionRef },
+    ]
+    for (const { topic, handle, ref } of topics) {
+      if (stopped) return
+      const subscription = await subscribeOrNone(topic, receive(handle))
+      if (stopped) subscription?.unsubscribe()
+      else ref.current = subscription
+    }
+  }
+
+  const readEnd = async (): Promise<SessionEnd> => {
+    try {
+      return (await workbenchApi.getSessionStatus(sessionId)).status as WorkbenchStatus
+    } catch (err) {
+      if ((err as { status?: number }).status === 404) return 'restart'
+      throw err
+    }
+  }
+
+  const read = async (): Promise<void> => {
+    const session = await workbenchApi.getCurrentSession()
+    if (session?.session_id !== sessionId) {
+      const end = await readEnd()
+      if (stopped || deps.isOver(sessionId)) return
+      if (end === 'restart' || isOverStatus(end)) {
+        kept = null
+        releaseSubscriptions(deps)
+        deps.showEnd(sessionId, end)
+      } else applyKept()
+      return
+    }
+    const variables = await readSessionVariables(session)
+    if (stopped || deps.isOver(sessionId)) return
+    const over = isOverStatus(session.status)
+    if (over) {
+      // The read holds the whole run, its end included.
+      kept = null
+      releaseSubscriptions(deps)
+    }
+    deps.show(session)
+    if (variables) deps.handleVariableEvent(variables)
+    applyKept()
+  }
+
+  // The page keeps what it shows until an answer comes.
+  const keepReading = async (): Promise<void> => {
+    let known = false
+    while (!known && !stopped) {
+      await new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, READ_AGAIN_MS)
+      })
+      known = await read().then(() => true, () => false)
+    }
+  }
+
+  const readUntilKnown = async (): Promise<void> => {
+    const known = await read().then(() => true, () => false)
+    if (!known) keepReading().catch(alreadyReported)
+  }
+
+  return {
+    sessionId,
+    listen,
+    read,
+    readUntilKnown,
+    stop: () => {
+      stopped = true
+      if (timer !== null) clearTimeout(timer)
+    },
+  }
+}
+
+export interface SessionRecoveryDeps extends ShowSessionDeps {
+  /** Skips the recovery fetch, since a parent provider already owns the session. */
+  skipFetch?: boolean
+  setIsSessionRecoveryComplete: React.Dispatch<React.SetStateAction<boolean>>
+  /** Goes on with the run on screen, kept from before the page content was built anew; null when none goes. */
+  resume?: () => Promise<void> | null
+  /** Shows, follows or leaves alone the session the page opened on; it is only shown without this. */
+  open?: (session: WorkbenchSessionResponse) => Promise<void>
+}
+
 /**
- * Runs session recovery once on mount. Hydrates hook state from a
- * previously active backend session and re-subscribes to WebSocket events.
+ * Reads the server's session once on mount.
  *
  * Skips entirely when the parent tree provides a `HistoricalBreadcrumbProvider`
  * (history workbench): there is no live session to recover for a historical
@@ -331,21 +442,20 @@ export function useSessionRecovery(deps: SessionRecoveryDeps): void {
       deps.setIsSessionRecoveryComplete(true)
       return
     }
-    // StrictMode mounts the component twice in dev (mount → unmount →
-    // remount). Without this `canceled` flag both async chains resolve
-    // and each calls `hydrateWorkbenchSession`, creating two executions
-    // in the store and two WS subscriptions. The canvas reads the
-    // second execution's blocks but events emitted before the second
-    // subscribe only reached the first execution, so the canvas looks
-    // stuck. Short-circuiting the unmounted chain keeps hydration to
-    // exactly one mount.
+    // StrictMode mounts twice in dev: only the mount that stays may show the session.
     let canceled = false
     const recoverSession = async () => {
       try {
+        const resumed = deps.resume?.() ?? null
+        if (resumed !== null) {
+          await resumed
+          clearPageBlock(SESSION_LABEL)
+          return
+        }
         const session = await workbenchApi.getCurrentSession()
         if (canceled) return
-        await hydrateWorkbenchSession(deps, session)
-        await restoreSessionVariables(deps, session)
+        if (session && deps.open) await deps.open(session)
+        else hydrateWorkbenchSession(deps, session)
         clearPageBlock(SESSION_LABEL)
       } finally {
         if (!canceled) deps.setIsSessionRecoveryComplete(true)

@@ -917,6 +917,34 @@ describe('TestsListContainer - a refused start and the address', () => {
     expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
   })
 
+  it('Select New after a deleted Environment keeps the Run window with its list when the list cannot be read again (REQ-5.2.1.28)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(startExecution).mockRejectedValueOnce(
+      Object.assign(new Error("Environment with ID 'env-1' not found"), {
+        status: 404,
+        details: { missing: { entity: false, environment: true, suites: [], tests: [] } },
+      }),
+    )
+    renderTestsListContainer()
+    await user.click(await screen.findByRole('button', { name: 'Run Test 1' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(await within(dialog).findByRole('button', { name: 'Test Environment' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Run' }))
+    const warning = await screen.findByRole('alertdialog', { name: 'No Longer Available' })
+    expect(warning).toHaveAccessibleDescription('Environment "Test Environment" was deleted.')
+    const reads = environmentMocks.fetchEnvironmentNames.mock.calls.length
+    environmentMocks.fetchEnvironmentNames.mockRejectedValue(new Error('Service Unavailable'))
+
+    await user.click(within(warning).getByRole('button', { name: 'Select New' }))
+    await waitFor(() => expect(environmentMocks.fetchEnvironmentNames).toHaveBeenCalledTimes(reads + 1))
+
+    const window = within(await screen.findByRole('dialog'))
+    expect(window.getByRole('button', { name: 'Test Environment' })).not.toHaveAttribute('aria-current', 'true')
+    expect(window.getByRole('status', { name: 'Select an Environment.' })).toBeInTheDocument()
+    expect(window.getByRole('button', { name: 'Run' })).toBeDisabled()
+    expect(usePageBlockStore.getState().block).toBeNull()
+  })
+
   it('a finished search is one step; Back reads the list as it was (REQ-5.2.1.50)', async () => {
     const user = userEvent.setup()
     const { router } = renderTestsListContainer('/tests?status=failed')

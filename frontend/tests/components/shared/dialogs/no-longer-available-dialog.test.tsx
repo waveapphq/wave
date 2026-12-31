@@ -1,5 +1,6 @@
 /** The window for picks that were deleted or taken out while the Run window was open (REQ-5.2.1.28). */
 
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -13,6 +14,7 @@ import { SuiteRunDialogView } from '@/features/suites/components/suite-run-dialo
 import { useRegressionRunDialog } from '@/features/regressions/hooks/use-regression-run-dialog'
 import { RegressionRunDialogView } from '@/features/regressions/components/regression-run-dialog-view'
 import { ExecutionToolbar } from '@/features/executions/detail/execution-toolbar'
+import { GoneEntityDialog } from '@/components/shared/dialogs/no-longer-available-dialog'
 import { useCanvasOptionsStore } from '@/features/workbench/stores/canvas-options-store'
 import { ToastContainer, ToastProvider } from '@/components/ui/toast'
 import { answerApi, apiCalls, refusal, resetFakeApi, type MissingPicks } from '../../../utils/fake-api'
@@ -59,6 +61,17 @@ function TestRunPage() {
     <ExecutionToolbar
       execution={{ id: 'x-1', name: 'Login', entity_type: 'test', entity_id: 't1', environment_id: 'env-1', status: 'passed' }}
     />
+  )
+}
+
+/** The page of a past run whose Test was deleted. */
+function PastRunPage() {
+  const [line, setLine] = useState<string | null>(null)
+  return (
+    <>
+      <button onClick={() => setLine('Test "Login" was deleted.')}>Open in Workbench</button>
+      <GoneEntityDialog line={line} buttonLabel="OK" onClose={() => setLine(null)} />
+    </>
   )
 }
 
@@ -218,6 +231,26 @@ describe('the window', () => {
     expect(inWarning().getByRole('button', { name: 'Cancel' })).toHaveFocus()
     await user.tab()
     expect(inWarning().getByRole('button', { name: 'Select New' })).toHaveFocus()
+  })
+
+  it('names its list of what was deleted by its line', async () => {
+    await pressRun(SuitePage)
+    await screen.findByRole('alertdialog', { name: 'No Longer Available' })
+
+    const list = inWarning().getByRole('group', { name: 'Environment "Development" and 2 Tests were deleted.' })
+    expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Login', 'Logout'])
+  })
+
+  it('hands the focus back to the control that opened it', async () => {
+    const { user } = renderPage(PastRunPage)
+    const opener = screen.getByRole('button', { name: 'Open in Workbench' })
+    await user.click(opener)
+    expect(inWarning().getByRole('button', { name: 'OK' })).toHaveFocus()
+
+    await user.keyboard('{Enter}')
+
+    expect(warning()).not.toBeInTheDocument()
+    await waitFor(() => expect(opener).toHaveFocus())
   })
 
   it('stays on Escape and on a click outside it', async () => {

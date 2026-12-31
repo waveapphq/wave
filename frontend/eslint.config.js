@@ -210,12 +210,13 @@ export default [
               from: { element: { type: 'shared' } },
               allow: [{ to: { element: { type: 'shared' } } }],
             },
-            // Shared hooks may read the tests and settings feature APIs.
+            // Shared hooks may read the tests, settings and executions feature APIs.
             {
               from: { element: { type: 'shared' } },
               allow: [
                 { to: { element: { type: 'feature-api', captured: { featureName: 'tests' } } } },
                 { to: { element: { type: 'feature-api', captured: { featureName: 'settings' } } } },
+                { to: { element: { type: 'feature-api', captured: { featureName: 'executions' } } } },
               ],
             },
             // feature-api imports only shared code and its own feature's API.

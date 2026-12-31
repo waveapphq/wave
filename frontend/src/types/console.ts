@@ -22,6 +22,8 @@ export interface LogEntry {
   sequence?: number
   seq?: number
   run_id?: string
+  /** Written by this tab, so no filter hides it. */
+  fromTab?: boolean
   variant?: 'success' | 'error' | 'warning' | 'paused' | 'suite-banner' | 'regression-banner'
 }
 

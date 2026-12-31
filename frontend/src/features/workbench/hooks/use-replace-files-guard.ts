@@ -24,9 +24,18 @@ export interface ReplaceFilesDialogState {
 export interface ReplaceFilesGuard {
   dialog: ReplaceFilesDialogState
   /** Starts the run, asking first when files would go; rejects with nothing started when they cannot be read. */
-  requestRun: (start: () => void | Promise<void>, action?: RunAction, onCancel?: () => void) => Promise<void>
-  /** requestRun for a Run window: settles once the run started, was refused or was canceled, with why it did not start. */
-  requestStart: (start: () => Promise<StartFailure>) => Promise<StartFailure>
+  requestRun: (
+    start: () => void | Promise<void>,
+    action?: RunAction,
+    onCancel?: () => void,
+    beforeAsking?: () => Promise<void>,
+  ) => Promise<void>
+  /** requestRun for a Run window; `check` rejects with the refusal the start would get, before the file window opens. */
+  requestStart: (
+    start: () => Promise<StartFailure>,
+    check?: () => Promise<void>,
+    onRefused?: (err: unknown) => StartFailure,
+  ) => Promise<StartFailure>
 }
 
 interface HeldRun {
@@ -40,13 +49,19 @@ export function useReplaceFilesGuard(): ReplaceFilesGuard {
   const heldRef = useRef<HeldRun | null>(null)
 
   const requestRun = useCallback(
-    async (start: () => void | Promise<void>, action: RunAction = 'run', onCancel?: () => void) => {
+    async (
+      start: () => void | Promise<void>,
+      action: RunAction = 'run',
+      onCancel?: () => void,
+      beforeAsking?: () => Promise<void>,
+    ) => {
       const skips = useCanvasOptionsStore.getState().skipFileWindow
       const fileCount = skips ? 0 : (await workbenchApi.listSessionArtifacts()).items.length
       if (fileCount === 0) {
         await start()
         return
       }
+      await beforeAsking?.()
       heldRef.current = { start, onCancel }
       setQuestion({ action, fileCount })
     },
@@ -54,10 +69,14 @@ export function useReplaceFilesGuard(): ReplaceFilesGuard {
   )
 
   const requestStart = useCallback(
-    (start: () => Promise<StartFailure>) =>
+    (
+      start: () => Promise<StartFailure>,
+      check?: () => Promise<void>,
+      onRefused: (err: unknown) => StartFailure = (err) => toFailureDetail(err).message,
+    ) =>
       new Promise<StartFailure>((resolve) => {
-        requestRun(async () => resolve(await start()), 'run', () => resolve(undefined)).catch((err: unknown) =>
-          resolve(toFailureDetail(err).message),
+        requestRun(async () => resolve(await start()), 'run', () => resolve(undefined), check).catch((err: unknown) =>
+          resolve(onRefused(err)),
         )
       }),
     [requestRun],

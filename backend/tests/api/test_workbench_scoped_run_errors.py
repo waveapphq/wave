@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests.conftest import TEST_ENVIRONMENT_ID
 from wavecore.api.exceptions import ConflictException, NotFoundException
 from wavecore.api.services.workbench import _common as _wb_common
 from wavecore.api.services.workbench import service as workbench_service
@@ -53,13 +54,18 @@ def _make_running_session_for_user(user_id: str = _wb_common.DEFAULT_USER_ID) ->
     return session_id
 
 
+def _stored_test_id() -> str:
+    """A Test that exists: what is gone is told before another run."""
+    return str(workbench_service.test_service.create_test({"name": "Refused Start"})["id"])
+
+
 class TestStartScopedFunctionRunErrors:
     def test_conflicting_active_session_raises(self) -> None:
         _make_running_session_for_user()
         with pytest.raises(ConflictException, match=ANOTHER_RUN):
             workbench_service._start_scoped_function_run(
-                test_id="test-1",
-                environment_id="env-1",
+                test_id=_stored_test_id(),
+                environment_id=TEST_ENVIRONMENT_ID,
                 user_id=_wb_common.DEFAULT_USER_ID,
                 scope=_FN_SCOPE,
                 session_id=None,
@@ -78,8 +84,8 @@ class TestStartScopedFunctionRunErrors:
         workbench_service._user_active_session[_wb_common.DEFAULT_USER_ID] = sid
         with pytest.raises(ConflictException, match=ANOTHER_RUN):
             workbench_service._start_scoped_function_run(
-                test_id="test-1",
-                environment_id="env-1",
+                test_id=_stored_test_id(),
+                environment_id=TEST_ENVIRONMENT_ID,
                 user_id=_wb_common.DEFAULT_USER_ID,
                 scope=_FN_SCOPE,
                 session_id=None,
@@ -98,8 +104,8 @@ class TestStartScopedFunctionRunErrors:
         workbench_service._user_active_session[_wb_common.DEFAULT_USER_ID] = sid
         with pytest.raises(ConflictException, match=ANOTHER_RUN):
             workbench_service._start_scoped_function_run(
-                test_id="test-1",
-                environment_id="env-1",
+                test_id=_stored_test_id(),
+                environment_id=TEST_ENVIRONMENT_ID,
                 user_id=_wb_common.DEFAULT_USER_ID,
                 scope=_FN_SCOPE,
                 session_id=None,

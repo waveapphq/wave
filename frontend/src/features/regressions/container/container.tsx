@@ -115,9 +115,7 @@ export function RegressionsListContainer(): ReactNode {
     null
   )
 
-  // Run dialog state lives in the shared hook so the detail page can reuse it
-  const { environments } = useEnvironments(primary)
-  const runDialog = useRegressionRunDialog({ environments })
+  const { environments, readLatest } = useEnvironments(primary)
 
   // Load data
   const fetchPage = useCallback(
@@ -184,6 +182,9 @@ export function RegressionsListContainer(): ReactNode {
   useEffect(() => {
     loadData()
   }, [loadData])
+
+  // Run dialog state lives in the shared hook so the detail page can reuse it
+  const runDialog = useRegressionRunDialog({ environments, readLatest, onBackToList: loadData })
 
   // Export/import hook (must be after loadData)
   const exportImport = useExportImport(regressions, selectedIds, loadData, clearSelection)

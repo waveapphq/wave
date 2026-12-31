@@ -1,12 +1,13 @@
 /** The Run window says at once why a run cannot start, one reason at a time (REQ-5.2.1.28). */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('@/lib/api', async () => (await import('../../../utils/fake-api')).fakeApiModule)
 
 import { RunDialog, type RunDialogProps } from '@/components/shared/dialogs/run-dialog'
+import { useRunInProgress } from '@/hooks/use-run-in-progress'
 import { answerApi, apiCalls, refusal, resetFakeApi } from '../../../utils/fake-api'
 import { moveSeparatorsAway } from '../../../utils/separator-box'
 
@@ -193,6 +194,19 @@ describe('another run', () => {
     await act(async () => vi.advanceTimersByTimeAsync(6000))
 
     expect(apiCalls(IN_PROGRESS)).toHaveLength(2)
+  })
+
+  it('drops an answer that comes after the window closed', async () => {
+    let answer: (value: unknown) => void = () => {}
+    answerApi(IN_PROGRESS, () => new Promise((resolve) => { answer = resolve }))
+    const { result, rerender } = renderHook(({ open }) => useRunInProgress(open), { initialProps: { open: true } })
+    await settle()
+    expect(apiCalls(IN_PROGRESS)).toHaveLength(1)
+    rerender({ open: false })
+
+    await act(async () => answer({ in_progress: true }))
+
+    expect(result.current.inProgress).toBe(false)
   })
 
   it('is asked after by the window that starts a run, not by the one that only picks an Environment', async () => {

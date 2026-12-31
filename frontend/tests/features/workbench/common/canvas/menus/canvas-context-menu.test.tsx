@@ -676,6 +676,38 @@ describe('CanvasContextMenu', () => {
       expect(onClose).toHaveBeenCalledTimes(1)
     })
 
+    it('turns Reset on for what an ended run left on an idle canvas, never during a run', async () => {
+      const user = userEvent.setup()
+      const onReset = vi.fn()
+      const { CanvasContextMenu } = await import(
+        '@/features/workbench/common/canvas/menus/canvas-context-menu'
+      )
+      const menu = (status: string) => (
+        <CanvasContextMenu
+          open={true}
+          position={{ x: 200, y: 300 }}
+          onClose={vi.fn()}
+          executionStatus={status}
+          hasRunRemains
+          onReset={onReset}
+        />
+      )
+      const resetItem = () => screen.getByRole('menuitem', { name: /reset/i })
+      const { rerender } = render(menu('running'))
+
+      for (const status of ['running', 'paused']) {
+        rerender(menu(status))
+        expect(resetItem(), status).toHaveAttribute('aria-disabled', 'true')
+        await user.click(resetItem())
+        expect(onReset, status).not.toHaveBeenCalled()
+      }
+
+      rerender(menu('idle'))
+      expect(resetItem()).not.toHaveAttribute('aria-disabled', 'true')
+      await user.click(resetItem())
+      expect(onReset).toHaveBeenCalledTimes(1)
+    })
+
     it('shows Reset as aria-disabled when executionStatus is undefined', async () => {
       const { CanvasContextMenu } = await import(
         '@/features/workbench/common/canvas/menus/canvas-context-menu'

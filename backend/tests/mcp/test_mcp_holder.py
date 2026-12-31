@@ -315,6 +315,24 @@ class TestARefusedFastWriteSaysWhatBlocksIt:
         assert after_the_run["findings"] == [UNSAVED_WORK_REFUSAL]
         assert during_a_suite_run["findings"] == [UNSAVED_WORK_REFUSAL]
 
+    @pytest.mark.parametrize("result_key", ["created", "amended"])
+    @pytest.mark.parametrize("status", ["running", "paused"])
+    async def test_a_persons_function_run_keeps_the_session_with_the_person(
+        self, status: str, result_key: str
+    ) -> None:
+        from wavecore.api.services.workbench import ownership
+
+        # A Function's run is never announced on the slot, so only the session tells of it.
+        _workbench_session(status, scope_mode="function", started_by="person")
+        with patch.object(ownership, "_emit"):
+            ownership.claim("u1", "User One", "person")
+            assert ownership.get_run_state() is None
+
+            result = self._write(result_key)
+
+        assert result == {result_key: False, "findings": [RUN_REFUSAL]}
+        assert ownership.get_holder() == {"id": "u1", "label": "User One", "kind": "person"}
+
 
 class TestAFastWriteDuringItsOwnRun:
     """The write ends only a holding it began, and the tab is told that something was written."""
@@ -555,6 +573,26 @@ class TestEveryAssistantReleaseHandsBack:
 
         assert first.get("wrote") is True
         assert "wrote" not in second
+
+    @pytest.mark.parametrize("result_key", ["created", "amended"])
+    async def test_a_fast_write_that_saved_nothing_hands_back_with_no_wrote_mark(
+        self, connected_tab: Any, result_key: str
+    ) -> None:
+        from wavecore.api.services.workbench import ownership
+        from wavecore.mcp.tools import author
+
+        person = {"id": "h1", "label": "Holder One", "kind": "person"}
+        await connected_tab("h1")
+        with patch.object(ownership, "_emit") as mock_emit:
+            ownership.claim("h1", "Holder One")
+            result = author.run_held_write("s1", result_key, lambda: {result_key: False})
+
+        assert result == {result_key: False}
+        assert mock_emit.call_args.args[0] == {
+            "event": "holder_changed",
+            "holder": person,
+            "reason": "handoff",
+        }
 
 
 class TestRequestOutcomeByKind:

@@ -347,6 +347,8 @@ interface WorkflowState {
   editingTestName: string | null
   /** The test a load is opening, while it runs: the breadcrumb names no other test meanwhile (REQ-5.2.1.25). */
   openingTestId: string | null
+  /** That load only brings back the tab's last test, so a mirrored frame ends it. */
+  restoringTest: boolean
   /** The test whose own read failed: the address still names it, and nothing is loading. */
   failedTestId: string | null
   // Suite membership of the editing test. Needed so workbench listeners
@@ -1773,6 +1775,7 @@ function buildInitializer(
     drillPath: [],
     editingTestId: null,
     openingTestId: null,
+    restoringTest: false,
     failedTestId: null,
     editingTestName: null,
     editingTestSuiteIds: [],
@@ -1842,6 +1845,11 @@ function buildInitializer(
       endMirrorGlide(get, set)
       // A watching tab keeps no undo of its own: its history starts at the surface it shows.
       cancelPendingGroupingCommit(get, set)
+      if (get().restoringTest) {
+        // A load applies to the canvas generation it started on; the hidden canvas shows again with this frame.
+        set((state) => ({ openingTestId: null, restoringTest: false, canvasGeneration: state.canvasGeneration + 1 }))
+        get().requestFitView({ duration: 0 })
+      }
       set({
         nodes: snapshot.nodes,
         edges: snapshot.edges,
@@ -3417,6 +3425,7 @@ function buildInitializer(
         saveInFlight: false,
         editingTestId: null,
         openingTestId: null,
+        restoringTest: false,
         failedTestId: null,
         editingTestName: null,
         editingTestSuiteIds: [],

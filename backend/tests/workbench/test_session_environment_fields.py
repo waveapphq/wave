@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import TEST_ENVIRONMENT_ID
 from wavecore.api.services.workbench import _common as wb_common
 from wavecore.api.services.workbench import service as workbench_service
 
@@ -63,6 +64,30 @@ class TestSessionServiceProjection:
 
     def test_no_session_still_returns_none(self) -> None:
         assert workbench_service.get_session_for_user() is None
+
+
+class TestAFunctionsOwnRun:
+    async def test_the_session_read_names_its_environment_as_a_tests_run_does(self) -> None:
+        workbench_service.start_standalone_function_run(
+            function_def={
+                "name": "login_flow",
+                "inputs": [],
+                "outputs": [],
+                "variables": [],
+                "workflow": {"nodes": [], "edges": []},
+            },
+            function_name="login_flow",
+            function_id="fn-library-1",
+            environment_id=TEST_ENVIRONMENT_ID,
+        )
+
+        session = workbench_service.get_session_for_user()
+
+        assert session is not None
+        assert (session["environment_id"], session["environment_name"]) == (
+            TEST_ENVIRONMENT_ID,
+            "Test Environment",
+        )
 
 
 class TestSessionRoute:

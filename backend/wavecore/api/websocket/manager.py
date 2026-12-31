@@ -1065,6 +1065,9 @@ class WebSocketManager:
         self._connection_holders[conn_id] = holder_id
         page_id = message.get("pageId")
         self._connection_pages[conn_id] = page_id if isinstance(page_id, str) else None
+        from wavecore.api.services.workbench import ownership
+
+        ownership.tab_opened(holder_id)
         self.refresh_draft_watchers()
 
     async def terminate_session(self, session_id: str) -> None:

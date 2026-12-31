@@ -1,4 +1,4 @@
-/** A page on a WAVE backend of the spec's choice, which it can cut off and move to another (REQ-4.7.17, REQ-4.7.18, REQ-3.2.1.1, REQ-5.2.7.15). */
+/** A page on a WAVE backend of the spec's choice, which it can cut off and move to another (REQ-3.2.1.1, REQ-5.2.7.15). */
 
 import { expect, type APIRequestContext, type Page, type Route, type WebSocketRoute } from '@playwright/test'
 import { BACKEND_PORT } from './config'

@@ -11,21 +11,20 @@ import { TestsPage as TestsPageComponent } from '@/features/tests/page'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
 import { ReplaceFilesDialog } from '@/features/workbench/common/canvas/dialogs/replace-files-dialog'
 import { RunDialog } from '@/components/shared/dialogs/run-dialog'
+import { RunWindowGoneDialog } from '@/components/shared/dialogs/no-longer-available-dialog'
+import { OpenInWorkbenchDialogs } from '@/features/tests/components/open-in-workbench-dialogs'
+import { NEW_TEST, useOpenInWorkbench } from '@/features/tests/hooks/use-open-in-workbench'
 import { TestFormDialog } from '@/features/workbench/common/test-form'
-import { SwitchTestConfirmDialog } from '@/features/workbench/common/canvas/dialogs/switch-test-dialog'
-import { deriveSwitchEntity } from '@/features/workbench/common/canvas/dialogs/switch-entity'
 import { ExportDialog } from '@/components/shared/dialogs/export-dialog'
 import { ImportDialog } from '@/features/tests/components/import-dialog'
 import { validateTestImport, importTests } from '@/features/tests/api/export-import'
-import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
-import { useTestDataActivity } from '@/features/workbench/common/testdata/use-testdata-activity'
 import { useEnvironments } from '@/hooks/use-environments'
 import { useFailureToast } from '@/hooks/use-failure-toast'
 import { alreadyReported } from '@/lib/already-reported'
 import { useTestsTable } from './use-tests-table'
 import { useTestsData } from './use-tests-data'
 import { useTestCrud } from './use-test-crud'
-import { NEW_TEST, useTestDialogs } from './use-test-dialogs'
+import { useTestDialogs } from './use-test-dialogs'
 
 /**
  * Tests page with data fetching and state management
@@ -36,21 +35,7 @@ export function TestsListContainer(): ReactNode {
   // A void-typed prop cannot carry a rejection, so it is reported here instead.
   const { run } = useFailureToast('Something Went Wrong')
 
-  // Switch-test dialog state lives here to break the circular dependency
-  // between useTestCrud (needs setSwitchTestDialogOpen) and useTestDialogs
-  // (needs tests/loadData from useTestsData)
-  const [switchTestDialogOpen, setSwitchTestDialogOpen] = useState(false)
-  // Whether the workbench has terminal execution state (passed/failed/etc.)
-  // that the switch would discard. Captured at the moment we decide to open
-  // the dialog so the dialog text reflects the actual reason.
-  const [switchTestExecutionActive, setSwitchTestExecutionActive] = useState(false)
-  // Ephemeral-session artifact count captured when the switch dialog opens
-  // so it can render the file rows (0 for tracked sessions).
-  const [sessionArtifactCount, setSessionArtifactCount] = useState(0)
-  const [pendingOpenTestId, setPendingOpenTestId] = useState<string | null>(null)
-  // New-test dialog state - lives here so both crud (handleNewTest opens it)
-  // and dialogs (switch-test discard/save handlers open it after resetting
-  // the workbench) can share it.
+  // The New Test dialog state lives here so crud, the switch question and the dialogs share it.
   const location = useLocation()
   const opensNewTest = (location.state as typeof NEW_TEST | null)?.newTest === true
   const [newTestDialogOpen, setNewTestDialogOpen] = useState(opensNewTest)
@@ -58,26 +43,8 @@ export function TestsListContainer(): ReactNode {
   useEffect(() => {
     if (opensNewTest) void navigate('.', { replace: true, state: null })
   }, [opensNewTest, navigate])
-  // Running-session blocker dialog - shown when the user attempts to open
-  // or create a test while a live execution is in progress in the
-  // workbench. The user must stop the running test before proceeding.
-  const [runningSession, setRunningSession] = useState<{ testName: string | null } | null>(null)
-
-  // Subscribe so the dialog re-renders if the workbench dirty state shifts
-  // while the dialog is open (e.g. a save fires through a side channel).
-  const workbenchIsDirty = useWorkflowStore((state) => state.isDirty)
-  // A dirty library Function (edit mode) is also "open" in the workbench - the
-  // switch dialog must name it as a function, not a test.
-  const functionViewMode = useWorkflowStore((state) => state.functionViewMode)
-  // Files still arriving into the open test, live as the Workbench reads them (TDATA-14).
-  const editingTestId = useWorkflowStore((state) => state.editingTestId)
-  const uploadCount = useTestDataActivity(editingTestId).uploads
-
-  // Reset executionActive when the dialog closes so the next opener starts
-  // with a clean default (handleNewTest does not set it explicitly).
-  useEffect(() => {
-    if (!switchTestDialogOpen) setSwitchTestExecutionActive(false)
-  }, [switchTestDialogOpen])
+  // Opening a Test and New Test ask the same questions first.
+  const opening = useOpenInWorkbench({ onNewTest: () => setNewTestDialogOpen(true) })
 
   // Table presentation: filters, pagination, sorting, columns, selection
   const table = useTestsTable()
@@ -98,32 +65,26 @@ export function TestsListContainer(): ReactNode {
     clearSelection: table.handleExitSelectionMode,
     setSelectionModeActive: table.setSelectionModeActive,
     loadData: data.loadData,
-    setSwitchTestDialogOpen,
-    setSwitchTestExecutionActive,
-    setPendingOpenTestId,
+    setSwitchTestDialogOpen: opening.setSwitchOpen,
+    setSwitchTestExecutionActive: opening.setExecutionActive,
     setNewTestDialogOpen,
-    setRunningSession,
-    setSessionArtifactCount,
+    setRunningSession: opening.setRunningSession,
+    setSessionArtifactCount: opening.setFileCount,
   })
 
   // The page owns the one environments read; the run dialog takes its list.
-  const { environments } = useEnvironments(data.primary)
+  const { environments, readLatest } = useEnvironments(data.primary)
 
-  // Dialog state: run, export/import, switch-test
+  // Dialog state: run, export/import, new test
   const dialogs = useTestDialogs({
     tests: data.tests,
     selectedIds: table.selectedIds,
     loadData: data.loadData,
     setError: data.setError,
     environments,
-    setSwitchTestDialogOpen,
-    pendingOpenTestId,
-    setPendingOpenTestId,
+    readLatest,
     setNewTestDialogOpen,
   })
-
-  // Name the currently-open entity for the switch-confirm dialog (Test vs Function).
-  const switchEntity = deriveSwitchEntity(functionViewMode, dialogs.editingTestName)
 
   return (
     <>
@@ -153,7 +114,7 @@ export function TestsListContainer(): ReactNode {
       onImport={dialogs.handleImportOpen}
       onEditTest={crud.handleEditTest}
       onExportTest={dialogs.handleExportTest}
-      onOpenInWorkbench={crud.handleOpenInWorkbench}
+      onOpenInWorkbench={opening.openTest}
       onDeleteTest={crud.handleDeleteTest}
       onDuplicateTest={crud.handleDuplicateTest}
       onRunTest={dialogs.handleRunTest}
@@ -203,6 +164,7 @@ export function TestsListContainer(): ReactNode {
     <RunDialog
       open={dialogs.testRunDialogOpen}
       onOpenChange={dialogs.setTestRunDialogOpen}
+      onOpened={readLatest}
       entityType="test"
       entityName={dialogs.testToRun?.name ?? ''}
       entityId={dialogs.testToRun?.id ?? ''}
@@ -216,6 +178,7 @@ export function TestsListContainer(): ReactNode {
     />
 
     <ReplaceFilesDialog {...dialogs.filesDialog} />
+    <RunWindowGoneDialog {...dialogs.goneDialog} />
 
     {/* Edit Test Info dialog */}
     {crud.testToEdit && (
@@ -239,37 +202,7 @@ export function TestsListContainer(): ReactNode {
       workflowData={{ nodes: [], edges: [] }}
     />
 
-    {/* Switch Test Confirmation Dialog */}
-    <SwitchTestConfirmDialog
-      isOpen={switchTestDialogOpen}
-      entityKind={switchEntity.entityKind}
-      currentTestName={switchEntity.currentName}
-      onViewPendingWorkflow={dialogs.handleViewPendingWorkflow}
-      onSaveAndSwitch={run(dialogs.handleSaveAndCreateNew)}
-      onDiscardAndSwitch={run(dialogs.handleDiscardAndCreateNew)}
-      isSaving={dialogs.isSavingBeforeNewTest}
-      isDirty={workbenchIsDirty}
-      executionActive={switchTestExecutionActive}
-      sessionArtifactCount={sessionArtifactCount}
-      uploadCount={uploadCount}
-      mode={pendingOpenTestId ? 'switch' : 'create'}
-    />
-
-    {/* Running-session blocker dialog - shown when the user attempts to
-        open or create a test while a live execution is running. */}
-    <SwitchTestConfirmDialog
-      isOpen={runningSession !== null}
-      isRunning
-      sessionArtifactCount={sessionArtifactCount}
-      uploadCount={uploadCount}
-      currentTestName={runningSession?.testName ?? null}
-      onCancel={() => setRunningSession(null)}
-      onViewPendingWorkflow={() => {
-        setRunningSession(null)
-        void navigate('/workbench')
-      }}
-      mode={pendingOpenTestId ? 'switch' : 'create'}
-    />
+    <OpenInWorkbenchDialogs {...opening.dialogs} />
 
     {/* Export Dialog */}
     <ExportDialog

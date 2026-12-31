@@ -1,13 +1,4 @@
-/**
- * HistoryActionBar - paint-only toolbar for the historical test canvas.
- *
- * Unlike the live `CanvasActionBar`, this toolbar owns a tiny fixed set
- * of controls: the environment the run used (read-only label, not a
- * selector) and a single "Open in Workbench" button that navigates to
- * the editable test. No Save / Edit / Undo / Redo / Run / Debug / Pause
- * / Step controls because none of them mean anything on a frozen
- * snapshot.
- */
+/** The past run's toolbar: "Open in Workbench" is always on, it opens the Test or says that it was deleted. */
 
 import { type ReactNode } from 'react'
 import { ExternalLink, FileBarChart } from 'lucide-react'

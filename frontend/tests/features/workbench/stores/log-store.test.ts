@@ -1427,6 +1427,35 @@ describe('Log Store', () => {
     })
   })
 
+  describe('noteRestart', () => {
+    it('with no line of the tab keeps the errors held, counts on from them and resets the cleared place', async () => {
+      const { useLogStore } = await import('../../../../src/features/workbench/stores/log-store')
+      const store = useLogStore.getState()
+      store.clearLogs()
+      store.clearConsole({ place: 40, errors: 3, until: 1000 })
+      store.addEntries(
+        ['error-1', 'error-2'].map((id) => ({
+          id,
+          timestamp: '2026-07-28T10:00:00.000Z',
+          level: 'ERROR' as const,
+          message: id,
+          source: 'Log',
+        })),
+      )
+
+      store.noteRestart()
+
+      expect(useLogStore.getState().entries.map((entry) => entry.id)).toEqual(['error-1', 'error-2'])
+      expect(useLogStore.getState().errorCount).toBe(2)
+      expect(useLogStore.getState().cleared).toEqual({ place: 0, errors: 0, until: 1000 })
+
+      store.setErrorCount(1)
+
+      expect(useLogStore.getState().errorCount).toBe(3)
+      store.clearLogs()
+    })
+  })
+
   describe('LOG_LEVEL_HIERARCHY', () => {
     it('uses level hierarchy for filtering', () => {
       expect(LOG_LEVEL_HIERARCHY).toEqual({

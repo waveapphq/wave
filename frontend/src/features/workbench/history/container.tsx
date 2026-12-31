@@ -25,6 +25,11 @@ import {
 } from '@/features/workbench/common/canvas/historical-block-states-context'
 import { HistoricalBreadcrumbProvider } from '@/features/workbench/hooks/use-breadcrumb-context'
 import { fetchTest } from '@/features/tests/api/crud'
+import { OpenInWorkbenchDialogs } from '@/features/tests/components/open-in-workbench-dialogs'
+import { useOpenInWorkbench } from '@/features/tests/hooks/use-open-in-workbench'
+import { deletedLine, GoneEntityDialog } from '@/components/shared/dialogs/no-longer-available-dialog'
+import { useToast } from '@/components/ui/toast'
+import { toFailureDetail } from '@/lib/failure-detail'
 import { fetchExecution, getHistoricalTestRun } from '@/features/executions/api/executions'
 import { canvasLocalFunctionBodies } from '@/features/workbench/lib/canonical-workflow'
 import type { HistoricalTestCanvasResponse } from '@/features/executions/api/types'
@@ -113,20 +118,51 @@ export function HistoryWorkbench(): ReactNode {
     )
   }
 
+  return <PastRun data={data} />
+}
+
+/** The painted run and what opens its Test, which stands outside the painted canvas to read the live one. */
+function PastRun({ data }: Readonly<{ data: HistoricalTestCanvasResponse }>) {
+  const { error: toastError } = useToast()
+  const { openTest, dialogs } = useOpenInWorkbench()
+  const [deletedTest, setDeletedTest] = useState<string | null>(null)
+
+  const handleOpen = () => {
+    const { test_id: testId, test_name: testName } = data
+    if (testId === null) {
+      setDeletedTest(testName)
+      return
+    }
+    fetchTest(testId)
+      .then(() => openTest(testId))
+      .catch((err: unknown) => {
+        const failure = toFailureDetail(err)
+        if (failure.status === 404) setDeletedTest(testName)
+        else toastError(failure.message, 'Test Not Opened')
+      })
+  }
+
   return (
-    <HistoryCanvasContent
-      data={data}
-      status={normalizeStatus(data.status)}
-    />
+    <>
+      <HistoryCanvasContent data={data} status={normalizeStatus(data.status)} onOpenInWorkbench={handleOpen} />
+      <OpenInWorkbenchDialogs {...dialogs} />
+      <GoneEntityDialog
+        line={deletedTest === null ? null : deletedLine('Test', deletedTest)}
+        buttonLabel="OK"
+        onClose={() => setDeletedTest(null)}
+      />
+    </>
   )
 }
 
 function HistoryCanvasContent({
   data,
   status,
+  onOpenInWorkbench,
 }: Readonly<{
   data: HistoricalTestCanvasResponse
   status: WorkflowStatus
+  onOpenInWorkbench: () => void
 }>) {
   const navigate = useNavigate()
   const store = useMemo(() => {
@@ -193,6 +229,7 @@ function HistoryCanvasContent({
                 environmentName={data.environment_name}
                 reportHref={reportHref}
                 onOpenReport={() => { void navigate(reportHref) }}
+                onOpenInWorkbench={onOpenInWorkbench}
               />
             }
             breadcrumbBar={<HistoryBreadcrumbBar status={status} />}

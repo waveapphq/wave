@@ -100,6 +100,7 @@ test('both open and close every Suite, are off with nothing to do, keep their to
   await expandAll(page).click()
   await expectSuites(page, range(0, SUITES, true), 'after Expand All every Suite stands with all its Tests')
   await expectOn(page, false, true, 'all open')
+  await page.mouse.move(0, 0)
   await expandAll(page).hover({ force: true })
   await expect(page.getByRole('tooltip').first(), 'an off button keeps its tooltip').toContainText('Expand All')
 
@@ -115,6 +116,7 @@ test('both open and close every Suite, are off with nothing to do, keep their to
   await collapseAll(page).click()
   await expectSuites(page, range(0, SUITES, false), 'after Collapse All')
   await expectOn(page, true, false, 'all closed again')
+  await page.mouse.move(0, 0)
   await collapseAll(page).hover({ force: true })
   await expect(page.getByRole('tooltip').first()).toContainText('Collapse All')
   await reloadPage(page, detail(page))

@@ -58,6 +58,8 @@ def start_function_run(
     except LookupError as exc:
         msg = f"Function '{function_id}' not found"
         raise NotFoundException(message=msg, details=_details([msg])) from exc
+    # What is gone is told before a problem of the draft.
+    workbench_service.required_environment(environment_id)
 
     if version is None:
         msg = "'version' is required"

@@ -6,6 +6,7 @@ import { BACKEND_URL } from '../../helpers/config'
 import { exec } from '../../helpers/exec'
 import { expectInside, expectNear, rectOf } from '../../helpers/list-fields'
 import { drawInPictureFont } from '../../helpers/picture-font'
+import { freeWorkbench } from '../../helpers/run-tabs'
 import { LOCAL_ENVIRONMENT_ID } from '../../helpers/seed-execution'
 import { waitForTooltipText } from '../../helpers/tooltip-wait'
 import { seedHoldTest, seedQuickTest, seedSuite, startTrackedRun, stopRunsOf } from '../../helpers/tracked-run'
@@ -127,6 +128,10 @@ test.beforeAll(async ({ request }) => {
 
   const names = (await (await request.get(`${BACKEND_URL}/environments/names`)).json()).data as Array<{ name: string }>
   expect(names.map((env) => env.name).sort(), 'the seeded Environments read back').toEqual(['Local', ...ENVIRONMENTS])
+})
+
+test.beforeEach(async ({ request }) => {
+  await freeWorkbench(request)
 })
 
 test.afterEach(async ({ request }) => {

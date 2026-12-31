@@ -308,6 +308,34 @@ describe('WorkbenchContainer - the Reset window', () => {
     expect(workbenchApi.clearSession).toHaveBeenCalled()
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
+
+  it('opens from the canvas menu too when an Idle Workbench holds a Console line', async () => {
+    const user = userEvent.setup()
+    vi.mocked(workbenchApi.getCurrentSession).mockResolvedValue(null)
+    vi.mocked(workbenchApi.listSessionArtifacts).mockResolvedValue({ items: [] })
+    act(() => useWorkflowStore.getState().setEditingTest('test-456', 'Recovered Test'))
+    const { container } = renderContainer()
+    await waitFor(() => expect(screen.getByTestId('run-button')).toBeEnabled())
+    act(() => {
+      useLogStore.getState().addEntry({
+        id: 'left-line',
+        timestamp: '2026-12-22T06:38:50.324Z',
+        level: 'INFO',
+        source: 'Log',
+        message: 'a line left',
+      })
+    })
+    expect(screen.getByTestId('workflow-status')).toHaveAttribute('data-status', 'idle')
+    expect(screen.getByTestId('breadcrumb-reset-link')).toBeEnabled()
+
+    await user.pointer({ keys: '[MouseRight]', target: container.querySelector('.react-flow__pane')! })
+    const reset = await screen.findByRole('menuitem', { name: /^Reset/ })
+    expect(reset).not.toHaveAttribute('aria-disabled', 'true')
+    await user.click(reset)
+
+    expect(await screen.findByRole('alertdialog', { name: 'Reset Session?' })).toBeInTheDocument()
+    expect(workbenchApi.clearSession).not.toHaveBeenCalled()
+  })
 })
 
 describe('WorkbenchContainer - the windows before a run', () => {
@@ -430,6 +458,22 @@ describe('WorkbenchContainer - the windows before a run', () => {
       expect(screen.queryByRole('alertdialog', { name: question })).not.toBeInTheDocument()
       expect(workbenchApi.startRun).not.toHaveBeenCalled()
       await selectNew()
+    })
+
+    it.each([
+      ["Delete the Last Run's Files?", async () => {}],
+      ['Reset Session?', () => turnOn('Reset State on Run')],
+    ])('opens %s as usual when the Environment list cannot be read', async (question, prepare) => {
+      await renderWithPassedSession()
+      await prepare()
+      const reads = vi.mocked(fetchEnvironmentNames).mock.calls.length
+      vi.mocked(fetchEnvironmentNames).mockRejectedValue(new Error('Service Unavailable'))
+      await pressRun()
+
+      expect(await screen.findByRole('alertdialog', { name: question })).toBeInTheDocument()
+      expect(fetchEnvironmentNames).toHaveBeenCalledTimes(reads + 1)
+      expect(screen.queryByRole('alertdialog', { name: 'No Longer Available' })).not.toBeInTheDocument()
+      expect(workbenchApi.startRun).not.toHaveBeenCalled()
     })
 
     async function pressRefusedRun() {

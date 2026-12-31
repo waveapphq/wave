@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, screen, waitFor, act, cleanup, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, act, cleanup, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { WorkbenchContainer } from '@/features/workbench/live'
@@ -175,7 +175,7 @@ function setOwnership(overrides: Partial<SessionOwnership>): SessionOwnership {
   return state
 }
 
-function renderContainer(initialEntry = '/workbench') {
+function renderContainer(initialEntry: string | { pathname: string; search?: string; state: unknown } = '/workbench') {
   const router = createMemoryRouter(
     [
       {
@@ -976,13 +976,17 @@ describe('WorkbenchContainer - session ownership wiring', () => {
       expect(usePageBlockStore.getState().block).toBeNull()
     })
 
-    it('reads nothing for the test it already shows when it starts watching', async () => {
+    it('reads the test it already shows once when it starts watching', async () => {
       showTest('test-x', 'Login')
       setOwnership(WATCHING_ASSISTANT)
       renderContainer()
       await screen.findByTestId('mirror-banner')
 
-      expect(readsOf('test-x')).toBe(0)
+      await waitFor(() => expect(readsOf('test-x')).toBe(1))
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect(readsOf('test-x')).toBe(1)
     })
 
     it('reads nothing while the watcher browses: opening a test reads its own suites', async () => {
@@ -1205,7 +1209,8 @@ describe('WorkbenchContainer - session ownership wiring', () => {
       await settle()
 
       expect(picker()).toHaveTextContent(/^Development$/)
-      expect(vi.mocked(fetchEnvironmentNames)).toHaveBeenCalledTimes(2)
+      // The page load, the Environment window and the end of the run.
+      expect(vi.mocked(fetchEnvironmentNames)).toHaveBeenCalledTimes(3)
     })
 
     it('takes an environment the server has although the tab loaded before it was made', async () => {
@@ -1231,7 +1236,8 @@ describe('WorkbenchContainer - session ownership wiring', () => {
       await settle()
 
       expect(picker()).toHaveTextContent(/^Development$/)
-      expect(vi.mocked(fetchEnvironmentNames)).toHaveBeenCalledTimes(2)
+      // The page load, the Environment window and the end of the run.
+      expect(vi.mocked(fetchEnvironmentNames)).toHaveBeenCalledTimes(3)
       expect(usePageBlockStore.getState().block).toBeNull()
       expect(document.querySelectorAll('[data-toast]')).toHaveLength(0)
     })
@@ -1342,13 +1348,14 @@ describe('WorkbenchContainer - session ownership wiring', () => {
       })
     }
 
-    function answerSession(status: string): void {
+    function answerSession(status: string, executionId: string | null = null): void {
       vi.mocked(workbenchApi.getCurrentSession).mockResolvedValue({
         session_id: 'run-1',
         test_id: 'test-1',
         websocket_topic: 'workbench:run-1',
         status,
         test_name: 'Nightly Smoke',
+        execution_id: executionId,
       } as Awaited<ReturnType<typeof workbenchApi.getCurrentSession>>)
     }
 
@@ -1395,6 +1402,63 @@ describe('WorkbenchContainer - session ownership wiring', () => {
       await waitFor(() => expect(screen.getByTestId('workflow-status')).toHaveAttribute('data-status', 'passed'))
       expect(screen.queryByTestId('action-stop-button')).not.toBeInTheDocument()
       expect(screen.getByTestId('run-button')).toBeEnabled()
+    })
+
+    it('a tab that came to follow the run and took the session over stays in the Workbench, after a reload too', async () => {
+      const run: MirroredRun = { ...RUN, executionId: 'exec-1' }
+      const holding = { isHolder: true, holderLabel: 'This tab', holderKind: 'person' } as const
+      setOwnership({ ...ASSISTANT, mirroredRun: run })
+      act(() => useWorkflowStore.getState().setEditingTest('test-1', 'Nightly Smoke'))
+      answerSession('running', 'exec-1')
+      const router = renderContainer({ pathname: '/workbench', state: { followRun: 'exec-1' } })
+      await waitFor(() => expect(screen.getByTestId('workflow-status')).toHaveAttribute('data-status', 'running'))
+      expect(router.state.location.state).toMatchObject({ followRun: 'exec-1' })
+
+      moveTo({ ...holding, mirroredRun: run })
+      await waitFor(() => expect(router.state.location.state ?? {}).not.toHaveProperty('followRun'))
+      answerSession('passed', 'exec-1')
+      moveTo({ ...holding, mirroredRun: null })
+      await waitFor(() => expect(screen.getByTestId('workflow-status')).toHaveAttribute('data-status', 'passed'))
+      cleanup()
+
+      const { pathname, search, state } = router.state.location
+      const reloaded = renderContainer({ pathname, search, state })
+      await waitFor(() => expect(screen.getByTestId('workflow-status')).toHaveAttribute('data-status', 'passed'))
+      expect(reloaded.state.location.pathname).toBe('/workbench')
+    })
+
+    /** Presses Delete with a Block selected; the Blocks that are left. */
+    function blocksAfterDelete(): string[] {
+      act(() => {
+        const node = { id: 'kept', type: 'workflowNode', position: { x: 0, y: 0 }, data: { label: 'Log', elementType: 'log' } }
+        useWorkflowStore.setState({ nodes: [node] as never, selectedNodeIds: ['kept'] })
+      })
+      fireEvent.keyDown(document, { key: 'Delete' })
+      return useWorkflowStore.getState().nodes.map((node) => node.id)
+    }
+
+    it.each(['running', 'paused'])('no key changes the canvas of the holder while a run is %s, and it does after its end', async (status) => {
+      const holding = { isHolder: true, holderLabel: 'This tab', holderKind: 'person' } as const
+      setOwnership({ ...holding, mirroredRun: RUN })
+      act(() => useWorkflowStore.getState().setEditingTest('test-1', 'Nightly Smoke'))
+      answerSession(status)
+      renderContainer()
+      await waitFor(() => expect(screen.getByTestId('workflow-status')).toHaveAttribute('data-status', status))
+
+      expect(blocksAfterDelete()).toEqual(['kept'])
+
+      answerSession('passed')
+      moveTo({ ...holding, mirroredRun: null })
+      await waitFor(() => expect(screen.getByTestId('workflow-status')).toHaveAttribute('data-status', 'passed'))
+      expect(blocksAfterDelete()).toEqual([])
+    })
+
+    it('no key changes the canvas of a watching tab with no run', async () => {
+      setOwnership({ isMirroring: true, holderLabel: 'Ashley', holderKind: 'person' })
+      renderContainer()
+      await screen.findByTestId('mirror-banner')
+
+      expect(blocksAfterDelete()).toEqual(['kept'])
     })
 
     it('Reset in a watching tab asks for Run State and Console Logs only, and clears that tab alone (REQ-5.2.1.23)', async () => {

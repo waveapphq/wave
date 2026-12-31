@@ -13,6 +13,7 @@ import {
   fetchExecutions,
   fetchExecutionUsers,
   transformApiExecution,
+  checkExecution,
   startExecution,
   stopExecution as stopExecutionApi,
   deleteExecution as deleteExecutionApi,
@@ -24,6 +25,7 @@ import { ReplaceFilesDialog } from '@/features/workbench/common/canvas/dialogs/r
 import { useToast } from '@/components/ui/toast'
 import { refusedItems, refusedItemsMessage } from '@/lib/bulk-failure'
 import { RunDialog, type StartFailure } from '@/components/shared/dialogs/run-dialog'
+import { RunWindowGoneDialog, useRunWindowGone } from '@/components/shared/dialogs/no-longer-available-dialog'
 import { useSuiteRunDialog } from '@/features/suites/hooks/use-suite-run-dialog'
 import { SuiteRunDialogView } from '@/features/suites/components/suite-run-dialog-view'
 import { useRegressionRunDialog } from '@/features/regressions/hooks/use-regression-run-dialog'
@@ -37,6 +39,13 @@ import { useDataTable, useSeenNames } from '@/hooks/use-data-table'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
 import { useUrlListFilters } from '@/hooks/use-url-list-filters'
 import { alreadyReported } from '@/lib/already-reported'
+
+interface TestRerun {
+  entityType: string
+  entityId: string
+  name: string
+  envId: string
+}
 
 /**
  * Executions page with data fetching and state management
@@ -172,19 +181,23 @@ export function ExecutionsListContainer(): ReactNode {
   }, [loadData])
 
   // Run dialog hooks for re-run from the list (same flow as execution-toolbar)
-  const { environments: fetchedEnvs } = useEnvironments(primary)
-  const environments = useMemo(
-    () => fetchedEnvs.map((e) => ({ id: e.id, name: e.name })),
-    [fetchedEnvs]
-  )
-  const suiteRunDialog = useSuiteRunDialog({ environments })
-  const regressionRunDialog = useRegressionRunDialog({ environments })
+  const { environments, readLatest } = useEnvironments(primary)
+  const suiteRunDialog = useSuiteRunDialog({ environments, readLatest })
+  const regressionRunDialog = useRegressionRunDialog({ environments, readLatest })
   const [testRerunOpen, setTestRerunOpen] = useState(false)
-  const [testRerunExec, setTestRerunExec] = useState<{
-    entityType: string; entityId: string; name: string; envId: string
-  } | null>(null)
+  const [testRerunExec, setTestRerunExec] = useState<TestRerun | null>(null)
   const testRerunEnv = useEnvironmentSelect(environments)
   const [testRerunStarting, setTestRerunStarting] = useState(false)
+  const closeTestRerun = useCallback(() => {
+    setTestRerunOpen(false)
+    setTestRerunExec(null)
+  }, [])
+  const testRerunGone = useRunWindowGone({
+    entityType: 'test',
+    ...testRerunEnv,
+    readLatest,
+    closeRunWindow: closeTestRerun,
+  })
   // A failed action keeps the list and reports in a toast (REQ-5.2.1.19).
   const rerunFailure = useFailureToast('Re-run Failed')
   const stopFailure = useFailureToast('Stop Failed')
@@ -230,32 +243,29 @@ export function ExecutionsListContainer(): ReactNode {
   )
 
   const selectedEnvId = testRerunEnv.selectedEnvironmentId
-  const recordRecentEnv = testRerunEnv.recordRecent
   const { requestStart, dialog: filesDialog } = useReplaceFilesGuard()
-  const startTestRerun = useCallback((entityType: string, entityId: string): Promise<StartFailure> => {
+  const handleTestRerun = ({ entityType, entityId, name }: TestRerun): Promise<StartFailure> => {
     // Run stays disabled until an Environment is picked.
     const environmentId = selectedEnvId!
-    setTestRerunStarting(true)
-    return startExecution({
-      type: entityType,
-      id: entityId,
-      environmentId,
-    })
-      .then(() => {
-        // REQ-5.2.1.28: the started run's Environment goes to the top of Recent.
-        recordRecentEnv(environmentId)
-        setTestRerunOpen(false)
-        setTestRerunExec(null)
-        // Test runs stream live on the Workbench canvas.
-        void navigate('/workbench')
-        return undefined
-      })
-      // REQ-5.2.7.10: a refused start keeps the window open as the user left it, and the window says why.
-      .catch((err: unknown) => toFailureDetail(err).message)
-      .finally(() => setTestRerunStarting(false))
-  }, [selectedEnvId, recordRecentEnv, navigate])
-  const handleTestRerun = (entityType: string, entityId: string): Promise<StartFailure> =>
-    requestStart(() => startTestRerun(entityType, entityId))
+    const request = { type: entityType, id: entityId, environmentId }
+    // REQ-5.2.7.10: a refused start keeps the window open as the user left it, and the window says why.
+    const refused = (err: unknown): StartFailure => testRerunGone.onRefused(err, name)
+    const start = (): Promise<StartFailure> => {
+      setTestRerunStarting(true)
+      return startExecution(request)
+        .then((started) => {
+          // REQ-5.2.1.28: the started run's Environment goes to the top of Recent.
+          testRerunEnv.recordRecent(environmentId)
+          closeTestRerun()
+          // Test runs stream live on the Workbench canvas.
+          void navigate('/workbench', { state: { followRun: started.id } })
+          return undefined
+        })
+        .catch(refused)
+        .finally(() => setTestRerunStarting(false))
+    }
+    return requestStart(start, () => checkExecution(request), refused)
+  }
 
   const handleStopExecution = useCallback(
     (executionId: string): void => {
@@ -334,6 +344,7 @@ export function ExecutionsListContainer(): ReactNode {
         <RunDialog
           open={testRerunOpen}
           onOpenChange={setTestRerunOpen}
+          onOpened={readLatest}
           entityType="test"
           entityName={testRerunExec.name}
           entityId={testRerunExec.entityId}
@@ -341,13 +352,14 @@ export function ExecutionsListContainer(): ReactNode {
           recentEnvironments={testRerunEnv.recentEnvironments}
           selectedEnvironmentId={selectedEnvId}
           onEnvironmentSelect={testRerunEnv.selectEnvironment}
-          onRun={() => handleTestRerun(testRerunExec.entityType, testRerunExec.entityId)}
-          onCancel={() => { setTestRerunOpen(false); setTestRerunExec(null) }}
+          onRun={() => handleTestRerun(testRerunExec)}
+          onCancel={closeTestRerun}
           isRunning={testRerunStarting}
         />
       )}
 
       <ReplaceFilesDialog {...filesDialog} />
+      <RunWindowGoneDialog {...testRerunGone.dialog} />
 
       <SuiteRunDialogView hook={suiteRunDialog} />
       <RegressionRunDialogView hook={regressionRunDialog} />

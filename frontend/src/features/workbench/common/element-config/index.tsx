@@ -142,10 +142,12 @@ function ScriptRunHost({
   const adHocOffered = useAdHocActionsOffered()
   const environment = useAdHocEnvironment()
   const repeatDraft = useAdHocRepeatDraft() ?? repeatBlockDraft
-  const { environments } = useEnvironments()
+  const { environments, readLatest } = useEnvironments()
   const pausedHere = useWorkflowStore((s) => s.pausedNodeId === nodeId)
   const [envDialogOpen, setEnvDialogOpen] = useState(false)
-  const [dialogEnv, setDialogEnv] = useState<string | null>(null)
+  const [pickedEnv, setDialogEnv] = useState<string | null>(null)
+  // A pick that left the list is none.
+  const dialogEnv = environments.some((env) => env.id === pickedEnv) ? pickedEnv : null
   const draftRef = useRef<SavedBlockFields | null>(null)
   // The status seen since this editor's own Run Current went out; one that is not running ends it.
   const [ownRunStatus, setOwnRunStatus] = useState<WorkbenchStatus | null>(null)
@@ -208,6 +210,7 @@ function ScriptRunHost({
       <RunDialog
         open={envDialogOpen}
         onOpenChange={setEnvDialogOpen}
+        onOpened={() => Promise.all([readLatest(), environment.readLatest?.()])}
         entityType="test"
         entityName={environment.openTestName ?? ''}
         environments={environments}

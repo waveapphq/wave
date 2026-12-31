@@ -20,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { deletedLine } from '@/components/shared/dialogs/no-longer-available-dialog'
 import { Button } from '@/components/ui/button'
 import { AlertTriangle } from 'lucide-react'
 import type { DeletedTestInfo } from '@/features/workbench/stores/deleted-test-store'
@@ -242,7 +243,7 @@ interface DeletedTestDialogProps {
   onSaveAsNew: (payload: TestFormPayload) => Promise<void>
 }
 
-/** The "Test not found" dialog; a clean canvas only closes (REQ-5.2.1.22). */
+/** The window for an open Test that was deleted elsewhere; a clean canvas only closes (REQ-5.2.1.22). */
 function DeletedTestDialog({ info, isDirty, workflowData, onDismiss, onSaveAsNew }: Readonly<DeletedTestDialogProps>): ReactNode {
   // The deleted test's name the New Test dialog starts with, while it is open.
   const [saveAsNewName, setSaveAsNewName] = useState<string | null>(null)
@@ -251,7 +252,7 @@ function DeletedTestDialog({ info, isDirty, workflowData, onDismiss, onSaveAsNew
   const saveAsNewRef = useRef<HTMLButtonElement>(null)
   // A stable object: the form starts over, clearing its error line, whenever its start values change.
   const saveAsNewValues = useMemo(() => ({ name: saveAsNewName ?? '' }), [saveAsNewName])
-  const testName = info?.testName ? ` "${info.testName}"` : ''
+  const deleted = info?.testName ? deletedLine('Test', info.testName) : 'This Test was deleted.'
 
   const keepOnCanvas = () => {
     setAnswered(info)
@@ -286,12 +287,12 @@ function DeletedTestDialog({ info, isDirty, workflowData, onDismiss, onSaveAsNew
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-destructive" aria-hidden="true" />
-              Test not found
+              No Longer Available
             </DialogTitle>
             <DialogDescription className="break-words [overflow-wrap:anywhere]">
               {isDirty
-                ? `The test${testName} is no longer on the server, so your changes cannot be saved to it. Save them as a new test, keep them on the canvas as a draft, or discard them.`
-                : `The test${testName} is no longer on the server. Close clears the canvas and starts a new draft.`}
+                ? `${deleted} Save your changes as a new Test, keep them on the canvas as a draft, or discard them.`
+                : `${deleted} Close clears the canvas and starts a new draft.`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

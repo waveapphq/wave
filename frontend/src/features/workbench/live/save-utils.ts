@@ -290,7 +290,7 @@ export function refusedBlockFindings(err: unknown): ValidationError[] {
 /**
  * Handle common save/update API errors.
  *
- * A 404 on the open test raises the "Test not found" dialog.
+ * A 404 on the open test raises the window of a deleted Test.
  *
  * Recognizes the 422 validation-details shape: maps details to
  * ValidationError[], sets validation dialog state, and highlights the

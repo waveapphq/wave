@@ -22,6 +22,8 @@ const FIRST_CHOICES: ResetChoices = { consoleLogs: true, variableValues: true, i
 
 export interface ResetSessionDialogProps {
   isOpen: boolean
+  /** A tab that only watches clears what it shows: the values and the files are the holder's. */
+  isWatching?: boolean
   trigger: ResetTrigger
   entityKind: EntityKind
   /** The Files choice shows only when there are files. */
@@ -77,7 +79,7 @@ export function ResetSessionDialog(props: Readonly<ResetSessionDialogProps>) {
   return props.isOpen ? <OpenDialog {...props} /> : null
 }
 
-function OpenDialog({ trigger, entityKind, fileCount, onCancel, onConfirm }: Readonly<ResetSessionDialogProps>) {
+function OpenDialog({ trigger, isWatching = false, entityKind, fileCount, onCancel, onConfirm }: Readonly<ResetSessionDialogProps>) {
   const [choices, setChoices] = useState(FIRST_CHOICES)
   const [keepChoices, setKeepChoices] = useState(false)
   const { confirm, close } = useAnswerOnce(onCancel)
@@ -102,13 +104,15 @@ function OpenDialog({ trigger, entityKind, fileCount, onCancel, onConfirm }: Rea
             checked={choices.consoleLogs}
             onChange={pick('consoleLogs')}
           />
-          <ChoiceRow
-            label="Variable Values"
-            hint="Values set in the Variable Manager go back to Initial."
-            checked={choices.variableValues}
-            onChange={pick('variableValues')}
-          />
-          {entityKind === 'function' ? (
+          {isWatching ? null : (
+            <ChoiceRow
+              label="Variable Values"
+              hint="Values set in the Variable Manager go back to Initial."
+              checked={choices.variableValues}
+              onChange={pick('variableValues')}
+            />
+          )}
+          {entityKind === 'function' && !isWatching ? (
             <ChoiceRow
               label="Input Values"
               hint="Values typed for this Function's inputs."
@@ -116,7 +120,7 @@ function OpenDialog({ trigger, entityKind, fileCount, onCancel, onConfirm }: Rea
               onChange={pick('inputValues')}
             />
           ) : null}
-          {fileCount > 0 ? (
+          {fileCount > 0 && !isWatching ? (
             <ChoiceRow
               label="Files"
               hint={<FilesHint count={fileCount} />}

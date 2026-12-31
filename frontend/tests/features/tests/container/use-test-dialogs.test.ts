@@ -133,9 +133,6 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
       loadData: vi.fn().mockResolvedValue(undefined),
       setError: vi.fn(),
       environments: TEST_ENVIRONMENTS,
-      setSwitchTestDialogOpen: vi.fn(),
-      pendingOpenTestId: null,
-      setPendingOpenTestId: vi.fn(),
       setNewTestDialogOpen: vi.fn(),
     }
   }
@@ -295,9 +292,6 @@ describe('useTestDialogs - shared Recent environments', () => {
       loadData: vi.fn().mockResolvedValue(undefined),
       setError: vi.fn(),
       environments: TEST_ENVIRONMENTS,
-      setSwitchTestDialogOpen: vi.fn(),
-      pendingOpenTestId: null,
-      setPendingOpenTestId: vi.fn(),
       setNewTestDialogOpen: vi.fn(),
     }
   }
@@ -401,9 +395,6 @@ describe('useTestDialogs - new test dialog handlers', () => {
       loadData: vi.fn().mockResolvedValue(undefined),
       setError: vi.fn(),
       environments: TEST_ENVIRONMENTS,
-      setSwitchTestDialogOpen: vi.fn(),
-      pendingOpenTestId: null,
-      setPendingOpenTestId: vi.fn(),
       setNewTestDialogOpen: vi.fn(),
     }
     const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
@@ -433,9 +424,6 @@ describe('useTestDialogs - new test dialog handlers', () => {
       loadData: vi.fn().mockResolvedValue(undefined),
       setError: vi.fn(),
       environments: TEST_ENVIRONMENTS,
-      setSwitchTestDialogOpen: vi.fn(),
-      pendingOpenTestId: null,
-      setPendingOpenTestId: vi.fn(),
       setNewTestDialogOpen: vi.fn(),
     }
     const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
@@ -481,9 +469,6 @@ describe('useTestDialogs - export downloads', () => {
       loadData: vi.fn().mockResolvedValue(undefined),
       setError: vi.fn(),
       environments: TEST_ENVIRONMENTS,
-      setSwitchTestDialogOpen: vi.fn(),
-      pendingOpenTestId: null,
-      setPendingOpenTestId: vi.fn(),
       setNewTestDialogOpen: vi.fn(),
     }
   }
@@ -606,9 +591,6 @@ describe('useTestDialogs - reload after import', () => {
       loadData,
       setError: vi.fn(),
       environments: TEST_ENVIRONMENTS,
-      setSwitchTestDialogOpen: vi.fn(),
-      pendingOpenTestId: null,
-      setPendingOpenTestId: vi.fn(),
       setNewTestDialogOpen: vi.fn(),
     }
   }
@@ -698,9 +680,6 @@ describe('useTestDialogs - the run of a test the list does not hold', () => {
           loadData: vi.fn(async () => undefined),
           setError: vi.fn(),
           environments: TEST_ENVIRONMENTS,
-          setSwitchTestDialogOpen: vi.fn(),
-          pendingOpenTestId: null,
-          setPendingOpenTestId: vi.fn(),
           setNewTestDialogOpen: vi.fn(),
         }),
       { wrapper: createSimpleRouterWrapper() },
@@ -709,6 +688,41 @@ describe('useTestDialogs - the run of a test the list does not hold', () => {
     act(() => result.current.handleRunTest('gone'))
 
     expect(result.current.testToRun).toEqual({ id: 'gone', name: 'gone' })
+    expect(result.current.testRunDialogOpen).toBe(true)
+  })
+})
+
+describe('useTestDialogs - Select New after a deleted Environment with no list to read again', () => {
+  it('drops the Environment and keeps the Run window open', async () => {
+    vi.mocked(startExecution).mockRejectedValueOnce(
+      Object.assign(new Error("Environment with ID 'env-1' not found"), {
+        status: 404,
+        details: { missing: { entity: false, environment: true, suites: [], tests: [] } },
+      }),
+    )
+    const { result } = renderHook(
+      () =>
+        useTestDialogs({
+          tests: [],
+          selectedIds: [],
+          loadData: vi.fn(async () => undefined),
+          setError: vi.fn(),
+          environments: TEST_ENVIRONMENTS,
+          setNewTestDialogOpen: vi.fn(),
+        }),
+      { wrapper: createSimpleRouterWrapper() },
+    )
+    act(() => result.current.handleRunTest('test-1'))
+    act(() => result.current.handleTestEnvironmentSelect('env-1'))
+    await act(async () => {
+      await result.current.handleTestRunDialogRun()
+    })
+    expect(result.current.goneDialog.picks?.line).toBe('Environment "Development" was deleted.')
+
+    await act(async () => result.current.goneDialog.onSelectNew())
+
+    expect(result.current.goneDialog.picks).toBeNull()
+    expect(result.current.testSelectedEnvironmentId).toBeNull()
     expect(result.current.testRunDialogOpen).toBe(true)
   })
 })
@@ -725,9 +739,6 @@ describe('useTestDialogs - Recent environments of the Run dialog (LISTRUN-6)', (
           loadData: vi.fn(async () => undefined),
           setError: vi.fn(),
           environments: TEST_ENVIRONMENTS,
-          setSwitchTestDialogOpen: vi.fn(),
-          pendingOpenTestId: null,
-          setPendingOpenTestId: vi.fn(),
           setNewTestDialogOpen: vi.fn(),
         }),
       { wrapper },

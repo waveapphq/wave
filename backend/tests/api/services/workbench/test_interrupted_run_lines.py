@@ -218,6 +218,53 @@ class TestASessionResetUnderItsRun:
         assert session["block_states"]["wait"] == "stopped"
         assert heard.ends(session_id) == [{"type": "execution_completed", "status": "stopped"}]
 
+    async def test_a_function_on_its_own_gets_the_blocks_line_and_its_own_alone(
+        self, heard: Heard
+    ) -> None:
+        session = await _function_on_its_own()
+
+        await _reset(session)
+
+        assert heard.warnings(session["session_id"]) == [
+            ("WARN", RESET_BLOCK, "Delay : Wait", "wait"),
+            (
+                "WARN",
+                "Function 'login_flow' stopped because the session was reset",
+                "SYSTEM",
+                None,
+            ),
+        ]
+
+
+@pytest.mark.usefixtures("engine_registries")
+class TestStopOfAFunctionsOwnRun:
+    """Stop ends the run for every tab that follows it, and names no Test."""
+
+    async def test_the_tabs_hear_the_end_and_no_line_names_a_test(self, heard: Heard) -> None:
+        session = await _function_on_its_own()
+        session_id = session["session_id"]
+        task = wb_common._active_tasks[session_id]
+
+        workbench_service.stop_workbench_run(session_id)
+        await _unwound(task)
+
+        assert heard.ends(session_id) == [{"type": "execution_completed", "status": "stopped"}]
+        lines = heard.warnings(session_id)
+        assert ("WARN", "Stopped by user", "Delay : Wait", "wait") in lines
+        assert [line for line in lines if line[1].startswith("Test ")] == []
+
+    async def test_the_block_that_stands_for_the_function_says_nothing(self, heard: Heard) -> None:
+        session = await _function_on_its_own()
+        session_id = session["session_id"]
+        task = wb_common._active_tasks[session_id]
+
+        workbench_service.stop_workbench_run(session_id)
+        await _unwound(task)
+
+        named = {name for line in heard.warnings(session_id) for name in (line[2], line[3])}
+        assert "wait" in named
+        assert wb_common._STANDALONE_FUNCTION_NODE_ID not in named
+
 
 @pytest.mark.usefixtures("engine_registries")
 class TestARunCutOffByARestart:
@@ -255,6 +302,18 @@ class TestARunCutOffByARestart:
             ("FATAL", SHUTDOWN_TEST, "SYSTEM", None),
         ]
         assert session["status"] == "stopped"
+
+    async def test_the_end_of_a_test_of_a_suite_run_says_interrupted(self, heard: Heard) -> None:
+        lineage = {"parent_execution_id": str(uuid.uuid4()), "suite_id": str(uuid.uuid4())}
+        session = await _whole_test(lineage=lineage)
+        session_id = session["session_id"]
+        assert heard.ends(session_id) == []
+
+        await wb_common._clear_sessions()
+
+        assert heard.ends(session_id) == [
+            {"type": "execution_completed", "status": "stopped", "interrupted": True}
+        ]
 
 
 class TestTheStoredLogOfATrackedRun:

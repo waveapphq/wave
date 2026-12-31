@@ -36,7 +36,9 @@ from wavecore.api.services.network import proxy as network_proxy
 from wavecore.api.services.tests import service as test_service
 from wavecore.api.services.workbench import _common, open_canvas, ownership
 from wavecore.api.services.workbench._common import (
+    _STANDALONE_FUNCTION_NODE_ID,
     DEFAULT_USER_ID,
+    IN_PROGRESS_STATUSES,
     WorkbenchStatus,
     _active_tasks,
     _add_execution_log,
@@ -50,7 +52,11 @@ from wavecore.api.services.workbench._common import (
     function_instance,
 )
 from wavecore.api.services.workbench.block_status import block_name_of, paint_skipped
-from wavecore.api.services.workbench.execution import _execute_workflow, _scrub_error_text
+from wavecore.api.services.workbench.execution import (
+    _execute_workflow,
+    _handle_workflow_cancellation,
+    _scrub_error_text,
+)
 from wavecore.api.services.workbench.functions import (
     FunctionCanvas,
     _log_unused_parameters,
@@ -127,17 +133,22 @@ def _log_task_exception(task: asyncio.Task[None]) -> None:
 # ===========================================================================
 
 
-_RUN_IN_PROGRESS_STATUSES = frozenset({WorkbenchStatus.RUNNING.value, WorkbenchStatus.PAUSED.value})
-
-
 def get_active_session_for_user(user_id: str = DEFAULT_USER_ID) -> str | None:
     """The user's session while its run is running or paused, else None."""
     session_id = _user_active_session.get(user_id)
     if session_id:
         session = _workbench_sessions.get(session_id)
-        if session and session.get("status") in _RUN_IN_PROGRESS_STATUSES:
+        if session and session.get("status") in IN_PROGRESS_STATUSES:
             return session_id
     return None
+
+
+def run_in_workbench(user_id: str = DEFAULT_USER_ID) -> dict[str, Any] | None:
+    """The user's session while a run of its own goes in it; a Test of a group run is not one."""
+    session = _workbench_sessions.get(get_active_session_for_user(user_id) or "")
+    if session is None or session.get("parent_execution_id") is not None:
+        return None
+    return session
 
 
 def get_session_for_user(user_id: str = DEFAULT_USER_ID) -> dict[str, Any] | None:
@@ -170,6 +181,7 @@ def get_session_for_user(user_id: str = DEFAULT_USER_ID) -> dict[str, Any] | Non
         "lanes_taken": session.get("lanes_taken", {}),
         "execution_id": session.get("execution_id"),
         "parent_execution_id": session.get("parent_execution_id"),
+        "started_by": session.get("started_by"),
         "error": session.get("error"),
         "variable_scopes": _variable_scopes(session),
         "breakpoints": sorted(session.get("breakpoints") or ()),
@@ -212,12 +224,6 @@ def drop_session_of_run(execution_id: str, user_id: str = DEFAULT_USER_ID) -> No
 ANOTHER_RUN_IN_PROGRESS = "Another run is in progress."
 
 
-def _guard_no_active_session(user_id: str) -> None:
-    """Refuse a start while a run of the user's session is running or paused (REQ-5.2.7.10)."""
-    if get_active_session_for_user(user_id):
-        raise ConflictException(ANOTHER_RUN_IN_PROGRESS)
-
-
 def _guard_own_start(user_id: str) -> None:
     """Refuse a start of the person's own while any run of theirs is in progress (REQ-5.2.7.10)."""
     from wavecore.api.services.executions import service as execution_service
@@ -225,22 +231,38 @@ def _guard_own_start(user_id: str) -> None:
     execution_service.refuse_start_while_run_in_progress(user_id)
 
 
-def _validate_run_preconditions(
+def _required_test(test_id: str) -> dict[str, Any]:
+    test = test_service.get_test(test_id)
+    if test is None:
+        raise NotFoundException(
+            f"Test with ID '{test_id}' not found", details=shared.missing_details(entity=True)
+        )
+    return test
+
+
+def required_environment(environment_id: str) -> dict[str, Any]:
+    """The Environment a run names, or the refusal that says it is gone (REQ-5.2.1.28)."""
+    environment = environment_service.get_environment(environment_id)
+    if environment is None:
+        raise NotFoundException(
+            f"Environment with ID '{environment_id}' not found",
+            details=shared.missing_details(environment=True),
+        )
+    return environment
+
+
+def _validate_run_body(
     test_id: str,
-    environment_id: str,
+    test: dict[str, Any],
     in_memory_workflow: dict[str, Any] | None = None,
     in_memory_variables: dict[str, Any] | None = None,
     draft_block_id: str | None = None,
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Validate preconditions for starting a workbench run.
+) -> None:
+    """Hold what a run executes to the run gate.
 
     When ``in_memory_workflow`` is supplied (run-current), the run gate
     validates that dirty body instead of the on-disk test - the on-disk
     validate-by-id path cannot see unsaved edits."""
-    test = test_service.get_test(test_id)
-    if test is None:
-        raise NotFoundException(f"Test with ID '{test_id}' not found")
-
     if in_memory_workflow is not None:
         in_memory_test = test_service.unsaved_test(
             test_id, test, in_memory_workflow, in_memory_variables
@@ -251,12 +273,6 @@ def _validate_run_preconditions(
         )
     else:
         _validate_test_for_run(test_id, _draft_block(test.get("workflow") or {}, draft_block_id))
-
-    environment = environment_service.get_environment(environment_id)
-    if environment is None:
-        raise NotFoundException(f"Environment with ID '{environment_id}' not found")
-
-    return test, environment
 
 
 _VARIABLE_FINDING = re.compile(r"^variables\.([^.\[]+)")
@@ -648,6 +664,8 @@ class RunLineage:
     parent_execution_id: str | None = None
     suite_id: str | None = None
     regression_id: str | None = None
+    # False for an assistant's run that could not borrow the session: no tab is told of it.
+    mirrored: bool = True
 
 
 @dataclass(frozen=True)
@@ -687,8 +705,8 @@ def _validate_run_target(target: RunTarget) -> None:
 
 
 def _announce_run_state(session_id: str, lineage: RunLineage, session_data: dict[str, Any]) -> None:
-    """Announce a mirrorable run on the ownership slot; child sessions never announce."""
-    if lineage.execution_id != session_id and lineage != RunLineage():
+    """Announce a mirrored run on the ownership slot; child sessions never announce."""
+    if not lineage.mirrored or (lineage.execution_id != session_id and lineage != RunLineage()):
         return
     from wavecore.api.services.workbench import ownership
 
@@ -700,18 +718,34 @@ def _announce_run_state(session_id: str, lineage: RunLineage, session_data: dict
             "environment_id": session_data["environment_id"],
             "environment_name": session_data["environment_name"],
             "status": "running",
+            "execution_id": session_data["execution_id"],
+            "started_by": session_data["started_by"],
         }
     )
 
 
-def _resolve_tracked_artifacts_dir(execution_id: str) -> str | None:
-    """Resolve a tracked execution's artifact dir from its record."""
+def _tracked_record(execution_id: str) -> dict[str, Any]:
     from wavecore.api.services.executions import _storage as exec_storage
 
-    record = exec_storage._execution_storage.get(execution_id) or exec_storage._load_execution(
-        execution_id
+    return (
+        exec_storage._execution_storage.get(execution_id)
+        or exec_storage._load_execution(execution_id)
+        or {}
     )
-    artifact_dir = (record or {}).get("artifact_dir")
+
+
+def _started_by(lineage: RunLineage) -> str:
+    """``assistant`` for a run started over MCP, else ``person``."""
+    tracked_execution_id = lineage.execution_id or lineage.parent_execution_id
+    if tracked_execution_id is None:
+        return "person"
+    triggered_by = str(_tracked_record(tracked_execution_id).get("triggered_by") or "")
+    return "assistant" if triggered_by.startswith("mcp:") else "person"
+
+
+def _resolve_tracked_artifacts_dir(execution_id: str) -> str | None:
+    """Resolve a tracked execution's artifact dir from its record."""
+    artifact_dir = _tracked_record(execution_id).get("artifact_dir")
     if artifact_dir:
         return str(storage_paths.get_artifacts_storage_path() / artifact_dir)
     return None
@@ -1048,11 +1082,114 @@ def _session_registry(inherited_registry: Any, session_id: str) -> SSHSessionReg
 
 
 def _guard_run_start(user_id: str, lineage: RunLineage) -> None:
-    """Refuse a start while another run goes; a tracked run never refuses its own Tests."""
+    """Refuse a start while another run goes; a tracked run was held to it before it began."""
     if lineage == RunLineage():
         _guard_own_start(user_id)
-    else:
-        _guard_no_active_session(user_id)
+
+
+@dataclass(frozen=True)
+class _RunPlan:
+    """A checked run of a Test, before anything is written or cleared for it."""
+
+    test: dict[str, Any]
+    environment: dict[str, Any]
+    nodes: list[dict[str, Any]]
+    edges: list[dict[str, Any]]
+    raw_variables: dict[str, Any]
+    seed: dict[tuple[str, ...], dict[str, Any]]
+    block_count: int
+    carried: _CarriedState
+    maps: _VariableMaps
+
+
+def _plan_run(
+    test_id: str,
+    environment_id: str,
+    user_id: str,
+    *,
+    debug: DebugRunOptions,
+    lineage: RunLineage,
+    target: RunTarget,
+    workflow: dict[str, Any] | None = None,
+    variables: dict[str, Any] | None = None,
+    overrides: dict[str, Any] | None = None,
+    function_variables: Iterable[Mapping[str, Any]] | None = None,
+) -> _RunPlan:
+    """Every check of a start, in order; it changes nothing, so a refused run clears nothing."""
+    # Run load is the unseal boundary: literals, restore, and registry need real values
+    raw_disk_variables = unseal_all(test_service.get_test_variables_raw(test_id) or {})
+    raw_disk_workflow = test_service.get_test_workflow_raw(test_id)
+    variables, workflow = _restore_and_unseal_run_inputs(
+        variables, workflow, raw_disk_variables, raw_disk_workflow
+    )
+
+    staged = _seed_of(function_variables)
+    _note_staged_secrets(workflow or raw_disk_workflow or {}, staged, test_id)
+
+    test = _required_test(test_id)
+    environment = required_environment(environment_id)
+    _guard_run_start(user_id, lineage)
+    _validate_run_body(
+        test_id,
+        test,
+        in_memory_workflow=workflow,
+        in_memory_variables=variables,
+        draft_block_id=target.draft_block_id,
+    )
+
+    nodes, edges, raw_variables = _resolve_run_body(
+        test, workflow, variables, raw_disk_variables, raw_disk_workflow
+    )
+    if overrides:
+        raw_variables = _apply_run_overrides(raw_variables, overrides)
+    carries = target.is_adhoc and debug.reset is None
+    previous = _inheritable_session(user_id, test_id) if carries else None
+    seed = _run_seed(
+        {"nodes": nodes, "edges": edges},
+        staged,
+        _unstarted_seed(previous),
+        test_id,
+    )
+
+    _validate_adhoc_target(nodes, target.start_node_id, target.single_node_id)
+
+    executable_blocks = [n for n in nodes if n.get("type") == "workflowNode"]
+    if not executable_blocks:
+        raise ValidationException("Test must have at least one workflow block defined")
+
+    carried = _carried_state(previous)
+
+    # Lazy-evaluation for expression variables (REQ-3.1.3.13): never
+    # pre-evaluate up front. Expressions stay pending until a node
+    # actually reads them, so unused expressions never run and never
+    # surface in the Variable Manager panel as evaluated values.
+    maps = _prepare_variable_maps(raw_variables, carried)
+    return _RunPlan(
+        test=test,
+        environment=environment,
+        nodes=nodes,
+        edges=edges,
+        raw_variables=raw_variables,
+        seed=seed,
+        block_count=len(executable_blocks),
+        carried=carried,
+        maps=maps,
+    )
+
+
+def check_tracked_start(
+    test_id: str, environment_id: str, overrides: dict[str, Any] | None = None
+) -> None:
+    """Refuse what ``start_workbench_run`` would refuse for a tracked run of the whole Test."""
+    _plan_run(
+        test_id,
+        environment_id,
+        DEFAULT_USER_ID,
+        debug=DebugRunOptions(),
+        lineage=RunLineage(execution_id=str(uuid.uuid4())),
+        target=RunTarget(),
+        overrides=overrides,
+    )
 
 
 def start_workbench_run(
@@ -1093,54 +1230,21 @@ def start_workbench_run(
             function_variables=function_variables,
         )
 
-    # Run load is the unseal boundary: literals, restore, and registry need real values
-    raw_disk_variables = unseal_all(test_service.get_test_variables_raw(test_id) or {})
-    raw_disk_workflow = test_service.get_test_workflow_raw(test_id)
-    variables, workflow = _restore_and_unseal_run_inputs(
-        variables, workflow, raw_disk_variables, raw_disk_workflow
-    )
-
-    staged = _seed_of(function_variables)
-    _note_staged_secrets(workflow or raw_disk_workflow or {}, staged, test_id)
-
-    _guard_run_start(user_id, lineage)
-
-    test, environment = _validate_run_preconditions(
+    plan = _plan_run(
         test_id,
         environment_id,
-        in_memory_workflow=workflow,
-        in_memory_variables=variables,
-        draft_block_id=target.draft_block_id,
+        user_id,
+        debug=debug,
+        lineage=lineage,
+        target=target,
+        workflow=workflow,
+        variables=variables,
+        overrides=overrides,
+        function_variables=function_variables,
     )
-
-    nodes, edges, raw_variables = _resolve_run_body(
-        test, workflow, variables, raw_disk_variables, raw_disk_workflow
-    )
-    if overrides:
-        raw_variables = _apply_run_overrides(raw_variables, overrides)
-    carries = target.is_adhoc and debug.reset is None
-    previous = _inheritable_session(user_id, test_id) if carries else None
-    seed = _run_seed(
-        {"nodes": nodes, "edges": edges},
-        staged,
-        _unstarted_seed(previous),
-        test_id,
-    )
-
-    _validate_adhoc_target(nodes, target.start_node_id, target.single_node_id)
-
-    executable_blocks = [n for n in nodes if n.get("type") == "workflowNode"]
-    if not executable_blocks:
-        raise ValidationException("Test must have at least one workflow block defined")
-
-    carried = _carried_state(previous)
+    test, environment, nodes, edges = plan.test, plan.environment, plan.nodes, plan.edges
+    raw_variables, seed, carried, maps = plan.raw_variables, plan.seed, plan.carried, plan.maps
     previous_session_id = _user_active_session.get(user_id)
-
-    # Lazy-evaluation for expression variables (REQ-3.1.3.13): never
-    # pre-evaluate up front. Expressions stay pending until a node
-    # actually reads them, so unused expressions never run and never
-    # surface in the Variable Manager panel as evaluated values.
-    maps = _prepare_variable_maps(raw_variables, carried)
 
     if session_id is None:
         session_id = str(uuid.uuid4())
@@ -1163,7 +1267,7 @@ def start_workbench_run(
     _register_staged_secrets(secret_registry, seed)
 
     # Build the lazy variables wrapper now that session_id is fixed.
-    variables = _build_lazy_variables(
+    run_variables = _build_lazy_variables(
         session_id,
         maps.literals,
         maps.expressions,
@@ -1187,7 +1291,7 @@ def start_workbench_run(
         "log_topic": log_topic,
         "warnings": [],
         "current_block": None,
-        "progress": {"current": 0, "total": len(executable_blocks), "percentage": 0.0},
+        "progress": {"current": 0, "total": plan.block_count, "percentage": 0.0},
         "started_at": datetime.now(UTC).isoformat(),
         "block_states": dict(carried.block_states),
         "lanes_taken": carried.lanes_taken,
@@ -1205,6 +1309,7 @@ def start_workbench_run(
         "parent_execution_id": lineage.parent_execution_id,
         "suite_id": lineage.suite_id,
         "regression_id": lineage.regression_id,
+        "started_by": _started_by(lineage),
         "artifacts_dir": artifacts_dir,
         "testdata_dirs": [str(storage_paths.get_test_testdata_path(test_id))],
         "secret_variable_names": secret_names,
@@ -1221,6 +1326,7 @@ def start_workbench_run(
     }
     _workbench_sessions[session_id] = session_data
     _user_active_session[user_id] = session_id
+    _common.record_start(session_data)
 
     _announce_run_state(session_id, lineage, session_data)
 
@@ -1238,7 +1344,7 @@ def start_workbench_run(
             session_id,
             nodes,
             edges,
-            cast(dict[str, Any], variables),
+            cast(dict[str, Any], run_variables),
             environment_id=environment_id,
             skipped_node_ids=skipped_node_ids,
             start_node_id=target.start_node_id,
@@ -1471,6 +1577,7 @@ def _stage_scoped_function_session(
     session_id: str | None,
     debug: DebugRunOptions | None,
     previous: dict[str, Any] | None = None,
+    environment_name: str | None = None,
     in_test: bool = True,
     test_variables: _TestVariables | None = None,
     seed: Mapping[tuple[str, ...], Mapping[str, Mapping[str, Any]]] | None = None,
@@ -1512,6 +1619,7 @@ def _stage_scoped_function_session(
         "test_id": test_id,
         "test_name": test_name,
         "environment_id": environment_id,
+        "environment_name": environment_name,
         "user_id": user_id,
         "websocket_topic": websocket_topic,
         "log_topic": log_topic,
@@ -1531,6 +1639,7 @@ def _stage_scoped_function_session(
         "parent_execution_id": None,
         "suite_id": None,
         "regression_id": None,
+        "started_by": "person",
         "variables": _build_lazy_variables(
             session_id,
             maps.literals,
@@ -1563,6 +1672,7 @@ def _stage_scoped_function_session(
     }
     _workbench_sessions[session_id] = session_data
     _user_active_session[user_id] = session_id
+    _common.record_start(session_data)
 
     from wavecore.api.services import log_streaming_service
 
@@ -1620,15 +1730,9 @@ def _start_scoped_function_run(
         workflow if workflow is not None else stored_workflow or {}, staged, test_id
     )
 
+    test = _required_test(test_id)
+    environment = required_environment(environment_id)
     _guard_own_start(user_id)
-
-    test = test_service.get_test(test_id)
-    if test is None:
-        raise NotFoundException(f"Test with ID '{test_id}' not found")
-
-    environment = environment_service.get_environment(environment_id)
-    if environment is None:
-        raise NotFoundException(f"Environment with ID '{environment_id}' not found")
 
     source = _run_load_workflow(
         workflow if workflow is not None else (test.get("workflow") or {}), stored_workflow
@@ -1646,6 +1750,7 @@ def _start_scoped_function_run(
         test_id=test_id,
         test_name=test.get("name", test_id),
         environment_id=environment_id,
+        environment_name=environment.get("name"),
         user_id=user_id,
         run=run,
         start=start,
@@ -1676,9 +1781,6 @@ def _test_variables_of_function_run(
         types=types_of_declarations(declared),
         secret_names=tuple(_collect_secret_variable_names(declared)),
     )
-
-
-_STANDALONE_FUNCTION_NODE_ID = "fn-standalone"
 
 
 def _standalone_node(function_def: Mapping[str, Any], function_name: str) -> dict[str, Any]:
@@ -1728,6 +1830,7 @@ def start_standalone_function_run(
     function_variables: Iterable[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run a single Function in isolation (library-View standalone run)."""
+    environment = required_environment(environment_id)
     _guard_own_start(user_id)
 
     function_node = _standalone_node(function_def, function_name)
@@ -1742,6 +1845,7 @@ def start_standalone_function_run(
         test_id=function_id,
         test_name=function_name,
         environment_id=environment_id,
+        environment_name=environment.get("name"),
         user_id=user_id,
         run=run,
         start=start,
@@ -1785,12 +1889,18 @@ async def _run_scoped_function(session_id: str, run: _FunctionRun, start: Scoped
     record_instance_scope(
         session_id, run.path, start.scope, types_of_function(function_def, every_input=True)
     )
-    await run_adhoc_in_body(
-        _adhoc_places(session, run),
-        session,
-        session_id,
-        functools.partial(_invoke_scoped_function, session, session_id, run, function_def, start),
-    )
+    try:
+        await run_adhoc_in_body(
+            _adhoc_places(session, run),
+            session,
+            session_id,
+            functools.partial(
+                _invoke_scoped_function, session, session_id, run, function_def, start
+            ),
+        )
+    except asyncio.CancelledError:
+        await _handle_workflow_cancellation(session, session_id, session["test_name"])
+        raise
 
 
 async def _invoke_scoped_function(
@@ -2266,10 +2376,23 @@ def stop_workbench_run(session_id: str) -> dict[str, Any]:
 
 
 def get_workbench_status(session_id: str) -> dict[str, Any] | None:
-    """Get current status of a workbench session."""
+    """The session's status and progress; only its end status once WAVE no longer holds it.
+
+    None for a session this start of WAVE never had, which is how a page tells a restart.
+    """
     session = _get_session(session_id)
     if session is None:
-        return None
+        end = _common.ended_sessions.get(session_id)
+        if end is None:
+            return None
+        return {
+            "session_id": session_id,
+            "status": end,
+            "current_block": None,
+            "progress": None,
+            "warnings": None,
+            "scoped_result": None,
+        }
 
     return {
         "session_id": session["session_id"],

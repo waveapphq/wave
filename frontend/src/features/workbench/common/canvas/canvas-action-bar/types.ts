@@ -47,6 +47,8 @@ export interface CanvasActionBarProps {
   selectedEnvironment?: string | null
   /** Available environments */
   availableEnvironments?: Environment[]
+  /** Each new number opens the Environment window, for a chosen Environment that was deleted. */
+  environmentRequest?: number
   /** Recently used environments */
   recentEnvironments?: Environment[]
   /** The Test's or Function's name under the Environment window's title; null for a Test never saved. */
@@ -61,6 +63,8 @@ export interface CanvasActionBarProps {
   onUndo?: () => void
   onRedo?: () => void
   onEnvironmentChange?: (env: string | null) => void
+  /** The Environment window opened: reads its list again. */
+  onEnvironmentWindowOpened?: () => void | Promise<unknown>
   onRuntimeOptionsChange?: (changes: Partial<RuntimeOptions>) => void
   onRestoreRuntimeDefaults?: () => void
   onRun?: (scope: 'current' | 'all', environmentOverride?: string) => void

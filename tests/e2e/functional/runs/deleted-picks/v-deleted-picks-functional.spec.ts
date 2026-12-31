@@ -1,4 +1,4 @@
-/** V-DELETED-PICKS-FUNCTIONAL: Run pressed with an Environment, Tests or Suites that are gone names all of them in one window, starts nothing and deletes no file (REQ-5.2.1.28, LISTRUN-15). */
+/** V-DELETED-PICKS-FUNCTIONAL: Run pressed with an Environment, Tests or Suites that are gone names all of them in one window, starts nothing and deletes no file (REQ-5.2.1.28, LISTRUN-18, LISTRUN-19, LISTRUN-20). */
 
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME } from '../../../helpers/config'

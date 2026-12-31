@@ -128,7 +128,16 @@ class TestDeletingARun:
         assert deleted.status_code == 204, deleted.text
 
         assert await _held_session(http) is None
-        assert (await http.get(f"/workbench/{execution_id}/status")).status_code == 404
+        ended = await http.get(f"/workbench/{execution_id}/status")
+        assert ended.status_code == 200, ended.text
+        assert ended.json()["data"] == {
+            "session_id": execution_id,
+            "status": "passed",
+            "current_block": None,
+            "progress": None,
+            "warnings": None,
+            "scoped_result": None,
+        }
 
     @pytest.mark.parametrize("entity_type", ["suite", "regression"])
     async def test_a_suite_or_regression_run_leaves_the_workbench_no_session(

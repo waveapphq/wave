@@ -26,6 +26,11 @@ TerminalCallback = Callable[..., None]
 
 STOP_REASON_USER = "Stopped by user"
 STOP_REASON_SHUTDOWN = "Stopped by backend shutdown"
+STOP_REASON_RESET = "Stopped because the session was reset"
+RUN_INTERRUPTED = "WAVE run was interrupted (backend restart). Workflow is stopped"
+
+# The one node of a Function's own run; no canvas shows it, so no line may name it.
+_STANDALONE_FUNCTION_NODE_ID = "fn-standalone"
 
 _terminal_callbacks: list[TerminalCallback] = []
 
@@ -57,7 +62,7 @@ def _notify_terminal(session_id: str, status: str, halt_scope: str | None = None
     # run's clean end (passed/failed) still tears them down. Test Close closes
     # them explicitly (clear_session_for_user).
     session = _workbench_sessions.get(session_id) or {}
-    _record_finished_run(session, status)
+    record_end(session_id, session, status)
     if status != WorkbenchStatus.STOPPED.value and not session.get("_is_adhoc"):
         _drain_ssh_sessions(session_id)
     _clear_announced_run(session_id)
@@ -75,18 +80,48 @@ def _notify_terminal(session_id: str, status: str, halt_scope: str | None = None
             )
 
 
-def _record_finished_run(session: Mapping[str, Any], status: str) -> None:
-    """Keep the verdict and end time of a finished Workbench run for its Tests row (LIST-29).
+def _keeps_last_run(session: Mapping[str, Any]) -> bool:
+    """A Workbench run of a Test; a tracked run keeps its own execution record."""
+    return bool(session.get("test_id")) and session.get("execution_id") is None
 
-    A tracked run keeps its own execution record, so only a run without one is kept here.
-    """
-    test_id = session.get("test_id")
-    if not test_id or session.get("execution_id") is not None:
+
+def record_start(session: Mapping[str, Any]) -> None:
+    """Keep in the Test's folder that its run goes, so a restart can tell it was cut off."""
+    from wavecore.api.services.tests import service as test_service
+
+    if _keeps_last_run(session):
+        run = _kept_run(session["session_id"], session, WorkbenchStatus.RUNNING.value, None)
+        test_service.keep_last_run(session["test_id"], run)
+
+
+def record_end(session_id: str, session: Mapping[str, Any], status: str) -> None:
+    """Remember how the session ended, and its run's result for its Test's row (LIST-29)."""
+    from wavecore.api.services.tests import service as test_service
+
+    ended_sessions.pop(session_id, None)
+    ended_sessions[session_id] = status
+    while len(ended_sessions) > _ENDED_SESSIONS_KEPT:
+        del ended_sessions[next(iter(ended_sessions))]
+    # The next start of WAVE settles a run its shutdown cut off, with that start's time.
+    if not _keeps_last_run(session) or session.get("interrupted"):
         return
-    finished_workbench_runs[test_id] = {
+    test_id = session["test_id"]
+    # A stopped run ends once more when it unwinds, maybe after the Test's next run began.
+    if finished_workbench_runs.get(test_id, {}).get("session_id") == session_id:
+        return
+    run = _kept_run(session_id, session, status, datetime.now(UTC).isoformat())
+    finished_workbench_runs[test_id] = run
+    test_service.keep_last_run(test_id, run)
+
+
+def _kept_run(
+    session_id: str, session: Mapping[str, Any], status: str, ended_at: str | None
+) -> dict[str, Any]:
+    return {
+        "session_id": session_id,
         "status": status,
         "started_at": session.get("started_at"),
-        "ended_at": datetime.now(UTC).isoformat(),
+        "ended_at": ended_at,
     }
 
 
@@ -122,12 +157,14 @@ class WorkbenchStatus(str, Enum):
     SKIPPED = "skipped"
 
 
+IN_PROGRESS_STATUSES = frozenset({WorkbenchStatus.RUNNING.value, WorkbenchStatus.PAUSED.value})
+
+
 def mark_run_failed(session: dict[str, Any], failed: bool = True) -> None:
     """Record the run's failed verdict; a running or paused run keeps its status (REQ-3.2.2.6)."""
     session["_run_failed"] = failed
     # A run already ending (halted or stopped) takes the failure as its status at once.
-    in_progress = (WorkbenchStatus.RUNNING.value, WorkbenchStatus.PAUSED.value)
-    if failed and session.get("status") not in in_progress:
+    if failed and session.get("status") not in IN_PROGRESS_STATUSES:
         session["status"] = WorkbenchStatus.FAILED.value
 
 
@@ -145,8 +182,12 @@ _active_tasks: dict[str, asyncio.Task[None]] = {}
 # User to active session mapping: user_id -> session_id
 _user_active_session: dict[str, str] = {}
 
-# The latest finished Workbench run of each Test: test_id -> status, started_at, ended_at
+# The latest finished Workbench run of each Test: test_id -> what its last_run.yaml holds
 finished_workbench_runs: dict[str, dict[str, Any]] = {}
+
+# How each session of this start ended, oldest first: an unknown session is one of before a restart
+ended_sessions: dict[str, str] = {}
+_ENDED_SESSIONS_KEPT = 1000
 
 
 def _get_session(session_id: str) -> dict[str, Any] | None:
@@ -206,12 +247,13 @@ def copy_lanes(session: Mapping[str, Any]) -> dict[str, list[str]]:
 def _settle_running_blocks(
     session: dict[str, Any],
     session_id: str,
-    reason: str,
+    reason: str | None,
     node_map: dict[str, dict[str, Any]],
     except_node_id: str | None,
 ) -> list[tuple[str, str]]:
     """Give every Block still reading running a terminal ``stopped`` state.
 
+    Each gets a line with the ``reason``; None writes no line.
     Returns the settled ``(block_id, block_name)`` pairs so async callers can
     paint one ``block_status_changed`` per Block.
     """
@@ -225,13 +267,14 @@ def _settle_running_blocks(
         block_name = str(node.get("data", {}).get("label", node_id))
         # A block the node map does not hold keeps its id as the Source.
         source = node_source(node) or block_name
-        _add_execution_log(session_id, "WARN", reason, source, block_id=node_id)
+        if reason is not None and node_id != _STANDALONE_FUNCTION_NODE_ID:
+            _add_execution_log(session_id, "WARN", reason, source, block_id=node_id)
         settled.append((node_id, block_name))
     return settled
 
 
 def _settle_interrupted_blocks(
-    session: dict[str, Any] | None, session_id: str, reason: str
+    session: dict[str, Any] | None, session_id: str, reason: str | None
 ) -> list[tuple[str, str]]:
     """Settle every Block a terminated run was standing on. Idempotent."""
     if session is None:
@@ -545,6 +588,7 @@ def _clear_sessions_sync() -> None:
     _active_tasks.clear()
     _user_active_session.clear()
     finished_workbench_runs.clear()
+    ended_sessions.clear()
 
 
 async def _clear_sessions() -> None:
@@ -562,6 +606,7 @@ async def _clear_sessions() -> None:
     _active_tasks.clear()
     _user_active_session.clear()
     finished_workbench_runs.clear()
+    ended_sessions.clear()
 
 
 # ---------------------------------------------------------------------------

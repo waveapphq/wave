@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react'
+import { RunWindowGoneDialog, type RunWindowGone } from '@/components/shared/dialogs/no-longer-available-dialog'
 import { RunDialog, type Environment, type StartFailure } from '@/components/shared/dialogs/run-dialog'
 import { ReplaceFilesDialog, type ReplaceFilesDialogProps } from '@/features/workbench/common/canvas/dialogs/replace-files-dialog'
 
 interface SuiteRunDialogHook {
   filesDialog: ReplaceFilesDialogProps
+  goneDialog: RunWindowGone['dialog']
+  readLatest: () => Promise<unknown>
   isOpen: boolean
   setIsOpen: (open: boolean) => void
   isStarting: boolean
@@ -29,6 +32,7 @@ export function SuiteRunDialogView({
       <RunDialog
         open={hook.isOpen}
         onOpenChange={hook.setIsOpen}
+        onOpened={hook.readLatest}
         entityType="suite"
         entityName={hook.suiteToRun?.name ?? ''}
         entityId={hook.suiteToRun?.id ?? ''}
@@ -44,6 +48,7 @@ export function SuiteRunDialogView({
         isRunning={hook.isStarting}
       />
       <ReplaceFilesDialog {...hook.filesDialog} />
+      <RunWindowGoneDialog {...hook.goneDialog} />
     </>
   )
 }

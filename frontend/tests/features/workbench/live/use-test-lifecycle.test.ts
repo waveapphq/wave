@@ -692,6 +692,18 @@ describe('useTestLifecycle', () => {
       expect(params.setShowSwitchTestDialog).toHaveBeenCalledWith(true)
     })
 
+    it.each(['running', 'paused', 'passed'])('opens the Test of the run the session holds with no question, and keeps the run: %s', (status) => {
+      setupStore({ isDirty: false })
+      const wrapper = createSimpleRouterWrapper(['/workbench?editTest=test-42'])
+      const onCanvasLeft = vi.fn()
+      const params = { ...defaultParams(), workbenchStatus: status, recoveredTestId: 'test-42', onCanvasLeft }
+      renderHook(() => useTestLifecycle(params), { wrapper })
+
+      expect(mockLoadTest).toHaveBeenCalledWith('test-42')
+      expect(params.setShowSwitchTestDialog).not.toHaveBeenCalled()
+      expect(onCanvasLeft).not.toHaveBeenCalled()
+    })
+
     it('opens straight away in a mirroring tab, whatever the mirrored draft carries', () => {
       // The canvas is showing the holder's draft, not this tab's work: there is
       // nothing here to save or discard, and this tab cannot save it anyway.
@@ -1415,7 +1427,7 @@ describe('useTestLifecycle', () => {
     describe('a mount of the Workbench', () => {
       function mountOver(
         nodes: Array<{ id: string; data: Record<string, unknown> }>,
-        roles: { isMirroring?: boolean } = {},
+        roles: { isMirroring?: boolean; browsingAway?: boolean; isRoleKnown?: boolean } = {},
         url = '/workbench',
       ) {
         setupStore({ editingTestId: 'test-7', nodes })
@@ -1426,9 +1438,9 @@ describe('useTestLifecycle', () => {
           editingTestName: 'Checkout Flow',
           setEditingTestSuiteIds,
         })
-        const params = { ...defaultParams(), ...roles }
+        const params = defaultParams()
         const wrapper = createSimpleRouterWrapper([url])
-        return renderHook(() => useTestLifecycle(params), { wrapper })
+        return renderHook((now: typeof roles) => useTestLifecycle({ ...params, ...now }), { wrapper, initialProps: roles })
       }
 
       async function settle() {
@@ -1483,6 +1495,43 @@ describe('useTestLifecycle', () => {
         await settle()
         expect(useDeletedTestStore.getState().info).toBeNull()
         expect(usePageBlockStore.getState().block).toBeNull()
+      })
+
+      describe('in a tab that watched before, over a Test that is gone', () => {
+        let fail: (reason: unknown) => void = () => {}
+
+        beforeEach(() => {
+          useWorkbenchSessionStore.setState({ isHolder: false, isWatching: true })
+          vi.mocked(fetchTest).mockReturnValueOnce(new Promise((_, reject) => { fail = reject }) as never)
+        })
+
+        async function answerGone() {
+          expect(fetchTest).toHaveBeenCalledExactlyOnceWith('test-7')
+          fail(notFound())
+          await settle()
+        }
+
+        it('raises no dialog while the role of this mount is not known', async () => {
+          mountOver([OPEN_BLOCK], { isRoleKnown: false })
+
+          await answerGone()
+
+          expect(useDeletedTestStore.getState().info).toBeNull()
+          expect(usePageBlockStore.getState().block).toBeNull()
+          expect(setEditingTestSuiteIds).toHaveBeenCalledWith([])
+        })
+
+        it.each([
+          ['it holds the session', { isRoleKnown: true }],
+          ['it browses on its own', { isRoleKnown: false, browsingAway: true }],
+        ])('raises the dialog once the role of now says that %s', async (_case, now) => {
+          const { rerender } = mountOver([OPEN_BLOCK], { isRoleKnown: false })
+          rerender(now)
+
+          await answerGone()
+
+          expect(useDeletedTestStore.getState().info).toEqual({ testId: 'test-7', testName: 'Checkout Flow' })
+        })
       })
 
       it('over a canvas that holds another Test, with a URL that opens a Test, reads only the opened Test', async () => {

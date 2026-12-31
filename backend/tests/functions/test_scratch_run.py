@@ -485,6 +485,27 @@ class TestStandaloneRunInvalidDraft:
         assert resp.status_code == 422, resp.text
         assert any(DRAFT_INVALID_RE.match(m) for m in _all_error_messages(resp.json()))
 
+    def test_a_deleted_environment_is_told_before_the_drafts_errors(
+        self, client: TestClient
+    ) -> None:
+        from wavecore.api.services.environments import service as environment_service
+
+        fn_id = _create_published_function(client)
+        body = {
+            "version": "1.0.0",
+            "draft": _draft_definition(name=""),
+            "environment_id": _VALID_ENVIRONMENT_ID,
+        }
+        assert client.post(f"/functions/{fn_id}/run", json=body).status_code == 422
+        environment_service.delete_environment(_VALID_ENVIRONMENT_ID)
+
+        refused = client.post(f"/functions/{fn_id}/run", json=body)
+
+        assert refused.status_code == 404, refused.text
+        assert refused.json()["error"]["message"] == (
+            f"Environment with ID '{_VALID_ENVIRONMENT_ID}' not found"
+        )
+
     def test_a_draft_the_save_rules_refuse_is_refused_before_the_run(
         self, client: TestClient
     ) -> None:

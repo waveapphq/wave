@@ -766,7 +766,8 @@ class _Emitter:
             if binding.get("alias") is not None:
                 entry["alias"] = binding["alias"]
             if binding.get("fields") is not None:
-                entry["fields"] = list(binding["fields"])
+                # The form the profile binding window stores.
+                entry["fields"] = [{"name": name, "type": "string"} for name in binding["fields"]]
             resolved.append(entry)
         return resolved
 

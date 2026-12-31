@@ -16,7 +16,7 @@
  */
 
 import { type ReactNode } from 'react'
-import type { ColumnDef, Row } from '@tanstack/react-table'
+import type { ColumnDef, Row, Table } from '@tanstack/react-table'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { DataTableColumnHeader } from '@/components/shared/data-table/data-table-column-header'
 import { StatusBadgeCell } from '@/components/shared/data-table/cell-renderers'
@@ -90,6 +90,8 @@ export interface ExpandableNameColumnOptions<T> {
   isExpandable: (row: T) => boolean
   childIndent?: boolean
   childDecoration?: (row: T) => ReactNode
+  /** Drawn over the chevrons, before the name of the header. */
+  headerLeading?: ReactNode | ((table: Table<T>) => ReactNode)
   id?: string
   label?: string
 }
@@ -103,13 +105,19 @@ export function expandableNameColumn<T>(
     isExpandable,
     childIndent = false,
     childDecoration,
+    headerLeading,
     id = 'name',
     label = 'Name',
   } = opts
   return {
     id,
     accessorFn: (row) => accessor(row),
-    header: ({ column }) => <DataTableColumnHeader column={column} label={label} />,
+    header: ({ column, table }) => (
+      <span className="inline-flex items-center align-top">
+        {typeof headerLeading === 'function' ? headerLeading(table) : headerLeading}
+        <DataTableColumnHeader column={column} label={label} />
+      </span>
+    ),
     cell: ({ row }: { row: Row<T> }) => {
       const value = accessor(row.original)
       if (isExpandable(row.original)) {
@@ -123,11 +131,12 @@ export function expandableNameColumn<T>(
             ariaExpanded={isExpanded}
             ariaLabel={`${isExpanded ? 'Collapse' : 'Expand'} ${value}`}
             leading={<Icon className="h-4 w-4 text-muted-foreground shrink-0" />}
+            className="gap-5"
           />
         )
       }
       return (
-        <div className={childIndent ? 'flex items-center gap-2 pl-8 min-w-0 w-full' : 'flex items-center gap-2 min-w-0 w-full'}>
+        <div className={childIndent ? 'flex items-center gap-2 pl-11 min-w-0 w-full' : 'flex items-center gap-2 min-w-0 w-full'}>
           <div className="min-w-0 flex-1">
             <TruncatedName value={value} testId={testId} />
           </div>

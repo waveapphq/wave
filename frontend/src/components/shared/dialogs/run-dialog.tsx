@@ -12,7 +12,7 @@
  * - Suites/Regressions: Two columns (env selector | test list) - 960px, with a line between them to drag
  */
 
-import { useState, useMemo, useRef, useLayoutEffect, type ReactNode, type RefObject } from 'react'
+import { useEffect, useState, useMemo, useRef, useLayoutEffect, type ReactNode, type RefObject } from 'react'
 import type { PanelImperativeHandle } from 'react-resizable-panels'
 import { Button } from '@/components/ui/button'
 import { SearchInput } from '@/components/ui/search-input'
@@ -28,6 +28,7 @@ import { DuplicateTestBadge } from '@/components/shared/duplicate-test-badge'
 import { EnvironmentList } from '@/components/shared/environment-list'
 import { useRunWindowStore } from '@/components/shared/dialogs/run-window-store'
 import { useKeptPanelSize } from '@/hooks/use-kept-panel-size'
+import { useRunInProgress } from '@/hooks/use-run-in-progress'
 import { TruncatedName } from '@/components/shared/truncated-name'
 
 // ============================================================================
@@ -69,6 +70,8 @@ export type StartFailure = string | undefined
 export interface RunDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Reads the Environments again at each opening; a failed read keeps the list there is. */
+  onOpened: () => void | Promise<unknown>
   action?: RunDialogAction
   entityType: 'test' | 'suite' | 'regression'
   /** The window's subtitle; empty for a Test never saved, which shows none. */
@@ -508,15 +511,40 @@ function hasTestsToRun(suiteTests?: SuiteTests, regressionSuites?: RegressionSui
   return true
 }
 
+/** The server's own text of the refusal, so the strip reads the same before and after a press. */
+const ANOTHER_RUN = 'Another run is in progress.'
+
+interface Reason {
+  role: 'alert' | 'status'
+  text: string
+}
+
+/** The one reason the window shows: another run first, then what is not picked, then why the last start failed. */
+function reasonToShow(
+  inProgress: boolean,
+  hasEnvironment: boolean,
+  hasTests: boolean,
+  startFailure: StartFailure,
+): Reason | null {
+  if (inProgress) return { role: 'alert', text: ANOTHER_RUN }
+  if (!hasEnvironment && !hasTests) return { role: 'status', text: 'Select an Environment and at least one Test.' }
+  if (!hasEnvironment) return { role: 'status', text: 'Select an Environment.' }
+  if (!hasTests) return { role: 'status', text: 'Select at least one Test.' }
+  return startFailure ? { role: 'alert', text: startFailure } : null
+}
+
 /** Cut with an ellipsis when it does not fit beside the buttons, whole on hover and in its name. */
-function StartFailureLine({ reason }: Readonly<{ reason: string }>) {
+function ReasonStrip({ role, text }: Readonly<Reason>) {
   return (
     <div
-      role="alert"
-      aria-label={reason}
-      className="mt-2 min-w-0 rounded-md bg-destructive/10 px-3 py-1.5 text-sm text-destructive sm:mr-4 sm:mt-0 sm:flex-1"
+      role={role}
+      aria-label={text}
+      className={cn(
+        'mt-2 min-w-0 rounded-md px-3 py-1.5 text-sm sm:mr-4 sm:mt-0 sm:flex-1',
+        role === 'alert' ? 'bg-destructive/10 text-destructive' : 'bg-warning/10 text-warning',
+      )}
     >
-      <TruncatedName value={reason} className="max-w-none" textClassName="font-normal" />
+      <TruncatedName value={text} className="max-w-none" textClassName="font-normal" />
     </div>
   )
 }
@@ -602,6 +630,7 @@ function EnvironmentColumn({
 /** Mounted per opening, so its searches and order start anew each time. */
 function RunDialogWindow({
   onOpenChange,
+  onOpened,
   action = 'run',
   entityType,
   entityName,
@@ -632,10 +661,24 @@ function RunDialogWindow({
   const testMaxHeight = action === 'select' ? PICK_MAX_HEIGHT : TEST_MAX_HEIGHT
   const [testHeight, setTestHeight] = useState(testMaxHeight)
 
+  const { inProgress, reportInProgress } = useRunInProgress(action !== 'select')
+  const hasTests = hasTestsToRun(
+    entityType === 'suite' ? suiteTests : undefined,
+    entityType === 'regression' ? regressionSuites : undefined,
+  )
+  const reason = reasonToShow(inProgress, Boolean(selectedEnvironmentId), hasTests, startFailure)
+
+  const openedRef = useRef(onOpened)
+  useEffect(() => {
+    // A failed read keeps the list there is, and says nothing.
+    Promise.resolve(openedRef.current()).catch(() => undefined)
+  }, [])
+
   const handleRun = async () => {
     setStartFailure(undefined)
-    const reason = await onRun?.()
-    if (reason) setStartFailure(reason)
+    const failure = await onRun?.()
+    if (failure === ANOTHER_RUN) reportInProgress()
+    else if (failure) setStartFailure(failure)
   }
 
   /** A change of the choices takes the failure of the last start away. */
@@ -755,7 +798,7 @@ function RunDialogWindow({
           data-testid="run-dialog-footer"
           className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end sm:space-x-2 flex-shrink-0 border-t px-4 py-3"
         >
-          {startFailure && <StartFailureLine reason={startFailure} />}
+          {reason && <ReasonStrip {...reason} />}
           <Button data-testid="run-dialog-cancel" variant="outline" size="sm" onClick={onCancel}>
             Cancel
           </Button>
@@ -763,10 +806,7 @@ function RunDialogWindow({
             data-testid="run-dialog-run"
             size="sm"
             onClick={() => { handleRun().catch(alreadyReported) }}
-            disabled={!selectedEnvironmentId || !hasTestsToRun(
-              entityType === 'suite' ? suiteTests : undefined,
-              entityType === 'regression' ? regressionSuites : undefined,
-            )}
+            disabled={inProgress || !selectedEnvironmentId || !hasTests}
             loading={isRunning}
           >
             {action === 'debug' ? 'Debug' : 'Run'}

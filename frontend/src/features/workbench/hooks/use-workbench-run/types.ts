@@ -5,6 +5,7 @@
  * and internal WebSocket event types.
  */
 
+import type { MirroredRun } from '@/features/workbench/api/ownership'
 import type { ResetChoices } from '@/features/workbench/stores/canvas-options-store'
 import type { LogLevel } from '@/lib/log-levels'
 import type { FunctionVariablesSeed } from '@/types/function-variables'
@@ -56,6 +57,8 @@ export interface WorkbenchRunState {
    *  spawning the next). UI uses this to render a subtle overlay instead of
    *  flashing an empty canvas for fast-completing tests. */
   isTransitioningToNextChild: boolean
+  /** True while the run shown was started outside the Workbench, a watched one included; its files stay with it. */
+  isTrackedRun: boolean
   /** True from a repeat started in the block editor until that block pauses
    *  again or the session ends (PYRUN-21). */
   runBusy: boolean
@@ -136,14 +139,11 @@ export interface WorkbenchRunActions {
   /** Clears the chosen parts of the earlier runs, or, without choices, everything the closed canvas held. */
   reset: (choices?: ResetChoices) => void
   registerVariableHandler: (handler: ((payload: unknown) => void) | null) => void
-  /** Register a callback invoked when the loaded tracked
-   *  session reaches a terminal state. Consumers (e.g. the workbench page
-   *  container) register here to trigger navigation to the execution detail
-   *  view. No-op for ephemeral sessions. */
+  /** Called at the end of a run started outside the Workbench, in a tab that then goes to its results (REQ-3.2.1.1). */
   registerTrackedTerminalHandler: (handler: ((executionId: string) => void) | null) => void
-  /** Run-mirror: hydrate + subscribe the holder's announced run as a viewer. */
-  attachToAnnouncedRun: () => Promise<void>
-  /** Run-mirror: drop the announced run's subscriptions (paint + console stay); `announceEnded` once it is no longer announced. */
+  /** Run-mirror: follow the announced run from its true state to its end. */
+  attachToAnnouncedRun: (run: MirroredRun) => Promise<void>
+  /** Run-mirror: stop listening to the announced run; once it is announced no more (`announceEnded`), read the end this page has not seen. */
   detachFromAnnouncedRun: (announceEnded?: boolean) => void
 }
 
@@ -165,6 +165,8 @@ export interface ExecutionCompletedEvent {
   type: 'execution_completed'
   status: 'passed' | 'failed' | 'stopped' | 'skipped'
   error?: string
+  /** WAVE shut down under the run; the server wrote the line that says so. */
+  interrupted?: boolean
 }
 
 export interface ExecutionPausedEvent {

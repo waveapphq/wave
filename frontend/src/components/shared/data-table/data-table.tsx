@@ -59,8 +59,14 @@ const SORT_ARIA: Record<string, 'ascending' | 'descending'> = {
   desc: 'descending',
 }
 
+/** A button inside a header, such as Expand All, never sorts its column. */
+function isFromHeaderButton(e: React.SyntheticEvent): boolean {
+  return (e.target as HTMLElement).closest('button') !== null
+}
+
 function handleSortKeyDown(toggle: () => void) {
   return (e: React.KeyboardEvent) => {
+    if (isFromHeaderButton(e)) return
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       toggle()
@@ -82,7 +88,7 @@ function DataTableHeaderCell({ header }: Readonly<{ header: any }>) {
       scope="col"
       aria-sort={canSort ? (SORT_ARIA[sorted as string] ?? 'none') : undefined}
       className={cn('px-4 py-3 text-left font-semibold', meta?.width, stickyClass, canSort && 'cursor-pointer select-none')}
-      onClick={canSort ? () => header.column.toggleSorting() : undefined}
+      onClick={canSort ? (e) => { if (!isFromHeaderButton(e)) header.column.toggleSorting() } : undefined}
       onKeyDown={canSort ? handleSortKeyDown(header.column.toggleSorting) : undefined}
       tabIndex={canSort ? 0 : undefined}
     >
@@ -140,7 +146,7 @@ function SortableRow<TData>({ row, rowProps, children }: Readonly<{
       ref={setNodeRef}
       style={style}
       className={cn(
-        'group border-b border-border transition-colors hover:bg-muted/50',
+        'group border-b border-border transition-colors hover:bg-subtle',
         isDragging && 'opacity-50',
         rowClassName as string,
       )}
@@ -214,7 +220,7 @@ function DataTableRow<TData>({ row, rowTestId, enableDnD, enableSelection, getRo
     return (
       <>
         {enableSelection && (
-          <td className="sticky left-0 w-7 bg-card px-2 py-3">
+          <td className="sticky left-0 w-7 bg-card px-2 py-3 transition-colors group-hover:bg-subtle">
             <ConditionalTooltip content={disabledReason} disabled side="right">
               {/* A disabled control gets no hover; the wrapper carries its tooltip. */}
               <span className="inline-flex">
@@ -240,8 +246,8 @@ function DataTableRow<TData>({ row, rowTestId, enableDnD, enableSelection, getRo
               key={cell.id}
               className={cn(
                 'px-4 py-3',
-                meta?.sticky === 'left' && 'sticky left-0 bg-card transition-colors group-hover:bg-muted/50',
-                meta?.sticky === 'right' && 'sticky right-0 bg-card transition-colors group-hover:bg-muted/50',
+                meta?.sticky === 'left' && 'sticky left-0 bg-card transition-colors group-hover:bg-subtle',
+                meta?.sticky === 'right' && 'sticky right-0 bg-card transition-colors group-hover:bg-subtle',
               )}
             >
               {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -298,7 +304,7 @@ function DataTableRow<TData>({ row, rowTestId, enableDnD, enableSelection, getRo
     <tr
       {...rowProps}
       className={cn(
-        'group border-b border-border transition-colors hover:bg-muted/50',
+        'group border-b border-border transition-colors hover:bg-subtle',
         isSelected && 'bg-muted/30',
         enableSelection && canSelect && 'cursor-pointer',
       )}
@@ -460,7 +466,8 @@ function buildTableOptions<TData>(opts: {
       getRowCanExpand: props.getRowCanExpand,
       onExpandedChange: props.onExpandedChange as OnChangeFn<ExpandedState>,
     }),
-    ...(clientSidePagination && { getPaginationRowModel: getPaginationRowModel() }),
+    // A page counts its top rows, and an open one shows all its children on it.
+    ...(clientSidePagination && { getPaginationRowModel: getPaginationRowModel(), paginateExpandedRows: false }),
   }
 }
 

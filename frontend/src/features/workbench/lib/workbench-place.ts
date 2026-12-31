@@ -46,5 +46,26 @@ export function readPlace(params: URLSearchParams): WorkbenchPlace {
   }
 }
 
+/** The id a run of what is open goes by: the library Function's or the Test's; null on a blank canvas. */
+export function openEntityId({ editingTestId, functionViewMode }: Omit<PlaceSource, 'drillPath'>): string | null {
+  return functionViewMode?.functionId ?? editingTestId
+}
+
+interface ShownRuns<Block> {
+  activeExecutionId: string | null
+  executions: Record<string, { testId: string; blocks: Record<string, Block> }>
+}
+
+/** The Block states of the last run of what is open; a run of another Test or Function paints nothing (CANVAS-67). */
+export function shownBlocks<Block>(
+  { activeExecutionId, executions }: ShownRuns<Block>,
+  openId: string | null,
+): Record<string, Block> | null {
+  const execution = activeExecutionId ? executions[activeExecutionId] : undefined
+  if (!execution) return null
+  // A mirrored draft or library Function has no id of its own to compare.
+  return !openId || openId === execution.testId ? execution.blocks : null
+}
+
 /** The part of a place that names its Test or View. */
 export const entityOf = (place: WorkbenchPlace): string => placeSearch({ ...place, functions: [] })

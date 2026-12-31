@@ -220,7 +220,7 @@ export function useTestData(testId: string | null, canWrite: boolean): UseTestDa
     const id = testId
     const run = async () => {
       const listing = await testdataApi.list(id).catch((err: unknown) => {
-        // The open test gone from the server raises the Test not found dialog, never a retry card.
+        // The open test gone from the server raises the window of a deleted Test, never a retry card.
         if (useWorkflowStore.getState().editingTestId === id && reportOpenTestNotFound(err)) return null
         throw err
       })

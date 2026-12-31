@@ -28,7 +28,9 @@ interface Deps {
   run: MirroredRun | null
   isMirroring: boolean
   browsingAway?: boolean
+  isHolderGone?: boolean
   localSessionId: string | null
+  followRun?: string | null
   attach: typeof attach
   detach: typeof detach
 }
@@ -335,7 +337,37 @@ describe('useRunMirror - the holder tab', () => {
   })
 })
 
+describe('useRunMirror - a tab that came to follow a run', () => {
+  const TRACKED: MirroredRun = { ...RUN, executionId: 'exec-1' }
+
+  it('follows it as the holder with another Test open', () => {
+    useWorkflowStore.getState().setEditingTest('test-9', 'Checkout')
+    const { rerender } = renderHook((props: Deps) => useRunMirror(props), {
+      initialProps: deps({ isMirroring: false, followRun: 'exec-1' }),
+    })
+
+    rerender(deps({ run: { ...TRACKED, executionId: 'exec-2' }, isMirroring: false, followRun: 'exec-1' }))
+    expect(attach).not.toHaveBeenCalled()
+    rerender(deps({ run: null, isMirroring: false, followRun: 'exec-1' }))
+    rerender(deps({ run: TRACKED, isMirroring: false, followRun: 'exec-1' }))
+
+    expect(attach).toHaveBeenCalledExactlyOnceWith(TRACKED)
+  })
+})
+
 describe('useRunMirror - free browsing', () => {
+  it('follows a run it showed on its own again when it comes back to it', () => {
+    const shown = { run: RUN, localSessionId: RUN.sessionId }
+    const { rerender } = renderHook((props: Deps) => useRunMirror(props), { initialProps: deps(shown) })
+    expect(attach).not.toHaveBeenCalled()
+    rerender(deps({ ...shown, browsingAway: true }))
+    expect(detach).toHaveBeenCalledExactlyOnceWith(false)
+
+    rerender(deps(shown))
+
+    expect(attach).toHaveBeenCalledExactlyOnceWith(RUN)
+  })
+
   it('never attaches for a browsing watcher', () => {
     const { result } = renderHook(() =>
       useRunMirror(deps({ run: RUN, browsingAway: true })),
@@ -355,6 +387,22 @@ describe('useRunMirror - free browsing', () => {
 
     expect(detach).toHaveBeenCalledTimes(1)
     expect(result.current.mirroredRun).toBeNull()
+  })
+
+  it('follows a run to its announced end when its holder is gone, whoever holds next', () => {
+    const { rerender } = renderHook((props: Deps) => useRunMirror(props), {
+      initialProps: deps({ run: RUN }),
+    })
+    expect(attach).toHaveBeenCalledTimes(1)
+
+    rerender(deps({ run: RUN, browsingAway: true, isHolderGone: true }))
+    expect(detach).not.toHaveBeenCalled()
+    rerender(deps({ run: RUN, browsingAway: true, isHolderGone: false }))
+    expect(detach).not.toHaveBeenCalled()
+    rerender(deps({ run: null, browsingAway: true, isHolderGone: false }))
+
+    expect(detach).toHaveBeenCalledExactlyOnceWith(true)
+    expect(attach).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the streamed console entries when browsing away', () => {

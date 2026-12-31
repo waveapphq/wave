@@ -22,10 +22,7 @@ import { MirrorBanner } from '@/features/workbench/common/canvas/chrome/mirror-b
 import { TakeOverWaitingDialog } from '@/features/workbench/common/canvas/chrome/take-over-waiting-dialog'
 import { TakeOverApprovalDialog } from '@/features/workbench/common/canvas/chrome/take-over-approval-dialog'
 import { TakeOverResultDialog } from '@/features/workbench/common/canvas/chrome/take-over-result-dialog'
-import {
-  useSessionOwnership,
-  type SessionOwnership,
-} from '@/features/workbench/hooks/use-session-ownership'
+import { useSessionOwnership } from '@/features/workbench/hooks/use-session-ownership'
 import type { MirroredRun } from '@/features/workbench/api/ownership'
 import { StopConfirmationDialog } from '@/components/shared/dialogs/stop-confirmation-dialog'
 import { useWorkbenchRun } from '@/features/workbench/hooks/use-workbench-run/hook'
@@ -52,7 +49,7 @@ import { useRunConflictGuard } from './use-run-conflict-guard'
 import { CurrentEditRunConflictDialog } from '@/features/workbench/common/variables/variable-inspect-modal/current-edit-run-conflict-dialog'
 import { useTestLifecycle } from './use-test-lifecycle'
 import type { LoadTestOptions } from './use-load-test'
-import { useIsFilledIn, useWorkbenchAddress } from './use-workbench-address'
+import { useFollowRun, useIsFilledIn, useWorkbenchAddress } from './use-workbench-address'
 import { dismissDeletedTest } from './deleted-test-dismiss'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { useTestSave } from './use-test-save'
@@ -86,6 +83,9 @@ import { LiveActionBar } from './action-bar'
 import { LiveBreadcrumbBar } from './breadcrumb-bar'
 import { LivePalette } from './palette'
 import { LiveConsole } from './console'
+import { useShownBlocks } from '@/features/workbench/stores/execution-store'
+import { useLogStore } from '@/features/workbench/stores/log-store'
+import { deletedLine, GonePicksDialog } from '@/components/shared/dialogs/no-longer-available-dialog'
 import { LiveVariableManager } from './variable-manager'
 import { alreadyReported } from '@/lib/already-reported'
 
@@ -190,45 +190,117 @@ function useInheritRefresh(
   }, [inheritRefreshTick, loadTest])
 }
 
-// An assistant's run that stops playing here, by ending or by a take-over, leaves its environment
-// chosen, and first under Recent, when the server still has it (REQ-5.2.1.28).
-function useKeepAssistantRunEnvironment({
-  mirroredRun,
-  holderKind,
+// The Environment of a run taken over or watched stays chosen (REQ-5.2.1.28).
+function useKeepRunEnvironment({
+  run,
+  isHolder,
+  isWatching,
   browsingAway,
   readEnvironments,
   select,
   recordRecent,
 }: {
-  mirroredRun: MirroredRun | null
-  holderKind: SessionOwnership['holderKind']
+  run: MirroredRun | null
+  isHolder: boolean
+  isWatching: boolean
   browsingAway: boolean
   readEnvironments: () => Promise<readonly { id: string }[]>
   select: (envId: string) => void
   recordRecent: (envId: string) => void
 }): void {
-  const playingRef = useRef<MirroredRun | null>(null)
+  const watchedRef = useRef<{ run: MirroredRun; kept: boolean } | null>(null)
   // Picked on the render after the read, so the pick sees the list the read brought.
   const [confirmedEnvId, setConfirmedEnvId] = useState<string | null>(null)
   useEffect(() => {
-    const played = playingRef.current
-    playingRef.current = mirroredRun !== null && holderKind === 'mcp' ? mirroredRun : null
-    if (played === null || mirroredRun !== null || browsingAway) return
-    const envId = played.environmentId
-    if (envId === null) return
-    readEnvironments()
-      .then((latest) => {
-        if (latest.some((env) => env.id === envId)) setConfirmedEnvId(envId)
-      })
-      // A failed read keeps the picker as it was.
-      .catch(() => undefined)
-  }, [mirroredRun, holderKind, browsingAway, readEnvironments])
+    const keep = ({ environmentId }: MirroredRun) => {
+      if (environmentId === null) return
+      readEnvironments()
+        .then((latest) => {
+          if (latest.some((env) => env.id === environmentId)) setConfirmedEnvId(environmentId)
+        })
+        // A failed read keeps the picker as it was.
+        .catch(() => undefined)
+    }
+    const watched = watchedRef.current
+    if (run === null) {
+      watchedRef.current = null
+      if (watched !== null && !watched.kept && !browsingAway && watched.run.startedBy === 'assistant') keep(watched.run)
+      return
+    }
+    if (isWatching) {
+      if (watched?.run.sessionId !== run.sessionId) watchedRef.current = { run, kept: false }
+      return
+    }
+    if (isHolder && watched !== null && !watched.kept) {
+      watched.kept = true
+      keep(run)
+    }
+  }, [run, isHolder, isWatching, browsingAway, readEnvironments])
   useEffect(() => {
     if (confirmedEnvId === null) return
     setConfirmedEnvId(null)
     select(confirmedEnvId)
     recordRecent(confirmedEnvId)
   }, [confirmedEnvId, select, recordRecent])
+}
+
+/** The Test or library Function an address opens; an empty one for a new Test, null for the plain address. */
+function addressedEntity(params: URLSearchParams): string | null {
+  if (params.get('newTest') === 'true') return ''
+  return params.get('viewFunction') ?? params.get('editTest')
+}
+
+/** Reads whether an Environment is still there right before a run, and names the one that is gone. */
+function useGoneEnvironment({
+  environments,
+  selected,
+  select,
+  readLatest,
+}: {
+  environments: { id: string; name: string }[]
+  selected: string | null
+  select: (envId: string | null) => void
+  readLatest: () => Promise<{ id: string }[]>
+}) {
+  const [goneName, setGoneName] = useState<string | null>(null)
+  // Each new number opens the Environment window.
+  const [request, setRequest] = useState(0)
+  // The Environment of the run that was asked for, named while the list still has it.
+  const askedRef = useRef<{ id: string; name: string } | undefined>(undefined)
+
+  const noteRun = (environmentId: string | null | undefined) => {
+    askedRef.current = environments.find((env) => env.id === (environmentId ?? selected))
+  }
+
+  const report = useCallback(() => setGoneName(askedRef.current!.name), [])
+
+  const canStart = useCallback(async (): Promise<boolean> => {
+    // A failed read holds nothing back: the start itself answers then.
+    const latest = await readLatest().catch(() => null)
+    if (latest === null || latest.some((env) => env.id === askedRef.current?.id)) return true
+    report()
+    return false
+  }, [readLatest, report])
+
+  const close = () => {
+    setGoneName(null)
+    select(null)
+  }
+
+  return {
+    noteRun,
+    report,
+    canStart,
+    request,
+    dialog: {
+      gone: goneName === null ? null : { line: deletedLine('Environment', goneName), groups: [] },
+      onCancel: close,
+      onSelectNew: () => {
+        close()
+        setRequest((number) => number + 1)
+      },
+    },
+  }
 }
 
 // Monotonic epoch keyed on drill changes; used to remount WorkflowCanvas so React Flow's d3-drag rebinds.
@@ -269,6 +341,7 @@ function initialSaveValues(isNewTest: boolean, openName: string | null): { name:
 export function WorkbenchContainer(): ReactNode {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const followRun = useFollowRun()
   const { error: toastError } = useToast()
   const {
     environments,
@@ -318,7 +391,21 @@ export function WorkbenchContainer(): ReactNode {
   const drillEpoch = useDrillEpoch()
 
   // Workbench ephemeral execution
-  const workbenchRun = useWorkbenchRun({ onRunStarted: recordRecent })
+  const goneEnvironment = useGoneEnvironment({
+    environments,
+    selected: selectedEnvironment,
+    select: setSelectedEnvironment,
+    readLatest: readLatestEnvironments,
+  })
+  // What the address named when the page opened goes before the run the session holds.
+  const [addressedId] = useState(() => addressedEntity(searchParams))
+  const workbenchRun = useWorkbenchRun({
+    onRunStarted: recordRecent,
+    onEnvironmentGone: goneEnvironment.report,
+    followRun,
+    addressedId,
+    isWatching: isMirroring,
+  })
   const {
     status: workbenchStatus,
     sessionId,
@@ -328,6 +415,7 @@ export function WorkbenchContainer(): ReactNode {
     isRunning: workbenchIsRunning,
     executionId,
     parentExecutionId,
+    isTrackedRun,
     startRun,
     startDebugRun,
     runStandaloneFunction,
@@ -347,27 +435,38 @@ export function WorkbenchContainer(): ReactNode {
     detachFromAnnouncedRun,
   } = workbenchRun
 
-  // ---- RUN MIRROR (watcher live-attaches to the holder's announced run) ----
+  // ---- RUN MIRROR (the announced run, followed to its end whoever holds the session) ----
   const { mirroredRun } = useRunMirror({
     run: ownership.mirroredRun,
     isMirroring,
     browsingAway,
+    isHolderGone: ownership.holderKind === null,
     localSessionId: sessionId,
-    attach: () => {
+    followRun,
+    attach: (run) => {
       // An assistant's run plays where the viewer sees it: the canvas's own Fit View (RUNM-11).
-      if (ownership.holderKind === 'mcp') useWorkflowStore.getState().requestFitView()
-      attachToAnnouncedRun().catch(alreadyReported)
+      if (run.startedBy === 'assistant') useWorkflowStore.getState().requestFitView()
+      attachToAnnouncedRun(run).catch(alreadyReported)
     },
     detach: detachFromAnnouncedRun,
   })
-  useKeepAssistantRunEnvironment({
-    mirroredRun,
-    holderKind: ownership.holderKind,
+  useKeepRunEnvironment({
+    run: ownership.mirroredRun,
+    isHolder,
+    isWatching: watching,
     browsingAway,
     readEnvironments: readLatestEnvironments,
     select: setSelectedEnvironment,
     recordRecent,
   })
+
+  // A tab that took the session over keeps the result, after a reload too.
+  const wasMirroringRef = useRef(isMirroring)
+  useEffect(() => {
+    const tookOver = wasMirroringRef.current && isHolder
+    wasMirroringRef.current = isMirroring
+    if (tookOver && followRun !== null) void navigate({ search: globalThis.location.search }, { replace: true, state: null })
+  }, [isHolder, isMirroring, followRun, navigate])
 
   // The canvas follows execution during a debug pause: drill into the paused Function, keep the view in it.
   useDebugDrillSync({
@@ -394,7 +493,7 @@ export function WorkbenchContainer(): ReactNode {
 
   // ---- SESSION ARTIFACTS (chip + sheet + warn-on-wipe guards) ----
   const [artifactsSheetOpen, setArtifactsSheetOpen] = useState(false)
-  const isTracked = !!(executionId || parentExecutionId)
+  const isTracked = !!(executionId || parentExecutionId || isTrackedRun)
   const runGoes = workbenchStatus === 'running' || workbenchStatus === 'paused'
   const changeableSessionId = changeableSession(sessionId, runGoes, isTracked)
   const keepsFiles = useCanvasOptionsStore((state) => state.keepsFiles)
@@ -471,16 +570,21 @@ export function WorkbenchContainer(): ReactNode {
   const { prepareReset } = varMgmt
   const handleReset = useCallback(
     (choices: ResetChoices) => {
-      prepareReset(choices)
+      // The values are the holder's.
+      if (!isMirroring) prepareReset(choices)
       resetWorkbenchRun(choices)
     },
-    [prepareReset, resetWorkbenchRun],
+    [isMirroring, prepareReset, resetWorkbenchRun],
   )
   const runWindows = useRunWindows({
     canReset: hasEndedRun(workbenchStatus, workbenchIsRunning),
     fileCount: sessionArtifactWarnCount,
     onReset: handleReset,
+    canStart: goneEnvironment.canStart,
   })
+  const hasLines = useLogStore((state) => state.entries.length > 0)
+  const hasBlockStates = useShownBlocks((blocks) => blocks !== null && Object.keys(blocks).length > 0)
+  const hasRunRemains = hasLines || hasBlockStates
   const handleCanvasReset = useCallback(() => {
     resetWorkbenchRun()
   }, [resetWorkbenchRun])
@@ -495,18 +599,6 @@ export function WorkbenchContainer(): ReactNode {
   // clearDraft is wired via ref to break circular dep with lifecycle hook
   const clearDraftRef = useRef<() => void>(() => {})
   const validationHook = useValidation(() => { clearDraftRef.current() })
-
-  // An address this page was opened at goes before the page of a finished run that still holds the session.
-  const [openedByAddress] = useState(() => searchParams.has('editTest') || searchParams.has('viewFunction'))
-  const [passedOverRun, setPassedOverRun] = useState(false)
-  const isRecoverySettled = isSessionRecoveryComplete && !passedOverRun
-  const recoveredRef = useRef(false)
-  useEffect(() => {
-    recoveredRef.current = isSessionRecoveryComplete
-    if (!passedOverRun || !isSessionRecoveryComplete) return
-    resetWorkbenchRun()
-    setPassedOverRun(false)
-  }, [passedOverRun, isSessionRecoveryComplete, resetWorkbenchRun])
 
   // ---- LIFECYCLE HOOK ----
   // Shared dialog state setters are wired via refs to break circular dep with save hook
@@ -523,10 +615,12 @@ export function WorkbenchContainer(): ReactNode {
     setShowValidationErrorDialog: validationHook.setShowValidationErrorDialog,
     isMirroring,
     browsingAway,
+    isRoleKnown: isHolder || isMirroring,
     workbenchStatus,
-    isSessionRecoveryComplete: isRecoverySettled,
+    isSessionRecoveryComplete,
     recoveredTestId,
     followsRun: parentExecutionId !== null,
+    isTrackedRun: isTracked,
     setShowSwitchTestDialog: (show: boolean) => { setShowSwitchTestDialogRef.current(show) },
     setIsNewTestMode: (mode: boolean) => { setIsNewTestModeRef.current(mode) },
   })
@@ -557,14 +651,29 @@ export function WorkbenchContainer(): ReactNode {
     setShowValidationErrorDialog: validationHook.setShowValidationErrorDialog,
     isMirroring,
   })
+  // Each start notes its Environment first, which the page names when it turns out to be deleted.
+  const { noteRun } = goneEnvironment
+  const handleRun: typeof runHook.handleRun = (scope, environmentId) => {
+    noteRun(environmentId)
+    return runHook.handleRun(scope, environmentId)
+  }
+  const handleDebug: typeof runHook.handleDebug = (scope, environmentId) => {
+    noteRun(environmentId)
+    return runHook.handleDebug(scope, environmentId)
+  }
+  const handleAdHocRun: typeof runHook.handleAdHocRun = (action, nodeId, options) => {
+    noteRun(options?.environmentId)
+    return runHook.handleAdHocRun(action, nodeId, options)
+  }
   const adHocEnvironment = useMemo(
     () => ({
       selected: selectedEnvironment,
       select: setSelectedEnvironment,
+      readLatest: readLatestEnvironments,
       recent: recentEnvironments,
       openTestName: editingTestName,
     }),
-    [selectedEnvironment, setSelectedEnvironment, recentEnvironments, editingTestName],
+    [selectedEnvironment, setSelectedEnvironment, readLatestEnvironments, recentEnvironments, editingTestName],
   )
 
   // ---- SAVE HOOK ----
@@ -614,7 +723,7 @@ export function WorkbenchContainer(): ReactNode {
   // the switch-confirm dialog instead of discarding it. No-op for normal Tests.
   useFunctionView({
     executionActive,
-    isSessionRecoveryComplete: isRecoverySettled,
+    isSessionRecoveryComplete,
     setShowSwitchDialog: closeHook.setShowSwitchTestDialog,
     setPendingEditTestId: lifecycle.setPendingEditTestId,
     onCanvasLeft: handleCanvasLeft,
@@ -637,7 +746,7 @@ export function WorkbenchContainer(): ReactNode {
   useFunctionContracts()
 
   // ---- KEYBOARD SHORTCUTS ----
-  const { handleUndo, handleRedo } = useKeyboardShortcuts()
+  const { handleUndo, handleRedo } = useKeyboardShortcuts(runGoes || isMirroring)
 
   // Cmd/Ctrl+S saves the open Test (disabled on read-only historical canvases).
   useSaveShortcut({
@@ -660,10 +769,15 @@ export function WorkbenchContainer(): ReactNode {
 
   // Rejoin from the banner: converge back on the holder's surface, whose address is the plain one.
   const browsesAnAddress = searchParams.has('editTest') || searchParams.has('viewFunction')
+  const announcedTestId = ownership.mirroredRun?.testId ?? null
+  const { loadTest } = lifecycle
   const handleWatchSession = useCallback(() => {
     if (browsesAnAddress) void navigate('/workbench')
     rejoinMirror()
-  }, [browsesAnAddress, navigate, rejoinMirror])
+    // With no frame of the holder kept, the run's Test comes from the server.
+    if (announcedTestId === null || useWorkflowStore.getState().nodes.length > 0) return
+    loadTest(announcedTestId, { silentNotFound: true }).catch(alreadyReported)
+  }, [browsesAnAddress, navigate, rejoinMirror, announcedTestId, loadTest])
 
   const connectionHref =
     ownership.holderKind === 'mcp'
@@ -676,17 +790,9 @@ export function WorkbenchContainer(): ReactNode {
   // announcement (live region) is unchanged.
   useUndoRedoToasts()
 
-  // When a tracked execution terminates, close the test on the canvas
-  // (reset workflow store → empty Draft Workflow, clear the backend
-  // session so session-recovery doesn't re-hydrate the stale state) and
-  // redirect to the execution detail view. By design the
-  // workbench must NOT stay on a finished tracked execution's canvas.
+  // A tab that came to follow a run started outside the Workbench goes to its results at the end (REQ-3.2.1.1).
   useEffect(() => {
     registerTrackedTerminalHandler((execId: string) => {
-      if (openedByAddress && !recoveredRef.current) {
-        setPassedOverRun(true)
-        return
-      }
       useWorkflowStore.getState().reset()
       closeCanvas(toastError).catch(alreadyReported)
       void navigate(`/executions/${execId}`)
@@ -694,7 +800,7 @@ export function WorkbenchContainer(): ReactNode {
     return () => {
       registerTrackedTerminalHandler(null)
     }
-  }, [registerTrackedTerminalHandler, navigate, toastError, openedByAddress])
+  }, [registerTrackedTerminalHandler, navigate, toastError])
 
   // ---- RENDER-TIME COMPUTED VALUES ----
 
@@ -765,8 +871,10 @@ export function WorkbenchContainer(): ReactNode {
             onUndo={handleUndo}
             onRedo={handleRedo}
             onEnvironmentChange={setSelectedEnvironment}
-            onRun={conflictGuard.guard(runHook.handleRun)}
-            onDebug={conflictGuard.guard(runHook.handleDebug)}
+            onEnvironmentWindowOpened={readLatestEnvironments}
+            environmentRequest={goneEnvironment.request}
+            onRun={conflictGuard.guard(handleRun)}
+            onDebug={conflictGuard.guard(handleDebug)}
             onContinue={conflictGuard.guard(continueExecution)}
             onSkipBlock={conflictGuard.guard(skipBlockAtPause)}
             onStepOver={conflictGuard.guard(stepOver)}
@@ -786,6 +894,7 @@ export function WorkbenchContainer(): ReactNode {
         breadcrumbBar={
           <LiveBreadcrumbBar
             status={canvasStatus}
+            hasRunRemains={hasRunRemains}
             artifactsCount={sessionArtifacts.count}
             testDataUploading={testDataActivity.uploads > 0}
             testDataInterrupted={testDataActivity.interruptions > 0}
@@ -813,7 +922,7 @@ export function WorkbenchContainer(): ReactNode {
         palette={isMissingView ? null : <LivePalette />}
         canvas={
           <AdHocActionsProvider
-            dispatch={conflictGuard.guard(runHook.handleAdHocRun)}
+            dispatch={conflictGuard.guard(handleAdHocRun)}
             repeatBlockDraft={conflictGuard.guard(repeatBlockDraft)}
             offered={runHook.adHocOffered}
             environment={adHocEnvironment}
@@ -821,6 +930,7 @@ export function WorkbenchContainer(): ReactNode {
             <WorkflowCanvas
               key={`drill:${drillEpoch}`}
               executionStatus={canvasStatus}
+              hasRunRemains={hasRunRemains}
               onReset={runWindows.requestReset}
               sessionId={changeableSessionId ?? undefined}
               readOnly={isReadOnlyScope || isMirroring}
@@ -883,7 +993,7 @@ export function WorkbenchContainer(): ReactNode {
         executionActive={executionActive}
         sessionArtifactCount={sessionArtifactWarnCount}
         uploadCount={testDataActivity.uploads}
-        resetDialog={{ ...runWindows.resetDialog, entityKind: switchEntity.entityKind }}
+        resetDialog={{ ...runWindows.resetDialog, isWatching: isMirroring, entityKind: switchEntity.entityKind }}
         filesDialog={runWindows.filesDialog}
         showEditModeNag={closeHook.showEditModeNag}
         onCloseEditModeNag={closeHook.handleCloseEditModeNag}
@@ -919,6 +1029,7 @@ export function WorkbenchContainer(): ReactNode {
         onKeepSavedVersion={lifecycle.keepSavedVersion}
         onRestoreDraftEdits={lifecycle.restoreDraftEdits}
       />
+      <GonePicksDialog {...goneEnvironment.dialog} />
       <SessionArtifactsSheet
         open={artifactsSheetOpen}
         onClose={() => setArtifactsSheetOpen(false)}

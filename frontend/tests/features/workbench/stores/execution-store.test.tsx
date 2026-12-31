@@ -1876,4 +1876,18 @@ describe('useBlockExecutionStatus', () => {
       expect(() => useExecutionStore.getState().stopRunningBlocks('missing')).not.toThrow()
     })
   })
+
+  describe('dropRunningBlocks', () => {
+    it('changes nothing for an execution the store does not hold', async () => {
+      const { useExecutionStore } = await import('../../../../src/features/workbench/stores/execution-store')
+      const id = useExecutionStore.getState().startExecution('test-1')
+      useExecutionStore.getState().updateBlockExecution(id, 'live', { status: 'running' })
+      const before = useExecutionStore.getState().executions
+
+      useExecutionStore.getState().dropRunningBlocks('missing')
+
+      expect(useExecutionStore.getState().executions).toBe(before)
+      expect(useExecutionStore.getState().getBlockExecution(id, 'live')?.status).toBe('running')
+    })
+  })
 })

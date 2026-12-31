@@ -1,6 +1,6 @@
 # V-DELETED-PICKS-FUNCTIONAL: Run with picks that are gone
 
-Run pressed with an Environment, Tests or Suites that no longer exist opens one window that names all of them (REQ-5.2.1.28, LISTRUN-15).
+Run pressed with an Environment, Tests or Suites that no longer exist opens one window that names all of them (REQ-5.2.1.28, LISTRUN-18, LISTRUN-19, LISTRUN-20).
 
 ## Prerequisites
 

@@ -5,6 +5,7 @@
  * the draft slot when free, mirrors read-only when held, heartbeats while
  * holder, and drives the take-over protocol from both sides. Draft snapshots
  * and ownership events travel over the `workbench:draft` WebSocket topic.
+ * A change of holder leaves the announced run unchanged.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -17,10 +18,12 @@ import {
   type Ownership,
   type OwnershipHolder,
 } from '@/features/workbench/api/ownership'
+import type { TakeOverOutcome } from '@/features/workbench/common/canvas/chrome/take-over-result-dialog'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { usePageBlock } from '@/hooks/use-page-block'
 import { startBlockingRead } from '@/hooks/use-blocking-reads'
+import { useKeptOverRebuild, type RebuildSlot } from '@/features/workbench/hooks/use-kept-over-rebuild'
 import { useWebSocketStore } from '@/features/workbench/stores/websocket-store'
 import { useWorkbenchSessionStore } from '@/features/workbench/stores/workbench-session-store'
 import {
@@ -48,6 +51,9 @@ export const DRAFT_TOPIC = 'workbench:draft'
 
 const SESSION_LABEL = 'workbench session'
 
+/** The person a tab watched when an outage took its page content. */
+const watchedPersonSlot: RebuildSlot<string> = { kept: null }
+
 // Identity is per browser tab: stable across route remounts within the tab.
 const TAB_ID = getSessionId()
 const TAB_LABEL = getSessionLabel()
@@ -61,6 +67,8 @@ function mapMirroredRun(run: MirroredRunWire | null | undefined): MirroredRun | 
     environmentId: run.environment_id,
     environmentName: run.environment_name,
     status: run.status,
+    executionId: run.execution_id,
+    startedBy: run.started_by,
   }
 }
 
@@ -94,15 +102,24 @@ type DraftTopicEvent =
       event: 'holder_changed'
       holder: OwnershipHolder | null
       reason?: 'handoff' | 'auto_yield'
+      /** The assistant wrote to storage while it held the session. */
+      wrote?: boolean
     }
   | { event: 'takeover_requested'; requester_label: string }
   | {
       event: 'takeover_resolved'
       outcome: 'granted' | 'denied'
       new_holder: OwnershipHolder | null
+      /** Granted because the holder's tab was gone. */
+      holder_left?: boolean
     }
   | { event: 'run_state_changed'; run: MirroredRunWire | null }
   | { event: 'watchers_changed'; count: number }
+
+/** A frame of a draft or a library Function names no Test, so it is never taken for another one. */
+function isOfAnotherTest(frame: DraftSnapshot, run: MirroredRun | null): boolean {
+  return run !== null && frame.test_id !== null && frame.test_id !== run.testId
+}
 
 export interface SessionOwnership {
   isHolder: boolean
@@ -127,7 +144,7 @@ export interface SessionOwnership {
   pendingTakeover: { requesterLabel: string } | null
   isRequestingTakeover: boolean
   /** Outcome to surface as a modal: a resolved request, or being forced out. */
-  takeoverResult: 'granted' | 'inherited' | 'denied' | 'forced' | null
+  takeoverResult: TakeOverOutcome | null
   dismissTakeoverResult: () => void
   takeOver: () => void
   forceTakeOver: () => void
@@ -155,9 +172,7 @@ export function useSessionOwnership(): SessionOwnership {
   const [watchers, setWatchers] = useState(0)
   const [pendingTakeover, setPendingTakeover] = useState<{ requesterLabel: string } | null>(null)
   const [isRequestingTakeover, setIsRequestingTakeover] = useState(false)
-  const [takeoverResult, setTakeoverResult] = useState<
-    'granted' | 'inherited' | 'denied' | 'forced' | null
-  >(null)
+  const [takeoverResult, setTakeoverResult] = useState<TakeOverOutcome | null>(null)
 
   const isHolderRef = useRef(false)
   isHolderRef.current = isHolder
@@ -185,8 +200,12 @@ export function useSessionOwnership(): SessionOwnership {
   const lastSnapshotRef = useRef<DraftSnapshotEvent | null>(null)
   const preBrowseIdentityRef = useRef<{ testId: string | null; testName: string | null } | null>(null)
   const mirroredRunRef = useRef<MirroredRun | null>(null)
-  // The assistant's run whose mirror ended when a person took the session over; it stays ended until that run does.
-  const leftRunSessionIdRef = useRef<string | null>(null)
+  // The person whose session this tab watches; it stays a watcher when that session is found free (SESS-11).
+  const watchedPersonRef = useRef<string | null>(null)
+  // Found gone after a lost connection: the tab watches on when that person holds again.
+  const returningPersonRef = useRef<string | null>(null)
+  // Counts the events about the holder, so a read that one of them overtook is dropped.
+  const holderEventsRef = useRef(0)
   const subscriptionRef = useRef<Subscription | null>(null)
   const subscribeRef = useRef(subscribe)
   subscribeRef.current = subscribe
@@ -227,32 +246,25 @@ export function useSessionOwnership(): SessionOwnership {
   }, [])
 
   const applyHolderKind = useCallback((kind: HolderKind | null) => {
-    // The mirror carries the holder's run: a person taking the session from an assistant ends it in every tab.
-    const run = mirroredRunRef.current
-    if (holderKindRef.current === 'mcp' && kind === 'person' && run !== null) {
-      leftRunSessionIdRef.current = run.sessionId
-      mirroredRunRef.current = null
-      setMirroredRun(null)
-    }
     holderKindRef.current = kind
     setHolderKind(kind)
   }, [])
 
-  const setAnnouncedRun = useCallback((announced: MirroredRun | null) => {
-    if (announced?.sessionId !== leftRunSessionIdRef.current) leftRunSessionIdRef.current = null
-    const run = leftRunSessionIdRef.current === null ? announced : null
+  /** Drops a frame another holder sent: shown later it would bring an old version back (REQ-5.2.7.15). */
+  const dropFrameOfOthers = useCallback((holderId: string) => {
+    if (lastSnapshotRef.current?.from_holder_id !== holderId) lastSnapshotRef.current = null
+  }, [])
+
+  const setAnnouncedRun = useCallback((run: MirroredRun | null) => {
     mirroredRunRef.current = run
     // Only a run watched while yielded keeps its paint; this tab's own run says nothing about a later borrow.
     if (run !== null && !isHolderRef.current) sawRunRef.current = true
     setMirroredRun(run)
   }, [])
 
-  // Regaining the slot: only a streamed UNSAVED surface reads as inherited
-  // unsaved work; a completed build or change streams its saved state, stays
-  // clean and becomes what this tab has saved. A write-only borrow instead
-  // flags the open test for a storage refresh.
+  // A tab that may have missed a change reads its open Test again, so its next Save never writes an old version.
   const settleInherit = useCallback(
-    (wasMirroring: boolean, wasBrowsing: boolean, handedBack = false) => {
+    (wasMirroring: boolean, wasBrowsing: boolean, wrote = false) => {
       const sawSnapshots = sawSnapshotsRef.current
       const sawRun = sawRunRef.current
       const streamDirty = streamDirtyRef.current
@@ -271,9 +283,9 @@ export function useSessionOwnership(): SessionOwnership {
         // Undo and the unsaved checks compare with the saved test, never with the one before the stream.
         useWorkflowStore.getState().markSaved()
       }
-      // A browsing tab never showed the holder's work: to it, a hand back follows a write to storage.
-      const wroteUnseen = inherited ? !sawSnapshots && !sawRun : wasBrowsing && handedBack
-      if (wroteUnseen) {
+      // A browsing tab never showed the holder's work; one that never watched only claims, and its address loads the Test.
+      const showedNothingLive = wasMirroring && (!inherited || (!sawSnapshots && !sawRun))
+      if ((wrote || showedNothingLive) && !useWorkflowStore.getState().isDirty) {
         setInheritRefreshTick((tick) => tick + 1)
       }
     },
@@ -281,10 +293,12 @@ export function useSessionOwnership(): SessionOwnership {
   )
 
   const becomeHolder = useCallback(
-    ({ handedBack = false }: { handedBack?: boolean } = {}) => {
+    ({ wrote = false }: { wrote?: boolean } = {}) => {
       const wasHolder = isHolderRef.current
       const wasMirroring = isMirroringRef.current
       const wasBrowsing = browsingAwayRef.current
+      watchedPersonRef.current = null
+      returningPersonRef.current = null
       applyBrowsingAway(false)
       applyIsHolder(true)
       applyIsMirroring(false)
@@ -294,14 +308,16 @@ export function useSessionOwnership(): SessionOwnership {
       setBrowserSessionId(TAB_ID)
       // A claim's answer after its own event keeps the notice that event raised.
       if (!wasHolder) setTakeoverResult(null)
-      settleInherit(wasMirroring, wasBrowsing, handedBack)
+      dropFrameOfOthers(TAB_ID)
+      settleInherit(wasMirroring, wasBrowsing, wrote)
     },
-    [applyBrowsingAway, applyIsHolder, applyIsMirroring, applyHolderKind, settleInherit],
+    [applyBrowsingAway, applyIsHolder, applyIsMirroring, applyHolderKind, dropFrameOfOthers, settleInherit],
   )
 
   const applyHolder = useCallback(
     (holder: OwnershipHolder | null) => {
       if (holder === null) {
+        watchedPersonRef.current = null
         applyIsHolder(false)
         applyIsMirroring(false)
         setHolderLabel(null)
@@ -311,6 +327,10 @@ export function useSessionOwnership(): SessionOwnership {
         return
       }
       const mine = holder.id === TAB_ID
+      dropFrameOfOthers(holder.id)
+      watchedPersonRef.current = !mine && holder.kind === 'person' ? holder.id : null
+      if (holder.id === returningPersonRef.current && showsLostHolderSurfaceRef.current) applyBrowsingAway(false)
+      returningPersonRef.current = null
       const wasMirroring = isMirroringRef.current
       const wasBrowsing = browsingAwayRef.current
       // Another holder continues the lost holder's work: this tab's copy of it is no longer the live draft.
@@ -326,24 +346,35 @@ export function useSessionOwnership(): SessionOwnership {
         settleInherit(wasMirroring, wasBrowsing)
       }
     },
-    [applyBrowsingAway, applyIsHolder, applyIsMirroring, applyHolderKind, settleInherit],
+    [applyBrowsingAway, applyIsHolder, applyIsMirroring, applyHolderKind, dropFrameOfOthers, settleInherit],
   )
 
+  /** Reads who holds the session, again when an event about it overtook the answer. */
+  const readOwnership = useCallback(async (): Promise<Ownership> => {
+    let events: number
+    let ownership: Ownership
+    do {
+      events = holderEventsRef.current
+      ownership = await ownershipApi.getOwnership(TAB_ID)
+    } while (events !== holderEventsRef.current)
+    return ownership
+  }, [])
+
   // Reclaims a slot freed by a hand back that names nobody.
-  const claimOrMirror = useCallback(async () => {
+  const claimOrMirror = useCallback(async (wrote: boolean) => {
     try {
       const claimed = await ownershipApi.claim(TAB_ID, TAB_LABEL)
-      becomeHolder({ handedBack: true })
+      becomeHolder({ wrote })
       setWatchers(claimed.watchers)
     } catch (error_) {
       if (!isHeldByAnother(error_)) throw error_
-      const current = await ownershipApi.getOwnership(TAB_ID)
+      const current = await readOwnership()
       applyHolder(current.holder)
       setWatchers(current.watchers)
       setAnnouncedRun(mapMirroredRun(current.run))
     }
     clearPageBlock(SESSION_LABEL)
-  }, [becomeHolder, applyHolder, setAnnouncedRun, clearPageBlock])
+  }, [becomeHolder, applyHolder, readOwnership, setAnnouncedRun, clearPageBlock])
 
   const sendFrame = useCallback((frame: Record<string, unknown>) => {
     subscriptionRef.current?.send?.(frame)
@@ -371,7 +402,7 @@ export function useSessionOwnership(): SessionOwnership {
   // The slot went free: keep the canvas read-only but follow nothing, and stay
   // that way until the viewer asks to watch again.
   const detachFromHolder = useCallback(() => {
-    const wasWatching = !browsingAwayRef.current
+    const wasWatching = !browsingAwayRef.current || showsLostHolderSurfaceRef.current
     setHolderLabel(null)
     applyHolderKind(null)
     setMcpSessionId(null)
@@ -382,7 +413,8 @@ export function useSessionOwnership(): SessionOwnership {
   }, [applyHolderKind, browseAway])
 
   const handleHolderChanged = useCallback(
-    (holder: OwnershipHolder | null, reason?: 'handoff' | 'auto_yield') => {
+    ({ holder, reason, wrote = false }: Extract<DraftTopicEvent, { event: 'holder_changed' }>) => {
+      holderEventsRef.current += 1
       // Whoever holds next starts from the Blocks on their new places.
       useWorkflowStore.getState().finishMirrorGlide()
       // The kind of watched work belongs to the holding that streamed it.
@@ -390,14 +422,14 @@ export function useSessionOwnership(): SessionOwnership {
       if (reason === 'handoff' && holder?.id === TAB_ID) {
         // The assistant handed the session back to this tab, the one that gave
         // way: it holds again exactly as if it had won the freed slot.
-        becomeHolder({ handedBack: true })
+        becomeHolder({ wrote })
         return
       }
       if (holder === null && isMirroringRef.current) {
         // A hand-back that names nobody frees the slot for a watcher to claim; an
         // unexpected loss promotes nobody, so this tab detaches instead of racing to claim.
         if (reason === 'handoff') {
-          startBlockingRead({ label: SESSION_LABEL, run: claimOrMirror }, blockPage)
+          startBlockingRead({ label: SESSION_LABEL, run: () => claimOrMirror(wrote) }, blockPage)
         } else {
           detachFromHolder()
         }
@@ -424,6 +456,7 @@ export function useSessionOwnership(): SessionOwnership {
 
   const handleTakeoverResolved = useCallback(
     (payload: Extract<DraftTopicEvent, { event: 'takeover_resolved' }>) => {
+      holderEventsRef.current += 1
       useWorkflowStore.getState().finishMirrorGlide()
       setPendingTakeover(null)
       // A cancel in flight suppresses only its own denied echo; a granted outcome won the race.
@@ -433,7 +466,8 @@ export function useSessionOwnership(): SessionOwnership {
       ) {
         // An assistant grants a request only by letting go of the slot: it is not watching.
         const leftByAssistant = payload.outcome === 'granted' && holderKindRef.current === 'mcp'
-        setTakeoverResult(leftByAssistant ? 'inherited' : payload.outcome)
+        const outcome = payload.holder_left ? 'holder-left' : payload.outcome
+        setTakeoverResult(leftByAssistant ? 'inherited' : outcome)
       }
       isCancelingRequestRef.current = false
       setIsRequestingTakeover(false)
@@ -495,12 +529,13 @@ export function useSessionOwnership(): SessionOwnership {
           sawSnapshotsRef.current = true
           streamDirtyRef.current = payload.dirty !== false
           // A browsing watcher buffers only: the holder never moves this view.
-          if (!browsingAwayRef.current) {
+          // Nor does a frame of another Test take the place of the run this tab follows.
+          if (!browsingAwayRef.current && !isOfAnotherTest(payload, mirroredRunRef.current)) {
             applyDraftSnapshot(payload, true)
           }
         }
       } else if (payload.event === 'holder_changed') {
-        handleHolderChanged(payload.holder, payload.reason)
+        handleHolderChanged(payload)
       } else if (payload.event === 'takeover_requested') {
         if (isHolderRef.current) {
           setPendingTakeover({ requesterLabel: payload.requester_label })
@@ -534,7 +569,7 @@ export function useSessionOwnership(): SessionOwnership {
       identity = preBrowseIdentityRef.current
     }
     preBrowseIdentityRef.current = null
-    if (snapshot) {
+    if (snapshot && !isOfAnotherTest(snapshot, run)) {
       applyDraftSnapshot(snapshot, false)
     }
     // After the apply, so a run's identity wins over the buffered frame's.
@@ -543,6 +578,14 @@ export function useSessionOwnership(): SessionOwnership {
     }
     store.requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
   }, [applyDraftSnapshot, applyBrowsingAway])
+
+  useKeptOverRebuild(
+    watchedPersonSlot,
+    () => watchedPersonRef.current,
+    (personId) => {
+      watchedPersonRef.current = personId
+    },
+  )
 
   // Subscribe to the draft topic, identify this tab, then claim or mirror.
   // Re-runs on the disconnected -> connected transition so the subscription
@@ -567,16 +610,22 @@ export function useSessionOwnership(): SessionOwnership {
       setAnnouncedRun(mapMirroredRun(ownership.run))
     }
 
-    const readOwnership = async (): Promise<void> => {
-      const ownership = await ownershipApi.getOwnership(TAB_ID)
-      if (ownership.holder === null) {
+    const settleRole = async (): Promise<void> => {
+      const ownership = await readOwnership()
+      if (ownership.holder === null && watchedPersonRef.current !== null) {
+        returningPersonRef.current = watchedPersonRef.current
+        applyIsMirroring(true)
+        detachFromHolder()
+        setWatchers(ownership.watchers)
+        setAnnouncedRun(mapMirroredRun(ownership.run))
+      } else if (ownership.holder === null) {
         try {
           const claimed = await ownershipApi.claim(TAB_ID, TAB_LABEL)
           becomeHolder()
           setWatchers(claimed.watchers)
         } catch (error_) {
           if (!isHeldByAnother(error_)) throw error_
-          applyOwnership(await ownershipApi.getOwnership(TAB_ID))
+          applyOwnership(await readOwnership())
         }
       } else {
         applyOwnership(ownership)
@@ -585,7 +634,7 @@ export function useSessionOwnership(): SessionOwnership {
     }
 
     startBlockingRead(
-      { label: SESSION_LABEL, canceled: () => canceled, run: readOwnership },
+      { label: SESSION_LABEL, canceled: () => canceled, run: settleRole },
       blockPage,
     )
 
@@ -599,7 +648,10 @@ export function useSessionOwnership(): SessionOwnership {
     handleDraftEvent,
     becomeHolder,
     applyHolder,
+    applyIsMirroring,
+    detachFromHolder,
     sendFrame,
+    readOwnership,
     setAnnouncedRun,
     blockPage,
     clearPageBlock,

@@ -72,6 +72,11 @@ export const DEFAULT_TEST_FILTERS: ExecutionFilters = {
   tags: [],
 }
 
+/** The Status filter has no choice for a paused Test, which goes with the running ones. */
+export function matchesStatusFilter(status: string, picked: ReadonlySet<string>): boolean {
+  return picked.size === 0 || picked.has(status === 'paused' ? 'running' : status)
+}
+
 const FILTER_KINDS: FilterKinds<ExecutionFilters> = { search: 'text', status: 'list', tags: 'list' }
 
 /** The filters and page of a run table, kept in the address (REQ-5.2.1.50). */

@@ -2,7 +2,7 @@
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { openTest } from '../../../helpers/fn-seed'
-import { fieldCode, offeredNames, openBlockWindow } from '../../../helpers/fn-block'
+import { fieldCode, openBlockWindow } from '../../../helpers/fn-block'
 import { enableMcpUntilRestart, recipeData, resetMcpSettings } from '../../../helpers/mcp'
 import { profileToken, removeSeeded, seedProfile } from '../../../helpers/profiles'
 import { MCP_PORT, createFromRecipe, freeSlot, storedTestDoc, tool, type Doc } from './recipe-tool-helpers'
@@ -44,13 +44,21 @@ function readback(testId: string): unknown {
   return (recipeData(String(answer.recipe)).flow as Doc[])[0].profiles
 }
 
-/** The names the Block's message offers as an expression. */
+/** The names the Block's message offers as an expression once the alias and a dot are typed. */
 async function suggestions(page: Page, testId: string, blockId: string): Promise<string[]> {
   await openTest(page, testId)
   const sheet = await openBlockWindow(page, blockId)
   const code = fieldCode(sheet, 'message')
   await expect(code).toBeVisible()
-  return offeredNames(page, code)
+  await code.click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('Delete')
+  await page.keyboard.insertText(`${ALIAS}.`)
+  await expect(code).toHaveText(`${ALIAS}.`)
+  await page.keyboard.press('Control+Space')
+  const list = page.locator('.cm-tooltip-autocomplete')
+  await expect(list).toBeVisible({ timeout: 5_000 })
+  return list.locator('.cm-completionLabel').allTextContents()
 }
 
 test('a created and an amended Test store the bound fields with name and type and suggest them; the readback stays the same', async ({

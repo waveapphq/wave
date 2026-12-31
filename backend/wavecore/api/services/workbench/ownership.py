@@ -38,7 +38,6 @@ _holder: dict[str, Any] | None = None
 _pending_takeover: dict[str, Any] | None = None
 _shared_draft: dict[str, Any] | None = None
 _watchers: int = 0
-_suspended: dict[str, Any] | None = None
 _run_state: dict[str, Any] | None = None
 # Holder ids repeat (an assistant falls back to a fixed one), generations never do.
 _holder_generation: int = 0
@@ -46,6 +45,10 @@ _run_announcer_generation: int | None = None
 _away_deadline: float | None = None
 # The person tab that gave way to an assistant claim, and that claim's holder generation.
 _yielded: dict[str, Any] | None = None
+# Tabs that announced their closing and did not come back since, while a socket of theirs is open.
+_leaving_tabs: set[str] = set()
+# Tabs a forced take-over pushed out with unsaved work -> whether a tab still continues that draft.
+_pushed_out: dict[str, bool] = {}
 # The secrets a shared draft shows masked, and its test; a person's draft is kept whole, sealed.
 _kept_secrets: dict[str, Any] | None = None
 # The slot freed since: the kept secrets wait for the next holder to show it continues the draft.
@@ -56,19 +59,20 @@ _frame_sent: asyncio.Event | None = None
 
 def clear() -> None:
     """Reset all ownership state."""
-    global _holder, _pending_takeover, _shared_draft, _watchers, _suspended
+    global _holder, _pending_takeover, _shared_draft, _watchers
     global _run_state, _holder_generation, _run_announcer_generation, _away_deadline, _yielded
     global _kept_secrets, _kept_unclaimed, _frame_sent
     _holder = None
     _pending_takeover = None
     _shared_draft = None
     _watchers = 0
-    _suspended = None
     _run_state = None
     _holder_generation = 0
     _run_announcer_generation = None
     _away_deadline = None
     _yielded = None
+    _leaving_tabs.clear()
+    _pushed_out.clear()
     _kept_secrets = None
     _kept_unclaimed = False
     _frame_sent = None
@@ -107,7 +111,7 @@ def _settle_away() -> None:
     if _away_deadline is None or _now() < _away_deadline:
         return
     _away_deadline = None
-    _hand_off_or_free()
+    _hand_off_or_free(holder_left=True)
 
 
 def get_holder() -> dict[str, Any] | None:
@@ -137,11 +141,6 @@ def get_shared_draft() -> dict[str, Any] | None:
     return _shared_draft
 
 
-def get_suspended() -> dict[str, Any] | None:
-    """The MCP holder displaced by a forced take-over, if any."""
-    return _suspended
-
-
 def _set_holder(holder_id: str, label: str, kind: str) -> None:
     global _holder, _away_deadline, _holder_generation
     _away_deadline = None
@@ -155,13 +154,25 @@ def _set_holder(holder_id: str, label: str, kind: str) -> None:
         "since": now,
         "last_heartbeat": now,
         "dirty": False,
+        "wrote": False,
     }
+    _pushed_out.pop(holder_id, None)
 
 
 def set_holder_dirty(holder_id: str, dirty: bool) -> None:
     """Record the holder's reported draft dirtiness; non-holder reports are ignored."""
+    if _holder is None or _holder["id"] != holder_id:
+        return
+    _holder["dirty"] = dirty
+    # The draft of a pushed-out tab is this holder's own now, and so is its dirtiness.
+    for tab_id in [tab_id for tab_id, continued in _pushed_out.items() if continued]:
+        del _pushed_out[tab_id]
+
+
+def note_write(holder_id: str) -> None:
+    """The holder wrote a Test, so the tab it hands the slot back to reads its own again."""
     if _holder is not None and _holder["id"] == holder_id:
-        _holder["dirty"] = dirty
+        _holder["wrote"] = True
 
 
 def set_run_state(run: dict[str, Any] | None) -> None:
@@ -207,19 +218,29 @@ def _free_slot(reason: str | None = None) -> None:
     _shared_draft = None
     _away_deadline = None
     _kept_unclaimed = _kept_secrets is not None
+    for tab_id in _pushed_out:
+        _pushed_out[tab_id] = False
     event: dict[str, Any] = {"event": "holder_changed", "holder": None}
     if reason is not None:
         event["reason"] = reason
     _emit(event)
 
 
-def _hand_off_or_free(reason: str | None = None) -> None:
+def _hand_off_or_free(reason: str | None = None, *, holder_left: bool = False) -> None:
     """The holder is done or gone: a waiting requester gets the slot, else nobody does."""
     pending = _pending_takeover
     if pending is not None:
-        _grant_to_pending(pending)
+        _grant_to_pending(pending, holder_left=holder_left)
     else:
         _free_slot(reason)
+
+
+def _person_runs_in_workbench() -> bool:
+    """A run a person started goes in the Workbench; a Function's own run is never announced."""
+    from wavecore.api.services.workbench import service as workbench_service
+
+    session = workbench_service.run_in_workbench()
+    return session is not None and session.get("started_by") == "person"
 
 
 def _can_auto_yield(kind: str) -> bool:
@@ -230,18 +251,32 @@ def _can_auto_yield(kind: str) -> bool:
         and _holder["kind"] == "person"
         and not _holder["dirty"]
         and _run_state is None
+        and not _person_runs_in_workbench()
     )
 
 
+def _unsaved_work_pushed_out() -> bool:
+    """A tab still open holds the unsaved work a forced take-over pushed out (REQ-5.2.7.16)."""
+    for tab_id in [tab_id for tab_id in _pushed_out if not _tab_connected(tab_id)]:
+        del _pushed_out[tab_id]
+    return bool(_pushed_out)
+
+
 def claim(holder_id: str, holder_label: str, kind: str = "person") -> dict[str, Any]:
-    """Become the holder if the slot is free; idempotent for the same id."""
+    """Become the holder if the slot is free; idempotent for the same id.
+
+    ``started`` is False when the caller already held: it then has no holding of its own to end.
+    """
     global _away_deadline, _yielded
     _settle_away()
+    held_by_caller = _holder is not None and _holder["id"] == holder_id
+    if kind == "mcp" and not held_by_caller and _unsaved_work_pushed_out():
+        raise ConflictException(_ERR_ALREADY_HELD)
     if _holder is not None:
-        if _holder["id"] == holder_id:
+        if held_by_caller:
             _away_deadline = None
             _holder["last_heartbeat"] = _now()
-            return get_ownership()
+            return {**get_ownership(), "started": False}
         if not _can_auto_yield(kind):
             raise ConflictException(_ERR_ALREADY_HELD)
         gave_way = {"id": _holder["id"], "label": _holder["label"]}
@@ -249,11 +284,11 @@ def claim(holder_id: str, holder_label: str, kind: str = "person") -> dict[str, 
         _yielded = {**gave_way, "generation": _holder_generation}
         _emit({"event": "holder_changed", "holder": get_holder(), "reason": "auto_yield"})
         _refresh_watchers()
-        return get_ownership()
+        return {**get_ownership(), "started": True}
     _set_holder(holder_id, holder_label, kind)
     _emit({"event": "holder_changed", "holder": get_holder()})
     _refresh_watchers()
-    return get_ownership()
+    return {**get_ownership(), "started": True}
 
 
 def heartbeat(holder_id: str) -> None:
@@ -261,18 +296,21 @@ def heartbeat(holder_id: str) -> None:
     _require_holder(holder_id)["last_heartbeat"] = _now()
 
 
-def _grant_to_pending(requester: dict[str, Any]) -> None:
+def _grant_to_pending(requester: dict[str, Any], *, holder_left: bool = False) -> None:
+    """Give the slot to the waiting requester; ``holder_left``: the holder's tab was closed."""
     global _pending_takeover
     _set_holder(requester["requester_id"], requester["requester_label"], "person")
     _pending_takeover = None
     new_holder = get_holder()
-    _emit({"event": "takeover_resolved", "outcome": "granted", "new_holder": new_holder})
+    event = {"event": "takeover_resolved", "outcome": "granted", "new_holder": new_holder}
+    _emit({**event, "holder_left": True} if holder_left else event)
     _emit({"event": "holder_changed", "holder": new_holder})
     _refresh_watchers()
 
 
 def _tab_connected(holder_id: str) -> bool:
-    """True while a socket identified as this tab is open and its session was not ended."""
+    """True while a socket identified as this tab is open, its page did not announce its closing
+    and its session was not ended."""
     from wavecore.api.app import app
     from wavecore.api.websocket import session_registry
 
@@ -280,6 +318,7 @@ def _tab_connected(holder_id: str) -> bool:
     return (
         ws_manager is not None
         and bool(ws_manager.has_live_connection(holder_id))
+        and holder_id not in _leaving_tabs
         and not session_registry.is_session_closed(holder_id)
     )
 
@@ -292,12 +331,16 @@ def _tab_that_gave_way() -> dict[str, Any] | None:
     return yielded if _tab_connected(yielded["id"]) else None
 
 
-def _hand_back(tab: dict[str, Any]) -> None:
-    """Give the slot back to the tab that gave way; it keeps the cached draft it now holds."""
+def _hand_back(tab: dict[str, Any], *, wrote: bool) -> None:
+    """Give the slot back to the tab that gave way; it keeps the cached draft it now holds.
+
+    ``wrote``: the assistant wrote a Test meanwhile, so the tab reads its open one again.
+    """
     _set_holder(tab["id"], tab["label"], "person")
     # Unsaved work it inherits refuses the next assistant claim, as its own would.
     set_holder_dirty(tab["id"], _shared_draft is not None and bool(_shared_draft["dirty"]))
-    _emit({"event": "holder_changed", "holder": get_holder(), "reason": "handoff"})
+    event = {"event": "holder_changed", "holder": get_holder(), "reason": "handoff"}
+    _emit({**event, "wrote": True} if wrote else event)
     _refresh_watchers()
 
 
@@ -307,12 +350,12 @@ def release(holder_id: str, reason: str = "released") -> dict[str, Any]:
     An assistant's handoff with nobody waiting goes back to the tab that gave way to it.
     """
     global _yielded
-    _require_holder(holder_id)
+    holder = _require_holder(holder_id)
     logger.debug("Ownership released by %s (%s)", holder_id, reason)
     gave_way = _tab_that_gave_way() if reason == "handoff" else None
     _yielded = None
     if gave_way is not None and _pending_takeover is None:
-        _hand_back(gave_way)
+        _hand_back(gave_way, wrote=holder["wrote"])
     else:
         _hand_off_or_free("handoff" if reason == "handoff" else None)
     return get_ownership()
@@ -367,10 +410,10 @@ def cancel_takeover(requester_id: str) -> dict[str, Any]:
 
 
 def force_takeover(requester_id: str, requester_label: str) -> dict[str, Any]:
-    """Unconditionally hand the slot over; a displaced MCP holder is suspended."""
-    global _pending_takeover, _suspended
-    if _holder is not None and _holder["kind"] == "mcp":
-        _suspended = {"holder_id": _holder["id"], "label": _holder["label"]}
+    """Unconditionally hand the slot over; unsaved work it pushes out keeps assistants out."""
+    global _pending_takeover
+    if _holder is not None and _holder["kind"] == "person" and _holder["dirty"]:
+        _pushed_out[_holder["id"]] = True
     _set_holder(requester_id, requester_label, "person")
     _pending_takeover = None
     _emit({"event": "holder_changed", "holder": get_holder()})
@@ -531,9 +574,17 @@ def mark_away(holder_id: str, grace: float = AWAY_GRACE_SECONDS) -> None:
     """Reserve the departing holder's slot for a bounded grace window."""
     global _away_deadline
     _settle_away()
+    # Kept while an assistant holds too: a closing tab whose socket still stands gets nothing back.
+    if _tab_connected(holder_id):
+        _leaving_tabs.add(holder_id)
     if _holder is None or _holder["id"] != holder_id or _holder["kind"] != "person":
         return
     _away_deadline = _now() + grace
+
+
+def tab_opened(holder_id: str) -> None:
+    """A page identified itself as this tab: a closing it announced before was a reload."""
+    _leaving_tabs.discard(holder_id)
 
 
 def release_for_session(session_id: str) -> None:
@@ -547,6 +598,8 @@ def release_for_session(session_id: str) -> None:
 def on_connection_lost(holder_id: str, still_connected: bool = False) -> None:
     """Free the slot when the holder's last live WS connection is gone."""
     _settle_away()
+    if not still_connected:
+        _leaving_tabs.discard(holder_id)
     if _holder is None or _holder["id"] != holder_id or _holder["kind"] != "person":
         return
     # An away-reserved holder is settled by reservation expiry, not socket loss.

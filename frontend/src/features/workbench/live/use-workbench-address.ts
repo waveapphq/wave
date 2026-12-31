@@ -1,6 +1,6 @@
 /** Keeps the open Test or View and the Function the person is inside in the address (REQ-5.2.1.5, REQ-5.2.1.25). */
 
-import { useCallback, useContext, useEffect, useRef } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef } from 'react'
 import { UNSAFE_DataRouterContext as DataRouterContext, useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 
 import { isFunctionAbsent } from '@/features/functions/api/functions-api'
@@ -13,6 +13,16 @@ import { usePageBlockStore } from '@/stores/page-block-store'
 
 /** Marks an entry this hook wrote. */
 const OWN_ENTRY = { workbenchPlace: true }
+
+/** What a page that sends a tab here hands over: the execution to follow, whose results page it goes to at the end. */
+export interface WorkbenchVisit {
+  followRun?: string
+}
+
+/** The execution this tab came to follow; a reload keeps it. */
+export function useFollowRun(): string | null {
+  return (useLocation().state as WorkbenchVisit | null)?.followRun ?? null
+}
 
 /** True while the address is one WAVE just wrote for what is open; a reload, Back or a link opens what it names. */
 export function useIsFilledIn(): boolean {
@@ -76,8 +86,10 @@ export interface WorkbenchAddress {
 
 export function useWorkbenchAddress({ watching, asking, toastError }: UseWorkbenchAddressParams): WorkbenchAddress {
   const { key, pathname, search } = useLocation()
+  const followRun = useFollowRun()
   const navigate = useNavigate()
   const filledIn = useIsFilledIn()
+  const entry = useMemo(() => (followRun === null ? OWN_ENTRY : { ...OWN_ENTRY, followRun }), [followRun])
   const router = useContext(DataRouterContext)?.router
 
   const editingTestId = useWorkflowStore((state) => state.editingTestId)
@@ -105,9 +117,9 @@ export function useWorkbenchAddress({ watching, asking, toastError }: UseWorkben
       agreed.current = { address: written, place: written }
       entering.current = null
       answered.current = false
-      if (next !== search) void navigate({ pathname, search: next }, { replace: options.replace, state: OWN_ENTRY })
+      if (next !== search) void navigate({ pathname, search: next }, { replace: options.replace, state: entry })
     },
-    [navigate, pathname, search],
+    [navigate, pathname, search, entry],
   )
 
   const putBack = useCallback(() => {
@@ -185,7 +197,7 @@ export function useWorkbenchAddress({ watching, asking, toastError }: UseWorkben
 
     if (watching) {
       // What the watcher opens itself makes it browse on its own first; an address WAVE filled in never does.
-      if ((filledIn || !searchMoved) && address !== '') void navigate({ pathname, search: '' }, { replace: true, state: OWN_ENTRY })
+      if ((filledIn || !searchMoved) && address !== '') void navigate({ pathname, search: '' }, { replace: true, state: entry })
       agreed.current = { address: null, place: '' }
       entering.current = null
       return
@@ -218,7 +230,7 @@ export function useWorkbenchAddress({ watching, asking, toastError }: UseWorkben
     write(here, { replace: byWave, keepOthers: sameEntity })
   }, [
     router, navigate, key, pathname, search, filledIn, watching, asking, askingDrill, openingTestId,
-    editingTestId, functionViewMode, drillPath, followAddress, write,
+    editingTestId, functionViewMode, drillPath, followAddress, write, entry,
   ])
 
   return { putBack, noteClose }

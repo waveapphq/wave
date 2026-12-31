@@ -10,15 +10,12 @@ import type {
   ConnectionState,
   WebSocketClientConfig,
   HandlerEntry,
-  PendingAck,
   WebSocketError,
   StateChangeCallback,
   ErrorCallback,
   EventCallback,
   ConnectionInfoCallback,
-  AcknowledgmentCallback,
   SequenceGapCallback,
-  AcknowledgmentResponse,
   BaseEvent,
   SequenceGapInfo,
 } from './types'
@@ -54,14 +51,12 @@ export interface ClientContext {
   readonly subscriptions: Map<string, HandlerEntry[]>
   readonly topicSequences: Map<string, number>
   readonly pendingSubscriptionConfirmations: Map<string, () => void>
-  readonly pendingAcks: Map<string, PendingAck>
 
   // Event listener sets
   readonly stateChangeCallbacks: Set<StateChangeCallback>
   readonly errorCallbacks: Set<ErrorCallback>
   readonly eventCallbacks: Set<EventCallback>
   readonly connectionInfoCallbacks: Set<ConnectionInfoCallback>
-  readonly acknowledgmentCallbacks: Set<AcknowledgmentCallback>
   readonly sequenceGapCallbacks: Set<SequenceGapCallback>
 }
 
@@ -87,12 +82,10 @@ export function createClientContext(config: WebSocketClientConfig): ClientContex
     subscriptions: new Map(),
     topicSequences: new Map(),
     pendingSubscriptionConfirmations: new Map(),
-    pendingAcks: new Map(),
     stateChangeCallbacks: new Set(),
     errorCallbacks: new Set(),
     eventCallbacks: new Set(),
     connectionInfoCallbacks: new Set(),
-    acknowledgmentCallbacks: new Set(),
     sequenceGapCallbacks: new Set(),
   }
 }
@@ -137,19 +130,6 @@ export function emitEvent(ctx: ClientContext, event: BaseEvent): void {
   ctx.eventCallbacks.forEach((cb) => {
     try {
       cb(event)
-    } catch {
-      // Ignore errors in callbacks
-    }
-  })
-}
-
-/**
- * Emits an acknowledgment response to all registered ack callbacks
- */
-export function emitAcknowledgment(ctx: ClientContext, response: AcknowledgmentResponse): void {
-  ctx.acknowledgmentCallbacks.forEach((cb) => {
-    try {
-      cb(response)
     } catch {
       // Ignore errors in callbacks
     }

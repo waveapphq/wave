@@ -143,11 +143,15 @@ export interface UseTestLifecycleParams {
   isMirroring?: boolean
   /** A watcher browsing on its own: its opens read their own suites. */
   browsingAway?: boolean
+  /** False until this page knows whether the tab holds the session or watches it. */
+  isRoleKnown?: boolean
   workbenchStatus: string
   isSessionRecoveryComplete: boolean
   recoveredTestId: string | null
   /** The run on screen is a Suite or Regression run, which moves on from Test to Test. */
   followsRun?: boolean
+  /** The run on screen was started outside the Workbench: its Test loads also when it was over before. */
+  isTrackedRun?: boolean
   setShowSwitchTestDialog: (show: boolean) => void
   setIsNewTestMode: (mode: boolean) => void
 }
@@ -161,10 +165,12 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     isMirroring = false,
     onCanvasLeft,
     browsingAway = false,
+    isRoleKnown = true,
     workbenchStatus,
     isSessionRecoveryComplete,
     recoveredTestId,
     followsRun = false,
+    isTrackedRun = false,
     setShowSwitchTestDialog,
     setIsNewTestMode,
   } = params
@@ -214,12 +220,14 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     activeRef.current = true
     return () => { activeRef.current = false }
   }, [])
-  const watchingRef = useRef(false)
+  // The tab's last role stands until this mount knows its own.
+  const watchingRef = useRef(useWorkbenchSessionStore.getState().isWatching)
   useEffect(() => {
+    if (!isRoleKnown && !browsingAway) return
     watchingRef.current = isMirroring && !browsingAway
-    // A watching tab only mirrors: no read of it raises the Test not found dialog.
+    // A watching tab only mirrors: no read of it raises the window of a deleted Test.
     useDeletedTestStore.getState().setWatching(watchingRef.current)
-  }, [isMirroring, browsingAway])
+  }, [isMirroring, browsingAway, isRoleKnown])
 
   // Every refresh of the open test's suites: a failed read blocks with a retry; a test gone from storage raises the dialog, except in a watching tab.
   const refreshTestSuites = useCallback(
@@ -289,21 +297,16 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     if (editingTestId && nodes.length === 0) {
       hasRestoredPersistedTest.current = true
       loadTest(editingTestId).catch(alreadyReported)
+      // Nobody asked for this load, so a mirrored frame ends it (REQ-5.2.7.15).
+      useWorkflowStore.setState({ restoringTest: true })
     }
   }, [editingTestId, nodes.length, searchParams, loadTest])
 
-  // Load test from session recovery. Fires once per distinct
-  // recoveredTestId so the viewer can follow a sequential suite/regression
-  // from one child test to the next as the backend swaps sessions.
-  // Skipped when the recovered session is already in a terminal
-  // state: the Live Workbench container redirects the user away to the
-  // Historical Canvas in that case, so pulling the test graph into the
-  // canvas would leave it loaded behind the redirect and "stuck open"
-  // next time the user returns to /workbench.
+  // Runs once per recovered Test, so a viewer follows a Suite or Regression run from one Test to the next.
   useEffect(
     function loadTestFromSessionRecovery() {
       if (!recoveredTestId) return
-      if (TERMINAL_WORKBENCH_STATUSES.has(workbenchStatus)) return
+      if (!isTrackedRun && TERMINAL_WORKBENCH_STATUSES.has(workbenchStatus)) return
       if (recoveredTestId === editingTestId) {
         // Its load came from the address or the last visit; the run's next Test is told from it.
         lastLoadedRecoveredTestId.current = recoveredTestId
@@ -326,7 +329,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
       // Workflow silently instead of opening the deleted-test modal.
       loadTest(recoveredTestId, { silentNotFound: true }).catch(alreadyReported)
     },
-    [recoveredTestId, editingTestId, searchParams, loadTest, workbenchStatus, followsRun]
+    [recoveredTestId, editingTestId, searchParams, loadTest, workbenchStatus, followsRun, isTrackedRun]
   )
 
   // Opens the Test the address names, once per address, after the question about unsaved work.
@@ -371,13 +374,16 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     // Dirty config sheets gate the switch too: never discard unsaved
     // sheet edits silently. A mirroring tab is showing the holder's draft
     // rather than its own work, so it has nothing to save or discard.
-    if (!isMirroring && (isDirty || draft?.isDirty || workbenchStatus !== 'idle' || hasDirtySheets)) {
+    // A run of the very Test that opens goes on with it.
+    const runGoesAlong = recoveredTestId === editTestId
+    const leavesRun = workbenchStatus !== 'idle' && !runGoesAlong
+    if (!isMirroring && (isDirty || draft?.isDirty || leavesRun || hasDirtySheets)) {
       setPendingEditTestId(editTestId)
       setShowSwitchTestDialog(true)
       return
     }
 
-    onCanvasLeft?.()
+    if (!runGoesAlong) onCanvasLeft?.()
     // What the session holds now was passed over for this Test; only a later Test of it opens by itself.
     lastLoadedRecoveredTestId.current = recoveredTestId
     loadTest(editTestId).catch(alreadyReported)
@@ -390,10 +396,8 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
   // Fires on every route activation (location.key changes on each navigation,
   // even to the same path). Reads editingTestId from store (not dependency array)
   // so Restore doesn't trigger re-validation.
-  // Only a mount over a canvas still holding the open Test reads its suites here; loadTest or the watched tab owns the rest.
+  // Only a mount over a canvas still holding the open Test reads its suites here, in a watching tab too; loadTest owns the rest.
   const hasHandledInitialLocation = useRef(false)
-  // A watcher's role is read again after each mount; the tab's last role says it watches from the first render.
-  const mountedMirroring = useRef(isMirroring || useWorkbenchSessionStore.getState().isWatching)
   const mountedEditTestId = useRef(searchParams.get('editTest'))
 
   useEffect(() => {
@@ -402,7 +406,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     if (!hasHandledInitialLocation.current) {
       hasHandledInitialLocation.current = true
       const opensAnotherTest = mountedEditTestId.current !== null && mountedEditTestId.current !== currentTestId
-      if (canvasNodes.length === 0 || mountedMirroring.current || opensAnotherTest) return
+      if (canvasNodes.length === 0 || opensAnotherTest) return
     } else if (new URLSearchParams(location.search).has('editTest')) {
       // The address opens its Test, or was filled in with the open one.
       return

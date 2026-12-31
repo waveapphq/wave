@@ -813,8 +813,10 @@ Change a test in one of two modes, as when you create one, and let the person ch
 
 Both modes take the same recipe, save the same test and answer the same way; a block
 the amendment recognizes keeps its id. A person with unsaved work in the workbench
-refuses either one (`SESSION_HELD`), and nothing is written. If someone takes the
-session over during a watched change, the answer carries `released` and nothing is
+refuses either one (`SESSION_HELD`), and so does a run in progress in the workbench;
+nothing is written. The finding's `problem` says which one it is. For a run its `fix`
+reads: Wait for it to end or ask the person to stop it, then retry. If someone takes
+the session over during a watched change, the answer carries `released` and nothing is
 saved: the half-done change stays in their tab as unsaved work.
 
 A secret `set:` row holding a plain value reads back as `null` under

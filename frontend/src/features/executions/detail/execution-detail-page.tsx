@@ -3,6 +3,7 @@
  *
  * Shared orchestrator for the Execution Detail view. Used by Test, Suite,
  * and Regression executions (single shared layout).
+ * A Test execution uses it only when its run was going as the page opened.
  *
  * Responsibilities:
  *   - Fetches the execution on mount (loading / error / not-found states).
@@ -121,11 +122,8 @@ export function ExecutionDetailPage() {
           setExecution(null)
         } else {
           const data = response.data as ExecutionDetailData
-          // Test-type executions are a single workflow; the list routes
-          // them straight to the Historical Canvas. This guards direct URL
-          // access so someone pasting `/executions/:id` for a test run
-          // still lands on the Canvas instead of an empty Components table.
-          if (data.entity_type === 'test') {
+          // Only at opening: a Test run that ends while the page is open keeps it (REQ-5.2.1.40).
+          if (data.entity_type === 'test' && isTerminal(data.status)) {
             void navigate(`/executions/history/${executionId}`, { replace: true })
             return
           }

@@ -25,9 +25,13 @@ interface RunWindowsParams {
   fileCount: number
   /** The Reset button's answer. */
   onReset: (choices: ResetChoices) => void
+  /** Reads whether the run's Environment is still there, before a window asks about it; false once the page has said that it is gone. */
+  canStart?: () => Promise<boolean>
 }
 
-export function useRunWindows({ canReset, fileCount, onReset }: RunWindowsParams): {
+const alwaysCanStart = () => Promise.resolve(true)
+
+export function useRunWindows({ canReset, fileCount, onReset, canStart = alwaysCanStart }: RunWindowsParams): {
   askBeforeRun: AskBeforeRun
   requestReset: () => void
   resetDialog: ResetDialogState
@@ -38,22 +42,24 @@ export function useRunWindows({ canReset, fileCount, onReset }: RunWindowsParams
   const goRef = useRef<((go: RunGo) => void) | null>(null)
 
   const askBeforeRun = useCallback<AskBeforeRun>(
-    (action, { replacesFiles }) => {
-      if (!canReset) return Promise.resolve({})
+    async (action, { replacesFiles }) => {
+      if (!canReset) return {}
       if (readRuntimeOptions().resetStateOnRun) {
         const kept = useCanvasOptionsStore.getState().resetChoices
-        if (kept) return Promise.resolve({ reset: kept })
+        if (kept) return { reset: kept }
+        if (!(await canStart())) return null
         return new Promise((resolve) => {
           goRef.current = resolve
           setTrigger(action)
         })
       }
-      if (!replacesFiles || fileCount === 0) return Promise.resolve({})
+      if (!replacesFiles || fileCount === 0) return {}
+      if (!useCanvasOptionsStore.getState().skipFileWindow && !(await canStart())) return null
       return new Promise((resolve, reject) => {
         requestRun(() => resolve({}), action, () => resolve(null)).catch(reject)
       })
     },
-    [canReset, fileCount, requestRun],
+    [canReset, fileCount, requestRun, canStart],
   )
 
   const answer = (go: RunGo) => {

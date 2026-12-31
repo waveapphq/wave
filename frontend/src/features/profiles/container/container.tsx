@@ -43,7 +43,8 @@ export function ProfilesListContainer(): ReactNode {
     data.profiles,
     data.environments,
     data.environmentsFailed,
-    data.loadData
+    data.loadData,
+    data.rereadEnvironments
   )
 
   // Export/Import

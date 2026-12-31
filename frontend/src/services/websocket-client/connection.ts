@@ -51,7 +51,6 @@ function resubscribeAll(ctx: ClientContext): void {
     sendMessage(ctx, {
       type: 'subscribe',
       topic,
-      ...(options?.acknowledgment ? { acknowledgment: true } : {}),
       ...(options?.level ? { level: options.level } : {}),
     })
   })
