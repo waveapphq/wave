@@ -104,6 +104,7 @@ vi.mock('@/features/regressions/api/crud', () => ({
 
 import { ExecutionsListContainer } from '@/features/executions/container/container'
 import {
+  checkExecution,
   deleteExecution,
   fetchExecution,
   fetchExecutions,
@@ -113,6 +114,7 @@ import {
 } from '@/features/executions/api/executions'
 import { fetchSuiteTests } from '@/features/suites/api/crud'
 import { fetchRegressionSuitesWithTests } from '@/features/regressions/api/crud'
+import { workbenchApi } from '@/features/workbench/api/workbench'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { ToastProvider, ToastContainer } from '@/components/ui/toast'
 import { useCanvasState } from '@/hooks/use-canvas-state'
@@ -492,6 +494,21 @@ describe('ExecutionsListContainer - row actions', () => {
         environmentId: 'env-2',
       })
       expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
+    })
+
+    it('Re-run of a Test asks for the server check before the file window opens (REQ-5.2.1.28)', async () => {
+      vi.mocked(workbenchApi.listSessionArtifacts).mockResolvedValueOnce({
+        items: [{ name: 'report.pdf' }],
+      } as unknown as Awaited<ReturnType<typeof workbenchApi.listSessionArtifacts>>)
+      const { user, dialog } = await openRerun()
+
+      await user.click(within(dialog).getByRole('button', { name: 'Staging' }))
+      await user.click(within(dialog).getByTestId('run-dialog-run'))
+
+      await waitFor(() =>
+        expect(checkExecution).toHaveBeenCalledExactlyOnceWith({ type: 'test', id: 'test-1', environmentId: 'env-2' }),
+      )
+      expect(startExecution).not.toHaveBeenCalled()
     })
 
     it('lists the environments used before under Recent (REQ-5.2.1.28)', async () => {

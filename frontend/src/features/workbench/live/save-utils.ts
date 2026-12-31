@@ -245,7 +245,7 @@ export async function saveOpenTest(testId: string, testName: string): Promise<vo
       workflow: { nodes: sanitizeNodesForSave(store.nodes), edges: sanitizeEdgesForSave(store.edges) },
       variables: buildVariablesPayload(store.variables),
     }, getSessionId())
-    noteSavedVersion(testId, saved ? savedVersionOf(saved) : undefined)
+    noteSavedVersion(testId, savedVersionOf(saved))
     clearTestDraft(testId)
     // Resync sealed secrets before the baseline so credentials mask without a reload.
     await resyncSealedNodeSecrets(testId, useWorkflowStore.getState().nodes, store.setNodeTree)

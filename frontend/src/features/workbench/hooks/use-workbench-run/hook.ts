@@ -655,7 +655,6 @@ export function useWorkbenchRun({
       stopListening()
       return
     }
-    if (subscriptionRef.current !== null && !missedWhileStartingRef.current) return
     missedWhileStartingRef.current = false
     const followed = followSession(shown)
     followed.listen().then(followed.readUntilKnown).catch(alreadyReported)

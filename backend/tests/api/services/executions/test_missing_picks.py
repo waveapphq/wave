@@ -491,7 +491,7 @@ class TestAWorkbenchStart:
 
 
 class TestAFunctionOpenedOnItsOwn:
-    """Its run is refused with a deleted Environment and nothing runs."""
+    """Its run is refused when it or the Environment was deleted, and nothing runs."""
 
     @staticmethod
     def _function(client: TestClient) -> str:
@@ -515,3 +515,17 @@ class TestAFunctionOpenedOnItsOwn:
         )
         assert wb_common._workbench_sessions == {}
         assert wb_common._active_tasks == {}
+
+    def test_a_deleted_function_is_named_alone(
+        self, client: TestClient, environment_id: str, gone_environment_id: str
+    ) -> None:
+        message = f"Function '{GONE_ID}' not found"
+        for picked in (environment_id, gone_environment_id):
+            response = client.post(
+                f"/functions/{GONE_ID}/run", json={"version": "1.0.0", "environment_id": picked}
+            )
+
+            assert _error(response) == _not_found(
+                message, {"errors": [{"message": message}], **_missing(entity=True)}
+            )
+        assert wb_common._workbench_sessions == {}

@@ -298,6 +298,17 @@ describe('useRunMirror - the holder tab', () => {
     expect(useLogStore.getState().entries.map((e) => e.id)).toEqual(['own-line'])
   })
 
+  it('leaves the end of the run it started itself to that run, which it hears on its own', () => {
+    const own = { isMirroring: false, localSessionId: RUN.sessionId }
+    const { rerender } = renderHook((props: Deps) => useRunMirror(props), {
+      initialProps: deps({ ...own, run: RUN }),
+    })
+
+    rerender(deps({ ...own, run: null }))
+
+    expect(detach).not.toHaveBeenCalled()
+  })
+
   it('stays attached after the attach adopts the run session, until the run ends', () => {
     const { rerender } = renderHook((props: Deps) => useRunMirror(props), {
       initialProps: deps({ isMirroring: false, localSessionId: null }),

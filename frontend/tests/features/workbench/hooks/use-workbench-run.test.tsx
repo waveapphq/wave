@@ -896,7 +896,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         expect(useDeletedTestStore.getState().info).toEqual({ testId: 'test-123', testName: 'Payment smoke' }),
       )
       expect(mockToastError).not.toHaveBeenCalledWith(expect.anything(), 'Run Error')
-      useWorkflowStore.getState().clearEditingTest()
+      act(() => useWorkflowStore.getState().clearEditingTest())
       useDeletedTestStore.getState().clear()
     })
 
@@ -922,7 +922,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         expect(mockToastError).toHaveBeenCalledWith("Environment with ID 'env-456' not found", 'Run Error'),
       )
       expect(useDeletedTestStore.getState().info).toBeNull()
-      useWorkflowStore.getState().clearEditingTest()
+      act(() => useWorkflowStore.getState().clearEditingTest())
     })
 
     it('handles 400 when test has no workflow blocks', async () => {

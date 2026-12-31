@@ -1,7 +1,7 @@
 /** The table of a Regression run: the download of a Suite, Expand All and Collapse All, pages of Suites (REQ-5.2.1.40). */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
 
@@ -162,7 +162,7 @@ describe('RegressionExecutionTable - Expand All and Collapse All', () => {
     await user.keyboard(key)
 
     expect(openSuites()).toEqual(['Suite 1', 'Suite 2'])
-    collapseAll().focus()
+    act(() => collapseAll().focus())
     await user.keyboard(key)
     expect(openSuites()).toEqual([])
   })

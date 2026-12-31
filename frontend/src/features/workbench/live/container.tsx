@@ -460,7 +460,7 @@ export function WorkbenchContainer(): ReactNode {
     recordRecent,
   })
 
-  // A tab that took the session over keeps the result, after a reload too.
+  // A tab that took the session over keeps the result; reloaded, only during an assistant's run of one Test.
   const wasMirroringRef = useRef(isMirroring)
   useEffect(() => {
     const tookOver = wasMirroringRef.current && isHolder

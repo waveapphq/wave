@@ -1,6 +1,6 @@
 /** Following a run: listen, read, show, then what came meanwhile; the same after every reconnect (REQ-5.2.7.15, REQ-3.2.1.1). */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 
 vi.mock('@/lib/api', async () => (await import('../../../../utils/fake-api')).fakeApiModule)
@@ -10,6 +10,7 @@ import { useWorkbenchRun, type UseWorkbenchRunOptions } from '@/features/workben
 import { useCanvasOptionsStore } from '@/features/workbench/stores/canvas-options-store'
 import { useExecutionStore } from '@/features/workbench/stores/execution-store'
 import { useLogStore } from '@/features/workbench/stores/log-store'
+import { useWebSocketStore } from '@/features/workbench/stores/websocket-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { ToastContainer, ToastProvider } from '@/components/ui/toast'
 import { useConnectionMonitor } from '@/services/connection-monitor'
@@ -100,7 +101,15 @@ async function mountHook(options: UseWorkbenchRunOptions = {}) {
   return rendered
 }
 
-type Run = Awaited<ReturnType<typeof mountHook>>['result']
+type Rendered = Awaited<ReturnType<typeof mountHook>>
+type Run = Rendered['result']
+
+/** The page content is mounted anew, as its key changes with every outage that ended. */
+async function rebuild(rendered: Rendered) {
+  act(() => useConnectionMonitor.setState((state) => ({ dataEpoch: state.dataEpoch + 1 })))
+  rendered.unmount()
+  return mountHook()
+}
 
 /** Starts to follow the announced run, as the mirror does; the answer waits for the test. */
 async function follow(result: Run) {
@@ -289,7 +298,6 @@ describe('a tab that begins to follow', () => {
 })
 
 describe('a tab that turns away while it still waits for the run', () => {
-  type Rendered = Awaited<ReturnType<typeof mountHook>>
   const NEXT_TOPIC = 'workbench:run-2'
 
   const TURNS: Array<[string, (rendered: Rendered) => Promise<void>]> = [
@@ -341,6 +349,25 @@ describe('a tab that turns away while it still waits for the run', () => {
 
     expect(painted()).toEqual(shown)
   })
+
+  it('paints nothing of it on the next run when its event comes before its subscription is confirmed', async () => {
+    const rendered = await mountHook()
+    holdConfirmations()
+    await follow(rendered.result)
+    expect(askedTopics()).toContain(RUN_TOPIC)
+    answerApi(SESSION, () => session('running', { x: 'running' }, { session_id: 'run-2', websocket_topic: NEXT_TOPIC }))
+    answerApi('GET /workbench/run-2/variables', () => ({ variables: {} }))
+    await TURNS[0][1](rendered)
+    confirm(NEXT_TOPIC)
+    await wait(0)
+    confirm('variable:run-2')
+    await wait(0)
+    expect(painted()).toEqual({ x: 'running' })
+
+    await sendEvent(RUN_TOPIC, block('a', 'passed'))
+
+    expect(painted()).toEqual({ x: 'running' })
+  })
 })
 
 describe('a page that opens during a run without a live connection', () => {
@@ -365,6 +392,30 @@ describe('a page that opens during a run without a live connection', () => {
     expect(painted()).toEqual({ a: 'success', b: 'running' })
     await sendEvent(RUN_TOPIC, block('b', 'passed'))
     expect(painted()).toEqual({ a: 'success', b: 'success' })
+  })
+
+  it('follows an announced run at once when the connection stands as its own attempt to connect ends', async () => {
+    beginConnection()
+    const { connect } = useWebSocketStore.getState()
+    let connectEnds: () => void = () => {}
+    useWebSocketStore.setState({ connect: () => new Promise((resolve) => { connectEnds = resolve }) })
+    onTestFinished(() => useWebSocketStore.setState({ connect }))
+    // The announcement is faster than the page's own first read.
+    answerApi(SESSION, () => new Promise(() => {}))
+    const { result } = await mountHook()
+    answerApi(SESSION, () => session('running', { a: 'running' }))
+    await follow(result)
+    await finishConnection()
+    expect(result.current.status).toBe('idle')
+
+    await act(async () => {
+      connectEnds()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(askedTopics()).toEqual(expect.arrayContaining([RUN_TOPIC, VARIABLE_TOPIC]))
+    expect(result.current.status).toBe('running')
+    expect(painted()).toEqual({ a: 'running' })
   })
 
   it('keeps the run as it was read when the connection fails', async () => {
@@ -714,18 +765,9 @@ describe('a tab whose connection came back', () => {
 })
 
 describe('a run on screen when an outage rebuilds the page content', () => {
-  type Rendered = Awaited<ReturnType<typeof mountHook>>
-
   const joinAgain = async () => {
     await reconnect((ms) => vi.advanceTimersByTimeAsync(ms))
     await wait(0)
-  }
-
-  /** The page content is mounted anew, as its key changes with every outage that ended. */
-  async function rebuild(rendered: Rendered) {
-    act(() => useConnectionMonitor.setState((state) => ({ dataEpoch: state.dataEpoch + 1 })))
-    rendered.unmount()
-    return mountHook()
   }
 
   it.each(['before', 'after'])('ends as Stopped with one line when WAVE restarted and the connection is back %s the rebuild', async (when) => {
@@ -794,6 +836,46 @@ describe('a run on screen when an outage rebuilds the page content', () => {
 
     expect(useLogStore.getState().cleared).toEqual({ place: 0, errors: 0, until: 1000 })
     act(() => useLogStore.getState().setCleared(null))
+  })
+})
+
+describe('a page with no run on screen', () => {
+  it('stays Idle when an outage rebuilds it', async () => {
+    const before = await mountHook()
+    expect(before.result.current.status).toBe('idle')
+
+    const { result } = await rebuild(before)
+
+    expect(result.current.status).toBe('idle')
+    expect(result.current.sessionId).toBeNull()
+    expect(result.current.websocketTopic).toBeNull()
+  })
+})
+
+describe('a tab that follows a Suite or Regression run', () => {
+  const PARENT = 'suite-run-1'
+  const child = (id: string, status: string) =>
+    session(status, { a: status }, { session_id: id, websocket_topic: `workbench:${id}`, parent_execution_id: PARENT })
+
+  it('goes on to the Test after the next one when that one is over by the time it is read', async () => {
+    answerApi(`GET /executions/${PARENT}`, () => ({ id: PARENT, status: 'running' }))
+    for (const id of ['run-2', 'run-3']) answerApi(`GET /workbench/${id}/variables`, () => ({ variables: {} }))
+    answerApi(SESSION, () => child('run-1', 'running'))
+    const { result } = await mountHook()
+    expect(result.current.sessionId).toBe('run-1')
+    const seen = ['running', 'passed']
+    answerApi(SESSION, () => child('run-2', seen.shift() ?? 'passed'))
+
+    await sendEvent(RUN_TOPIC, { type: 'execution_completed', status: 'passed' })
+    await wait(200)
+    expect(result.current.sessionId).toBe('run-2')
+    expect(result.current.isTransitioningToNextChild).toBe(true)
+
+    answerApi(SESSION, () => child('run-3', 'running'))
+    await wait(400)
+    expect(result.current.sessionId).toBe('run-3')
+    expect(result.current.status).toBe('running')
+    expect(result.current.isTransitioningToNextChild).toBe(false)
   })
 })
 

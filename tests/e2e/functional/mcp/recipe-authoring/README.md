@@ -267,7 +267,7 @@ keeps every untouched block in place and leaves no two blocks overlapping
 ## V-MCP-RECIPE-PROFILE-FIELDS-FUNCTIONAL
 
 - Spec: `v-mcp-recipe-profile-fields-functional.spec.ts`; fixture: none (the profile is seeded through the backend API, the Test is made from a recipe, both are deleted after).
-- A Block that binds a profile with `alias: cred` and `fields: [username]` stores `[{name: username, type: string}]` after a create and after an amend; the Workbench offers `cred.username`, and `get_test_recipe` still reads `fields: [username]` (REQ-5.2.7.6).
+- A Block binds a profile with `alias: cred`: the create binds `fields: [username]`, the amend `fields: [username, password]`. After each, every bound field is stored with its name and the type `string`, the Workbench offers it as `cred.<field>`, and `get_test_recipe` reads `fields` back as the plain names (REQ-5.2.7.6).
 
 ## V-MCP-RECIPE-SQL-SHELL-CHECKS-FUNCTIONAL
 
