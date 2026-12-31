@@ -1,6 +1,7 @@
 """The layout of a changed workflow: a fresh build's flow order, made from the stored layout."""
 
 from collections.abc import Iterable, Iterator, Mapping
+from itertools import islice
 from typing import Any
 
 from wavecore.controls.note import NOTE_NODE_TYPE
@@ -9,6 +10,7 @@ from wavecore.core.layout.engine import (
     GUTTER_X,
     MIN_COLUMN_WIDTH,
     RHYTHM_Y,
+    ROOM_CLEARANCE_Y,
     Row,
     _num,
     crowds,
@@ -353,15 +355,25 @@ class _ChangeLayout:
     def _lower_the_crowded(self, order: list[str]) -> bool:
         """Give each Block a crowding one before it in flow order a floor a row step below it."""
         lowered = False
-        for index, first in enumerate(order):
-            for second in order[index + 1 :]:
-                if crowds(self._box(first), self._box(second)) and not self._crowded_before(
-                    first, second
-                ):
-                    floor = self.top[first] + row_step(self.new.size[first][1])
-                    self.floor[second] = max(self.floor.get(second, floor), floor)
-                    lowered = True
+        for first, second in self._near_pairs(order):
+            if crowds(self._box(first), self._box(second)) and not self._crowded_before(
+                first, second
+            ):
+                floor = self.top[first] + row_step(self.new.size[first][1])
+                self.floor[second] = max(self.floor.get(second, floor), floor)
+                lowered = True
         return lowered
+
+    def _near_pairs(self, order: list[str]) -> Iterator[tuple[str, str]]:
+        """Each two Blocks close enough in height to crowd, the first one in flow order first."""
+        rank = {node_id: index for index, node_id in enumerate(order)}
+        by_top = sorted(order, key=lambda node_id: self.top[node_id])
+        for index, upper in enumerate(by_top):
+            reach = self.top[upper] + self.new.size[upper][1] + ROOM_CLEARANCE_Y
+            for lower in islice(by_top, index + 1, None):
+                if self.top[lower] >= reach:
+                    break
+                yield (upper, lower) if rank[upper] < rank[lower] else (lower, upper)
 
     def positions(self) -> dict[str, dict[str, float]]:
         order = self.new.everything()

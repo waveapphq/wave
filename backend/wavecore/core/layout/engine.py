@@ -122,6 +122,8 @@ class _Layouter:
         self.positions: dict[str, dict[str, float]] = {}
         self.sections: dict[str, list[tuple[str, _Chain]]] = {}
         self.sizes: dict[str, tuple[int, float]] = {}
+        # Each measured flow's width by its first node; a flow always runs to its end.
+        self.widths: dict[str, float] = {}
 
     def _size(self, node_id: str) -> tuple[int, float]:
         if node_id not in self.sizes:
@@ -229,6 +231,12 @@ class _Layouter:
         return run_walk(self._width_step, chain)
 
     def _width_step(self, chain: _Chain) -> Step[float]:
+        first = chain[0][0]
+        if first not in self.widths:
+            self.widths[first] = yield from self._measure_step(chain)
+        return self.widths[first]
+
+    def _measure_step(self, chain: _Chain) -> Step[float]:
         width: float = MIN_COLUMN_WIDTH
         for index, (node_id, child_chains) in enumerate(chain):
             row_width: float = self._width(node_id)

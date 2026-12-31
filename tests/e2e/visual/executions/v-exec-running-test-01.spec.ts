@@ -2,6 +2,7 @@
 
 import { test, expect } from '../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../helpers/config'
+import { exec } from '../../helpers/exec'
 import { expectNear, rectOf } from '../../helpers/list-fields'
 import { LOCAL_ENVIRONMENT_ID } from '../../helpers/seed-execution'
 import { deleteEntities, executionStatus, seedHoldTest, startTrackedRun, stopRunsOf } from '../../helpers/tracked-run'
@@ -13,6 +14,7 @@ let testId = ''
 let runId = ''
 
 test.beforeAll(async ({ request }) => {
+  exec('./tests/e2e/scripts/reset.sh')
   testId = await seedHoldTest(request, TEST, HOLD_MS)
   runId = await startTrackedRun(request, 'test', testId, LOCAL_ENVIRONMENT_ID)
 })

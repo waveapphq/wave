@@ -4,7 +4,7 @@ Verify the page a running Test run opens (REQ-5.2.1.40).
 
 ## Prerequisites
 
-No seed script. The spec makes one Test that holds its run open, starts it on Local through the API, and stops and deletes both.
+No seed script. The spec clears the data, makes one Test that holds its run open, starts it on Local through the API, and stops and deletes both.
 
 ## Steps
 
@@ -23,7 +23,7 @@ Verify the two icon buttons in the table header of a Regression run's page (REQ-
 
 ## Prerequisites
 
-No seed script. The spec makes a Regression of three Suites, runs it once through the API and deletes it all.
+No seed script. The spec clears the data, makes a Regression of three Suites, runs it once through the API and deletes it all.
 
 ## Steps
 

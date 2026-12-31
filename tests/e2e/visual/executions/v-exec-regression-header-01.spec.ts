@@ -2,6 +2,7 @@
 
 import { test, expect, type Locator, type Page } from '../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../helpers/config'
+import { exec } from '../../helpers/exec'
 import { expectNear, rectOf } from '../../helpers/list-fields'
 import { LOCAL_ENVIRONMENT_ID } from '../../helpers/seed-execution'
 import { waitForTooltipText } from '../../helpers/tooltip-wait'
@@ -81,6 +82,7 @@ async function expectTooltip(page: Page, button: Locator, name: string): Promise
 
 test.beforeAll(async ({ request }) => {
   test.setTimeout(90_000)
+  exec('./tests/e2e/scripts/reset.sh')
   for (const [name, tests] of Object.entries(SUITES)) {
     const ids: string[] = []
     for (const one of tests) ids.push(await seedQuickTest(request, one))
