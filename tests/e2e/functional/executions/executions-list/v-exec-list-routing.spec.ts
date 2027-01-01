@@ -1,7 +1,9 @@
-/** Executions list routing + terminal-status surfacing. */
+/** Executions list routing per entity type and state, and how an ended status shows. */
 
 import { test, expect } from '../../../helpers/playwright-fixtures'
 import { exec } from '../../../helpers/exec'
+import { BACKEND_URL } from '../../../helpers/config'
+import { deleteEntities, e2eEnvironmentId, seedHoldTest, startTrackedRun, stopRunsOf, uniqueName } from '../../../helpers/tracked-run'
 
 const TEST_EXEC_ID = 'd0000003-0000-0000-0000-000000000003'
 const SUITE_EXEC_ID = 'd0000001-0000-0000-0000-000000000001'
@@ -25,6 +27,23 @@ test.describe('executions list row-click routes per entity type', () => {
     await viewBtn.click()
     await expect(page).toHaveURL(new RegExp(`/executions/history/${TEST_EXEC_ID}$`))
   })
+})
+
+test('a running test-type row routes to /executions/<id>, not to the history view', async ({ page, request }) => {
+  const name = uniqueName('zz-routing running')
+  const testId = await seedHoldTest(request, name, 60_000)
+  const run = await startTrackedRun(request, 'test', testId, await e2eEnvironmentId(request))
+  try {
+    await page.goto(`/executions?search=${encodeURIComponent(name)}`)
+    await page.locator(`[data-testid="execution-row"][data-row-id="${run}"]`).getByTestId('row-action-view').click()
+    await expect(page).toHaveURL(new RegExp(`/executions/${run}$`))
+    await expect(page.getByTestId('execution-detail-page')).toBeVisible()
+  } finally {
+    await stopRunsOf(request, [testId])
+    await request.delete(`${BACKEND_URL}/executions/${run}`)
+    await request.delete(`${BACKEND_URL}/workbench/session`)
+    await deleteEntities(request, { tests: [testId] })
+  }
 })
 
 test.describe('suite and regression rows keep the classic detail URL', () => {

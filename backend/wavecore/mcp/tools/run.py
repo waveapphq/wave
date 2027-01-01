@@ -54,12 +54,13 @@ def _resolve_profile(ref: str) -> dict[str, Any]:
 
 
 def _claim_run_slot(holder_id: str) -> bool:
-    """Borrow the workbench slot for the run's duration; False on a refused claim."""
+    """Borrow the workbench slot for the run's duration; False when the claim is refused or the
+    session already holds the slot for its own watched change."""
     try:
-        ownership.claim(holder_id, mcp_state.mcp_holder_label(holder_id), "mcp")
+        claimed = ownership.claim(holder_id, mcp_state.mcp_holder_label(holder_id), "mcp")
     except ConflictException:
         return False
-    return True
+    return bool(claimed["started"])
 
 
 def _release_run_slot(holder_id: str) -> None:
@@ -115,6 +116,7 @@ def start_execution(
             variables=variables,
             profile_id=profile_id,
             triggered_by=f"mcp:{sanitize_client_name(client_name)}",
+            mirrored=mirrored,
         )
     except Exception:
         if mirrored:

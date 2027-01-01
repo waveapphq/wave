@@ -144,12 +144,15 @@ export function EntityPickerModal({
 
   const excludeSet = useRef(new Set<string>())
   excludeSet.current = new Set(excludeIds)
+  // Only the newest read may write, so a late answer never replaces a newer one.
+  const readSeq = useRef(0)
 
   // Nothing here can await, so the read carries its own reporting catch: a
   // failed item or tag read lands in the picker's own error state.
   const loadPage = useCallback(
     (pageNum: number, append: boolean, query: PickerQuery, withTags: boolean): void => {
       setStatus(append ? 'loading-more' : 'loading')
+      const seq = ++readSeq.current
       const params: PickerFetchParams = { page: pageNum, perPage: PER_PAGE }
       if (query.search) params.search = query.search
       if (query.tags.length > 0) params.tags = query.tags
@@ -165,12 +168,14 @@ export function EntityPickerModal({
         if (result.status === 'rejected') throw result.reason
         if (tags.status === 'rejected') throw tags.reason
         if (tags.value !== null) setAllTags(tags.value)
+        if (seq !== readSeq.current) return
         setTotal(result.value.total)
         setPage(pageNum)
         setItems(prev => (append ? [...prev, ...result.value.items] : result.value.items))
         setStatus('ready')
       }
       read().catch(() => {
+        if (seq !== readSeq.current) return
         setFailedLabel(failedReadLabel(itemsFailed, tagsFailed, entityNamePlural))
         setStatus(append ? 'load-more-error' : 'error')
       })

@@ -1,4 +1,4 @@
-/** The answers to the "Test not found" dialog; every answer drops the gone test's draft. */
+/** The answers to the window for an open Test that was deleted; every answer drops the gone test's draft. */
 
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'

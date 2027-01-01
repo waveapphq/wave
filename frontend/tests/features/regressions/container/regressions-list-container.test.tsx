@@ -109,6 +109,26 @@ beforeEach(() => {
   mockEnvironmentNames.mockResolvedValue([])
 })
 
+describe('RegressionsListContainer - Run on a Regression that was deleted elsewhere (REQ-5.2.1.28)', () => {
+  it('says so, and Back to Regressions reads the list again', async () => {
+    vi.mocked(fetchRegressionSuitesWithTests).mockRejectedValue(Object.assign(new Error('Regression not found'), { status: 404, type: 'not_found' }))
+    const user = userEvent.setup()
+    const { router } = renderContainer()
+    const row = (await screen.findByText('Nightly')).closest('tr')!
+    const reads = mockList.mock.calls.length
+    await user.click(within(row).getByTestId('row-action-run'))
+    await waitFor(() => expect(fetchRegressionSuitesWithTests).toHaveBeenCalledTimes(1))
+
+    const window = await screen.findByRole('alertdialog', { name: 'No Longer Available' })
+    expect(window).toHaveAccessibleDescription('Regression "Nightly" was deleted.')
+    await user.click(within(window).getByRole('button', { name: 'Back to Regressions' }))
+
+    await waitFor(() => expect(mockList).toHaveBeenCalledTimes(reads + 1))
+    expect(router.state.location.pathname).toBe('/regressions')
+    expect(window).not.toBeInTheDocument()
+  })
+})
+
 describe('RegressionsListContainer', () => {
   it('renders the loaded list with the page unblocked', async () => {
     renderContainer()

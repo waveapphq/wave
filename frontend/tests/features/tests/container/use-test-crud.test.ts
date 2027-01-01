@@ -317,61 +317,6 @@ describe('useTestCrud - handleNewTest session gate', () => {
   })
 })
 
-describe('useTestCrud - handleOpenInWorkbench artifact count', () => {
-  it('fetches the artifact count when the switch dialog opens over a terminal session', async () => {
-    mockSession(makeSession({ status: 'failed' }))
-    vi.mocked(workbenchApi.listSessionArtifacts).mockResolvedValue({
-      items: [
-        { path: 'report.json', size_bytes: 1024, created_at: '2026-07-02T10:00:00+00:00' },
-        { path: 'output/data.json', size_bytes: 2048, created_at: '2026-07-02T10:00:01+00:00' },
-      ],
-    })
-    const deps = createDeps()
-    const { result } = renderHook(() => useTestCrud(deps))
-
-    await act(async () => {
-      await result.current.handleOpenInWorkbench('test-other')
-    })
-
-    expect(deps.setSwitchTestDialogOpen).toHaveBeenCalledWith(true)
-    expect(deps.setPendingOpenTestId).toHaveBeenCalledWith('test-other')
-    expect(deps.setSessionArtifactCount).toHaveBeenCalledWith(2)
-  })
-
-  it('reports a failed session read and does not navigate', async () => {
-    vi.mocked(workbenchApi.getCurrentSession).mockRejectedValue(new Error('Service Unavailable'))
-    const deps = createDeps()
-    const { result } = renderHook(() => useTestCrud(deps))
-
-    await act(async () => {
-      await result.current.handleOpenInWorkbench('test-other')
-    })
-
-    expect(mockToastError).toHaveBeenCalledWith(
-      'Could not read the workbench session: Service Unavailable',
-      'Test Not Opened',
-    )
-    expect(mockNavigate).not.toHaveBeenCalled()
-    expect(deps.setSwitchTestDialogOpen).not.toHaveBeenCalled()
-  })
-
-  it('navigates directly when clean with no session (count stays untouched at a positive value never set)', async () => {
-    mockSession(null)
-    const deps = createDeps()
-    const { result } = renderHook(() => useTestCrud(deps))
-
-    await act(async () => {
-      await result.current.handleOpenInWorkbench('test-other')
-    })
-
-    expect(mockNavigate).toHaveBeenCalledWith('/workbench?editTest=test-other')
-    expect(deps.setSwitchTestDialogOpen).not.toHaveBeenCalled()
-    for (const call of deps.setSessionArtifactCount.mock.calls) {
-      expect(call[0]).toBe(0)
-    }
-  })
-})
-
 describe('useTestCrud - suite membership', () => {
   let consoleSpy: ReturnType<typeof vi.spyOn>
 
@@ -744,36 +689,6 @@ describe('useTestCrud - the handlers that open a dialog', () => {
     act(() => result.current.handleBulkDelete())
 
     expect(result.current.bulkDeleteDialogOpen).toBe(open)
-  })
-})
-
-describe('useTestCrud - handleOpenInWorkbench over what is open or running', () => {
-  it('the open Test goes straight to the Workbench', async () => {
-    storeState.editingTestId = 'test-1'
-    storeState.isDirty = true
-    const deps = createDeps()
-    const { result } = renderHook(() => useTestCrud(deps))
-
-    await act(async () => result.current.handleOpenInWorkbench('test-1'))
-
-    expect(mockNavigate).toHaveBeenCalledExactlyOnceWith('/workbench?editTest=test-1')
-    expect(workbenchApi.getCurrentSession).not.toHaveBeenCalled()
-    expect(deps.setSwitchTestDialogOpen).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['running', 'Live Run'],
-    ['paused', null],
-  ])('a running or paused session of another Test asks first: %s, named %s', async (status, testName) => {
-    mockSession(makeSession({ status, test_name: testName ?? undefined }))
-    const deps = createDeps()
-    const { result } = renderHook(() => useTestCrud(deps))
-
-    await act(async () => result.current.handleOpenInWorkbench('test-other'))
-
-    expect(deps.setRunningSession).toHaveBeenCalledExactlyOnceWith({ testName })
-    expect(mockNavigate).not.toHaveBeenCalled()
-    expect(deps.setSwitchTestDialogOpen).not.toHaveBeenCalled()
   })
 })
 

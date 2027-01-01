@@ -392,6 +392,64 @@ describe('useSessionOwnership - rejoining the mirror', () => {
   })
 })
 
+describe('useSessionOwnership - a kept frame that is out of date', () => {
+  const OLD = snapshotFrame('old-frame', { test_id: 'old-test', test_name: 'Old Test' })
+
+  it('is not shown on rejoin once another person holds the session', async () => {
+    const { result } = await mountMirroring()
+    emit(OLD)
+    expect(storeNodeIds()).toEqual(['old-frame'])
+    act(() => {
+      result.current.browseAway()
+    })
+    emit({ event: 'holder_changed', holder: { id: 'third', label: 'Will', kind: 'person' } })
+
+    act(() => {
+      result.current.rejoinMirror()
+    })
+
+    expect(storeNodeIds()).toEqual([])
+  })
+
+  it('is not shown on rejoin once this tab held the session in between', async () => {
+    const { result } = await mountMirroring()
+    emit(OLD)
+    emit({ event: 'holder_changed', holder: { id: getSessionId(), label: 'You', kind: 'person' } })
+    expect(result.current.isHolder).toBe(true)
+    emit({
+      event: 'holder_changed',
+      holder: { id: 'mcp-sess', label: 'Claude Code (MCP)', kind: 'mcp' },
+      reason: 'auto_yield',
+    })
+    emit({ event: 'run_state_changed', run: RUN_WIRE })
+    act(() => {
+      result.current.browseAway()
+    })
+
+    act(() => {
+      result.current.rejoinMirror()
+    })
+
+    expect(storeNodeIds()).toEqual([])
+    expect(useWorkflowStore.getState().editingTestId).toBe('run-test-id')
+  })
+})
+
+describe('useSessionOwnership - a frame of another Test during a run', () => {
+  it('is not painted over the run, while a frame of the Test of the run is', async () => {
+    const { result } = await mountMirroring()
+    emit({ event: 'run_state_changed', run: RUN_WIRE })
+    emit(snapshotFrame('of-the-run', { test_id: 'run-test-id', test_name: 'Nightly Smoke' }))
+    expect(storeNodeIds()).toEqual(['of-the-run'])
+
+    emit(snapshotFrame('of-another', { test_id: 'other-test', test_name: 'Checkout' }))
+
+    expect(result.current.browsingAway).toBe(false)
+    expect(storeNodeIds()).toEqual(['of-the-run'])
+    expect(useWorkflowStore.getState().editingTestId).toBe('run-test-id')
+  })
+})
+
 describe('useSessionOwnership - leaving the browse state via ownership', () => {
   it('claims the freed slot while browsing without dirtying the browsed canvas, and re-reads its open test', async () => {
     const { result } = await mountMirroring()
@@ -406,6 +464,20 @@ describe('useSessionOwnership - leaving the browse state via ownership', () => {
     expect(result.current.browsingAway).toBe(false)
     expect(useWorkflowStore.getState().isDirty).toBe(false)
     expect(result.current.inheritRefreshTick).toBe(1)
+  })
+
+  it('reads no open test again when a tab opened by its address only claims the free session', async () => {
+    const { result } = mount()
+    act(() => {
+      result.current.browseAway()
+    })
+    expect(result.current.browsingAway).toBe(true)
+    await flush()
+
+    expect(ownershipApi.claim).toHaveBeenCalledTimes(1)
+    expect(result.current.isHolder).toBe(true)
+    expect(result.current.browsingAway).toBe(false)
+    expect(result.current.inheritRefreshTick).toBe(0)
   })
 
   it('still dirties an inherited STREAMED draft when it was NOT browsing', async () => {

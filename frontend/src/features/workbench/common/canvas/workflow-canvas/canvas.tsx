@@ -178,6 +178,8 @@ function SecretPromotionDialog() {
 interface WorkflowCanvasInnerProps {
   className?: string
   executionStatus?: string
+  /** Something of a run is left although the status is Idle; the menu's Reset clears it. */
+  hasRunRemains?: boolean
   onReset?: () => void
   /** Live workbench session id, so context-menu toggles can PATCH a running engine. */
   sessionId?: string
@@ -201,7 +203,7 @@ const EMPTY_READONLY_HANDLERS = {
 } as const
 
 /** Inner canvas component (needs ReactFlowProvider). */
-function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, readOnly = false }: Readonly<WorkflowCanvasInnerProps>) {
+function WorkflowCanvasInner({ className, executionStatus, hasRunRemains, onReset, sessionId, readOnly = false }: Readonly<WorkflowCanvasInnerProps>) {
   const isExecuting = executionStatus === 'running' || executionStatus === 'paused'
   const interactionLocked = readOnly || isExecuting
   // Concrete, not `undefined`: RF ignores undefined updates, leaving a stale MAX that kills drag after a read-only->editable transition.
@@ -494,6 +496,7 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
           flowPosition={{ x: canvasMenuState.flowX, y: canvasMenuState.flowY }}
           onClose={() => setCanvasMenuState((s) => ({ ...s, open: false }))}
           executionStatus={executionStatus}
+          hasRunRemains={hasRunRemains}
           onReset={onReset}
           sessionId={sessionId}
         />
@@ -550,15 +553,16 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
 interface WorkflowCanvasProps {
   className?: string
   executionStatus?: string
+  hasRunRemains?: boolean
   onReset?: () => void
   sessionId?: string
   readOnly?: boolean
 }
 
-export function WorkflowCanvas({ className, executionStatus, onReset, sessionId, readOnly }: Readonly<WorkflowCanvasProps>) {
+export function WorkflowCanvas({ className, executionStatus, hasRunRemains, onReset, sessionId, readOnly }: Readonly<WorkflowCanvasProps>) {
   return (
     <ReactFlowProvider>
-      <WorkflowCanvasInner className={className} executionStatus={executionStatus} onReset={onReset} sessionId={sessionId} readOnly={readOnly} />
+      <WorkflowCanvasInner className={className} executionStatus={executionStatus} hasRunRemains={hasRunRemains} onReset={onReset} sessionId={sessionId} readOnly={readOnly} />
     </ReactFlowProvider>
   )
 }

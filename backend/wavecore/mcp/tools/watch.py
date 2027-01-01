@@ -114,7 +114,7 @@ async def _stream_then_save(
     try:
         ownership.claim(holder_id, mcp_state.mcp_holder_label(holder_id), "mcp")
     except ConflictException as exc:
-        held = finding("test", "SESSION_HELD", exc.message, author.SESSION_HELD_FIX)
+        held = author.session_held_finding(exc.message)
         return {result_key: False, "findings": [*findings, held]}
 
     hand_back = True

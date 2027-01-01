@@ -17,6 +17,7 @@ import { useDrillHandler } from '@/features/functions/canvas/use-drill-handler'
 
 export interface LiveBreadcrumbBarProps {
   status: WorkflowStatus
+  hasRunRemains?: boolean
   artifactsCount?: number
   testDataUploading?: boolean
   testDataInterrupted?: boolean
@@ -27,6 +28,7 @@ export interface LiveBreadcrumbBarProps {
 
 export function LiveBreadcrumbBar({
   status,
+  hasRunRemains,
   artifactsCount,
   testDataUploading,
   testDataInterrupted,
@@ -54,6 +56,7 @@ export function LiveBreadcrumbBar({
       path={segments}
       backHref={backHref}
       status={status}
+      hasRunRemains={hasRunRemains}
       artifactsCount={artifactsCount}
       testDataUploading={testDataUploading}
       testDataInterrupted={testDataInterrupted}

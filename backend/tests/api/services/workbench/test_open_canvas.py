@@ -13,8 +13,10 @@ from tests.api.open_canvas_support import (
     ENDED,
     WAIT_SECONDS,
     Canvas,
+    data_of,
     quiet,
     say,
+    waits,
 )
 from tests.api.save_body_support import Json, started_app
 from wavecore.api.services import log_streaming_service
@@ -68,6 +70,13 @@ def _paged_history(client: TestClient, session_id: str) -> list[str]:
             older = {"type": "request_history", "topic": topic, "cursor": page["cursor"]}
             socket.send_json(older)
             page = socket.receive_json()["payload"]
+
+
+def _wait_until(reached: Callable[[], bool]) -> None:
+    deadline = time.monotonic() + WAIT_SECONDS
+    while not reached():
+        assert time.monotonic() < deadline, "the run never got there"
+        time.sleep(0.01)
 
 
 def _session_folders() -> list[str]:
@@ -160,10 +169,9 @@ class TestClosingTheCanvas:
 
         canvas.clear()
 
-        statuses = [
-            canvas.client.get(f"/workbench/{session}/status").status_code for session in sessions
-        ]
-        assert statuses == [404, 404]
+        ends = [data_of(canvas.client.get(f"/workbench/{session}/status")) for session in sessions]
+        # A session that is gone answers its end status alone.
+        assert [(end["status"], end["progress"]) for end in ends] == [("passed", None)] * 2
 
     def test_the_files_go(self, canvas: Canvas) -> None:
         canvas.write_file(canvas.run(canvas.test(say("one", "first"))), "result.txt")
@@ -186,6 +194,47 @@ class TestClosingTheCanvas:
             canvas.clear()
 
             assert session_id not in log_streaming_service._session_drainers
+
+    @pytest.mark.parametrize("choices", [None, CLEAR_EVERYTHING], ids=["close", "reset"])
+    def test_a_console_hears_both_reset_lines_before_the_session_is_freed(
+        self, canvas: Canvas, choices: Json | None
+    ) -> None:
+        test_id = canvas.test(waits("wait", 20_000))
+        name = data_of(canvas.client.get(f"/tests/{test_id}"))["name"]
+        session_id = str(uuid.uuid4())
+        topic = f"log:{session_id}"
+        with canvas.client.websocket_connect("/ws") as socket:
+            socket.send_json({"type": "subscribe", "topic": topic, "level": "WARN"})
+            while socket.receive_json()["type"] != "subscribed":
+                pass
+            canvas.start(test_id, session_id=session_id)
+            states = workbench_common._workbench_sessions[session_id]["block_states"]
+            _wait_until(lambda: states.get("wait") == "running")
+            run = workbench_common._active_tasks[session_id]
+            assert session_id in log_streaming_service._session_drainers
+
+            canvas.clear(choices)
+
+            _wait_until(run.done)
+            _wait_until(lambda: session_id not in log_streaming_service._session_drainers)
+            # The answer to a second subscription stands behind every line sent so far.
+            socket.send_json({"type": "subscribe", "topic": f"workbench:{session_id}"})
+            heard: list[tuple[str, str]] = []
+            while (event := socket.receive_json())["type"] != "subscribed":
+                if event.get("topic") == topic:
+                    heard.append((event["payload"]["level"], event["payload"]["message"]))
+
+        assert heard == [
+            ("WARN", "Stopped because the session was reset"),
+            ("WARN", f"Test '{name}' stopped because the session was reset"),
+        ]
+        held = (
+            log_streaming_service._session_logs,
+            log_streaming_service._session_managers,
+            log_streaming_service._session_drainers,
+            log_streaming_service._session_queues,
+        )
+        assert [session_id in state for state in held] == [False] * 4
 
     def test_kept_lines_and_files_go_when_the_canvas_closes(self, canvas: Canvas) -> None:
         canvas.write_file(canvas.run(canvas.test(say("one", "first"))), "result.txt")
@@ -279,7 +328,8 @@ class TestResetByChoice:
         while not run.done():
             assert time.monotonic() < deadline, "the run is still going"
             time.sleep(0.01)
-        assert canvas.client.get(f"/workbench/{session_id}/status").status_code == 404
+        end = data_of(canvas.client.get(f"/workbench/{session_id}/status"))
+        assert (end["status"], end["progress"]) == ("stopped", None)
         assert canvas.said()[:1] == ["before the reset"]
 
 

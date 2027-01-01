@@ -28,6 +28,12 @@ import {
 // simulate "drilled into a Shared instance" so the chrome variant renders.
 // Canvas nodes report a failed Function-body read through the toast; these
 // specs render nodes without the app shell that provides one.
+// A Run window asks whether another run goes.
+vi.mock('@/features/executions/api/executions', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  fetchRunInProgress: vi.fn(async () => false),
+}))
+
 vi.mock('@/components/ui/toast', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/ui/toast')>()
   const { use } = await import('react')

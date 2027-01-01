@@ -252,7 +252,7 @@ export function useValidation(
     } catch (err) {
       const findings = refusedFindings(err)
       if (reportedAsDeletedTest(err)) {
-        // The "Test not found" dialog takes the place of the dialog of the Test that is gone.
+        // The window of a deleted Test takes the place of the dialog of the Test that is gone.
         closeDialog()
       } else if (findings.length > 0) {
         // Retrying cannot change a refusal, so the dialog lists what the fix endpoint refused.

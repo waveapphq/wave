@@ -68,6 +68,22 @@ def client() -> Any:
 
 
 @pytest.fixture(autouse=True)
+def _environment(clear_environment_storage: None) -> None:
+    """The Environment the runs name; a run with one that does not exist is refused."""
+    from wavecore.api.services.environments import service as environment_service
+
+    environment = {
+        "id": _VALID_ENVIRONMENT_ID,
+        "name": "Library Environment",
+        "tags": [],
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+    }
+    environment_service._save_environment(environment)
+    environment_service._environments[_VALID_ENVIRONMENT_ID] = environment
+
+
+@pytest.fixture(autouse=True)
 def _clear_workbench_sessions() -> Any:
     """Reset workbench session state around each test.
 
@@ -468,6 +484,27 @@ class TestStandaloneRunInvalidDraft:
         )
         assert resp.status_code == 422, resp.text
         assert any(DRAFT_INVALID_RE.match(m) for m in _all_error_messages(resp.json()))
+
+    def test_a_deleted_environment_is_told_before_the_drafts_errors(
+        self, client: TestClient
+    ) -> None:
+        from wavecore.api.services.environments import service as environment_service
+
+        fn_id = _create_published_function(client)
+        body = {
+            "version": "1.0.0",
+            "draft": _draft_definition(name=""),
+            "environment_id": _VALID_ENVIRONMENT_ID,
+        }
+        assert client.post(f"/functions/{fn_id}/run", json=body).status_code == 422
+        environment_service.delete_environment(_VALID_ENVIRONMENT_ID)
+
+        refused = client.post(f"/functions/{fn_id}/run", json=body)
+
+        assert refused.status_code == 404, refused.text
+        assert refused.json()["error"]["message"] == (
+            f"Environment with ID '{_VALID_ENVIRONMENT_ID}' not found"
+        )
 
     def test_a_draft_the_save_rules_refuse_is_refused_before_the_run(
         self, client: TestClient

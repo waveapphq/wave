@@ -146,6 +146,18 @@ describe('useKeyboardShortcuts', () => {
     )
   })
 
+  it('passes the lock on editing to useCanvasShortcuts, off by default', () => {
+    setupStore()
+    const { rerender } = renderHook(({ locked }: { locked?: boolean }) => useKeyboardShortcuts(locked), {
+      initialProps: {},
+    })
+    expect(useCanvasShortcuts).toHaveBeenLastCalledWith(expect.objectContaining({ editingLocked: false }))
+
+    rerender({ locked: true })
+
+    expect(useCanvasShortcuts).toHaveBeenLastCalledWith(expect.objectContaining({ editingLocked: true }))
+  })
+
   it('passes clipboard actions to useCanvasShortcuts', () => {
     const { state } = setupStore()
     renderHook(() => useKeyboardShortcuts())

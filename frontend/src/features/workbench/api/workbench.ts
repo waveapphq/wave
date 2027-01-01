@@ -180,6 +180,16 @@ export interface WorkbenchSessionResponse {
   debugs_run?: boolean
   /** The Block a paused Debug run waits at, else null. */
   paused_node_id?: string | null
+  /** Who started the run. */
+  started_by?: RunStarter
+}
+
+export type RunStarter = 'person' | 'assistant'
+
+/** Where a session stands; of one that is over only the status is known. */
+export interface WorkbenchSessionStatus {
+  session_id: string
+  status: string
 }
 
 export interface WorkbenchSkipUpdateParams {
@@ -262,6 +272,12 @@ async function stopRun(sessionId: string): Promise<WorkbenchStopResponse> {
  */
 async function getCurrentSession(): Promise<WorkbenchSessionResponse | null> {
   const response = await apiClient.get<WorkbenchSessionResponse | null>('/workbench/session')
+  return response.data
+}
+
+/** How a session of this start of WAVE stands or ended; a 404 means that WAVE restarted since. */
+async function getSessionStatus(sessionId: string): Promise<WorkbenchSessionStatus> {
+  const response = await apiClient.get<WorkbenchSessionStatus>(`/workbench/${sessionId}/status`)
   return response.data
 }
 
@@ -494,6 +510,7 @@ export const workbenchApi = {
   stopRun,
   getCurrentSession,
   getRunningSession,
+  getSessionStatus,
   clearSession,
   updateSkippedNodes,
   startDebugRun,

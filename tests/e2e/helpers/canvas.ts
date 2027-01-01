@@ -407,7 +407,7 @@ export async function waitForCanvasLoad(page: Page): Promise<void> {
  * Intercept session recovery to prevent stale cross-worker sessions from
  * triggering a failed test load. Under parallel load, another worker may
  * create a backend workbench session whose test is later deleted; without
- * this interception, session recovery shows a "Test not found" modal that
+ * this interception, session recovery shows the "No Longer Available" window that
  * blocks all canvas interaction. Call before any navigation to /workbench.
  */
 export async function stubSessionRecovery(page: Page): Promise<void> {

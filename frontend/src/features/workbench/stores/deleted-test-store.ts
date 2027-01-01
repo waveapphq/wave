@@ -1,4 +1,4 @@
-/** The one place that raises the "Test not found" dialog for a 404 on the open test (REQ-5.2.1.22). */
+/** The one place that raises the window of a deleted Test for a 404 on the open test (REQ-5.2.1.22). */
 
 import { create } from 'zustand'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'

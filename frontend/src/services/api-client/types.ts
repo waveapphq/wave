@@ -27,6 +27,18 @@ export type ApiErrorType =
   | 'circuit_open'
   | 'unknown'
 
+/** What a refused start names as gone; `deleted` is false for a Test or Suite that was only taken out. */
+export interface MissingPicks {
+  entity: boolean
+  environment: boolean
+  suites: Array<{ suite_id: string; deleted: boolean }>
+  /** `suite_id` is null for a Suite's own start. */
+  tests: Array<{ suite_id: string | null; test_id: string; deleted: boolean }>
+}
+
+/** The rows of a validation, or an object such as what a start misses. */
+export type ApiErrorDetails = Array<Record<string, unknown>> | { missing?: MissingPicks }
+
 /**
  * Structured API error with full context
  */
@@ -36,7 +48,7 @@ export interface ApiError extends Error {
   code?: string
   requestId?: string
   fields?: Record<string, string>
-  details?: Array<Record<string, unknown>>
+  details?: ApiErrorDetails
   resourceType?: string
   resourceId?: string
   retryAfter?: number

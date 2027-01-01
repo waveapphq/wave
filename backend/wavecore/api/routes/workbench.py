@@ -15,7 +15,8 @@ Endpoints:
 - POST /workbench/{session_id}/repeat-step: Re-run the paused node in place
 - PATCH /workbench/{session_id}/breakpoints: Replace live breakpoint set
 - PATCH /workbench/{session_id}/log-level: Change what the run writes from its next line on
-- GET /workbench/{session_id}/status: Get session status and progress
+- GET /workbench/{session_id}/status: Get session status and progress, or how it ended;
+  404 only for a session this start of WAVE never had
 - GET /workbench/{session_id}/variables: Get realized runtime variables
 - GET /workbench/session/logs: Read the open canvas's console lines and their counts
 - DELETE /workbench/session: Close the open canvas, or reset it by choice
@@ -163,7 +164,8 @@ async def clear_current_session(reset: ResetFields | None = None) -> JSONRespons
     """Close the open canvas, or reset it by the choices in the body.
 
     With no body everything goes: every run's lines, files, session and SSH
-    sessions. It is idempotent - succeeds even if no session exists.
+    sessions. A run still going in it ends as stopped, and its Console says that
+    the session was reset. It is idempotent - succeeds even if no session exists.
 
     Returns:
         Dict with 'cleared' boolean indicating if a session was cleared.
@@ -351,7 +353,9 @@ async def get_workbench_status(session_id: str) -> JSONResponse:
         session_id: Session identifier.
 
     Returns:
-        Session status including current block and progress.
+        Session status including current block and progress. A session that ended and
+        was replaced or cleared since answers its end status alone. 404 means that this
+        start of WAVE never had the session, so WAVE restarted since it ran.
     """
     # Validate UUID format
     validate_uuid(session_id, "session_id")

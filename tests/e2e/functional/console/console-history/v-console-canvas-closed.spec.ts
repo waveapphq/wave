@@ -1,7 +1,8 @@
-/** V-CONSOLE-CANVAS-CLOSED: every way out of a Test or Function leaves an empty console, no status and no files, and the Execution page shows only its own lines (REQ-3.4.2.7, REQ-5.2.1.23). */
+/** V-CONSOLE-CANVAS-CLOSED: every way out of a Test or Function leaves an empty console and no status, and the Execution page shows only its own lines (REQ-3.4.2.7, REQ-5.2.1.23). */
 
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
+import { BACKEND_URL } from '../../../helpers/config'
 import { consoleRow, ensureConsoleOpen, errorBadge } from '../../../helpers/console-panel'
 import {
   expectRunStatus,
@@ -53,13 +54,18 @@ test.afterAll(async ({ request }) => {
   await cleanUp(request, tests, functions)
 })
 
-/** Nothing of an earlier canvas is left: on screen, in the log read, or as files. */
-async function expectClean(page: Page): Promise<void> {
+/** Nothing of an earlier canvas is on screen. */
+async function expectCleanScreen(page: Page): Promise<void> {
   await ensureConsoleOpen(page)
   await expect(page.getByText('No logs to display', { exact: true })).toBeVisible()
   await expect(errorBadge(page)).toHaveCount(0)
   await expect(page.getByTestId('workflow-status')).toHaveAttribute('data-status', 'idle')
   await expect(page.getByTestId('breadcrumb-artifacts-chip')).toHaveText('Artifacts')
+}
+
+/** Nothing of an earlier canvas is left: on screen, in the log read, or as files. */
+async function expectClean(page: Page): Promise<void> {
+  await expectCleanScreen(page)
   expect(await sessionFiles(page), 'the files are gone').toEqual([])
   expect((await sessionLogs(page.request)).all, 'the lines are gone').toBe(0)
 }
@@ -155,21 +161,26 @@ test('a Function loaded by its address over an open Test starts on the default o
   await expectRuntimeOptions(page, { 'Reset State on Run': false, level: 'INFO' })
 })
 
-test('a Function loaded by its address over a finished run asks first, then starts clean', async ({ page }) => {
+/** The run the server holds. */
+async function heldRun(page: Page): Promise<{ session_id: string; test_id: string; status: string } | null> {
+  const response = await page.request.get(`${BACKEND_URL}/workbench/session`)
+  expect(response.ok(), `GET /workbench/session: ${response.status()}`).toBeTruthy()
+  return (await response.json()).data ?? null
+}
+
+test('a Function loaded by its address over a finished run opens clean and leaves the run alone', async ({ page }) => {
   await runFirstTest(page)
   await setRuntimeOption(page, 'Reset State on Run', true)
+  const finished = await heldRun(page)
+  expect(finished).toMatchObject({ test_id: firstTest, status: 'passed' })
 
   await loadFunctionAddress(page)
-  const win = page.getByTestId('switch-test-dialog')
-  await expect(win, 'the switch window another Test gets').toBeVisible()
-  const cleared = page.waitForResponse(
-    (response) => response.request().method() === 'DELETE' && new URL(response.url()).pathname.endsWith('/workbench/session'),
-  )
-  await win.getByRole('button', { name: 'Reset & Open New', exact: true }).click()
-  expect((await cleared).ok(), 'the server drops the run of the Test').toBeTruthy()
   await expectFunctionOpen(page)
-  await expectClean(page)
+  await expect(page.getByTestId('switch-test-dialog'), 'nothing to ask about').toHaveCount(0)
+  await expectCleanScreen(page)
   await expectRuntimeOptions(page, { 'Reset State on Run': false })
+  expect((await heldRun(page))?.session_id, 'the server keeps the run of the Test').toBe(finished?.session_id)
+  expect(await sessionFiles(page), 'the run keeps its files').toEqual(['first.txt'])
 })
 
 test('the Execution page shows only its run, and back in the Workbench only the open Test', async ({ page, request }) => {

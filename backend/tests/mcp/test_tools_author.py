@@ -574,13 +574,20 @@ class TestGetRecipeGuide:
             "the session goes back to the person. Offer this when the person wants to watch "
             "the change happen."
         )
-        assert guide_paragraphs(heading, "`SESSION_HELD`") == (
+        held = guide_paragraphs(heading, "`SESSION_HELD`")
+        assert held.startswith(
             "Both modes take the same recipe, save the same test and answer the same way; a "
-            "block the amendment recognizes keeps its id. A person with unsaved work in the "
-            "workbench refuses either one (`SESSION_HELD`), and nothing is written. If someone "
-            "takes the session over during a watched change, the answer carries `released` and "
-            "nothing is saved: the half-done change stays in their tab as unsaved work."
+            "block the amendment recognizes keeps its id."
         )
+        assert held.endswith(
+            "If someone takes the session over during a watched change, the answer carries "
+            "`released` and nothing is saved: the half-done change stays in their tab as "
+            "unsaved work."
+        )
+        # Both reasons for a refusal, and what the fix of the second one says.
+        assert "unsaved work in the workbench" in held
+        assert "run in progress" in held
+        assert "Wait for it to end or ask the person to stop it, then retry" in held
 
     def test_the_guide_no_longer_says_any_catalog_block_runs_as_a_block_step(self) -> None:
         guide = " ".join(author().get_recipe_guide()["guide"].split())

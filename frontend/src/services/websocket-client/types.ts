@@ -107,17 +107,8 @@ export interface ConnectionInfo {
  * Subscription options
  */
 export interface SubscriptionOptions {
-  acknowledgment?: boolean
   /** Log level filter for log topic subscriptions */
   level?: string
-}
-
-/**
- * Send options
- */
-export interface SendOptions {
-  requireAck?: boolean
-  timeout?: number
 }
 
 /**
@@ -129,8 +120,7 @@ export interface Subscription {
   /** Send a raw (already-shaped) message through the subscription's socket.
    *  Used by log pagination which needs to reach the backend's top-level
    *  router with a specific message type (e.g. `request_history`) rather
-   *  than the wrapped `{type:"message", topic, payload}` envelope used by
-   *  the client's generic `send(topic, payload)` call. */
+   *  than a wrapped `{type:"message", topic, payload}` envelope. */
   send?: (message: Record<string, unknown>) => void
 }
 
@@ -157,17 +147,7 @@ export interface MessageEnvelope {
   payload?: unknown
   timestamp?: number
   sequence?: number
-  ackId?: string
   compressed?: boolean
-}
-
-/**
- * Acknowledgment response
- */
-export interface AcknowledgmentResponse {
-  ackId: string
-  success: boolean
-  error?: string
 }
 
 /**
@@ -218,11 +198,6 @@ export type EventCallback = (event: BaseEvent) => void
 export type ConnectionInfoCallback = (info: ConnectionInfo) => void
 
 /**
- * Acknowledgment callback
- */
-export type AcknowledgmentCallback = (response: AcknowledgmentResponse) => void
-
-/**
  * Sequence gap callback
  */
 export type SequenceGapCallback = (gap: SequenceGapInfo) => void
@@ -258,7 +233,6 @@ export interface WebSocketClient {
   getSubscriptions(): string[]
 
   // Messaging
-  send(topic: string, payload: unknown, options?: SendOptions): Promise<AcknowledgmentResponse> | void
   /** Send one raw protocol frame verbatim; silently dropped while not connected. */
   sendRaw(message: Record<string, unknown>): void
 
@@ -267,7 +241,6 @@ export interface WebSocketClient {
   onError(callback: ErrorCallback): () => void
   onEvent(callback: EventCallback): () => void
   onConnectionInfo(callback: ConnectionInfoCallback): () => void
-  onAcknowledgment(callback: AcknowledgmentCallback): () => void
   onSequenceGap(callback: SequenceGapCallback): () => void
 }
 
@@ -281,13 +254,4 @@ export interface WebSocketClient {
 export interface HandlerEntry {
   handler: EventHandler<unknown>
   options?: SubscriptionOptions
-}
-
-/**
- * Pending acknowledgment tracker
- */
-export interface PendingAck {
-  resolve: (response: AcknowledgmentResponse) => void
-  reject: (error: WebSocketError) => void
-  timeout: ReturnType<typeof setTimeout>
 }

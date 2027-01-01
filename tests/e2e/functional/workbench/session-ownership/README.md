@@ -30,7 +30,14 @@ the others mirror read-only.
   (replaces the holder's open approval modal with the taken-over outcome; no
   toast), cancel (retracts the pending request), and the holder leaving, which
   promotes nobody: every watcher detaches to the amber no-holder banner and
-  becomes the holder only by pressing Take Session.
+  becomes the holder only by pressing Take Session; and the holder's tab closing
+  while a request waits, whose notice says that the tab was closed.
+- `v-sess-assistant-claims-functional.spec.ts` - an assistant's run gives nothing back to a tab that
+  announced its leaving, and does to one that was reloaded; unsaved edits of a tab a script pushed out
+  refuse a create, an amend and a watched build until that tab is gone.
+- `v-sess-shown-test-functional.spec.ts` - a late answer about the holder and a late restore of the last
+  Test change nothing; a Test amended while a tab browsed it is read again at the take-over; Watch Session
+  during a run shows the run's Test; a watching tab reads its Test's suites again on its return.
 - `v-sess-continuity-functional.spec.ts` - the session belongs to the tab: the
   browse-away / reload / come-back walk with a watcher present, the
   holder keeping the session while it is away from the Workbench, and a

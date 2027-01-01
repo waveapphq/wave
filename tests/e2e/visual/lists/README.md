@@ -67,3 +67,26 @@ No seed script. The spec makes one Test and one finished run of it through the A
 - **Entries:** Export, then Delete in its own color
 - **Divider:** one line between the two, across the menu
 - **Nothing selected:** the same menu with both entries not available
+
+# V-LIST-ROW-HOVER-01: The row under the pointer
+
+Verify that a hovered table row has one even subtle tint, its sticky first and last cells too (REQ-5.2.1.6).
+
+## Prerequisites
+
+```bash
+./tests/e2e/scripts/reset.sh
+```
+
+The spec seeds two Tests and three Suites of them through the API.
+
+## Steps
+
+1. Open http://localhost:3000/suites, point at a row, switch to the light theme and point at it again
+2. Open http://localhost:3000/tests and point at a row, then click "Mass Action" and point at it again
+3. Open a Suite and point at a Test, then click "Edit Tests" and point at it again
+
+## Validation
+
+- **Tint:** every cell of the row is painted in the subtle tint of the theme, the ones that stay in place at both ends included
+- **Other rows:** the row beside it stays as it was

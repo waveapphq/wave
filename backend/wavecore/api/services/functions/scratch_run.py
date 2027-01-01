@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from wavecore.api.exceptions import NotFoundException, UnprocessableEntityException
+from wavecore.api.services import shared
 from wavecore.api.services.functions import _storage as _function_storage
 from wavecore.api.services.functions import service as function_service
 from wavecore.api.services.workbench import service as workbench_service
@@ -57,7 +58,10 @@ def start_function_run(
         _function_storage.load_function(function_id)
     except LookupError as exc:
         msg = f"Function '{function_id}' not found"
-        raise NotFoundException(message=msg, details=_details([msg])) from exc
+        details = {**_details([msg]), **shared.missing_details(entity=True)}
+        raise NotFoundException(message=msg, details=details) from exc
+    # What is gone is told before a problem of the draft.
+    workbench_service.required_environment(environment_id)
 
     if version is None:
         msg = "'version' is required"

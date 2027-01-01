@@ -92,9 +92,7 @@ export function SuitesListContainer(): ReactNode {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [suiteToDelete, setSuiteToDelete] = useState<{ id: string; name: string } | null>(null)
 
-  // Run dialog state lives in the shared hook so the detail page can reuse it
-  const { environments } = useEnvironments(primary)
-  const runDialog = useSuiteRunDialog({ environments })
+  const { environments, readLatest } = useEnvironments(primary)
 
   // Create modal state
   const [createModalOpen, setCreateModalOpen] = useState(false)
@@ -167,6 +165,9 @@ export function SuitesListContainer(): ReactNode {
   useEffect(() => {
     loadData()
   }, [loadData])
+
+  // Run dialog state lives in the shared hook so the detail page can reuse it
+  const runDialog = useSuiteRunDialog({ environments, readLatest, onBackToList: loadData })
 
   // Tag universe (REQ-9.5.3.2); its read starts after the suite list's
   const allTags = useSuitesTags(primary)

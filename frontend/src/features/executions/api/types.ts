@@ -1,9 +1,11 @@
 export type ExecutionStatus = 'running' | 'passed' | 'failed' | 'stopped' | 'skipped'
 export type ExecutionType = 'test' | 'suite' | 'regression'
 
-/** The page of a run: a Test run opens on the canvas, any other on its own page. */
-export function executionHref({ id, type }: Pick<Execution, 'id' | 'type'>): string {
-  return type === 'test' ? `/executions/history/${id}` : `/executions/${id}`
+const GOING_STATUSES: ReadonlySet<string> = new Set(['running', 'paused'])
+
+/** The page of a run: an ended Test run opens on the canvas, any other on its own page. */
+export function executionHref({ id, type, status }: Pick<Execution, 'id' | 'type' | 'status'>): string {
+  return type === 'test' && !GOING_STATUSES.has(status) ? `/executions/history/${id}` : `/executions/${id}`
 }
 
 export interface Execution {
@@ -94,6 +96,8 @@ export interface HistoricalTestCanvasResponse {
   run_id: string
   execution_id: string
   test_id: string | null
+  /** The name stored with the run, which stays once the Test is deleted. */
+  test_name: string
   suite_id: string | null
   status: string
   started_at: string | null

@@ -52,6 +52,19 @@ SESSION_HELD_FIX = (
     "it or hand it over, then retry."
 )
 
+RUN_IN_PROGRESS_PROBLEM = "Another run is in progress"
+RUN_IN_PROGRESS_FIX = "Wait for it to end or ask the person to stop it, then retry."
+
+
+def session_held_finding(refusal: str) -> dict[str, Any]:
+    """Why the workbench session cannot be borrowed: a run going in it, else the ``refusal``."""
+    from wavecore.api.services.workbench import service as workbench_service
+
+    problem, fix = refusal, SESSION_HELD_FIX
+    if workbench_service.run_in_workbench() is not None:
+        problem, fix = RUN_IN_PROGRESS_PROBLEM, RUN_IN_PROGRESS_FIX
+    return finding("test", "SESSION_HELD", problem, fix)
+
 
 def run_held_write(
     session_id: str | None,
@@ -61,7 +74,8 @@ def run_held_write(
     """Hold the workbench slot as the MCP around one atomic authoring write.
 
     A pending take-over is honored by the release after the write; a forced
-    displacement mid-write leaves the release a no-op.
+    displacement mid-write leaves the release a no-op. A write during the session's
+    own run or watched change leaves that holding as it is.
     """
     from wavecore.api.exceptions import ConflictException
     from wavecore.api.services.workbench import ownership
@@ -69,17 +83,18 @@ def run_held_write(
 
     holder_id = session_id or "mcp"
     try:
-        ownership.claim(holder_id, mcp_state.mcp_holder_label(holder_id), "mcp")
+        claimed = ownership.claim(holder_id, mcp_state.mcp_holder_label(holder_id), "mcp")
     except ConflictException as exc:
-        return {
-            result_key: False,
-            "findings": [finding("test", "SESSION_HELD", exc.message, SESSION_HELD_FIX)],
-        }
+        return {result_key: False, "findings": [session_held_finding(exc.message)]}
     try:
-        return write()
+        answer = write()
+        if answer.get(result_key):
+            ownership.note_write(holder_id)
+        return answer
     finally:
-        with contextlib.suppress(ConflictException):
-            ownership.release(holder_id, "handoff")
+        if claimed["started"]:
+            with contextlib.suppress(ConflictException):
+                ownership.release(holder_id, "handoff")
 
 
 def get_recipe_guide() -> dict[str, Any]:

@@ -22,6 +22,8 @@ interface CanvasContextMenuProps {
   onClose: () => void
   /** Current execution status - controls Reset item enabled/disabled state */
   executionStatus?: string
+  /** Lines or Block states of a run are left although the status is Idle, so Reset has something to clear. */
+  hasRunRemains?: boolean
   /** Called when Reset menu item is clicked */
   onReset?: () => void
   /** Live workbench session id - when set, breakpoint and debug-option toggles
@@ -76,7 +78,7 @@ function LiveCanvasContextMenu(props: Readonly<CanvasContextMenuProps & { sessio
   return <CanvasMenuItems {...props} pushDebug={pushDebug} />
 }
 
-function CanvasMenuItems({ position, flowPosition, onClose, executionStatus, onReset, pushDebug }: Readonly<MenuItemsProps>) {
+function CanvasMenuItems({ position, flowPosition, onClose, executionStatus, hasRunRemains = false, onReset, pushDebug }: Readonly<MenuItemsProps>) {
   const paste = useWorkflowStore((state) => state.paste)
   const selectAll = useWorkflowStore((state) => state.selectAll)
   const requestFitView = useWorkflowStore((state) => state.requestFitView)
@@ -93,7 +95,12 @@ function CanvasMenuItems({ position, flowPosition, onClose, executionStatus, onR
 
   const hasClipboard = !!clipboard && clipboard.nodes.length > 0
   const isExecuting = executionStatus === 'running' || executionStatus === 'paused'
-  const resetEnabled = executionStatus === 'passed' || executionStatus === 'failed' || executionStatus === 'stopped' || executionStatus === 'skipped'
+  const resetEnabled =
+    executionStatus === 'passed' ||
+    executionStatus === 'failed' ||
+    executionStatus === 'stopped' ||
+    executionStatus === 'skipped' ||
+    (executionStatus === 'idle' && hasRunRemains)
 
   // Close on any click outside the menu
   useEffect(() => {

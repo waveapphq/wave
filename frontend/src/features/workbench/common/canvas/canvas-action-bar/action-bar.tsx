@@ -20,6 +20,7 @@ import { useOverflow } from '@/hooks/use-overflow'
 // Default empty environments - environments should be fetched from backend
 const DEFAULT_ENVIRONMENTS: Environment[] = []
 const DEFAULT_RECENT: Environment[] = []
+const noRead = () => {}
 const NO_OPTIONS: RuntimeOptions = {
   logLevel: 'INFO',
   resetStateOnRun: false,
@@ -80,6 +81,8 @@ export function CanvasActionBar({
   onUndo,
   onRedo,
   onEnvironmentChange,
+  onEnvironmentWindowOpened = noRead,
+  environmentRequest = 0,
   onRuntimeOptionsChange,
   onRestoreRuntimeDefaults,
   onRun,
@@ -101,7 +104,14 @@ export function CanvasActionBar({
 }: Readonly<CanvasActionBarProps>): ReactNode {
   const [envWindow, setEnvWindow] = useState<RunDialogAction | null>(null)
   // The Environment picked in a window that starts a run; the starting button makes it the chosen one.
-  const [pickedEnv, setPickedEnv] = useState<string | null>(null)
+  const [pickedId, setPickedId] = useState<string | null>(null)
+  // A pick that left the list is none.
+  const pickedEnv = availableEnvironments.some((env) => env.id === pickedId) ? pickedId : null
+  const [answeredRequest, setAnsweredRequest] = useState(environmentRequest)
+  if (answeredRequest !== environmentRequest) {
+    setAnsweredRequest(environmentRequest)
+    setEnvWindow('select')
+  }
 
   const isRunning = status === 'running'
   const isPaused = status === 'paused'
@@ -127,13 +137,13 @@ export function CanvasActionBar({
   const closeEnvWindow = () => setEnvWindow(null)
 
   const openEnvWindow = (action: RunDialogAction) => {
-    setPickedEnv(null)
+    setPickedId(null)
     setEnvWindow(action)
   }
 
   const handleEnvironmentPick = (environment: string) => {
     if (envWindow !== 'select') {
-      setPickedEnv(environment)
+      setPickedId(environment)
       return
     }
     onEnvironmentChange?.(environment)
@@ -155,6 +165,7 @@ export function CanvasActionBar({
       <RunDialog
         open={envWindow !== null}
         onOpenChange={closeEnvWindow}
+        onOpened={onEnvironmentWindowOpened}
         action={envWindow ?? undefined}
         entityType="test"
         entityName={openEntityName ?? ''}

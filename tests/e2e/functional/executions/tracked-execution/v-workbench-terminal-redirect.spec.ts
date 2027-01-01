@@ -1,10 +1,12 @@
-/** Live Workbench redirects to history when session recovery finds a terminal tracked session. */
+/** A tab that came to the Workbench for a run that already ended goes on to its history; a tab that did not come for it stays (REQ-3.2.1.1). */
 
 import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
 import { BACKEND_PORT, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
+import { waitForCanvasLoad } from '../../../helpers/canvas'
 import fs from 'fs'
 import path from 'path'
 import { pollFor } from '../../../helpers/poll'
+import { openWorkbenchFollowing } from '../../../helpers/tracked-run'
 
 const BASE = `http://localhost:${BACKEND_PORT}`
 
@@ -125,9 +127,9 @@ async function pollUntilTerminal(
 }
 
 async function assertWorkbenchRedirectsToHistory(page: Page, executionId: string): Promise<void> {
-  await page.goto('/workbench')
-  // The redirect chain is: /workbench (session recovery fires terminal handler) -> /executions/<execId> (detail page's test-type guard) -> /executions/history/<execId>.
-  await expect(page, 'Workbench redirects fast-completing tracked test to its history canvas')
+  await openWorkbenchFollowing(page, executionId)
+  // The way there: /workbench, whose navigation names the run -> /executions/<execId> -> /executions/history/<execId>.
+  await expect(page, 'the Workbench sends the tab of a fast-completing run to its history canvas')
     .toHaveURL(new RegExp(`/executions/history/${executionId}$`), { timeout: 15_000 })
   await expect(page.locator('[data-testid="workbench-page"]')).toBeVisible()
   await expect(page.locator('[data-testid="workbench-page"]')).toHaveAttribute('data-mode', 'history')
@@ -144,6 +146,11 @@ test.describe('tracked-session terminal redirect from /workbench', () => {
     const executionId = await startExecution(request, testId, environmentId)
     const terminal = await pollUntilTerminal(request, executionId)
     expect(['passed', 'failed', 'stopped']).toContain(terminal)
+
+    await page.goto('/workbench')
+    await waitForCanvasLoad(page)
+    await expect(page.getByTestId('workflow-status'), 'a tab that did not come for the run opens the plain Workbench').toHaveAttribute('data-status', 'idle')
+    await expect(page).toHaveURL(/\/workbench$/)
 
     await assertWorkbenchRedirectsToHistory(page, executionId)
   })

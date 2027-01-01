@@ -29,6 +29,8 @@ interface UseCanvasShortcutsOptions {
   hasSelection: boolean
   hasClipboard: boolean
   disabled?: boolean
+  /** The canvas takes no change; copy and select all still work. */
+  editingLocked?: boolean
 }
 
 /** Returns true when focus is in a text-input element that has native clipboard behavior. */
@@ -99,12 +101,13 @@ export function useCanvasShortcuts({
   hasSelection,
   hasClipboard,
   disabled = false,
+  editingLocked = false,
 }: UseCanvasShortcutsOptions): void {
   const handleKeyDown = useCallback(
     (event: KeyboardEvent) => {
       if (disabled) return
       if (isEditableElement(event.target)) return
-      if (handleBareKey(event, hasSelection, onDelete, onDisconnect)) return
+      if (!editingLocked && handleBareKey(event, hasSelection, onDelete, onDisconnect)) return
       if (!isPureCtrlOrMeta(event)) return
 
       const key = event.key.toLowerCase()
@@ -114,9 +117,9 @@ export function useCanvasShortcuts({
 
       const specs: Record<string, ModifierShortcutSpec> = {
         c: { key: 'c', callback: onCopy, enabled: hasSelection },
-        x: { key: 'x', callback: onCut, enabled: hasSelection },
-        v: { key: 'v', callback: onPaste, enabled: hasClipboard },
-        d: { key: 'd', callback: onDuplicate, enabled: hasSelection },
+        x: { key: 'x', callback: onCut, enabled: hasSelection && !editingLocked },
+        v: { key: 'v', callback: onPaste, enabled: hasClipboard && !editingLocked },
+        d: { key: 'd', callback: onDuplicate, enabled: hasSelection && !editingLocked },
         a: { key: 'a', callback: onSelectAll, enabled: true },
       }
       const spec = specs[key]
@@ -124,7 +127,7 @@ export function useCanvasShortcuts({
       event.preventDefault()
       spec.callback()
     },
-    [onCopy, onCut, onPaste, onDuplicate, onSelectAll, onDelete, onDisconnect, hasSelection, hasClipboard, disabled]
+    [onCopy, onCut, onPaste, onDuplicate, onSelectAll, onDelete, onDisconnect, hasSelection, hasClipboard, disabled, editingLocked]
   )
 
   useEffect(() => {

@@ -1,8 +1,7 @@
 /**
  * Test Dialogs Hook
  *
- * Manages run dialog, export/import dialogs, and switch-test dialog
- * state and handlers.
+ * Manages the run, export, import and new-test dialogs' state and handlers.
  */
 
 import type React from 'react'
@@ -14,21 +13,14 @@ import { createTest } from '@/features/tests/api/crud'
 import { exportTest, exportTests } from '@/features/tests/api/export-import'
 import { downloadBlob } from '@/lib/download-blob'
 import { toFailureDetail } from '@/lib/failure-detail'
-import { startExecution } from '@/features/executions/api/executions'
+import { checkExecution, startExecution } from '@/features/executions/api/executions'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
-import { closeCanvas } from '@/features/workbench/lib/clear-session'
 import { useReplaceFilesGuard } from '@/features/workbench/hooks/use-replace-files-guard'
-import { alreadyReported } from '@/lib/already-reported'
-import { publishThen } from '@/features/workbench/lib/publish-then'
 import { useToast } from '@/components/ui/toast'
 import type { StartFailure } from '@/components/shared/dialogs/run-dialog'
+import { useRunWindowGone } from '@/components/shared/dialogs/no-longer-available-dialog'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
-import { saveOpenTest } from '@/features/workbench/live/save-utils'
-import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
 import type { ExportSecretsMode } from '@/types/import-export'
-
-/** Opens the New Test window once the Tests page shows. */
-export const NEW_TEST = { newTest: true }
 
 interface TestDialogsDeps {
   tests: Test[]
@@ -37,12 +29,12 @@ interface TestDialogsDeps {
   setError: (error: string | null) => void
   /** The surface's gated environments list; the dialog runs no environments read of its own. */
   environments: Array<{ id: string; name: string }>
-  // Switch-test dialog state owned by container to break circular dependency
-  setSwitchTestDialogOpen: React.Dispatch<React.SetStateAction<boolean>>
-  pendingOpenTestId: string | null
-  setPendingOpenTestId: React.Dispatch<React.SetStateAction<string | null>>
+  /** Reads that list again when the picked one was deleted. */
+  readLatest?: () => Promise<unknown>
   setNewTestDialogOpen: React.Dispatch<React.SetStateAction<boolean>>
 }
+
+const NO_READ = () => Promise.resolve()
 
 export function useTestDialogs({
   tests,
@@ -50,27 +42,23 @@ export function useTestDialogs({
   loadData,
   setError,
   environments,
-  setSwitchTestDialogOpen,
-  pendingOpenTestId,
-  setPendingOpenTestId,
+  readLatest = NO_READ,
   setNewTestDialogOpen,
 }: TestDialogsDeps) {
   const navigate = useNavigate()
   const { error: toastError } = useToast()
 
-  // Get current editing test name from store (for switch test dialog)
-  const editingTestName = useWorkflowStore((state) => state.editingTestName)
-
   // --- Run dialog state ---
   const [testRunDialogOpen, setTestRunDialogOpen] = useState(false)
   const [testRunStarting, setTestRunStarting] = useState(false)
   const [testToRun, setTestToRun] = useState<{ id: string; name: string } | null>(null)
+  const envSelect = useEnvironmentSelect(environments)
   const {
     recentEnvironments: testRecentEnvironments,
     selectedEnvironmentId: testSelectedEnvironmentId,
     selectEnvironment: handleTestEnvironmentSelect,
     recordRecent: recordTestRecentEnvironment,
-  } = useEnvironmentSelect(environments)
+  } = envSelect
 
   // --- Export/Import dialog state ---
   const [exportDialogOpen, setExportDialogOpen] = useState(false)
@@ -78,9 +66,6 @@ export function useTestDialogs({
   const [exportTestNames, setExportTestNames] = useState<string[]>([])
   const [exportLoading, setExportLoading] = useState(false)
   const [importDialogOpen, setImportDialogOpen] = useState(false)
-
-  // --- Switch test dialog state (switchTestDialogOpen/pendingOpenTestId from container) ---
-  const [isSavingBeforeNewTest, setIsSavingBeforeNewTest] = useState(false)
 
   // --- Run handlers ---
 
@@ -91,45 +76,60 @@ export function useTestDialogs({
     setTestRunDialogOpen(true)
   }, [tests, handleTestEnvironmentSelect])
 
-  const { requestStart, dialog: filesDialog } = useReplaceFilesGuard()
-  const startTestRun = useCallback(async (): Promise<StartFailure> => {
-    setTestRunStarting(true)
-    let failure: StartFailure
-    try {
-      await startExecution({
-        type: 'test',
-        id: testToRun!.id,
-        environmentId: testSelectedEnvironmentId!,
-      })
-      // REQ-5.2.1.28: only a started run puts its Environment at the top of Recent.
-      recordTestRecentEnvironment(testSelectedEnvironmentId!)
-      setTestRunDialogOpen(false)
-      setTestToRun(null)
-      handleTestEnvironmentSelect(null)
-      // Test runs stream live on the Workbench canvas. On terminal the
-      // workbench redirects to the Historical Test Canvas.
-      void navigate('/workbench')
-    } catch (err) {
-      // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it, and the dialog says why.
-      failure = toFailureDetail(err).message
-    }
-    setTestRunStarting(false)
-    return failure
-  }, [
-    testToRun,
-    testSelectedEnvironmentId,
-    navigate,
-    handleTestEnvironmentSelect,
-    recordTestRecentEnvironment,
-  ])
-
-  const handleTestRunDialogRun = useCallback(() => requestStart(startTestRun), [requestStart, startTestRun])
-
   const handleTestRunDialogCancel = useCallback(() => {
     setTestRunDialogOpen(false)
     setTestToRun(null)
     handleTestEnvironmentSelect(null)
   }, [handleTestEnvironmentSelect])
+
+  const reloadList = useCallback(() => {
+    // The windows are closed by now, so a failed reload reports on the list itself.
+    loadData().catch((err: unknown) => {
+      setError(err instanceof Error ? err.message : 'Could not reload the tests')
+    })
+  }, [loadData, setError])
+
+  const { onRefused, dialog: goneDialog } = useRunWindowGone({
+    entityType: 'test',
+    ...envSelect,
+    readLatest,
+    closeRunWindow: handleTestRunDialogCancel,
+    onBackToList: reloadList,
+  })
+
+  const { requestStart, dialog: filesDialog } = useReplaceFilesGuard()
+  const handleTestRunDialogRun = useCallback((): Promise<StartFailure> => {
+    const { id, name } = testToRun!
+    const environmentId = testSelectedEnvironmentId!
+    const request = { type: 'test', id, environmentId }
+    // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it, and the dialog says why.
+    const refused = (err: unknown): StartFailure => onRefused(err, name)
+    const start = async (): Promise<StartFailure> => {
+      setTestRunStarting(true)
+      let failure: StartFailure
+      try {
+        const execution = await startExecution(request)
+        // REQ-5.2.1.28: only a started run puts its Environment at the top of Recent.
+        recordTestRecentEnvironment(environmentId)
+        handleTestRunDialogCancel()
+        // Test runs stream live on the Workbench canvas, which leads to the results at the end.
+        void navigate('/workbench', { state: { followRun: execution.id } })
+      } catch (err) {
+        failure = refused(err)
+      }
+      setTestRunStarting(false)
+      return failure
+    }
+    return requestStart(start, () => checkExecution(request), refused)
+  }, [
+    testToRun,
+    testSelectedEnvironmentId,
+    navigate,
+    recordTestRecentEnvironment,
+    handleTestRunDialogCancel,
+    onRefused,
+    requestStart,
+  ])
 
   // --- Export handlers ---
 
@@ -177,10 +177,7 @@ export function useTestDialogs({
   }, [])
 
   const handleImportComplete = useCallback((result: ImportResult) => {
-    // The dialog has already closed, so a failed reload reports on the list itself.
-    loadData().catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Could not reload the tests')
-    })
+    reloadList()
     const { editingTestId, reset: resetWorkflow } = useWorkflowStore.getState()
     if (editingTestId) {
       const overwritten = result.imported.some(
@@ -190,97 +187,9 @@ export function useTestDialogs({
         resetWorkflow()
       }
     }
-  }, [loadData, setError])
+  }, [reloadList])
 
-  // --- Switch test dialog handlers ---
-
-  const showOpenCanvas = useCallback(() => {
-    // Return to whatever is open: a Function View keeps its ?viewFunction param
-    // (the read-only guards depend on it); a Test returns to /workbench.
-    const fvm = useWorkflowStore.getState().functionViewMode
-    if (fvm) {
-      void navigate(`/workbench?viewFunction=${fvm.functionId}&version=${fvm.version}`)
-    } else {
-      void navigate('/workbench')
-    }
-  }, [navigate])
-
-  const handleViewPendingWorkflow = useCallback(() => {
-    setSwitchTestDialogOpen(false)
-    setPendingOpenTestId(null)
-    showOpenCanvas()
-  }, [showOpenCanvas, setSwitchTestDialogOpen, setPendingOpenTestId])
-
-  /** The Function is published in the Workbench, whose publish window shows its Blocks and versions (VIEW-10). */
-  const publishAndCreateNew = useCallback(() => {
-    const targetTestId = pendingOpenTestId
-    setSwitchTestDialogOpen(false)
-    setPendingOpenTestId(null)
-    const openNext = async (): Promise<void> => {
-      if (!(await closeCanvas(toastError))) return
-      useWorkflowStore.getState().reset()
-      if (targetTestId) void navigate(`/workbench?editTest=${targetTestId}`)
-      else void navigate('/tests', { state: NEW_TEST })
-    }
-    publishThen(openNext).catch(alreadyReported)
-    showOpenCanvas()
-  }, [navigate, showOpenCanvas, pendingOpenTestId, setSwitchTestDialogOpen, setPendingOpenTestId, toastError])
-
-  const handleSaveAndCreateNew = useCallback(async () => {
-    if (useWorkflowStore.getState().functionViewMode) {
-      publishAndCreateNew()
-      return
-    }
-    setIsSavingBeforeNewTest(true)
-    try {
-      const { editingTestId, editingTestName: storeName, reset } = useWorkflowStore.getState()
-
-      if (editingTestId && storeName) {
-        await saveOpenTest(editingTestId, storeName)
-      }
-
-      // The session clear comes first (see handleDiscardAndCreateNew): the save
-      // is done, but the switch stops here while the old session is still there.
-      if (!(await closeCanvas(toastError))) return
-
-      const targetTestId = pendingOpenTestId
-      setPendingOpenTestId(null)
-      reset()
-      setSwitchTestDialogOpen(false)
-
-      if (targetTestId) {
-        void navigate(`/workbench?editTest=${targetTestId}`)
-      } else {
-        setNewTestDialogOpen(true)
-      }
-    } catch (err) {
-      console.error('Failed to save before creating new test:', err)
-      toastError(toFailureDetail(err).message, 'Save Failed')
-    } finally {
-      setIsSavingBeforeNewTest(false)
-    }
-  }, [publishAndCreateNew, navigate, pendingOpenTestId, setPendingOpenTestId, setSwitchTestDialogOpen, setNewTestDialogOpen, toastError])
-
-  const handleDiscardAndCreateNew = useCallback(async () => {
-    // The session clear comes first: while it is still there, the Workbench
-    // remount's session recovery restores it and re-fires the dialog, so the
-    // discard neither drops the canvas nor moves on.
-    if (!(await closeCanvas(toastError))) return
-
-    const targetTestId = pendingOpenTestId
-    setPendingOpenTestId(null)
-
-    const { editingTestId, reset } = useWorkflowStore.getState()
-    if (editingTestId) clearTestDraft(editingTestId)
-    reset()
-    setSwitchTestDialogOpen(false)
-
-    if (targetTestId) {
-      void navigate(`/workbench?editTest=${targetTestId}`)
-    } else {
-      setNewTestDialogOpen(true)
-    }
-  }, [navigate, pendingOpenTestId, setPendingOpenTestId, setSwitchTestDialogOpen, setNewTestDialogOpen, toastError])
+  // --- New test handlers ---
 
   const handleCreateNewTest = useCallback(
     async (payload: TestFormPayload) => {
@@ -306,6 +215,7 @@ export function useTestDialogs({
     handleTestRunDialogRun,
     handleTestRunDialogCancel,
     filesDialog,
+    goneDialog,
     handleTestEnvironmentSelect,
     testRunDialogOpen,
     setTestRunDialogOpen,
@@ -331,11 +241,5 @@ export function useTestDialogs({
     // New test
     handleCreateNewTest,
     handleCloseNewTestDialog,
-    // Switch test
-    editingTestName,
-    isSavingBeforeNewTest,
-    handleViewPendingWorkflow,
-    handleSaveAndCreateNew,
-    handleDiscardAndCreateNew,
   }
 }

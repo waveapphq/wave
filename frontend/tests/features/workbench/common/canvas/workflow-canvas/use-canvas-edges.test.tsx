@@ -33,6 +33,8 @@ beforeEach(() => {
     nodes: [],
     edges: [],
     selectedEdgeIds: [],
+    // The states of a run show on the canvas of its own Test only.
+    editingTestId: 'test-1',
   })
   useExecutionStore.setState({
     executions: {},
@@ -174,7 +176,7 @@ describe('useCanvasEdges', () => {
       executions: {
         'exec-skipped-cascade': {
           id: 'exec-skipped-cascade',
-          testId: 'test-skipped-cascade',
+          testId: 'test-1',
           status: 'running',
           startTime: Date.now(),
           blocks: {
@@ -253,7 +255,7 @@ describe('useCanvasEdges', () => {
       executions: {
         'exec-live': {
           id: 'exec-live',
-          testId: 'test-live',
+          testId: 'test-1',
           status: 'running',
           startTime: Date.now(),
           blocks: {
@@ -322,7 +324,7 @@ function seedRun(
     executions: {
       [executionId]: {
         id: executionId,
-        testId: 'test-switch',
+        testId: 'test-1',
         status: 'running',
         startTime: Date.now(),
         blocks,

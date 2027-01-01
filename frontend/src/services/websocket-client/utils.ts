@@ -25,7 +25,7 @@ export const DEFAULT_RECONNECT_CONFIG: ReconnectConfig = {
 }
 
 export const DEFAULT_HEARTBEAT_CONFIG: HeartbeatConfig = {
-  enabled: false,
+  enabled: true,
   interval: 30000,
   timeout: 5000,
 }

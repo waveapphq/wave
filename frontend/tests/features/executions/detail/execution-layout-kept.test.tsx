@@ -15,6 +15,8 @@ vi.mock('@/features/executions/api/executions', () => ({
   stopExecution: vi.fn(),
   deleteExecution: vi.fn(),
   startExecution: vi.fn(),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
   transformApiExecution: (x: Record<string, unknown>) => x,
 }))
 
@@ -27,6 +29,7 @@ vi.mock('@/features/executions/api/export', () => ({
 vi.mock('@/hooks/use-environments', () => ({
   useEnvironments: () => ({
     environments: [{ id: 'env-1', name: 'Default' }],
+    readLatest: async () => [{ id: 'env-1', name: 'Default' }],
     loading: false,
     error: null,
     refetch: vi.fn(),

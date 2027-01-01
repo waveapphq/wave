@@ -4,8 +4,12 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+
+vi.mock('@/lib/api', async () => (await import('../../../utils/fake-api')).fakeApiModule)
+
 import { RunDialog, type RunDialogProps } from '@/components/shared/dialogs/run-dialog'
 import { useRunWindowStore } from '@/components/shared/dialogs/run-window-store'
+import { answerApi } from '../../../utils/fake-api'
 import { expectBusyButton } from '../../../utils/busy-button'
 import { environmentRow, environmentSearch, filledRows, shownLines } from '../../../utils/environment-window'
 import { installPanelLayout } from '../../../utils/panel-layout'
@@ -74,6 +78,7 @@ function runDialogPage(props: Partial<RunDialogProps> = {}) {
   const defaultProps: RunDialogProps = {
     open: true,
     onOpenChange: vi.fn(),
+    onOpened: vi.fn(),
     entityType: 'test',
     entityName: 'Login Test',
     entityId: 'test-1',
@@ -111,6 +116,7 @@ function entranceMotion(dialog: HTMLElement): string[] {
 let separators: ReturnType<typeof moveSeparatorsAway>
 beforeEach(() => {
   separators = moveSeparatorsAway()
+  answerApi('GET /executions/in-progress', () => new Promise(() => {}))
 })
 afterEach(() => separators.mockRestore())
 

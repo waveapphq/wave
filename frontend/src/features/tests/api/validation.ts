@@ -35,7 +35,7 @@ export async function validateTest(
     return response.data
   } catch (error) {
     const apiError = error as ApiError
-    if (apiError.status === 422 && apiError.details?.length) {
+    if (apiError.status === 422 && Array.isArray(apiError.details) && apiError.details.length > 0) {
       return apiError.details[0] as unknown as TestValidationResult
     }
     throw error

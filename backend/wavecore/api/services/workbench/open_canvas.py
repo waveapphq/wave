@@ -101,16 +101,11 @@ def clear(user_id: str, choices: ResetChoices) -> bool:
     holder = active if active in canvas.sessions else canvas.kept_files_of
     kept = None if choices.files else holder
     ending = [*canvas.sessions, active, canvas.kept_files_of]
-    for session_id in dict.fromkeys(ending):
-        if session_id is None:
-            continue
-        end_session(session_id, forgets_lines=choices.console_logs)
-        # Wipe-by-id only touches sessions/; tracked execution dirs stay.
-        if session_id != kept:
-            artifact_service.wipe_session_artifacts(session_id)
+    unwinding = _end_sessions(ending, kept, forgets_lines=choices.console_logs)
     if choices.console_logs:
         for session_id in canvas.sessions:
-            log_streaming_service._clear_session_logs(session_id)
+            if session_id not in unwinding:
+                log_streaming_service._clear_session_logs(session_id)
         canvas.sessions = []
     canvas.kept_files_of = kept
     if canvas.sessions or kept is not None:
@@ -118,20 +113,43 @@ def clear(user_id: str, choices: ResetChoices) -> bool:
     return True
 
 
-def end_session(session_id: str, forgets_lines: bool = False) -> None:
-    """Cancel the session's run, close the SSH sessions it left open and forget it."""
+def _end_sessions(ending: list[str | None], kept: str | None, forgets_lines: bool) -> set[str]:
+    """End each session once and wipe its files but the kept one's; those still unwinding."""
+    unwinding: set[str] = set()
+    for session_id in dict.fromkeys(ending):
+        if session_id is None:
+            continue
+        if end_session(session_id, forgets_lines=forgets_lines):
+            unwinding.add(session_id)
+        # Wipe-by-id only touches sessions/; tracked execution dirs stay.
+        if session_id != kept:
+            artifact_service.wipe_session_artifacts(session_id)
+    return unwinding
+
+
+def end_session(session_id: str, forgets_lines: bool = False) -> bool:
+    """Cancel the session's run, close the SSH sessions it left open and forget it.
+
+    True while the canceled run still unwinds: its lines then go after its last ones are sent.
+    """
+    session = _wb_common._workbench_sessions.get(session_id) or {}
+    if session.get("status") in _wb_common.IN_PROGRESS_STATUSES:
+        # The canceled run unwinds after its session is forgotten, so its end is kept here.
+        session["stop_reason"] = "reset"
+        _wb_common.record_end(session_id, session, _wb_common.WorkbenchStatus.STOPPED.value)
     task = _wb_common._active_tasks.pop(session_id, None)
-    if task is not None and not task.done():
+    unwinds = task is not None and not task.done()
+    if task is not None and unwinds:
         if forgets_lines:
-            # The canceled run writes its last lines while it unwinds.
             task.add_done_callback(partial(_forget_late_lines, session_id))
         task.cancel()
     _wb_common._drain_ssh_sessions(session_id)
     _wb_common._workbench_sessions.pop(session_id, None)
+    return unwinds
 
 
 def _forget_late_lines(session_id: str, _task: "asyncio.Task[None]") -> None:
-    log_streaming_service._clear_session_logs(session_id)
+    log_streaming_service.clear_when_sent(session_id)
 
 
 def close(user_id: str = DEFAULT_USER_ID) -> bool:

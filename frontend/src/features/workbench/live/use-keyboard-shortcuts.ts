@@ -15,7 +15,8 @@ export interface KeyboardShortcutsResult {
   handleRedo: () => void
 }
 
-export function useKeyboardShortcuts(): KeyboardShortcutsResult {
+/** `editingLocked` while a run goes or the tab watches: no key changes the canvas. */
+export function useKeyboardShortcuts(editingLocked = false): KeyboardShortcutsResult {
   const canUndo = useWorkflowStore((state) => state.canUndo())
   const canRedo = useWorkflowStore((state) => state.canRedo())
   const undo = useWorkflowStore((state) => state.undo)
@@ -53,6 +54,7 @@ export function useKeyboardShortcuts(): KeyboardShortcutsResult {
     onDisconnect: disconnectSelected,
     hasSelection,
     hasClipboard,
+    editingLocked,
   })
 
   return { handleUndo, handleRedo }

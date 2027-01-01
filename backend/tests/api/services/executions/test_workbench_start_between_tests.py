@@ -262,6 +262,30 @@ class TestRefusedBetweenTwoTests:
         await _refused_in_the_gap(http, "regression", "run", environment_id)
 
 
+class TestTheReadBetweenTwoTests:
+    """The read of a run in progress sees the gap the Workbench's session does not."""
+
+    @pytest.mark.parametrize("entity_type", ["suite", "regression"])
+    async def test_the_read_says_a_run_is_in_progress(
+        self, http: httpx.AsyncClient, environment_id: str, entity_type: str
+    ) -> None:
+        entity_id = _two_tests_in(entity_type)
+        async with _held_gap() as gap:
+            execution_id = await _start_tracked(http, entity_type, entity_id, environment_id)
+            await asyncio.wait_for(gap.reached.wait(), timeout=WAIT_SECONDS)
+            assert _test_run_statuses(execution_id) == ["passed", "pending"]
+            assert workbench_service.get_active_session_for_user() is None
+
+            between = await http.get("/executions/in-progress")
+
+            assert between.status_code == 200, between.text
+            assert between.json()["data"] == {"in_progress": True}
+            gap.release.set()
+            assert await _ended(execution_id) == "passed"
+            after = await http.get("/executions/in-progress")
+            assert after.json()["data"] == {"in_progress": False}
+
+
 class TestStartedWithNoRunInProgress:
     """The same starts are accepted once no run of the person is in progress."""
 

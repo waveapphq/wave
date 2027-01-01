@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
+import { keepIfUnchanged } from '@/hooks/use-visible-poll'
 import { useBlockingReads, type BlockingRead, type PrimaryState } from '@/hooks/use-blocking-reads'
 import {
   fetchProfiles,
@@ -25,6 +26,8 @@ export interface UseProfilesDataReturn {
   allTags: string[]
   environments: Environment[]
   environmentsFailed: boolean
+  /** Reads the environments again for a window that opens; a failed read answers with the list there is. */
+  rereadEnvironments: () => Promise<Environment[]>
   loading: boolean
   /** False until the first read has finished; skeletons stand in until it has. */
   settled: boolean
@@ -73,6 +76,16 @@ export function useProfilesData(
     ],
     []
   )
+
+  const rereadEnvironments = useCallback(async () => {
+    try {
+      const latest = await fetchProfileEnvironments()
+      setEnvironments((prev) => keepIfUnchanged(prev, latest))
+      return latest
+    } catch {
+      return environments
+    }
+  }, [environments])
 
   const readAll = useCallback(async () => {
     startLoading()
@@ -128,6 +141,7 @@ export function useProfilesData(
     allTags,
     environments,
     environmentsFailed,
+    rereadEnvironments,
     loading,
     settled,
     error,

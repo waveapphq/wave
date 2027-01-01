@@ -15,7 +15,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-export type TakeOverOutcome = 'granted' | 'inherited' | 'denied' | 'forced'
+export type TakeOverOutcome = 'granted' | 'inherited' | 'holder-left' | 'denied' | 'forced'
 
 export interface TakeOverResultDialogProps {
   open: boolean
@@ -47,6 +47,7 @@ const OUTCOMES: Record<TakeOverOutcome, OutcomeConfig> = {
   granted: GRANTED,
   // The previous holder is gone, so it is not watching.
   inherited: { ...GRANTED, body: 'You are now editing this draft.' },
+  'holder-left': { ...GRANTED, body: "You are now editing this draft; the previous holder's tab was closed." },
   denied: {
     Icon: XCircle,
     iconWrap: 'bg-muted',

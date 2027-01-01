@@ -22,6 +22,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.api.request_log_support import HIDDEN, everything_logged, request_bodies
+from tests.conftest import TEST_ENVIRONMENT_ID
 from wavecore.api.exceptions import (
     ConflictException,
     NotFoundException,
@@ -1284,7 +1285,7 @@ async def _finished_standalone_session() -> dict[str, Any]:
         function_def=dict(_STANDALONE_DEFINITION),
         function_name="standalone_fn",
         function_id=str(uuid.uuid4()),
-        environment_id=str(uuid.uuid4()),
+        environment_id=TEST_ENVIRONMENT_ID,
     )
     session_id = started["session_id"]
     await asyncio.wait_for(_wb_common._active_tasks[session_id], timeout=10.0)

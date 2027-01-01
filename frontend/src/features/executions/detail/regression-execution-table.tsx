@@ -9,9 +9,10 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
-import { Download } from 'lucide-react'
-import { functionalUpdate, type ColumnDef, type ExpandedState, type Row, type Updater } from '@tanstack/react-table'
+import { ChevronsDownUp, ChevronsUpDown, Download, type LucideIcon } from 'lucide-react'
+import { functionalUpdate, type ColumnDef, type ExpandedState, type Row, type Table, type Updater } from '@tanstack/react-table'
 import { Button } from '@/components/ui/button'
+import { ConditionalTooltip } from '@/components/ui/tooltip'
 import { DataTable } from '@/components/shared/data-table/data-table'
 import { StatusBadgeCell } from '@/components/shared/data-table/cell-renderers'
 import {
@@ -39,6 +40,7 @@ import {
   TEST_STATUS_DEFAULT,
   TEST_STATUS_OPTIONS,
   TestActions,
+  matchesStatusFilter,
   useRunTableAddress,
   useExecutionDownload,
   type ExecutionFilters,
@@ -216,6 +218,60 @@ function makeRegressionActionsCell(executionId: string) {
   }
 }
 
+function HeaderIconButton({
+  label,
+  Icon,
+  disabled,
+  onClick,
+}: Readonly<{ label: string; Icon: LucideIcon; disabled: boolean; onClick: () => void }>) {
+  return (
+    <ConditionalTooltip content={label} disabled={disabled}>
+      {/* A disabled button gets no hover; the wrapper carries its tooltip. */}
+      <span className="inline-flex">
+        <Button
+          variant="ghost"
+          aria-label={label}
+          disabled={disabled}
+          onClick={onClick}
+          size="icon-2xs"
+          className="-my-0.5 w-3.5!"
+        >
+          <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </Button>
+      </span>
+    </ConditionalTooltip>
+  )
+}
+
+/** Expand All and Collapse All for the Suites of the page that shows (REQ-5.2.1.40). */
+function SuiteToggles({ table }: Readonly<{ table: Table<RegressionTreeRow> }>) {
+  const shown = table.getRowModel().rows.filter((row) => isSuiteRow(row.original))
+  const setAll = (open: boolean) => {
+    const ids = new Set(shown.map((row) => row.id))
+    table.setExpanded((before) => {
+      const others = Object.entries(before).filter(([id]) => !ids.has(id))
+      const own = open ? [...ids].map((id) => [id, true] as const) : []
+      return Object.fromEntries([...others, ...own])
+    })
+  }
+  return (
+    <span className="-ml-1.5 mr-3.5 inline-flex items-center">
+      <HeaderIconButton
+        label="Expand All"
+        Icon={ChevronsUpDown}
+        disabled={shown.every((row) => row.getIsExpanded())}
+        onClick={() => setAll(true)}
+      />
+      <HeaderIconButton
+        label="Collapse All"
+        Icon={ChevronsDownUp}
+        disabled={!shown.some((row) => row.getIsExpanded())}
+        onClick={() => setAll(false)}
+      />
+    </span>
+  )
+}
+
 function buildRegressionExecColumns(
   executionId: string,
 ): ColumnDef<RegressionTreeRow, unknown>[] {
@@ -225,6 +281,7 @@ function buildRegressionExecColumns(
       testId: 'regression-suite-toggle',
       isExpandable: isSuiteRow,
       childIndent: true,
+      headerLeading: (table) => <SuiteToggles table={table} />,
       childDecoration: (row) =>
         !isSuiteRow(row) && row.duplicateSuites.length > 0 ? (
           <DuplicateTestBadge suites={row.duplicateSuites} />
@@ -301,8 +358,7 @@ export function RegressionExecutionTable({
       const suiteNameMatches = query === '' || suite.name.toLowerCase().includes(query)
       const visibleTests = suite.tests.filter((t) => {
         const searchOk = suiteNameMatches || t.name.toLowerCase().includes(query)
-        const statusOk = statusSet.size === 0 || statusSet.has(t.status)
-        return searchOk && statusOk
+        return searchOk && matchesStatusFilter(t.status, statusSet)
       })
       if (visibleTests.length === 0) continue
 

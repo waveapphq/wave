@@ -175,14 +175,26 @@ describe('WorkbenchDialogs - deleted test dialog', () => {
     localStorage.removeItem(DRAFT_KEY)
   })
 
-  it('names the test and says it is gone from the server and what Close does', () => {
+  it('says which Test was deleted and what Close does', () => {
     render(<WorkbenchDialogs {...makeProps({ deletedTestInfo, isDirty: false })} />)
 
     const modal = within(screen.getByTestId('deleted-test-modal'))
-    expect(modal.getByRole('heading', { name: 'Test not found' })).toBeInTheDocument()
-    expect(modal.getByText(/"Payment smoke"/)).toBeInTheDocument()
-    expect(modal.getByText(/is no longer on the server/)).toBeInTheDocument()
-    expect(modal.getByText(/Close clears the canvas and starts a new draft/)).toBeInTheDocument()
+    expect(modal.getByRole('heading', { name: 'No Longer Available' })).toBeInTheDocument()
+    expect(
+      modal.getByText('Test "Payment smoke" was deleted. Close clears the canvas and starts a new draft.'),
+    ).toBeInTheDocument()
+  })
+
+  it.each([
+    [false, 'This Test was deleted. Close clears the canvas and starts a new draft.'],
+    [
+      true,
+      'This Test was deleted. Save your changes as a new Test, keep them on the canvas as a draft, or discard them.',
+    ],
+  ])('says it of a Test whose name is not known, with unsaved work %s', (isDirty, text) => {
+    render(<WorkbenchDialogs {...makeProps({ deletedTestInfo: { testId: 'test-42', testName: null }, isDirty })} />)
+
+    expect(screen.getByRole('dialog', { name: 'No Longer Available' })).toHaveAccessibleDescription(text)
   })
 
   it('offers Close as its only action on a clean canvas', async () => {
@@ -212,10 +224,10 @@ describe('WorkbenchDialogs - deleted test dialog', () => {
     )
 
     const modal = within(screen.getByTestId('deleted-test-modal'))
-    expect(modal.getByRole('heading', { name: 'Test not found' })).toBeInTheDocument()
+    expect(modal.getByRole('heading', { name: 'No Longer Available' })).toBeInTheDocument()
     expect(
       modal.getByText(
-        'The test "Payment smoke" is no longer on the server, so your changes cannot be saved to it. Save them as a new test, keep them on the canvas as a draft, or discard them.',
+        'Test "Payment smoke" was deleted. Save your changes as a new Test, keep them on the canvas as a draft, or discard them.',
       ),
     ).toBeInTheDocument()
 
@@ -362,7 +374,7 @@ describe('WorkbenchDialogs - deleted test dialog', () => {
     )
 
     const modal = within(screen.getByTestId('deleted-test-modal'))
-    expect(modal.getByText(/^The test is no longer on the server\./)).toBeInTheDocument()
+    expect(modal.getByText(/^This Test was deleted\./)).toBeInTheDocument()
   })
 
   it('opens the New Test dialog with an empty name when the deleted test had none', async () => {

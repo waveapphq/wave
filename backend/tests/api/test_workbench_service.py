@@ -17,6 +17,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from tests.conftest import TEST_ENVIRONMENT_ID
 from tests.timing_support import HeldSleeps
 from tests.workbench_support import drop_run
 from wavecore.api.exceptions import ConflictException, NotFoundException, ValidationException
@@ -202,7 +203,6 @@ class TestStartWorkbenchRun:
     def test_start_workbench_run_rejects_test_with_fatal_validation_errors(
         self,
         valid_test_id: str,
-        valid_environment_id: str,
         mock_test_with_blocks: dict[str, Any],
     ) -> None:
         """Test that workbench run rejects tests with fatal validation errors."""
@@ -224,13 +224,12 @@ class TestStartWorkbenchRun:
             with pytest.raises(ValidationException, match=r"fatal validation errors"):
                 workbench_service.start_workbench_run(
                     test_id=valid_test_id,
-                    environment_id=valid_environment_id,
+                    environment_id=TEST_ENVIRONMENT_ID,
                 )
 
     def test_start_workbench_run_rejects_test_with_validation_errors(
         self,
         valid_test_id: str,
-        valid_environment_id: str,
         mock_test_with_blocks: dict[str, Any],
     ) -> None:
         """Test that workbench run rejects tests with non-fatal validation errors."""
@@ -257,7 +256,7 @@ class TestStartWorkbenchRun:
             with pytest.raises(ValidationException, match=r"validation errors"):
                 workbench_service.start_workbench_run(
                     test_id=valid_test_id,
-                    environment_id=valid_environment_id,
+                    environment_id=TEST_ENVIRONMENT_ID,
                 )
 
     def test_start_workbench_run_validates_with_run_context(

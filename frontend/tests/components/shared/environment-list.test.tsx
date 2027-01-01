@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
+
+vi.mock('@/lib/api', async () => (await import('../../utils/fake-api')).fakeApiModule)
+
+import { answerApi } from '../../utils/fake-api'
 import { RunDialog } from '@/components/shared/dialogs/run-dialog'
 import {
   environmentRow,
@@ -45,6 +49,7 @@ function Page({
       <RunDialog
         open={open}
         onOpenChange={setOpen}
+        onOpened={vi.fn()}
         entityType="test"
         entityName="Checkout flow"
         entityId="test-1"
@@ -71,6 +76,7 @@ async function openWindow(user: ReturnType<typeof userEvent.setup>, props: React
 const lines = () => shownLines(NAMES)
 
 beforeEach(() => {
+  answerApi('GET /executions/in-progress', () => new Promise(() => {}))
   vi.mocked(Element.prototype.scrollIntoView).mockClear()
 })
 

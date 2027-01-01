@@ -202,6 +202,7 @@ vi.mock('@/features/workbench/hooks/use-workbench-run', () => ({
 vi.mock('@/hooks/use-environments', () => ({
   useEnvironments: () => ({
     environments: [{ id: 'env-1', name: 'Lab' }],
+    readLatest: async () => [{ id: 'env-1', name: 'Lab' }],
     loading: false,
     loaded: true,
     hasEnvironments: true,

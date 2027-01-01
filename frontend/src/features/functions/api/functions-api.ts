@@ -11,6 +11,7 @@
 
 import type { LogLevel } from '@/lib/log-levels'
 import { getApiBaseUrl } from '@/lib/api'
+import type { MissingPicks } from '@/services/api-client/types'
 import type { FunctionVariablesSeed } from '@/types/function-variables'
 import type {
   AddFunctionVersionPayload,
@@ -37,12 +38,15 @@ function apiUrl(path: string): string {
 }
 
 
+/** The rows of a refusal, or only what a refused run names as gone. */
+type RefusalDetails = Array<Record<string, unknown>> & { missing?: MissingPicks }
+
 export class FunctionsApiError extends Error {
   status: number
   /** The per-Block rows of a refusal that lists them (REQ-3.1.2.4); absent on a one-message refusal. */
-  details?: Array<Record<string, unknown>>
+  details?: RefusalDetails
 
-  constructor(status: number, message: string, details?: Array<Record<string, unknown>>) {
+  constructor(status: number, message: string, details?: RefusalDetails) {
     super(message)
     this.status = status
     this.name = 'FunctionsApiError'
@@ -70,10 +74,12 @@ type EnvelopeSuccess<T> = {
 }
 
 
-/** The library routes list the rows in `details`; the canvas publish route nests them in `details.errors`. */
-function detailRows(details: unknown): Array<Record<string, unknown>> | undefined {
+/** The library routes list the rows in `details`; the canvas publish route nests them in `details.errors`. A refused run names what is gone. */
+function detailRows(details: unknown): RefusalDetails | undefined {
   if (Array.isArray(details)) return details as Array<Record<string, unknown>>
-  const nested = (details as { errors?: unknown } | null | undefined)?.errors
+  const named = details as { errors?: unknown; missing?: MissingPicks } | null | undefined
+  if (named?.missing) return { missing: named.missing } as RefusalDetails
+  const nested = named?.errors
   return Array.isArray(nested) ? (nested as Array<Record<string, unknown>>) : undefined
 }
 

@@ -427,30 +427,32 @@ test.describe('V-RUNM-MCP-FUNCTIONAL: assistant-held runs, auto-yield and hand-b
       await expect(watcher.locator(SEL.envSelector)).toContainText('Env:')
     })
 
-    // An assistant run-holder has no atomic step to finish: the grant is immediate and silent - the mirror simply ends.
+    // An assistant run-holder has no atomic step to finish: the grant is immediate and silent, and the run stays on screen.
     await tab.locator(SEL.takeOver).click()
     await expect(tab.locator(SEL.banner)).toHaveCount(0, { timeout: 10_000 })
-    await expect(tab.locator(SEL.canvasReadOnly)).toHaveCount(0)
     await expectNoDialog(tab)
     expect((await ownershipState(request)).holder?.kind).toBe('person')
 
-    await test.step('the mirror of the run ends in the third tab too, while the run goes on', async () => {
-      await expect(watcher.locator(SEL.bannerPerson)).toContainText('read-only, updates as they edit', {
-        timeout: 5_000,
-      })
-      await expect(watcher.locator(SEL.envSelector, { hasText: 'Env:' })).toHaveCount(0)
+    await test.step('the taker shows the run and has its Stop, and cannot start another', async () => {
+      await expect(tab.locator('[data-testid="workflow-status"]')).toHaveAttribute('data-status', 'running')
+      await expect(tab.locator(STOP_BUTTON)).toBeVisible()
+      await expect(tab.locator(SEL.runButton)).toHaveCount(0)
+    })
+
+    await test.step('the third tab goes on watching the run under its new holder', async () => {
+      await expect(watcher.locator(SEL.bannerPerson)).toContainText('read-only, running live', { timeout: 5_000 })
+      await expect(watcher.locator(SEL.envSelector)).toContainText('Env:')
       await expect(watcher.locator(STOP_BUTTON)).toHaveCount(0)
       await expectNoDialog(watcher)
       expect((await ownershipState(request)).run, 'the run is still in flight').not.toBeNull()
     })
 
-    await test.step("the taker holds its draft again: Run, not the assistant's Stop", async () => {
-      await expect(tab.locator(STOP_BUTTON)).toHaveCount(0)
-      await expect(tab.locator(SEL.runButton)).toBeEnabled()
-    })
-
-    // The tracked run continues unaffected and its record is unharmed.
     expect(await pollExecutionTerminal(request, executionId)).toBe('passed')
+    await test.step('both tabs read its end', async () => {
+      for (const shown of [tab, watcher]) {
+        await expect(shown.locator('[data-testid="workflow-status"]')).toHaveAttribute('data-status', 'passed', { timeout: 15_000 })
+      }
+    })
   })
 
   test('an MCP amend of the open test converges the tab; a stale save cannot resurrect', async ({

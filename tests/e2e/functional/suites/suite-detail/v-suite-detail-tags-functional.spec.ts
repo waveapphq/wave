@@ -1,4 +1,4 @@
-/** V-SUITE-DETAIL-TAGS: a Suite's Test rows carry the Tests' tags, the tag filter offers them and matches any picked tag (REQ-5.2.1.36). */
+/** V-SUITE-DETAIL-TAGS: a Suite's Test rows carry the Tests' tags, the tag filter matches any picked tag, and the sidebar's edit buttons have names (REQ-5.2.1.36, REQ-5.2.1.32). */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type Page } from '../../../helpers/playwright-fixtures'
@@ -36,6 +36,19 @@ async function openSuite(page: Page): Promise<void> {
 }
 
 const row = (page: Page, testId: string) => page.locator(`[data-testid="test-row"][data-row-id="${testId}"]`)
+
+test('the edit buttons beside Details and Variables have names of their own and open their windows', async ({ page }) => {
+  await openSuite(page)
+  for (const [name, title] of [['Edit Details', 'Edit Suite Details'], ['Edit Variables', 'Edit Suite Variables']] as const) {
+    const pencil = page.getByRole('button', { name, exact: true })
+    await expect(pencil, `a button is named ${name}`).toBeVisible()
+    await pencil.click()
+    const win = page.getByRole('dialog', { name: title })
+    await expect(win, `${name} opens its window`).toBeVisible()
+    await win.getByTestId('edit-dialog-cancel').click()
+    await expect(win).toHaveCount(0)
+  }
+})
 
 test.describe('V-SUITE-DETAIL-TAGS: tags on a Suite\'s Test table', () => {
   test('the Tags column is off by default, offered in Columns, and shows each Test\'s tags', async ({ page }) => {

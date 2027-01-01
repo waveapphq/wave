@@ -5,6 +5,7 @@
  */
 
 import { workbenchApi, type WorkbenchResetChoices } from '@/features/workbench/api/workbench'
+import { useWorkbenchSessionStore } from '@/features/workbench/stores/workbench-session-store'
 import { useCanvasOptionsStore, type ResetChoices } from '@/features/workbench/stores/canvas-options-store'
 import { useLogStore } from '@/features/workbench/stores/log-store'
 import { alreadyReported } from '@/lib/already-reported'
@@ -55,9 +56,10 @@ export function onCanvasClosed(listener: () => void): () => void {
   }
 }
 
-/** The one step every way out of a canvas runs; false, with everything kept, when the server still holds the runs (REQ-5.2.1.23). */
+/** Every way out of a canvas; false means nothing was cleared, and a watching tab clears only itself (REQ-5.2.1.23). */
 export async function closeCanvas(report: ReportSessionFailure): Promise<boolean> {
-  if (!(await clearWorkbenchSession(report))) return false
+  const { isWatching } = useWorkbenchSessionStore.getState()
+  if (!isWatching && !(await clearWorkbenchSession(report))) return false
   forgetCanvas()
   closeListeners.forEach((listener) => listener())
   return true

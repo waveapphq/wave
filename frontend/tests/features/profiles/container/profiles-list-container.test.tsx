@@ -717,6 +717,56 @@ describe('ProfilesListContainer', () => {
     })
   })
 
+  describe('the Environments of a Profile window (REQ-5.2.1.28)', () => {
+    const QA = { id: 'env-3', name: 'QA', description: '', usage: 0 }
+
+    async function openList() {
+      renderProfilesListContainer()
+      expect(await screen.findByText('Production Database')).toBeInTheDocument()
+      await waitFor(() => expect(mockFetchEnvironments).toHaveBeenCalledTimes(1))
+    }
+
+    /** The names the window of Edit offers. */
+    async function offered(): Promise<string[]> {
+      fireEvent.click(await screen.findByTestId('env-selector'))
+      const names = within(await screen.findByRole('listbox')).getAllByRole('button').map((row) => row.textContent)
+      fireEvent.click(screen.getByTestId('env-selector'))
+      return names as string[]
+    }
+
+    it('are read again when Edit opens it', async () => {
+      await openList()
+      mockFetchEnvironments.mockResolvedValue([mockEnvironments[0], QA])
+
+      fireEvent.click(screen.getByTestId('action-edit'))
+      expect(await screen.findByText('Edit Profile')).toBeInTheDocument()
+
+      await waitFor(() => expect(mockFetchEnvironments).toHaveBeenCalledTimes(2))
+      expect(await offered()).toEqual(['Production', 'QA'])
+    })
+
+    it('are read again when New Profile opens it', async () => {
+      await openList()
+
+      fireEvent.click(screen.getByRole('button', { name: /new profile/i }))
+      expect(await screen.findByText('Create Profile')).toBeInTheDocument()
+
+      await waitFor(() => expect(mockFetchEnvironments).toHaveBeenCalledTimes(2))
+    })
+
+    it('stay as they were when that read fails', async () => {
+      await openList()
+      mockFetchEnvironments.mockRejectedValue(new Error('Service Unavailable'))
+
+      fireEvent.click(screen.getByTestId('action-edit'))
+      expect(await screen.findByText('Edit Profile')).toBeInTheDocument()
+
+      await waitFor(() => expect(mockFetchEnvironments).toHaveBeenCalledTimes(2))
+      expect(await offered()).toEqual(['Production', 'Staging'])
+      expect(usePageBlockStore.getState().block).toBeNull()
+    })
+  })
+
   describe('Typed input while a notification comes and goes (REQ-4.7.4)', () => {
     /** Renders the page beside a button that raises and then clears a notification. */
     function renderWithNotifier() {

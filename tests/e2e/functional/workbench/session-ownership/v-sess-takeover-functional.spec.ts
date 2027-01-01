@@ -13,6 +13,10 @@ import {
   resetOwnership,
 } from '../../../helpers/ownership'
 
+const GRANTED = 'You are now editing this draft; the previous holder is watching.'
+const HOLDER_LEFT = "You are now editing this draft; the previous holder's tab was closed."
+const INHERITED = 'You are now editing this draft.'
+
 const open: BrowserContext[] = []
 const track = (context: BrowserContext) => open.push(context)
 
@@ -61,9 +65,7 @@ test.describe('V-SESS-TAKEOVER-FUNCTIONAL: take-over protocol', () => {
       .click()
 
     // Requester becomes the editable holder and sees the granted outcome.
-    await expect(dialog(b.page, 'You now hold the session')).toContainText(
-      'the previous holder is watching',
-    )
+    await expect(dialog(b.page, 'You now hold the session').getByText(GRANTED, { exact: true })).toBeVisible()
     await dialog(b.page, 'You now hold the session').getByRole('button', { name: 'Start editing' }).click()
     await expect(b.page.locator(SEL.banner)).toHaveCount(0)
     await expect(b.page.locator(SEL.canvasReadOnly)).toHaveCount(0)
@@ -147,6 +149,33 @@ test.describe('V-SESS-TAKEOVER-FUNCTIONAL: take-over protocol', () => {
     await expect(dialog(a.page, 'Another session wants to take over')).toBeVisible()
   })
 
+  test("the holder's tab closing while a request waits grants it, and the notice says that tab was closed", async ({
+    browser,
+    request,
+  }) => {
+    const { a, b } = await openHolderAndMirror(browser, request, track)
+    await b.page.locator(SEL.takeOver).click()
+    await expect(dialog(b.page, 'Waiting to take over')).toBeVisible()
+    await expect(dialog(a.page, 'Another session wants to take over')).toBeVisible()
+
+    const holderId = (await ownershipState(request)).holder!.id
+    // A closing page announces that it leaves; a closing context only drops its connection.
+    await a.page.close()
+    await expect
+      .poll(async () => (await ownershipState(request)).holder?.id ?? holderId, {
+        timeout: 20_000,
+        message: 'the waiting tab gets the session',
+      })
+      .not.toBe(holderId)
+    const told = dialog(b.page, 'You now hold the session')
+    await expect(told).toBeVisible({ timeout: 10_000 })
+    await expect(told.getByText(HOLDER_LEFT, { exact: true })).toBeVisible()
+    await told.getByRole('button', { name: 'Start editing' }).click()
+    await expect(told).toHaveCount(0)
+    await expect(b.page.locator(SEL.banner)).toHaveCount(0)
+    await expect(b.page.locator(SEL.canvasReadOnly)).toHaveCount(0)
+  })
+
   test('the holder leaving promotes nobody: every watcher detaches and can Take Session', async ({
     browser,
     request,
@@ -200,6 +229,7 @@ test.describe('V-SESS-TAKEOVER-FUNCTIONAL: take-over protocol', () => {
     await b.page.locator(SEL.takeOver).click()
     const told = dialog(b.page, 'You now hold the session')
     await expect(told).toBeVisible({ timeout: 15_000 })
+    await expect(told.getByText(INHERITED, { exact: true })).toBeVisible()
     await told.getByRole('button').click()
     await expect(told).toHaveCount(0)
     await expect(b.page.locator(SEL.banner)).toHaveCount(0, { timeout: 15_000 })

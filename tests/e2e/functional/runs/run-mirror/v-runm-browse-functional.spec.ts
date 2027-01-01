@@ -7,6 +7,7 @@ import { selectEnvironment } from '../../../helpers/workbench'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
 import { createSimpleVariable, variableRow } from '../../../helpers/variable-create'
 import { SEL, resetOwnership, waitUntilHeld, nodeIds } from '../../../helpers/ownership'
+import { freeWorkbench } from '../../../helpers/run-tabs'
 import {
   loadFixture,
   importFixture,
@@ -29,6 +30,8 @@ interface AnnouncedRun {
   sessionId: string
   testId: string
   status: string
+  executionId: unknown
+  startedBy: unknown
 }
 
 /** Record the runs the ownership topic announces to a page, from every socket it opens from here on. */
@@ -44,7 +47,7 @@ function recordAnnouncedRuns(page: Page): AnnouncedRun[] {
       }
       const run = frame.payload?.run
       if (frame.topic === 'workbench:draft' && frame.payload?.event === 'run_state_changed' && run) {
-        runs.push({ sessionId: String(run.session_id), testId: String(run.test_id), status: String(run.status) })
+        runs.push({ sessionId: String(run.session_id), testId: String(run.test_id), status: String(run.status), executionId: run.execution_id, startedBy: run.started_by })
       }
     })
   })
@@ -67,7 +70,7 @@ test.describe('V-RUNM-BROWSE-FUNCTIONAL: browsing watcher, holder runs, Watch Se
 
   test.afterEach(async ({ request }) => {
     for (const context of open.splice(0)) await context.close().catch(() => {})
-    await resetOwnership(request)
+    await freeWorkbench(request)
   })
 
   test('browsing is free-standing; the holder run streams in only via Watch Session', async ({
@@ -119,7 +122,10 @@ test.describe('V-RUNM-BROWSE-FUNCTIONAL: browsing watcher, holder runs, Watch Se
           message: 'the watcher receives the announce of the holder run',
         })
         .not.toBe('')
-      runSession = announced.find((run) => run.testId === testA && run.status === 'running')!.sessionId
+      const run = announced.find((entry) => entry.testId === testA && entry.status === 'running')!
+      runSession = run.sessionId
+      expect(run.startedBy, 'the announcement says who started the run').toBe('person')
+      expect(run.executionId, 'a run started in the Workbench has no Executions record').toBeNull()
       await expect(b.locator(SEL.banner)).toContainText('is running a test in the workbench')
       expect((await nodeIds(b)).length, 'browsing tab stays put during the run').toBe(fixtureNodeCount)
       await expect(b.locator(SEL.focusCurrent)).toHaveCount(0)

@@ -26,6 +26,7 @@ import {
   apiProfileToModalProfile,
   parametersToAllConfigs,
 } from './transforms'
+import { alreadyReported } from '@/lib/already-reported'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { ENVIRONMENTS_UNAVAILABLE, ENVIRONMENTS_UNAVAILABLE_TOAST } from './refusal-copy'
 
@@ -81,7 +82,8 @@ export function useProfilesActions(
   profiles: Profile[],
   environments: Environment[],
   environmentsFailed: boolean,
-  loadData: () => void
+  loadData: () => void,
+  rereadEnvironments: () => Promise<Environment[]> = () => Promise.resolve(environments)
 ): UseProfilesActionsReturn {
   const { warning, error: toastError } = useToast()
 
@@ -112,7 +114,9 @@ export function useProfilesActions(
     setEditingProfile(undefined)
     setModalError(undefined)
     setModalOpen(true)
-  }, [environments, environmentsFailed, warning, toastError])
+    // The window shows the list there is until the answer comes.
+    rereadEnvironments().catch(alreadyReported)
+  }, [environments, environmentsFailed, warning, toastError, rereadEnvironments])
 
   // The row action cannot await, so a failed read is reported in a toast.
   const handleEditProfile = useCallback((profileId: string): void => {
@@ -122,17 +126,18 @@ export function useProfilesActions(
     }
     setModalMode('edit')
     setModalError(undefined)
-    fetchProfile(profileId)
-      .then(async (profile) => {
+    // The form holds the values of the environments it is built from, so it waits for the list of now.
+    Promise.all([fetchProfile(profileId), rereadEnvironments()])
+      .then(async ([profile, latest]) => {
         const declared = await declaredFields(profile.type)
-        setEditingProfile(apiProfileToModalProfile(profile, environments, declared.types, declared.secrets))
+        setEditingProfile(apiProfileToModalProfile(profile, latest, declared.types, declared.secrets))
         setModalOpen(true)
       })
       .catch((err: unknown) => {
         console.error('Failed to load profile for edit:', err)
         toastError(toFailureDetail(err).message, 'Profile Not Opened')
       })
-  }, [environments, environmentsFailed, toastError])
+  }, [environmentsFailed, toastError, rereadEnvironments])
 
   // Request to delete a profile - shows confirmation dialog
   const handleDeleteProfile = useCallback(

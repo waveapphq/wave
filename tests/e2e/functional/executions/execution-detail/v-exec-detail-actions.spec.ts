@@ -1,12 +1,16 @@
-/** Execution actions: Re-run from the Executions list row and Delete. */
+/** Execution actions: Re-run from the Executions list row and from a run's page, whose Console starts over, and Delete. */
 
 import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../../helpers/config'
+import { holdBlock, logLine, seedChain, seedName } from '../../../helpers/console-seed'
 import { createEntity } from '../../../helpers/entity-variables'
 import { exec } from '../../../helpers/exec'
 import { createValidTest, logNode, releaseWorkbenchOwnership, startEdge, validateTest } from '../../../helpers/fn-seed'
 import { clearSettledWorkbenchSession, runTrackedTest } from '../../../helpers/k8s-run'
+import { getLogRows, waitForLogText } from '../../../helpers/log-reader'
+import { expectCanStart, startButton } from '../../../helpers/run-windows'
+import { deleteEntities, e2eEnvironmentId, seedSuite, startTrackedRun, waitForRunEnd } from '../../../helpers/tracked-run'
 
 const SUITE_EXEC_ID = 'd0000001-0000-0000-0000-000000000001'
 const SUITE_EXEC_NAME = 'Authentication Suite'
@@ -58,6 +62,38 @@ test.describe('Test-type Re-run routes to /workbench', () => {
     await expect
       .poll(async () => (await (await request.get(`${BACKEND_URL}/executions/${rerunId}`)).json()).data, { timeout: 30_000 })
       .toMatchObject({ status: 'passed', environment_id: environmentId })
+  })
+})
+
+test.describe('Re-run from the page of a Suite run', () => {
+  test("the new run's Console starts empty and holds only its own lines", async ({ page, request }) => {
+    const marker = 'rerun-console-marker'
+    const testId = await seedChain(request, seedName('rerun console'), [holdBlock('rerun-hold', 5_000), logLine('rerun-log', marker)])
+    const suiteId = await seedSuite(request, seedName('rerun console suite'), [testId])
+    const firstRun = await startTrackedRun(request, 'suite', suiteId, await e2eEnvironmentId(request))
+    expect(await waitForRunEnd(request, firstRun)).toBe('passed')
+
+    await page.goto(`/executions/${firstRun}`)
+    expect((await waitForLogText(page, marker)).filter((text) => text === marker), 'the first run wrote its line').toHaveLength(1)
+    const oldTimes = (await getLogRows(page)).map((row) => row.timestamp)
+    await page.getByRole('button', { name: 'Re-run', exact: true }).click()
+    const dialog = page.getByTestId('run-dialog-content')
+    await expectCanStart(dialog, 'the Re-run window')
+    await startButton(dialog).click()
+    await expect(page).not.toHaveURL(new RegExp(`/executions/${firstRun}$`))
+    const secondRun = new URL(page.url()).pathname.split('/').pop()!
+
+    await expect(page.getByRole('link', { name: 'View Running', exact: true }), 'the new run goes').toBeVisible()
+    await waitForLogText(page, 'Delay: waiting')
+    const early = await getLogRows(page)
+    expect(early.map((row) => row.message), 'no line of the run before').not.toContain(marker)
+    expect(early.filter((row) => oldTimes.includes(row.timestamp))).toEqual([])
+    expect(await waitForRunEnd(request, secondRun)).toBe('passed')
+    const all = await waitForLogText(page, marker)
+    expect(all.filter((text) => text === marker), 'its own line once').toHaveLength(1)
+
+    for (const run of [firstRun, secondRun]) await request.delete(`${BACKEND_URL}/executions/${run}`)
+    await deleteEntities(request, { suites: [suiteId], tests: [testId] })
   })
 })
 

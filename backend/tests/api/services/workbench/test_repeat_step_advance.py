@@ -46,6 +46,7 @@ from tests.api.services.workbench.slot_harness import (
     switch_node,
     while_node,
 )
+from tests.conftest import TEST_ENVIRONMENT_ID
 from tests.timing_support import WaitedEvent, wait_until
 from wavecore.api.exceptions import ConflictException
 from wavecore.api.services.workbench import _common as _wb_common
@@ -713,8 +714,9 @@ class TestAFailedRepeatOfAContainer:
             held = workbench_service.get_session_for_user()
             assert held is not None
             assert (held["status"], held["paused_node_id"]) == ("paused", "c")
+            stored = workbench_service.test_service.create_test({"name": "Second Start"})
             with pytest.raises(ConflictException, match=ANOTHER_RUN):
-                workbench_service.start_workbench_run("any-test", "any-environment")
+                workbench_service.start_workbench_run(stored["id"], TEST_ENVIRONMENT_ID)
             assert run.session["status"] == "paused"
 
     async def test_continue_takes_the_failure_path(

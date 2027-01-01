@@ -24,6 +24,7 @@ from tests.api.services.workbench.parallel_harness import (  # noqa: F401
     log_node,
     setter_node,
 )
+from tests.conftest import TEST_ENVIRONMENT_ID
 from wavecore.api.services.workbench import _common as _wb_common
 from wavecore.api.services.workbench import service as workbench_service
 from wavecore.api.services.workbench.node_helpers import _extract_node_fields
@@ -541,7 +542,7 @@ async def _run_alone(definition: dict[str, Any]) -> str:
         function_def=definition,
         function_name=str(definition["name"]),
         function_id="fn-library-1",
-        environment_id=ENVIRONMENT["id"],
+        environment_id=TEST_ENVIRONMENT_ID,
     )
     return await _finished(started)
 

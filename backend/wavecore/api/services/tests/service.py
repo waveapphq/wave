@@ -48,6 +48,7 @@ from wavecore.api.services.block_node_checks import (
 )
 from wavecore.api.services.block_schema import BlockSchema, block_schema
 from wavecore.api.services.entity_cache import DirectoryCache
+from wavecore.api.services.settings_file import write_text_atomic
 from wavecore.api.services.storage_paths import entity_dir, get_tests_storage_path, is_entity_id
 from wavecore.api.services.tests import testdata_service
 from wavecore.api.services.typed_numbers import store_workflow_numbers
@@ -64,6 +65,7 @@ from wavecore.core.functions.declarations import (
     declared_value_of,
 )
 from wavecore.core.functions.references import function_holders, nested_function_workflows
+from wavecore.core.logging.log_safe import log_safe
 from wavecore.core.nested_walk import Below, find_cycle, visit_in_order
 from wavecore.core.secrets import masking_settings
 from wavecore.core.secrets.masking import MASK_PLACEHOLDER
@@ -103,6 +105,7 @@ logger = logging.getLogger(__name__)
 ETAG_MISMATCH_MESSAGE = "Precondition failed: resource has been modified"
 
 _TEST_FILENAME = "test.yaml"
+_LAST_RUN_FILENAME = "last_run.yaml"
 # Each block site naming a variable, with the block it sits in.
 _FoundSites = list[tuple[dict[str, Any], NameSite]]
 _SOURCE_KINDS = frozenset({SiteKind.EXPRESSION, SiteKind.TEMPLATE})
@@ -593,6 +596,57 @@ def _save_versions(test_id: str, versions: list[dict[str, Any]]) -> None:
     versions_file = test_dir / "versions.yaml"
     with open(versions_file, "w", encoding="utf-8") as f:
         yaml.dump(versions, f, default_flow_style=False, sort_keys=False)
+
+
+def _last_run_file(test_id: str) -> Path:
+    return _get_test_dir(test_id) / _LAST_RUN_FILENAME
+
+
+def keep_last_run(test_id: str, run: Mapping[str, Any]) -> None:
+    """Keep a Workbench run's start or end in the Test's folder, over a restart (LIST-7).
+
+    A Function's run and a deleted Test's have no such folder; a failed write stops no run.
+    """
+    path = _last_run_file(test_id)
+    if not path.with_name(_TEST_FILENAME).exists():
+        return
+    try:
+        write_text_atomic(path, yaml.safe_dump(dict(run), sort_keys=False))
+    except OSError:
+        logger.exception("Could not keep the last run of test %s", log_safe(test_id))
+
+
+def _read_last_run(test_id: str) -> dict[str, Any] | None:
+    """What the Test's folder keeps of its last Workbench run; None without a readable file."""
+    path = _last_run_file(test_id)
+    if not path.exists():
+        return None
+    try:
+        run = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if not isinstance(run, dict) or "status" not in run:
+            raise ValueError("the file does not hold a run")
+    except (OSError, ValueError, yaml.YAMLError):
+        logger.exception("Skipped the last run kept for test %s", log_safe(test_id))
+        return None
+    return run
+
+
+def load_last_runs() -> None:
+    """Read what each Test keeps of its last Workbench run, at the start of WAVE.
+
+    One that still reads running was cut off by the restart: it is stopped as of now (LIST-29).
+    """
+    from wavecore.api.services.workbench._common import WorkbenchStatus, finished_workbench_runs
+
+    now = datetime.now(UTC).isoformat()
+    for test_id in [*_test_cache]:
+        run = _read_last_run(test_id)
+        if run is None:
+            continue
+        if run["status"] == WorkbenchStatus.RUNNING.value:
+            run = {**run, "status": WorkbenchStatus.STOPPED.value, "ended_at": now}
+            keep_last_run(test_id, run)
+        finished_workbench_runs[test_id] = run
 
 
 def _list_all_tests() -> list[dict[str, Any]]:

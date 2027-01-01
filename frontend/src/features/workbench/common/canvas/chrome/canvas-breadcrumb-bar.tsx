@@ -55,6 +55,8 @@ export interface CanvasBreadcrumbBarProps {
   status?: WorkflowStatus
   /** Whether to render the Reset link (hidden in history mode). */
   showReset?: boolean
+  /** Lines or Block states of a run are left although the status is Idle, so Reset has something to clear. */
+  hasRunRemains?: boolean
   /** Session artifact count driving the chip badge (badge hidden at 0). */
   artifactsCount?: number
   /**
@@ -172,6 +174,7 @@ export function CanvasBreadcrumbBar({
   backHref,
   status = 'idle',
   showReset = true,
+  hasRunRemains = false,
   artifactsCount = 0,
   pendingParents,
   onBack,
@@ -183,6 +186,7 @@ export function CanvasBreadcrumbBar({
   onNavigate,
 }: Readonly<CanvasBreadcrumbBarProps>): ReactNode {
   const statusConfig = STATUS_CONFIG[status]
+  const canReset = statusConfig.canReset || (status === 'idle' && hasRunRemains)
 
   const navRef = useRef<HTMLOListElement | null>(null)
   // Token whose change re-triggers the overflow measurement (path content
@@ -377,10 +381,10 @@ export function CanvasBreadcrumbBar({
               data-testid="breadcrumb-reset-link"
               type="button"
               onClick={onReset}
-              disabled={!statusConfig.canReset}
+              disabled={!canReset}
               className={cn(
                 'flex items-center gap-1 text-sm',
-                statusConfig.canReset
+                canReset
                   ? 'text-muted-foreground hover:text-foreground'
                   : 'text-muted-foreground/50 cursor-not-allowed',
               )}

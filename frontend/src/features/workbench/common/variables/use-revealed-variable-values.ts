@@ -82,7 +82,7 @@ export function useRevealedVariableValues(): RevealedVariableRead {
           } catch (err) {
             // Fail closed: reveal nothing, and say the read failed.
             if (active) setRevealed(EMPTY_REVEALED)
-            // A test gone from the server raises the Test not found dialog, never a retry card.
+            // A test gone from the server raises the window of a deleted Test, never a retry card.
             if (active && reportOpenTestNotFound(err)) return
             throw err
           }

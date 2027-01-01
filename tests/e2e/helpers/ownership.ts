@@ -47,6 +47,9 @@ export interface MirroredRunWire {
   environment_id: string | null
   environment_name: string | null
   status: string
+  /** The tracked run's id, null for a run started in the Workbench. */
+  execution_id?: string | null
+  started_by?: 'person' | 'assistant'
 }
 
 export interface OwnershipData {

@@ -399,7 +399,7 @@ export function useLoadTest(
         newestLoad === loadNumber && useWorkflowStore.getState().canvasGeneration === generation
       const isCurrent = () => activeRef.current && ownsCanvas()
       setLoadingGeneration(generation)
-      useWorkflowStore.setState({ openingTestId: testId, failedTestId: null })
+      useWorkflowStore.setState({ openingTestId: testId, restoringTest: false, failedTestId: null })
       // Immediately hide the old canvas and show overlay before async fetch
       setCanvasReady(false)
       try {
@@ -559,7 +559,7 @@ export function useLoadTest(
         running = false
         if (newestLoad === loadNumber) {
           setLoadingGeneration(null)
-          useWorkflowStore.setState({ openingTestId: null })
+          useWorkflowStore.setState({ openingTestId: null, restoringTest: false })
         }
         // The load hid the canvas and the Workbench left before it ended: the next visit shows it again.
         if (!activeRef.current && ownsCanvas() && !useWorkflowStore.getState().isCanvasReady) {

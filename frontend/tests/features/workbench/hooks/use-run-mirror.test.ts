@@ -1,21 +1,10 @@
-/**
- * useRunMirror Hook Tests (RUNM-1).
- *
- * A watcher live-attaches to an announced run: the console clears and binds to
- * the run's stream, the attach path hydrates the run (converge test, restore
- * painted block states, subscribe the run topics), and the mirror tears back
- * down to the plain draft mirror when the run ends. Console entries stay
- * readable after the run ends. The holder's own tab attaches the same way
- * to a run it did not start but never reads as a watcher.
- *
- * Hook under test:
- * frontend/src/features/workbench/hooks/use-run-mirror.ts
- */
+/** useRunMirror: a tab follows the announced run to its end, whoever holds the session (REQ-5.2.7.15, RUNM-1). */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 
 import { useLogStore } from '@/features/workbench/stores/log-store'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import type { MirroredRun } from '@/features/workbench/api/ownership'
 import { useRunMirror } from '@/features/workbench/hooks/use-run-mirror'
 
@@ -26,6 +15,8 @@ const RUN: MirroredRun = {
   environmentId: 'env-1',
   environmentName: 'Staging',
   status: 'running',
+  executionId: null,
+  startedBy: 'person',
 }
 
 const OTHER_RUN: MirroredRun = { ...RUN, sessionId: 'run-session-2', testName: 'Other Test' }
@@ -37,7 +28,9 @@ interface Deps {
   run: MirroredRun | null
   isMirroring: boolean
   browsingAway?: boolean
+  isHolderGone?: boolean
   localSessionId: string | null
+  followRun?: string | null
   attach: typeof attach
   detach: typeof detach
 }
@@ -65,6 +58,7 @@ function seedEntry(id: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  useWorkflowStore.getState().reset()
   useLogStore.getState().clearLogs()
   useLogStore.getState().setSessionId(null)
 })
@@ -188,14 +182,20 @@ describe('useRunMirror - deactivation', () => {
     expect(detach).toHaveBeenCalledWith(true)
   })
 
-  it('tells the detach that a run this tab stops watching is still announced', () => {
-    const { rerender } = renderHook((props: Deps) => useRunMirror(props), {
+  it('follows on with its lines when the watcher takes the session over, and drops only the banner', () => {
+    useWorkflowStore.getState().setEditingTest(RUN.testId, RUN.testName)
+    const { result, rerender } = renderHook((props: Deps) => useRunMirror(props), {
       initialProps: deps({ run: RUN }),
     })
+    expect(attach).toHaveBeenCalledTimes(1)
+    seedEntry('run-line')
 
-    rerender(deps({ run: RUN, isMirroring: false }))
+    rerender(deps({ run: RUN, isMirroring: false, localSessionId: RUN.sessionId }))
 
-    expect(detach).toHaveBeenCalledWith(false)
+    expect(result.current.mirroredRun).toBeNull()
+    expect(detach).not.toHaveBeenCalled()
+    expect(attach).toHaveBeenCalledTimes(1)
+    expect(useLogStore.getState().entries.map((e) => e.id)).toEqual(['run-line'])
   })
 
   it('keeps the streamed console readable after the run ends', () => {
@@ -209,14 +209,19 @@ describe('useRunMirror - deactivation', () => {
     expect(useLogStore.getState().entries.map((e) => e.id)).toEqual(['run-line'])
   })
 
-  it('tears the mirror down when the watcher takes over mid-run', () => {
+  it('follows on when the holder of the run is taken over and watches', () => {
+    useWorkflowStore.getState().setEditingTest(RUN.testId, RUN.testName)
     const { result, rerender } = renderHook((props: Deps) => useRunMirror(props), {
-      initialProps: deps({ run: RUN }),
+      initialProps: deps({ isMirroring: false, localSessionId: RUN.sessionId }),
     })
+    rerender(deps({ run: RUN, isMirroring: false, localSessionId: RUN.sessionId }))
+    seedEntry('own-line')
 
-    rerender(deps({ run: RUN, isMirroring: false, localSessionId: null }))
+    rerender(deps({ run: RUN, isMirroring: true, localSessionId: RUN.sessionId }))
 
-    expect(result.current.mirroredRun).toBeNull()
+    expect(result.current.mirroredRun).toEqual(RUN)
+    expect(detach).not.toHaveBeenCalled()
+    expect(useLogStore.getState().entries.map((e) => e.id)).toEqual(['own-line'])
   })
 
   it('tears the mirror down on unmount', () => {
@@ -238,7 +243,26 @@ describe('useRunMirror - deactivation', () => {
 })
 
 describe('useRunMirror - the holder tab', () => {
-  it('attaches to a tracked run this tab did not start', () => {
+  beforeEach(() => useWorkflowStore.getState().setEditingTest(RUN.testId, RUN.testName))
+
+  it.each([
+    ['another Test', 'test-9', 'Checkout'],
+    ['no Test', null, null],
+  ])('shows nothing of a run of a Test that is not open here: %s', (_case, id, name) => {
+    useWorkflowStore.getState().setEditingTest(id, name)
+    seedEntry('own-line')
+    const { result, rerender } = renderHook((props: Deps) => useRunMirror(props), {
+      initialProps: deps({ isMirroring: false }),
+    })
+
+    rerender(deps({ run: RUN, isMirroring: false }))
+
+    expect(attach).not.toHaveBeenCalled()
+    expect(result.current.mirroredRun).toBeNull()
+    expect(useLogStore.getState().entries.map((e) => e.id)).toEqual(['own-line'])
+  })
+
+  it('attaches to a run of its open Test that this tab did not start', () => {
     const { rerender } = renderHook((props: Deps) => useRunMirror(props), {
       initialProps: deps({ isMirroring: false, localSessionId: null }),
     })
@@ -274,6 +298,17 @@ describe('useRunMirror - the holder tab', () => {
     expect(useLogStore.getState().entries.map((e) => e.id)).toEqual(['own-line'])
   })
 
+  it('leaves the end of the run it started itself to that run, which it hears on its own', () => {
+    const own = { isMirroring: false, localSessionId: RUN.sessionId }
+    const { rerender } = renderHook((props: Deps) => useRunMirror(props), {
+      initialProps: deps({ ...own, run: RUN }),
+    })
+
+    rerender(deps({ ...own, run: null }))
+
+    expect(detach).not.toHaveBeenCalled()
+  })
+
   it('stays attached after the attach adopts the run session, until the run ends', () => {
     const { rerender } = renderHook((props: Deps) => useRunMirror(props), {
       initialProps: deps({ isMirroring: false, localSessionId: null }),
@@ -289,7 +324,7 @@ describe('useRunMirror - the holder tab', () => {
     expect(attach).toHaveBeenCalledTimes(1)
   })
 
-  it('stays attached when the tab mounts into a foreign run and adopts its session', () => {
+  it('stays attached when the tab mounts into a run and adopts its session', () => {
     const { rerender } = renderHook((props: Deps) => useRunMirror(props), {
       initialProps: deps({ run: RUN, isMirroring: false, localSessionId: null }),
     })
@@ -300,7 +335,7 @@ describe('useRunMirror - the holder tab', () => {
     expect(detach).not.toHaveBeenCalled()
   })
 
-  it('moves to the next foreign run announced after the adopted one', () => {
+  it('moves to the next run of its open Test announced after the adopted one', () => {
     const { rerender } = renderHook((props: Deps) => useRunMirror(props), {
       initialProps: deps({ run: RUN, isMirroring: false, localSessionId: null }),
     })
@@ -311,20 +346,39 @@ describe('useRunMirror - the holder tab', () => {
     expect(detach).toHaveBeenCalledTimes(1)
     expect(attach).toHaveBeenLastCalledWith(OTHER_RUN)
   })
+})
 
-  it('still tears down when a watcher that adopted the run takes over mid-run', () => {
+describe('useRunMirror - a tab that came to follow a run', () => {
+  const TRACKED: MirroredRun = { ...RUN, executionId: 'exec-1' }
+
+  it('follows it as the holder with another Test open', () => {
+    useWorkflowStore.getState().setEditingTest('test-9', 'Checkout')
     const { rerender } = renderHook((props: Deps) => useRunMirror(props), {
-      initialProps: deps({ run: RUN, isMirroring: true, localSessionId: null }),
+      initialProps: deps({ isMirroring: false, followRun: 'exec-1' }),
     })
-    rerender(deps({ run: RUN, isMirroring: true, localSessionId: RUN.sessionId }))
 
-    rerender(deps({ run: RUN, isMirroring: false, localSessionId: RUN.sessionId }))
+    rerender(deps({ run: { ...TRACKED, executionId: 'exec-2' }, isMirroring: false, followRun: 'exec-1' }))
+    expect(attach).not.toHaveBeenCalled()
+    rerender(deps({ run: null, isMirroring: false, followRun: 'exec-1' }))
+    rerender(deps({ run: TRACKED, isMirroring: false, followRun: 'exec-1' }))
 
-    expect(detach).toHaveBeenCalledTimes(1)
+    expect(attach).toHaveBeenCalledExactlyOnceWith(TRACKED)
   })
 })
 
 describe('useRunMirror - free browsing', () => {
+  it('follows a run it showed on its own again when it comes back to it', () => {
+    const shown = { run: RUN, localSessionId: RUN.sessionId }
+    const { rerender } = renderHook((props: Deps) => useRunMirror(props), { initialProps: deps(shown) })
+    expect(attach).not.toHaveBeenCalled()
+    rerender(deps({ ...shown, browsingAway: true }))
+    expect(detach).toHaveBeenCalledExactlyOnceWith(false)
+
+    rerender(deps(shown))
+
+    expect(attach).toHaveBeenCalledExactlyOnceWith(RUN)
+  })
+
   it('never attaches for a browsing watcher', () => {
     const { result } = renderHook(() =>
       useRunMirror(deps({ run: RUN, browsingAway: true })),
@@ -344,6 +398,22 @@ describe('useRunMirror - free browsing', () => {
 
     expect(detach).toHaveBeenCalledTimes(1)
     expect(result.current.mirroredRun).toBeNull()
+  })
+
+  it('follows a run to its announced end when its holder is gone, whoever holds next', () => {
+    const { rerender } = renderHook((props: Deps) => useRunMirror(props), {
+      initialProps: deps({ run: RUN }),
+    })
+    expect(attach).toHaveBeenCalledTimes(1)
+
+    rerender(deps({ run: RUN, browsingAway: true, isHolderGone: true }))
+    expect(detach).not.toHaveBeenCalled()
+    rerender(deps({ run: RUN, browsingAway: true, isHolderGone: false }))
+    expect(detach).not.toHaveBeenCalled()
+    rerender(deps({ run: null, browsingAway: true, isHolderGone: false }))
+
+    expect(detach).toHaveBeenCalledExactlyOnceWith(true)
+    expect(attach).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the streamed console entries when browsing away', () => {

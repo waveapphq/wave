@@ -8,13 +8,15 @@ append-only storage layout defined in ``_storage.py``.
 import json
 import logging
 import uuid
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import yaml
 
 from wavecore.api.exceptions import ConflictException, NotFoundException, ValidationException
-from wavecore.api.services import artifact_service, log_level
+from wavecore.api.services import artifact_service, log_level, shared
 from wavecore.api.services.environments import service as environment_service
 from wavecore.api.services.executions import orchestrator
 from wavecore.api.services.executions._storage import (
@@ -174,12 +176,14 @@ def start_execution(
     version: str | None = None,
     selected_tests: list[str] | list[dict[str, str]] | None = None,
     triggered_by: str | None = None,
+    mirrored: bool = True,
 ) -> dict[str, Any]:
     """Start a new tracked execution for an entity.
 
     Writes ``execution.yaml`` + ``composition.yaml`` once, seeds runtime
     state in memory, then launches the workbench (test) or sequential
-    driver (suite / regression).
+    driver (suite / regression). A run that is not ``mirrored`` is not
+    announced to the Workbench's tabs.
     """
     _ensure_cache_loaded()
 
@@ -231,6 +235,7 @@ def start_execution(
             environment_id=environment_id,
             test_run_id=test_run_id,
             variables=variables,
+            mirrored=mirrored,
         )
     except Exception:
         _discard_unlaunched_execution(execution_id)
@@ -239,15 +244,39 @@ def start_execution(
     return execution
 
 
-def refuse_start_while_run_in_progress(user_id: str = DEFAULT_USER_ID) -> None:
-    """Refuse any start while a run of the user, tracked or Workbench, is in progress.
+def check_start(
+    entity_type: str,
+    entity_id: str,
+    environment_id: str,
+    variables: dict[str, Any] | None = None,
+    selected_tests: list[str] | list[dict[str, str]] | None = None,
+) -> None:
+    """Refuse exactly what ``start_execution`` would refuse, and write nothing."""
+    from wavecore.api.services.workbench import service as workbench_service
+
+    _resolve_start_inputs(entity_type, entity_id, environment_id, selected_tests)
+    refuse_start_while_run_in_progress()
+    if entity_type == "test":
+        workbench_service.check_tracked_start(entity_id, environment_id, variables)
+
+
+def run_in_progress(user_id: str = DEFAULT_USER_ID) -> bool:
+    """Whether a run of the user, tracked or Workbench, is running or paused.
 
     REQ-5.2.7.10: an idle held Workbench slot is not a run in progress.
     """
     from wavecore.api.services.workbench import service as workbench_service
 
-    workbench_service._guard_no_active_session(user_id)
-    if has_active_execution():
+    if workbench_service.get_active_session_for_user(user_id) is not None:
+        return True
+    return has_active_execution()
+
+
+def refuse_start_while_run_in_progress(user_id: str = DEFAULT_USER_ID) -> None:
+    """Refuse any start while a run of the user is in progress (REQ-5.2.7.10)."""
+    from wavecore.api.services.workbench import service as workbench_service
+
+    if run_in_progress(user_id):
         raise ConflictException(workbench_service.ANOTHER_RUN_IN_PROGRESS)
 
 
@@ -280,16 +309,102 @@ def _resolve_start_inputs(
 
     entity = _get_entity(entity_type, entity_id)
     if entity is None:
-        raise NotFoundException(f"{entity_type.capitalize()} with ID '{entity_id}' not found")
+        raise NotFoundException(
+            f"{entity_type.capitalize()} with ID '{entity_id}' not found",
+            details=shared.missing_details(entity=True),
+        )
 
-    environment = environment_service.get_environment(environment_id)
-    if environment is None:
-        raise NotFoundException(f"Environment with ID '{environment_id}' not found")
-
+    _refuse_missing(entity_type, entity_id, entity, environment_id, selected_tests)
     _check_entity_validation(entity_type, entity_id)
     _check_entity_is_populated(entity_type, entity)
-    _validate_selected_tests(entity_type, entity, entity_id, selected_tests)
+    _validate_selected_tests(entity_type, selected_tests)
     return entity
+
+
+@dataclass
+class _GonePicks:
+    """The picked Suites and Tests a start would not find, in the order they were picked."""
+
+    suites: list[dict[str, Any]] = field(default_factory=list)
+    tests: list[dict[str, Any]] = field(default_factory=list)
+    # The refusal's text, which names the first of them.
+    message: str | None = None
+
+    def add(self, known: list[dict[str, Any]], entry: dict[str, Any], message: str) -> None:
+        if entry not in known:
+            known.append(entry)
+        self.message = self.message or message
+
+
+def _refuse_missing(
+    entity_type: str,
+    entity_id: str,
+    entity: dict[str, Any],
+    environment_id: str,
+    selected_tests: list[str] | list[dict[str, str]] | None,
+) -> None:
+    """Refuse once with everything that is gone, before any other check (REQ-5.2.1.28)."""
+    gone = _GonePicks()
+    if entity_type == "suite":
+        _collect_gone_tests(gone, entity, entity_id, selected_tests or [])
+    elif entity_type == "regression":
+        _collect_gone_members(gone, entity, entity_id, selected_tests or [])
+    no_environment = environment_service.get_environment(environment_id) is None
+    details = shared.missing_details(
+        environment=no_environment, suites=gone.suites, tests=gone.tests
+    )
+    if no_environment:
+        raise NotFoundException(
+            f"Environment with ID '{environment_id}' not found", details=details
+        )
+    if gone.message is not None:
+        raise ValidationException(gone.message, details=details)
+
+
+def _gone_test(test_id: str, suite_id: str | None) -> dict[str, Any]:
+    from wavecore.api.services.tests import service as test_service
+
+    deleted = test_service.get_test(test_id) is None
+    return {"suite_id": suite_id, "test_id": test_id, "deleted": deleted}
+
+
+def _collect_gone_tests(
+    gone: _GonePicks, suite: dict[str, Any], suite_id: str, picks: Iterable[Any]
+) -> None:
+    """The picked Tests the Suite no longer holds; a malformed pick is refused later."""
+    held = set(suite.get("tests") or [])
+    for test_id in picks:
+        if isinstance(test_id, str) and test_id not in held:
+            message = f"Test '{test_id}' is not part of suite '{suite_id}'"
+            gone.add(gone.tests, _gone_test(test_id, None), message)
+
+
+def _collect_gone_members(
+    gone: _GonePicks, regression: dict[str, Any], regression_id: str, picks: Iterable[Any]
+) -> None:
+    """The picked Suites the Regression no longer holds, and the gone Tests of those it holds."""
+    from wavecore.api.services.suites import service as suite_service
+
+    held = set(regression.get("suites") or [])
+    for pick in picks:
+        if not _is_suite_pick(pick):
+            continue
+        suite_id, test_id = pick["suite_id"], pick["test_id"]
+        suite = suite_service.get_suite(suite_id)
+        if suite_id not in held:
+            message = f"Suite '{suite_id}' is not part of regression '{regression_id}'"
+            entry = {"suite_id": suite_id, "deleted": suite is None}
+            gone.add(gone.suites, entry, message)
+        elif test_id not in ((suite or {}).get("tests") or []):
+            message = (
+                f"Test '{test_id}' is not part of suite '{suite_id}' "
+                f"in regression '{regression_id}'"
+            )
+            gone.add(gone.tests, _gone_test(test_id, suite_id), message)
+
+
+def _is_suite_pick(pick: Any) -> bool:
+    return isinstance(pick, dict) and "suite_id" in pick and "test_id" in pick
 
 
 _MEMBERSHIP_FIELDS: dict[str, tuple[str, str]] = {
@@ -380,6 +495,7 @@ def _launch_execution_runner(
     environment_id: str,
     test_run_id: str | None,
     variables: dict[str, Any] | None = None,
+    mirrored: bool = True,
 ) -> None:
     """Dispatch the entity-specific runner: workbench session for tests,
     sequential driver for suite/regression."""
@@ -399,7 +515,7 @@ def _launch_execution_runner(
             test_id=entity_id,
             environment_id=environment_id,
             session_id=execution_id,
-            lineage=workbench_service.RunLineage(execution_id=execution_id),
+            lineage=workbench_service.RunLineage(execution_id=execution_id, mirrored=mirrored),
             overrides=variables,
         )
         return
@@ -414,59 +530,21 @@ def _launch_execution_runner(
 
 
 def _validate_selected_tests(
-    entity_type: str,
-    entity: dict[str, Any],
-    entity_id: str,
-    selected_tests: list[str] | list[dict[str, str]] | None,
+    entity_type: str, selected_tests: list[str] | list[dict[str, str]] | None
 ) -> None:
+    """The form of the picks; ``_refuse_missing`` already found that each one is still there."""
     if selected_tests is None:
         return
     if entity_type == "test":
         raise ValidationException("selected_tests is only valid for suite or regression entities")
     if len(selected_tests) == 0:
         raise ValidationException("selected_tests must contain at least one entry when provided")
-    if entity_type == "suite":
-        _validate_suite_selected_tests(entity, entity_id, selected_tests)
-    else:
-        _validate_regression_selected_tests(entity, entity_id, selected_tests)
-
-
-def _validate_suite_selected_tests(
-    entity: dict[str, Any],
-    entity_id: str,
-    selected_tests: list[str] | list[dict[str, str]],
-) -> None:
-    suite_test_ids = set(entity.get("tests") or [])
-    for item in selected_tests:
-        if not isinstance(item, str):
-            raise ValidationException("selected_tests entries for suite must be test_id strings")
-        if item not in suite_test_ids:
-            raise ValidationException(f"Test '{item}' is not part of suite '{entity_id}'")
-
-
-def _validate_regression_selected_tests(
-    entity: dict[str, Any],
-    entity_id: str,
-    selected_tests: list[str] | list[dict[str, str]],
-) -> None:
-    from wavecore.api.services.suites import service as suite_service
-
-    regression_suite_ids = set(entity.get("suites") or [])
-    for item in selected_tests:
-        if not (isinstance(item, dict) and "suite_id" in item and "test_id" in item):
-            raise ValidationException(
-                "selected_tests entries for regression must be {suite_id, test_id} pairs"
-            )
-        sid = item["suite_id"]
-        tid = item["test_id"]
-        if sid not in regression_suite_ids:
-            raise ValidationException(f"Suite '{sid}' is not part of regression '{entity_id}'")
-        suite = suite_service.get_suite(sid)
-        suite_test_ids = set((suite or {}).get("tests") or [])
-        if tid not in suite_test_ids:
-            raise ValidationException(
-                f"Test '{tid}' is not part of suite '{sid}' in regression '{entity_id}'"
-            )
+    if entity_type == "suite" and not all(isinstance(pick, str) for pick in selected_tests):
+        raise ValidationException("selected_tests entries for suite must be test_id strings")
+    if entity_type == "regression" and not all(_is_suite_pick(pick) for pick in selected_tests):
+        raise ValidationException(
+            "selected_tests entries for regression must be {suite_id, test_id} pairs"
+        )
 
 
 # ===========================================================================
@@ -1105,6 +1183,7 @@ def get_historical_test_run(run_id: str) -> dict[str, Any] | None:
         "run_id": run_id,
         "execution_id": execution_id,
         "test_id": test_id,
+        "test_name": _stored_test_name(execution, run_id),
         "suite_id": suite_id,
         "status": snapshot.get("status") or run_state.get("status"),
         "started_at": run_state.get("started_at") or execution.get("started_at"),
@@ -1119,6 +1198,20 @@ def get_historical_test_run(run_id: str) -> dict[str, Any] | None:
         "environment_id": execution.get("environment_id"),
         "environment_name": env_record["name"] if env_record else None,
     }
+
+
+def _stored_test_name(execution: dict[str, Any], run_id: str) -> str | None:
+    """The Test's name as the run stored it, the Test renamed or deleted since or not."""
+    from wavecore.api.services.executions._storage import _load_composition
+
+    if execution.get("entity_type") == "test":
+        return execution.get("name")
+    names = {
+        test.get("run_id"): test.get("name")
+        for suite in _load_composition(execution["id"]).get("suites", [])
+        for test in suite.get("tests", [])
+    }
+    return names.get(run_id)
 
 
 def _locate_run(run_id: str) -> tuple[dict[str, Any], str | None] | None:

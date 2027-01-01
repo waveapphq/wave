@@ -65,6 +65,24 @@ def is_name_char(char: str) -> bool:
     return char == "_" or unicodedata.category(char)[0] in "LMN"
 
 
+def missing_details(
+    *,
+    entity: bool = False,
+    environment: bool = False,
+    suites: Iterable[Mapping[str, Any]] = (),
+    tests: Iterable[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
+    """The error details of a refused start: everything it names that is gone (REQ-5.2.1.28)."""
+    return {
+        "missing": {
+            "entity": entity,
+            "environment": environment,
+            "suites": [*suites],
+            "tests": [*tests],
+        }
+    }
+
+
 def execution_last_run(execution: Mapping[str, Any]) -> str | None:
     """A run's Last Run time: its end once it ended, its start before (LIST-29)."""
     ended_at = execution.get("ended_at") if execution.get("status") in TERMINAL_STATUSES else None

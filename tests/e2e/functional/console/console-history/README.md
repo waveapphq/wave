@@ -22,4 +22,4 @@
 
 - **Older lines:** the view stays on its line while a page loads; no numbered line is missing on the way down
 - **Order:** the console equals the written order line by line and ends with the run's closing line
-- **After leaving:** an empty console, no error count, status Idle, no files, and no lines in `GET /workbench/session/logs`; the Execution page and the Workbench each show only their own lines; a Function loaded by its address over a Test starts on the default Runtime Options
+- **After leaving:** an empty console, no error count, status Idle, no files, and no lines in `GET /workbench/session/logs`; the Execution page and the Workbench each show only their own lines; a Function loaded by its address over a Test starts on the default Runtime Options; loaded over a finished run it opens with no question and an empty console, and the server keeps that run and its files

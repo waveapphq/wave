@@ -108,7 +108,8 @@ _session_managers: dict[str, "WebSocketManager"] = {}
 
 # One ordered queue + single drainer task per session so every subscriber
 # receives console lines in log order.
-_session_queues: dict[str, "asyncio.Queue[tuple[WebSocketManager, dict[str, Any]]]"] = {}
+# None in a queue ends its session: everything held for it goes once the lines before it are sent.
+_session_queues: dict[str, "asyncio.Queue[tuple[WebSocketManager, dict[str, Any]] | None]"] = {}
 _session_drainers: dict[str, "asyncio.Task[None]"] = {}
 
 # Per-run secret registries for value-scrubbing log text (REQ-3.1.3.5).
@@ -503,11 +504,11 @@ def _schedule_broadcast(
 
 
 async def _drain_session_broadcasts(
-    session_id: str, queue: "asyncio.Queue[tuple[WebSocketManager, dict[str, Any]]]"
+    session_id: str, queue: "asyncio.Queue[tuple[WebSocketManager, dict[str, Any]] | None]"
 ) -> None:
     """Single consumer per session: delivers queued entries strictly FIFO."""
-    while True:
-        manager, entry = await queue.get()
+    while (item := await queue.get()) is not None:
+        manager, entry = item
         try:
             await _broadcast_entry(manager, session_id, entry)
         except Exception:
@@ -516,6 +517,9 @@ async def _drain_session_broadcasts(
             # CodeQL exclusion: CQL-LOG-001
             _logger.exception("Log broadcast failed for session %s", log_safe(session_id))
         queue.task_done()
+    # This task ends by itself, so the teardown must not cancel it.
+    _session_drainers.pop(session_id, None)
+    _clear_session_logs(session_id)
 
 
 async def _broadcast_entry(
@@ -660,6 +664,14 @@ def _teardown_session_drainer(session_id: str) -> None:
     if task is not None and not task.get_loop().is_closed():
         task.cancel()
     _session_queues.pop(session_id, None)
+
+
+def clear_when_sent(session_id: str) -> None:
+    """Free everything held for a session's console once every line written so far is sent."""
+    if session_id in _session_drainers:
+        _session_queues[session_id].put_nowait(None)
+    else:
+        _clear_session_logs(session_id)
 
 
 def free_all() -> None:

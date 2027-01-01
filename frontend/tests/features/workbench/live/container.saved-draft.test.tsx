@@ -139,6 +139,7 @@ type StoreNodes = Parameters<ReturnType<typeof useWorkflowStore.getState>['setNo
 
 const SAVED_BLOCK = { id: 'saved-block', type: 'workflowNode', position: { x: 0, y: 0 }, data: { label: 'Log', elementType: 'log' } }
 const ADDED_BLOCK = { id: 'added-block', type: 'workflowNode', position: { x: 300, y: 0 }, data: { label: 'Wait', elementType: 'delay' } }
+const LATER_BLOCK = { id: 'later-block', type: 'workflowNode', position: { x: 600, y: 0 }, data: { label: 'Log 2', elementType: 'log' } }
 
 /** A Local Function whose one secret variable has an id of its own. */
 const ADDED_FUNCTION = {
@@ -372,6 +373,30 @@ describe('WorkbenchContainer - a saved test with unsaved edits across a refresh'
 
     await waitFor(() => expect(crud.updateTest).toHaveBeenCalled())
     await waitFor(() => expect(savedTestDrafts('test-1')).toHaveLength(0))
+  })
+
+  it('brings edits made after a Save back silently when the server holds that saved version', async () => {
+    serveSavedTest('"v1"')
+    await openSavedTest()
+    await addBlockAndWaitForDraft()
+    crud.updateTest.mockResolvedValue(savedTest('"v2"'))
+    const user = userEvent.setup()
+    await user.click(screen.getByTestId('toolbar-save-button'))
+    await waitFor(() => expect(useWorkflowStore.getState().isDirty).toBe(false))
+    expect(crud.updateTest).toHaveBeenCalledTimes(1)
+    expect(savedTestDrafts('test-1')).toHaveLength(0)
+
+    act(() => {
+      useWorkflowStore.getState().setNodes([SAVED_BLOCK, ADDED_BLOCK, LATER_BLOCK] as unknown as StoreNodes)
+    })
+    await waitFor(() => expect(savedTestDrafts('test-1')).toHaveLength(1), { timeout: 3000 })
+    crud.fetchTest.mockResolvedValue(savedTest('"v2"'))
+    crud.fetchTestWorkflow.mockResolvedValue({ nodes: [SAVED_BLOCK, ADDED_BLOCK], edges: [] })
+    await reload()
+
+    await waitFor(() => expect(nodeIds()).toEqual(['added-block', 'later-block', 'saved-block']))
+    expect(useWorkflowStore.getState().isDirty).toBe(true)
+    expect(screen.queryByText('Saved version is newer')).not.toBeInTheDocument()
   })
 
   it('drops the draft of a test that turns out to be deleted', async () => {

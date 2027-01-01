@@ -131,8 +131,8 @@ export function SuiteDetailPage(): ReactNode {
   const blocking = useBlockingReads(primary)
 
   // Run dialog - same hook the list container uses
-  const { environments } = useEnvironments(primary)
-  const runDialog = useSuiteRunDialog({ environments })
+  const { environments, readLatest } = useEnvironments(primary)
+  const runDialog = useSuiteRunDialog({ environments, readLatest })
 
   // Sidebar state
   const [sidebarOpen, setSidebarOpen] = useSessionLayoutState('suites.detail.sidebar.open', true)

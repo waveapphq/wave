@@ -73,6 +73,8 @@ vi.mock('@/features/executions/api/executions', () => ({
     entityId: e.entity_id,
   })),
   startExecution: vi.fn(async () => ({ id: 'exec-new' })),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
   stopExecution: vi.fn(),
   deleteExecution: vi.fn(),
 }))
@@ -102,6 +104,7 @@ vi.mock('@/features/regressions/api/crud', () => ({
 
 import { ExecutionsListContainer } from '@/features/executions/container/container'
 import {
+  checkExecution,
   deleteExecution,
   fetchExecution,
   fetchExecutions,
@@ -111,6 +114,7 @@ import {
 } from '@/features/executions/api/executions'
 import { fetchSuiteTests } from '@/features/suites/api/crud'
 import { fetchRegressionSuitesWithTests } from '@/features/regressions/api/crud'
+import { workbenchApi } from '@/features/workbench/api/workbench'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { ToastProvider, ToastContainer } from '@/components/ui/toast'
 import { useCanvasState } from '@/hooks/use-canvas-state'
@@ -120,6 +124,7 @@ import { shownLines } from '../../../utils/environment-window'
 function seedEnvironments() {
   useEnvironmentsMock.mockReturnValue({
     environments: [{ id: 'env-1', name: 'Production' }],
+    readLatest: async () => [{ id: 'env-1', name: 'Production' }],
     loading: false,
     loaded: true,
     hasEnvironments: true,
@@ -250,6 +255,17 @@ describe('ExecutionsListContainer - View navigation', () => {
     const testRow = rows.find((r) => r.textContent?.includes('Smoke'))!
     expect(within(testRow).getByTestId('row-action-view')).toHaveAttribute('href', '/executions/history/exec-2')
     expect(within(testRow).getByTestId('execution-name')).toHaveAttribute('href', '/executions/history/exec-2')
+  })
+
+  it('the name and View of a running Test open its live page (REQ-5.2.1.40)', async () => {
+    vi.mocked(fetchExecutions).mockResolvedValueOnce({
+      data: [{ id: 'exec-9', name: 'Soak', entity_type: 'test', entity_id: 'test-1', status: 'running' }],
+      pagination: { total: 1, page: 1, per_page: 20, total_pages: 1 },
+    } as unknown as Awaited<ReturnType<typeof fetchExecutions>>)
+    renderContainer()
+
+    expect(await screen.findByTestId('execution-name')).toHaveAttribute('href', '/executions/exec-9')
+    expect(screen.getByTestId('row-action-view')).toHaveAttribute('href', '/executions/exec-9')
   })
 
   it('suite/regression executions link to the Execution Detail page', async () => {
@@ -446,7 +462,8 @@ describe('ExecutionsListContainer - row actions', () => {
   describe('Re-run of a Test', () => {
     beforeEach(() => {
       useEnvironmentsMock.mockReturnValue({
-        environments: [{ id: 'env-1', name: 'Production' }, { id: 'env-2', name: 'Staging' }],
+        environments: PICKER_ENVIRONMENTS,
+        readLatest: async () => PICKER_ENVIRONMENTS,
         loading: false,
         loaded: true,
         hasEnvironments: true,
@@ -470,13 +487,28 @@ describe('ExecutionsListContainer - row actions', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Staging' }))
       await user.click(within(dialog).getByTestId('run-dialog-run'))
 
-      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench'))
+      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench', { state: { followRun: 'exec-new' } }))
       expect(startExecution).toHaveBeenCalledExactlyOnceWith({
         type: 'test',
         id: 'test-1',
         environmentId: 'env-2',
       })
       expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
+    })
+
+    it('Re-run of a Test asks for the server check before the file window opens (REQ-5.2.1.28)', async () => {
+      vi.mocked(workbenchApi.listSessionArtifacts).mockResolvedValueOnce({
+        items: [{ name: 'report.pdf' }],
+      } as unknown as Awaited<ReturnType<typeof workbenchApi.listSessionArtifacts>>)
+      const { user, dialog } = await openRerun()
+
+      await user.click(within(dialog).getByRole('button', { name: 'Staging' }))
+      await user.click(within(dialog).getByTestId('run-dialog-run'))
+
+      await waitFor(() =>
+        expect(checkExecution).toHaveBeenCalledExactlyOnceWith({ type: 'test', id: 'test-1', environmentId: 'env-2' }),
+      )
+      expect(startExecution).not.toHaveBeenCalled()
     })
 
     it('lists the environments used before under Recent (REQ-5.2.1.28)', async () => {
@@ -508,7 +540,7 @@ describe('ExecutionsListContainer - row actions', () => {
       const again = await openRerun()
       await again.user.click(within(again.dialog).getByRole('button', { name: 'Staging' }))
       await again.user.click(within(again.dialog).getByTestId('run-dialog-run'))
-      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench'))
+      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench', { state: { followRun: 'exec-new' } }))
 
       const after = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
       expect(after.result.current.recentEnvironments.map((env) => env.id)[0]).toBe('env-2')
@@ -550,7 +582,7 @@ describe('ExecutionsListContainer - row actions', () => {
 
       await user.click(within(dialog).getByRole('button', { name: 'Staging' }))
       await user.click(within(dialog).getByTestId('run-dialog-run'))
-      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench'))
+      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench', { state: { followRun: 'exec-new' } }))
 
       const stored = JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]') as unknown[]
       expect(stored[0]).toEqual({ id: 'env-2', name: 'Staging' })
@@ -564,7 +596,7 @@ describe('ExecutionsListContainer - row actions', () => {
 
       await user.click(within(dialog).getByTestId('run-dialog-run'))
 
-      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench'))
+      await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench', { state: { followRun: 'exec-new' } }))
       expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
         { id: 'env-1', name: 'Production' },
         { id: 'env-2', name: 'Staging' },

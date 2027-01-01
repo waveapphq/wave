@@ -135,7 +135,7 @@ function apiError(status: number, message: string): Error & { status: number; co
 // Tests
 // ---------------------------------------------------------------------------
 
-// The "Test not found" dialog is raised through the shared store, not a prop.
+// The window of a deleted Test is raised through the shared store, not a prop.
 const deletedTestRaise = vi.fn()
 
 describe('useTestRun', () => {

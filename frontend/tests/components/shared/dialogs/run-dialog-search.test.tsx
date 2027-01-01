@@ -7,7 +7,11 @@ import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('@/features/regressions/api/crud', () => ({ fetchRegressionSuitesWithTests: vi.fn() }))
 vi.mock('@/features/suites/api/crud', () => ({ fetchSuiteTests: vi.fn() }))
-vi.mock('@/features/executions/api/executions', () => ({ startExecution: vi.fn() }))
+vi.mock('@/features/executions/api/executions', () => ({
+  startExecution: vi.fn(),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
+}))
 vi.mock('@/components/ui/toast', () => ({ useToast: () => ({ error: vi.fn() }) }))
 
 import { fetchRegressionSuitesWithTests } from '@/features/regressions/api/crud'
@@ -20,6 +24,8 @@ import { SuiteRunDialogView } from '@/features/suites/components/suite-run-dialo
 import { moveSeparatorsAway } from '../../../utils/separator-box'
 
 const ENVIRONMENTS = [{ id: 'env-1', name: 'Production' }]
+/** What the page reads: its list and the read of a window that opens. */
+const ENVIRONMENTS_READ = { environments: ENVIRONMENTS, readLatest: async () => ENVIRONMENTS }
 
 const REGRESSION_SUITES = [
   { id: 's-smoke', name: 'Smoke', tests: [{ id: 't-login', name: 'Login' }, { id: 't-logout', name: 'Logout' }] },
@@ -33,7 +39,7 @@ const SUITE_TESTS = [
 ]
 
 function RegressionHarness() {
-  const hook = useRegressionRunDialog({ environments: ENVIRONMENTS })
+  const hook = useRegressionRunDialog(ENVIRONMENTS_READ)
   return (
     <>
       <button type="button" onClick={() => hook.openForRegression('r-1', 'Nightly')}>open</button>
@@ -43,7 +49,7 @@ function RegressionHarness() {
 }
 
 function SuiteHarness() {
-  const hook = useSuiteRunDialog({ environments: ENVIRONMENTS })
+  const hook = useSuiteRunDialog(ENVIRONMENTS_READ)
   return (
     <>
       <button type="button" onClick={() => hook.openForSuite('s-1', 'Smoke')}>open</button>

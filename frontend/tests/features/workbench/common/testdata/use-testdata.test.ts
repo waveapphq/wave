@@ -319,7 +319,7 @@ describe('useTestData - failed read', () => {
     expect(usePageBlockStore.getState().block?.detail.message).toBe('Boom')
   })
 
-  it('raises the Test not found dialog, not the retry card, when the open test is gone (REQ-5.2.1.22)', async () => {
+  it('raises the window of a deleted Test, not the retry card, when the open test is gone (REQ-5.2.1.22)', async () => {
     useWorkflowStore.getState().setEditingTest(TEST_ID, 'Login')
     listMock.mockRejectedValue(serverError('Test not found: test-42', 404))
 

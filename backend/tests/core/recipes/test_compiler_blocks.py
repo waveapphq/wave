@@ -604,7 +604,10 @@ class TestProfileBindings:
         assert binding["profileName"] == "staging-creds"
         assert binding["profileType"] == "custom"
         assert binding["alias"] == "cred"
-        assert binding["fields"] == ["username", "password"]
+        assert binding["fields"] == [
+            {"name": "username", "type": "string"},
+            {"name": "password", "type": "string"},
+        ]
 
     def test_block_without_profiles_gets_an_empty_binding_list(self) -> None:
         result = compile_clean(two_block_recipe())

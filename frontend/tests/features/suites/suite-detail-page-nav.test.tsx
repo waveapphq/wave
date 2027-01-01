@@ -37,6 +37,7 @@ vi.mock('@/features/tests/api/crud', () => ({
 vi.mock('@/hooks/use-environments', () => ({
   useEnvironments: () => ({
     environments: [{ id: 'env-1', name: 'Development' }],
+    readLatest: async () => [{ id: 'env-1', name: 'Development' }],
     loading: false,
     error: null,
   }),
@@ -44,6 +45,8 @@ vi.mock('@/hooks/use-environments', () => ({
 
 vi.mock('@/features/executions/api/executions', () => ({
   startExecution: vi.fn(),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
 }))
 
 vi.mock('@/features/regressions/api/crud', () => ({

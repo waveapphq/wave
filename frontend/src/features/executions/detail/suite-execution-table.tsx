@@ -2,6 +2,7 @@
  * SuiteExecutionTable - flat list of a suite execution's tests with
  * Search + Status filter and pagination. Test names are plain text;
  * the View button in Actions is the only way to navigate to a test.
+ * A Test execution shows its one row, with no pages.
  */
 
 import { useMemo } from 'react'
@@ -23,6 +24,7 @@ import {
   DEFAULT_TEST_FILTERS,
   TEST_STATUS_OPTIONS,
   TestActions,
+  matchesStatusFilter,
   useRunTableAddress,
   type ExecutionTestRow,
 } from './_shared'
@@ -64,7 +66,8 @@ function buildSuiteExecColumns(executionId: string): ColumnDef<ExecutionTestRow,
 export function SuiteExecutionTable({
   executionId,
   tests,
-}: Readonly<{ executionId: string; tests: ExecutionTestRow[] }>) {
+  paged = true,
+}: Readonly<{ executionId: string; tests: ExecutionTestRow[]; paged?: boolean }>) {
   const { filters, handleFilterChange, paging } = useRunTableAddress(TABLE_KEY)
   const { columnDefs, handleColumnToggle, columnVisibility } = useColumnToggle(
     TABLE_KEY,
@@ -85,10 +88,8 @@ export function SuiteExecutionTable({
       const q = filters.search.toLowerCase()
       result = result.filter((t) => t.name.toLowerCase().includes(q))
     }
-    if (filters.status.length > 0) {
-      result = result.filter((t) => filters.status.includes(t.status))
-    }
-    return result
+    const picked = new Set(filters.status)
+    return result.filter((t) => matchesStatusFilter(t.status, picked))
   }, [tests, filters])
 
   const columns = useMemo<ColumnDef<ExecutionTestRow, unknown>[]>(
@@ -113,7 +114,7 @@ export function SuiteExecutionTable({
         data={filtered}
         getRowId={(row) => row.id}
         entityName="tests"
-        paging={paging}
+        paging={paged ? paging : undefined}
         columnVisibility={columnVisibility}
       />
     </div>

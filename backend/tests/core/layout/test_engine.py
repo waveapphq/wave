@@ -561,6 +561,44 @@ def nested_release_workflow() -> tuple[list[dict[str, Any]], list[dict[str, Any]
     return nodes, edges
 
 
+def nested_loops(depth: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Loops named loop-0 on, each the body of the one before."""
+    nodes = [make_node(f"loop-{level}", "for", "control") for level in range(depth)]
+    edges = [make_edge("start-node", "loop-0")]
+    edges += [
+        make_edge(f"loop-{level - 1}", f"loop-{level}", source_handle="body")
+        for level in range(1, depth)
+    ]
+    return nodes, edges
+
+
+class TestDeepNesting:
+    def test_each_block_is_measured_a_few_times_however_deep_it_is(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from wavecore.core.layout.engine import _Layouter
+
+        depth = 300
+        nodes, edges = nested_loops(depth)
+        real_size = _Layouter._size
+        measured = 0
+
+        def counted(layouter: _Layouter, node_id: str) -> tuple[int, float]:
+            nonlocal measured
+            measured += 1
+            return real_size(layouter, node_id)
+
+        monkeypatch.setattr(_Layouter, "_size", counted)
+
+        places = layout(nodes, edges)
+
+        assert places == {
+            f"loop-{level}": {"x": -80, "y": 140 + 140 * level} for level in range(depth)
+        }
+        assert measured > 0
+        assert measured <= 10 * depth
+
+
 class TestFreshLayoutNeverOverlaps:
     def test_rows_of_the_tallest_collapsed_cards_keep_the_rhythm(self) -> None:
         nodes, edges = chain_workflow(3)

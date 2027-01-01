@@ -31,6 +31,13 @@ vi.mock('@/features/tests/api/crud', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   fetchTest: vi.fn(),
 }))
+vi.mock('@/features/tests/api/testdata', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/tests/api/testdata')>()
+  return {
+    ...actual,
+    testdataApi: { ...actual.testdataApi, uploadState: async () => ({ uploads: [], interruptions: [] }) },
+  }
+})
 vi.mock('@/lib/download-blob', () => ({ downloadBlob: vi.fn() }))
 
 const historyFits = vi.hoisted(() => [] as Array<{ options: unknown; canvasReady: boolean }>)
@@ -81,6 +88,7 @@ function mockApiResponse(
     run_id: 'run-1',
     execution_id: 'exec-1',
     test_id: 'test-1',
+    test_name: 'Login Test',
     suite_id: null,
     status: 'passed',
     started_at: '2026-04-18T10:00:00+00:00',

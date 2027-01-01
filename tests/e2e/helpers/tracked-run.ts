@@ -1,7 +1,7 @@
 /** Seeds Tests, Suites and Regressions through the backend API and drives tracked runs of them, for the one-run-at-a-time and list specs. */
 
 import { randomUUID } from 'node:crypto'
-import { expect, type APIRequestContext } from './playwright-fixtures'
+import { expect, type APIRequestContext, type Page } from './playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from './config'
 import { delayNode, logNode, startEdge } from './fn-seed'
 
@@ -120,6 +120,16 @@ export async function startTrackedRun(
     `POST /executions ${type} ${id}`,
   )
   return String(data.id)
+}
+
+/** Open the Workbench as Run in a Run window, Re-run and View Running do: the navigation names the run the tab follows. */
+export async function openWorkbenchFollowing(page: Page, executionId: string): Promise<void> {
+  await page.goto('/executions')
+  await expect(page.getByTestId('executions-page')).toBeVisible()
+  await page.evaluate((followRun) => {
+    window.history.replaceState({ usr: { followRun }, key: 'e2e-follow', idx: 0 }, '', '/workbench')
+  }, executionId)
+  await page.reload()
 }
 
 /** The status GET /executions/{id} holds now. */

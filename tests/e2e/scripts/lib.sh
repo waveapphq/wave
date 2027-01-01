@@ -62,7 +62,7 @@ _reset_all() {
     # Also clear system variables (not part of admin reset scope)
     curl -sf -X DELETE "${BACKEND_URL}/variables/system" > /dev/null 2>&1 || true
     # Clear workbench session - a stale session pointing to an entity that
-    # was just wiped by the reset above triggers the "Test not found" modal
+    # was just wiped by the reset above triggers the "No Longer Available" modal
     # on the next /workbench navigation, whose Radix overlay blocks clicks
     # in concurrent visual tests.
     curl -sf -X DELETE "${BACKEND_URL}/workbench/session" > /dev/null 2>&1 || true

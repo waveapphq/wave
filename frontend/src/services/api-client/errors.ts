@@ -5,7 +5,7 @@
  * for the API client layer.
  */
 
-import type { ApiError, ApiErrorType } from './types'
+import type { ApiError, ApiErrorDetails, ApiErrorType } from './types'
 
 // ============================================================================
 // Error Classification
@@ -74,7 +74,7 @@ export interface CreateApiErrorOptions {
   code?: string
   requestId?: string
   fields?: Record<string, string>
-  details?: Array<Record<string, unknown>>
+  details?: ApiErrorDetails
   resourceType?: string
   resourceId?: string
   retryAfter?: number
@@ -176,7 +176,7 @@ export interface ParsedErrorResponse {
   code?: string
   message: string
   fields?: Record<string, string>
-  details?: Array<Record<string, unknown>>
+  details?: ApiErrorDetails
   resourceType?: string
   resourceId?: string
   requestId?: string

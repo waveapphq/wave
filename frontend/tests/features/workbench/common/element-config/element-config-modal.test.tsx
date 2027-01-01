@@ -20,6 +20,12 @@ const mockFetchProfiles = vi.fn()
 const mockFetchProfileTypeSchema = vi.fn()
 const mockFetchProfile = vi.fn()
 
+// A Run window asks whether another run goes.
+vi.mock('@/features/executions/api/executions', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  fetchRunInProgress: vi.fn(async () => false),
+}))
+
 vi.mock('@/features/profiles/api/crud', () => ({
   fetchProfiles: (...args: unknown[]) => mockFetchProfiles(...args),
   fetchProfile: (...args: unknown[]) => mockFetchProfile(...args),
@@ -375,6 +381,7 @@ vi.mock('@/features/workbench/hooks/use-workbench-run', () => ({
 vi.mock('@/hooks/use-environments', () => ({
   useEnvironments: () => ({
     environments: [{ id: 'env-1', name: 'Lab' }],
+    readLatest: async () => [{ id: 'env-1', name: 'Lab' }],
     loading: false,
     loaded: true,
     hasEnvironments: true,

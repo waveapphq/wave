@@ -27,6 +27,8 @@ export interface LogState {
   pagination: PaginationState
   /** The errors of the whole console, as the server counts them. */
   errorCount: number
+  /** The part of them from before WAVE restarted, which the server counts no more. */
+  errorsBeforeRestart: number
   autoScrollEnabled: boolean
   /** The last line before a part the tab let go; the lines after it are the newest, unbroken. */
   gapAfterId: string | null
@@ -59,6 +61,8 @@ export interface LogActions {
   startOver: (cleared: ClearedConsole) => void
   /** The error count of the server, which also counts what Clear console took. */
   setErrorCount: (count: number) => void
+  /** WAVE restarted: the count goes on from here, with the line this tab wrote about it, if any. */
+  noteRestart: (line?: LogEntry) => void
   setLowestLevel: (level: LogLevel) => void
   setViewedId: (id: string | null) => void
   /** Puts the lines after the gap's first side back; the gap closes where they meet the newest ones. */
@@ -286,6 +290,7 @@ const EMPTY: Omit<LogState, 'minLevel' | 'sessionId'> = {
   errorFilterActive: false,
   pagination: NO_PAGES,
   errorCount: 0,
+  errorsBeforeRestart: 0,
   autoScrollEnabled: true,
   gapAfterId: null,
   pageStartId: null,
@@ -518,7 +523,18 @@ const createLogStore = () => create<LogStore>((set, get) => {
     },
 
     setErrorCount: (count) => {
-      set((state) => ({ errorCount: Math.max(0, count - (state.cleared?.errors ?? 0)) }))
+      set((state) => ({ errorCount: Math.max(0, count - (state.cleared?.errors ?? 0)) + state.errorsBeforeRestart }))
+    },
+
+    noteRestart: (line) => {
+      if (line) get().addEntry({ ...line, fromTab: true })
+      set((state) => {
+        const heldErrors = state.entries.filter((entry) => isErrorLevel(entry.level)).length
+        const errorCount = Math.max(heldErrors, state.errorCount + (line ? 1 : 0))
+        // The server's log starts over, so nothing of it was cleared yet.
+        const cleared = state.cleared && { ...state.cleared, place: 0, errors: 0 }
+        return { errorCount, errorsBeforeRestart: errorCount, cleared }
+      })
     },
 
     setLowestLevel: (level) => {
@@ -556,7 +572,9 @@ const createLogStore = () => create<LogStore>((set, get) => {
       if (errorFilterActive) {
         return reachable.filter((e) => isErrorLevel(e.level))
       }
-      return reachable.filter((e) => isAtLeast(e.level, minLevel) && (showSystemLogs || e.source !== 'SYSTEM'))
+      return reachable.filter(
+        (e) => e.fromTab || (isAtLeast(e.level, minLevel) && (showSystemLogs || e.source !== 'SYSTEM')),
+      )
     },
 
     getLogTopic: () => {

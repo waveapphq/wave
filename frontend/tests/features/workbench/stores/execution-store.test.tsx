@@ -15,7 +15,8 @@
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import { cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
 // Type definitions for execution state
 type ExecutionStatus =
@@ -1665,6 +1666,42 @@ describe('useBlockExecutionStatus', () => {
       isConnected: false,
       lastEventTime: null,
     })
+    useWorkflowStore.getState().reset()
+    useWorkflowStore.getState().setEditingTest('test-1', 'Checkout')
+  })
+
+  describe('a run and the canvas it belongs to (CANVAS-67)', () => {
+    async function paintRunOf(testId: string) {
+      const store = await import('../../../../src/features/workbench/stores/execution-store')
+      const { startExecution, updateBlockExecution } = store.useExecutionStore.getState()
+      act(() => {
+        const executionId = startExecution(testId)
+        updateBlockExecution(executionId, 'block-1', { status: 'running' })
+        updateBlockExecution(executionId, 'block-1', { status: 'skipped' })
+      })
+      const { result } = renderHook(() => ({
+        status: store.useBlockExecutionStatus('block-1'),
+        resultSkipped: store.useBlockResultSkipped('block-1'),
+      }))
+      return result
+    }
+
+    it('shows the states of the open Test and none once another one is open', async () => {
+      const result = await paintRunOf('test-1')
+      expect(result.current).toEqual({ status: 'skipped', resultSkipped: true })
+
+      act(() => useWorkflowStore.getState().setEditingTest('test-2', 'Login'))
+
+      expect(result.current).toEqual({ status: undefined, resultSkipped: false })
+    })
+
+    it('shows the states of a Function run on its own while that Function is open', async () => {
+      useWorkflowStore.getState().setEditingTest(null, null)
+      useWorkflowStore.setState({ functionViewMode: { functionId: 'fn-1', version: '1.0.0', name: 'Check' } as never })
+      expect((await paintRunOf('fn-1')).current).toEqual({ status: 'skipped', resultSkipped: true })
+
+      expect((await paintRunOf('fn-2')).current).toEqual({ status: undefined, resultSkipped: false })
+    })
   })
 
   it('returns undefined when no active execution', async () => {
@@ -1837,6 +1874,20 @@ describe('useBlockExecutionStatus', () => {
       const { useExecutionStore } = await import('../../../../src/features/workbench/stores/execution-store')
       useExecutionStore.setState({ executions: {}, activeExecutionId: null })
       expect(() => useExecutionStore.getState().stopRunningBlocks('missing')).not.toThrow()
+    })
+  })
+
+  describe('dropRunningBlocks', () => {
+    it('changes nothing for an execution the store does not hold', async () => {
+      const { useExecutionStore } = await import('../../../../src/features/workbench/stores/execution-store')
+      const id = useExecutionStore.getState().startExecution('test-1')
+      useExecutionStore.getState().updateBlockExecution(id, 'live', { status: 'running' })
+      const before = useExecutionStore.getState().executions
+
+      useExecutionStore.getState().dropRunningBlocks('missing')
+
+      expect(useExecutionStore.getState().executions).toBe(before)
+      expect(useExecutionStore.getState().getBlockExecution(id, 'live')?.status).toBe('running')
     })
   })
 })

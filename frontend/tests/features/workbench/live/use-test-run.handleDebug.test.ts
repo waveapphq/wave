@@ -114,7 +114,7 @@ function notFoundError(): Error & { status: number; code: string } {
 // Tests
 // ---------------------------------------------------------------------------
 
-// The "Test not found" dialog is raised through the shared store, not a prop.
+// The window of a deleted Test is raised through the shared store, not a prop.
 const deletedTestRaise = vi.fn()
 
 describe('useTestRun.handleDebug', () => {

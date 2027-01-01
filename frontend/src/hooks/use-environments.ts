@@ -4,6 +4,7 @@
  * Fetches environments from the backend API for use across the application.
  * Environments are used for execution context selection in workbench, tests,
  * suites, regressions, and profile management.
+ * The list is read again each time a window or menu that holds it opens (readLatest).
  *
  * Uses the lightweight /environments/names endpoint which returns all environments
  * with minimal data (id, name, tags) - suitable for dropdown selection UI.

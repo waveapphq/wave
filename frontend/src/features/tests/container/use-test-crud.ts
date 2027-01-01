@@ -1,11 +1,10 @@
 /**
- * Test CRUD Actions Hook - create/open, edit, delete, duplicate,
+ * Test CRUD Actions Hook - create, edit, delete, duplicate,
  * move-to-suite for individual and bulk test actions.
  */
 
 import type React from 'react'
 import { useCallback, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import type { Test } from '@/features/tests/api/types'
 import type { TestFormPayload } from '@/features/workbench/common/test-form'
 import {
@@ -17,7 +16,8 @@ import {
 import { addTestToSuite, removeTestFromSuite } from '@/features/suites/api/crud'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
-import { workbenchApi, type WorkbenchSessionResponse } from '@/features/workbench/api/workbench'
+import { countSwitchFiles, SESSION_READ_FAILED } from '@/features/tests/hooks/use-open-in-workbench'
+import { workbenchApi } from '@/features/workbench/api/workbench'
 import { closeCanvas } from '@/features/workbench/lib/clear-session'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
@@ -31,9 +31,6 @@ import {
 } from '@/lib/bulk-failure'
 import { useSeenNames } from '@/hooks/use-data-table'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
-
-/** The session reads decide whether a gesture is safe; without them nothing starts. */
-const SESSION_READ_FAILED = 'Could not read the workbench session'
 
 const ADDED: LandedSentence = (done, total) => `Added ${done} of ${total} tests to the suite.`
 const REMOVED: LandedSentence = (done, total) => `Removed ${done} of ${total} tests from the suite.`
@@ -49,7 +46,6 @@ interface TestCrudDeps {
    *  switch dialog so the dialog can render the "Active Execution State"
    *  variant instead of the default "Unsaved Changes" variant. */
   setSwitchTestExecutionActive: React.Dispatch<React.SetStateAction<boolean>>
-  setPendingOpenTestId: React.Dispatch<React.SetStateAction<string | null>>
   setNewTestDialogOpen: React.Dispatch<React.SetStateAction<boolean>>
   setRunningSession: React.Dispatch<React.SetStateAction<{ testName: string | null } | null>>
   /** Ephemeral-session artifact count feeding the switch dialog's file rows. */
@@ -64,12 +60,10 @@ export function useTestCrud({
   loadData,
   setSwitchTestDialogOpen,
   setSwitchTestExecutionActive,
-  setPendingOpenTestId,
   setNewTestDialogOpen,
   setRunningSession,
   setSessionArtifactCount,
 }: TestCrudDeps) {
-  const navigate = useNavigate()
   const toastCtx = useToast()
   const nameOf = useSeenNames(tests)
 
@@ -81,20 +75,6 @@ export function useTestCrud({
   // Edit dialog state
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [testToEdit, setTestToEdit] = useState<{ id: string; name: string } | null>(null)
-
-  // Ephemeral sessions feed the dialog's file rows; tracked
-  // sessions never produce a positive count (their artifacts persist).
-  const updateSwitchDialogArtifactCount = useCallback(
-    async (session: WorkbenchSessionResponse | null) => {
-      if (!session || session.execution_id || session.parent_execution_id) {
-        setSessionArtifactCount(0)
-        return
-      }
-      const { items } = await workbenchApi.listSessionArtifacts()
-      setSessionArtifactCount(items.length)
-    },
-    [setSessionArtifactCount]
-  )
 
   const handleNewTest = useCallback((): void => {
     const startNewTest = async (): Promise<void> => {
@@ -113,7 +93,7 @@ export function useTestCrud({
       const session = await workbenchApi.getCurrentSession()
       if (isDirty || session) {
         setSwitchTestExecutionActive(!!session)
-        await updateSwitchDialogArtifactCount(session)
+        setSessionArtifactCount(await countSwitchFiles(session))
         setSwitchTestDialogOpen(true)
         return
       }
@@ -135,50 +115,9 @@ export function useTestCrud({
     setSwitchTestExecutionActive,
     setNewTestDialogOpen,
     setRunningSession,
-    updateSwitchDialogArtifactCount,
+    setSessionArtifactCount,
     toastCtx,
   ])
-
-  const openInWorkbench = useCallback(
-    async (testId: string) => {
-      const { isDirty, editingTestId } = useWorkflowStore.getState()
-      if (testId === editingTestId) {
-        void navigate(`/workbench?editTest=${testId}`)
-        return
-      }
-
-      const session = await workbenchApi.getCurrentSession()
-      if (session && (session.status === 'running' || session.status === 'paused')) {
-        setRunningSession({ testName: session.test_name ?? null })
-        return
-      }
-
-      // Confirm switch when the workbench has unsaved work OR a terminal
-      // execution session whose results would be discarded by the swap.
-      // Without the session check the dialog still opens, but only after
-      // the user has already navigated to /workbench - the workbench-side
-      // ``?editTest=`` effect catches it on remount once session recovery
-      // restores the terminal status.
-      if (isDirty || session) {
-        setPendingOpenTestId(testId)
-        setSwitchTestExecutionActive(!!session)
-        await updateSwitchDialogArtifactCount(session)
-        setSwitchTestDialogOpen(true)
-        return
-      }
-      void navigate(`/workbench?editTest=${testId}`)
-    },
-    [navigate, setSwitchTestDialogOpen, setSwitchTestExecutionActive, setPendingOpenTestId, setRunningSession, updateSwitchDialogArtifactCount]
-  )
-
-  const handleOpenInWorkbench = useCallback(
-    (testId: string): void => {
-      openInWorkbench(testId).catch((err: unknown) => {
-        toastCtx.error(`${SESSION_READ_FAILED}: ${toFailureDetail(err).message}`, 'Test Not Opened')
-      })
-    },
-    [openInWorkbench, toastCtx]
-  )
 
   const handleEditTest = useCallback(
     (testId: string) => {
@@ -377,9 +316,8 @@ export function useTestCrud({
   )
 
   return {
-    // New/Open
+    // New
     handleNewTest,
-    handleOpenInWorkbench,
     // Edit
     handleEditTest,
     handleEditMetadataSave,

@@ -22,6 +22,8 @@ vi.mock('@/features/executions/api/executions', () => ({
   stopExecution: vi.fn(),
   deleteExecution: vi.fn(),
   startExecution: vi.fn(),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
   transformApiExecution: (x: Record<string, unknown>) => x,
 }))
 
@@ -38,6 +40,7 @@ vi.mock('@/features/executions/api/export', () => ({
 vi.mock('@/hooks/use-environments', () => ({
   useEnvironments: () => ({
     environments: [{ id: 'env-1', name: 'Default' }],
+    readLatest: async () => [{ id: 'env-1', name: 'Default' }],
     loading: false,
     error: null,
     refetch: vi.fn(),
@@ -139,6 +142,17 @@ function buildExecution(overrides: Partial<Record<string, unknown>> = {}): Recor
     ],
     ...overrides,
   }
+}
+
+/** A Test run as the server answers it: one row, with the run's own id once it ended. */
+function testRun(status: string) {
+  return buildExecution({
+    name: 'Login',
+    entity_type: 'test',
+    entity_id: 't1',
+    status,
+    tests: [{ id: 't1', name: 'Login', status, duration: 1.2, run_id: 'exec-1' }],
+  })
 }
 
 function renderAt(path = '/executions/exec-1') {
@@ -419,16 +433,46 @@ describe('ExecutionDetailPage', () => {
     })
   })
 
-  it('redirects a Test-type execution to the Historical Canvas', async () => {
-    vi.mocked(fetchExecution).mockResolvedValue({
-      success: true,
-      data: buildExecution({
-        entity_type: 'test',
-      }) as never,
+  it.each(['passed', 'failed', 'stopped', 'skipped'])(
+    'redirects a Test run that had ended as %s when the page opened to the Historical Canvas',
+    async (status) => {
+      vi.mocked(fetchExecution).mockResolvedValue({ success: true, data: testRun(status) as never })
+      renderAt()
+      await screen.findByTestId('test-placeholder')
+      expect(screen.queryByTestId('execution-detail-page')).toBeNull()
+    },
+  )
+
+  describe('the page of a running Test (REQ-5.2.1.40)', () => {
+    it.each(['running', 'paused'])('shows the one row of a %s Test, with Download only and no pager', async (status) => {
+      vi.mocked(fetchExecution).mockResolvedValue({ success: true, data: testRun(status) as never })
+      renderAt()
+
+      expect(await screen.findByTestId('execution-test-name')).toHaveTextContent('Login')
+      expect(screen.queryByTestId('test-placeholder')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Download test' })).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Open test detail' })).not.toBeInTheDocument()
+      expect(screen.queryByTestId('pagination')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('report-button')).not.toBeInTheDocument()
     })
-    renderAt()
-    await screen.findByTestId('test-placeholder')
-    expect(screen.queryByTestId('execution-detail-page')).toBeNull()
+
+    it('stays when the run ends while it is open, with the buttons of an ended run and the way to the history view', async () => {
+      vi.mocked(fetchExecution)
+        .mockResolvedValueOnce({ success: true, data: testRun('running') as never })
+        .mockResolvedValue({ success: true, data: testRun('passed') as never })
+      renderAt()
+      expect(await screen.findByRole('button', { name: 'Stop' })).toBeInTheDocument()
+
+      expect(await screen.findByRole('button', { name: 'Re-run' })).toBeInTheDocument()
+
+      expect(screen.queryByTestId('test-placeholder')).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Report' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Open test detail' })).toHaveAttribute('href', '/executions/history/exec-1')
+      expect(screen.queryByTestId('pagination')).not.toBeInTheDocument()
+    })
   })
 
   it('per-test row download button triggers exportExecution', async () => {

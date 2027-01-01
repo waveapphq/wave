@@ -245,7 +245,7 @@ export async function saveOpenTest(testId: string, testName: string): Promise<vo
       workflow: { nodes: sanitizeNodesForSave(store.nodes), edges: sanitizeEdgesForSave(store.edges) },
       variables: buildVariablesPayload(store.variables),
     }, getSessionId())
-    noteSavedVersion(testId, saved ? savedVersionOf(saved) : undefined)
+    noteSavedVersion(testId, savedVersionOf(saved))
     clearTestDraft(testId)
     // Resync sealed secrets before the baseline so credentials mask without a reload.
     await resyncSealedNodeSecrets(testId, useWorkflowStore.getState().nodes, store.setNodeTree)
@@ -290,7 +290,7 @@ export function refusedBlockFindings(err: unknown): ValidationError[] {
 /**
  * Handle common save/update API errors.
  *
- * A 404 on the open test raises the "Test not found" dialog.
+ * A 404 on the open test raises the window of a deleted Test.
  *
  * Recognizes the 422 validation-details shape: maps details to
  * ValidationError[], sets validation dialog state, and highlights the

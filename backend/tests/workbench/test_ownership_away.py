@@ -299,6 +299,7 @@ class TestPendingTakeoverSurvivesTheWindow:
                 "event": "takeover_resolved",
                 "outcome": "granted",
                 "new_holder": {"id": "w1", "label": "W1", "kind": "person"},
+                "holder_left": True,
             } in emitted
             assert {
                 "event": "holder_changed",

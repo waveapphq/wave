@@ -346,8 +346,10 @@ class TestABackendShutdownSettlesTheSameBlocks:
             for entry in log_streaming_service.get_logs(session_id)
             if isinstance(entry, dict)
         }
-        assert "Stopped by backend shutdown" in messages, messages
-        assert "Stopped by user" not in messages, messages
+        assert (
+            "WAVE run was interrupted (backend restart). Workflow is stopped" in messages
+        ), messages
+        assert not messages & {"Stopped by backend shutdown", "Stopped by user"}, messages
 
 
 class TestTheSettleHelperOnItsOwn:

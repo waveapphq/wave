@@ -172,3 +172,22 @@ through `secret-copy.ts`.
 - On the run page of the deleted Test, the three secrets read `********` with the SECRET badge, the three
   copies read `********` with no SECRET badge, and `plain_copy` reads `1×2 table` with none.
 - No column name, map key or cell of the secrets appears in the Variable Manager or a watcher.
+
+## V-EXEC-HISTORY-OPEN-WORKBENCH
+
+`v-exec-history-open-workbench-functional.spec.ts` - Open in Workbench on a past run (REQ-5.2.1.40, RVIEW-13). No fixture file: the spec builds its Tests in code.
+
+### Pre-requisites
+- Shared `E2E Execution Env` environment.
+
+### Execution steps
+1. Run a Test to its end and press Open in Workbench on its history view.
+2. Do the same with unsaved work, with a finished run and with a run going in the Workbench.
+3. Delete the Test of a Test run and of a Suite run, and press the button.
+4. Refuse the read of the Test.
+
+### Validation criteria
+- The Test opens in the same tab at `/workbench?editTest=<id>`.
+- The questions of the Tests list come first: `Unsaved Changes in Workbench`, `Active Execution State`, `Test is Running`.
+- A deleted Test: `No Longer Available`, `Test "<name>" was deleted.`, `OK`, which stays on the past run.
+- Any other failure: a toast `Test Not Opened` with the server's text.

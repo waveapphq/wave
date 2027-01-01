@@ -440,9 +440,10 @@ async def startup_event() -> None:
     run_seal_sweep()
 
     # Eagerly load test cache so first request is fast
-    from wavecore.api.services.tests.service import _reconcile_cache
+    from wavecore.api.services.tests.service import _reconcile_cache, load_last_runs
 
     _reconcile_cache()
+    load_last_runs()
 
     # Workbench sessions live in memory, so their artifact dirs cannot outlive a restart.
     from wavecore.api.services.artifact_service import sweep_session_artifacts

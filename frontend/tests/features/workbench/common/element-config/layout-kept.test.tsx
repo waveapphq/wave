@@ -21,7 +21,7 @@ vi.mock('@/services/tls-capabilities', () => ({
 }))
 
 vi.mock('@/hooks/use-environments', () => ({
-  useEnvironments: () => ({ environments: [], isLoading: false, error: null }),
+  useEnvironments: () => ({ environments: [], readLatest: async () => [], isLoading: false, error: null }),
 }))
 
 type ModalElement = React.ComponentProps<typeof ElementConfigModal>['element']

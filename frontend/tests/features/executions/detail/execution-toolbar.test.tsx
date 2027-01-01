@@ -14,7 +14,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, RouterProvider, Routes, Route } from 'react-router-dom'
 
 const navigateMock = vi.fn()
 
@@ -30,6 +30,8 @@ vi.mock('@/features/executions/api/executions', () => ({
   stopExecution: vi.fn(),
   deleteExecution: vi.fn(),
   startExecution: vi.fn(),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
 }))
 
 vi.mock('@/features/workbench/api/workbench', () => ({
@@ -83,6 +85,7 @@ vi.mock('@/hooks/use-environments', () => ({
       error: null,
       hasEnvironments: true,
       refresh: vi.fn(),
+      readLatest: async () => envMockState.environments,
     }
   },
 }))
@@ -108,6 +111,15 @@ import { shownLines } from '../../../utils/environment-window'
 
 // One stable list, so the picker's prune effect does not run on every render.
 const PICKER_ENVIRONMENTS = [{ id: 'env-1', name: 'env-1' }]
+
+const RUNNING_TEST = {
+  id: 'exec-1',
+  name: 'Login',
+  entity_type: 'test',
+  entity_id: 'test-1',
+  environment_id: 'env-1',
+  status: 'running',
+}
 
 function renderToolbar(props: Partial<Parameters<typeof ExecutionToolbar>[0]> = {}) {
   const { execution: executionOverrides, ...otherProps } = props
@@ -209,6 +221,29 @@ describe('ExecutionToolbar - Running state', () => {
   it('View Running is a link to the Workbench (REQ-5.2.1.5)', () => {
     renderToolbar()
     expect(screen.getByRole('link', { name: /view running/i })).toHaveAttribute('href', '/workbench')
+  })
+
+  it('View Running tells the Workbench which run to follow (REQ-3.2.1.1)', async () => {
+    const user = userEvent.setup()
+    const router = createMemoryRouter([
+      { path: '/', element: <ExecutionToolbar execution={RUNNING_TEST} /> },
+      { path: '/workbench', element: <div /> },
+    ])
+    render(<RouterProvider router={router} />)
+
+    await user.click(screen.getByRole('link', { name: 'View Running' }))
+
+    expect(router.state.location.pathname).toBe('/workbench')
+    expect(router.state.location.state).toEqual({ followRun: 'exec-1' })
+  })
+
+  it('a running Test has Stop, View Running and Export, and no Report (REQ-5.2.1.40)', () => {
+    renderToolbar({ execution: RUNNING_TEST })
+    expect(screen.getByRole('button', { name: /^Stop$/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'View Running' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument()
+
+    expect(screen.queryByTestId('report-button')).not.toBeInTheDocument()
   })
 
   it('Export opens the export dialog via onExport instead of downloading directly', async () => {
@@ -355,15 +390,18 @@ describe('ExecutionToolbar - Terminal state', () => {
     expect(deleteExecution).not.toHaveBeenCalled()
   })
 
-  it('falls back to the execution environment id when no environments are loaded', async () => {
+  it('Re-run picks nothing while the Environment of the run is not in the list, and never shows its id (REQ-5.2.1.28)', async () => {
     const user = userEvent.setup()
     const original = envMockState.environments
-    envMockState.environments = []
+    envMockState.environments = [{ id: 'env-2', name: 'Staging', tags: [] }]
     try {
-      renderToolbar({ execution: { status: 'passed' } as never })
+      renderToolbar({ execution: { status: 'passed', environment_id: 'env-gone', entity_type: 'test' } as never })
       await user.click(screen.getByRole('button', { name: /re-run/i }))
       const dialog = await screen.findByRole('dialog', { name: /run/i })
-      expect(dialog).toHaveTextContent('env-1')
+
+      expect(await within(dialog).findByRole('status', { name: 'Select an Environment.' })).toBeInTheDocument()
+      expect(within(dialog).getByTestId('run-dialog-run')).toBeDisabled()
+      expect(dialog).not.toHaveTextContent('env-gone')
     } finally {
       envMockState.environments = original
     }
@@ -416,7 +454,7 @@ describe('ExecutionToolbar - Terminal state', () => {
     const again = await screen.findByRole('dialog', { name: /run/i })
     await user.click(within(again).getByRole('button', { name: 'env-1' }))
     await user.click(within(again).getByRole('button', { name: /^Run$/ }))
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench'))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench', { state: { followRun: 'exec-test-rerun' } }))
 
     const after = renderHook(() => useCanvasState(PICKER_ENVIRONMENTS))
     expect(after.result.current.recentEnvironments.map((env) => env.id)).toEqual(['env-1'])
@@ -446,7 +484,7 @@ describe('ExecutionToolbar - Terminal state', () => {
       })
     })
     // Test runs stream live on the Workbench canvas.
-    expect(navigateMock).toHaveBeenCalledWith('/workbench')
+    expect(navigateMock).toHaveBeenCalledWith('/workbench', { state: { followRun: 'exec-test-rerun' } })
   })
 
   // Per RVIEW-13: terminal executions get an enabled Report
@@ -594,7 +632,7 @@ describe('ExecutionToolbar - Re-run when the read fails', () => {
     const footer = screen.getByTestId('run-dialog-footer')
     expect(await within(footer).findByRole('alert', { name: RUN_BUSY })).toBeInTheDocument()
     expect(mockToastError).not.toHaveBeenCalled()
-    expect(navigateMock).not.toHaveBeenCalledWith('/workbench')
+    expect(navigateMock).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog', { name: /run/i })).toBeInTheDocument()
   })
 
@@ -701,7 +739,7 @@ describe('ExecutionToolbar - a Re-run puts its preset Environment first in Recen
 
     await user.click(within(dialog).getByRole('button', { name: /^Run$/ }))
 
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench'))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/workbench', { state: { followRun: 'exec-rerun' } }))
     expect(storedRecent()).toEqual([
       { id: 'env-1', name: 'Development' },
       { id: 'env-2', name: 'Staging' },

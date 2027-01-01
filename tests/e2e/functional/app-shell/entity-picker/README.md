@@ -28,3 +28,20 @@ Suite", 60 "PKR2S Suite NNN" suites each with a failed execution, empty
 - **Persisted suite:** `GET /suites/{id}` returns exactly the two picked test ids
 - **Cached metadata:** the regression edit-mode rows for both added suites show the Failed status badge (picker-cached), never the never_run placeholder
 - **Persisted regression:** `GET /regressions/{id}` returns exactly the two picked suite ids
+
+# V-PICKER-LATE-ANSWER-FUNCTIONAL: a slow answer to an older search
+
+`v-picker-late-answer-functional.spec.ts`: the picker shows the answer to the last search, however late an older one arrives (PICKER-1).
+
+## Prerequisites
+
+No seed script. The spec makes three Tests, three Suites and a Regression through the backend API and deletes them.
+
+## Steps
+
+1. In the picker of a Suite, and of a Regression, search for one name with its answer held back, then for another.
+2. Let the older answer arrive.
+
+## Validation
+
+- The list shows the row of the last search only, before and after the older answer

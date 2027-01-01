@@ -16,6 +16,7 @@ import pytest
 from tests import cache_support
 from tests.core.layout.flow_order import MIN_COLUMN, flow_order_findings, kinds
 from tests.core.layout.storyboard import STEP_THREE, STEP_TWO, seed_profiles, step_recipe
+from tests.core.layout.test_engine import nested_loops
 from tests.core.recipes.conftest import make_recipe
 from tests.core.recipes.test_amend import PING_STEP, RELEASE_BODY, release_recipe
 from tests.mcp.conftest import seed_registries  # noqa: F401
@@ -568,6 +569,44 @@ class TestPersonsLayout:
         }
         # Only what the person's own layout had before the change is out of order.
         assert kinds(flow_order_findings(workflow)) <= kinds(flow_order_findings(stored))
+
+
+class TestDeepNesting:
+    def test_only_blocks_near_each_other_are_checked_for_crowding(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from wavecore.core.layout import change as change_module
+        from wavecore.core.layout import engine
+        from wavecore.core.layout.revision import carry_canvas_state
+
+        depth = 300
+        nodes, edges = nested_loops(depth)
+        places = engine.layout_workflow(nodes, edges)
+        for node in nodes:
+            node["position"] = places[node["id"]]
+        # A person put the innermost loop on the one around it, so one pair does crowd.
+        nodes[-1]["position"]["y"] -= 80
+        stored = {"nodes": nodes, "edges": edges}
+        before = positions(stored)
+        assert len(before) == depth
+        assert before["loop-299"]["y"] - before["loop-298"]["y"] == 60
+        revised = copy.deepcopy(stored)
+        real_crowds = engine.crowds
+        pairs = 0
+
+        def counted(first: engine.Box, second: engine.Box) -> bool:
+            nonlocal pairs
+            pairs += 1
+            return real_crowds(first, second)
+
+        monkeypatch.setattr(engine, "crowds", counted)
+        monkeypatch.setattr(change_module, "crowds", counted)
+
+        carry_canvas_state(stored, revised)
+
+        assert positions(revised) == before
+        assert pairs > 0
+        assert pairs <= 10 * depth
 
 
 class TestStoryboard:

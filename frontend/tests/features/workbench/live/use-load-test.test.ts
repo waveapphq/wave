@@ -206,7 +206,7 @@ function setupSuccessfulApiMocks(overrides?: {
 // Tests
 // ---------------------------------------------------------------------------
 
-// The "Test not found" dialog is raised through the shared store, not a callback.
+// The window of a deleted Test is raised through the shared store, not a callback.
 const deletedTestRaise = vi.fn()
 
 describe('useLoadTest', () => {

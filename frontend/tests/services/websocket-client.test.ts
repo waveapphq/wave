@@ -6,7 +6,7 @@
  * - Reconnection strategy (exponential backoff, jitter, session restoration)
  * - Subscription management (topics, hierarchical matching, persistence)
  * - Event dispatch (handlers, cleanup, typed payloads)
- * - Message protocol (envelopes, sequence numbers, compression, acknowledgment)
+ * - Message protocol (envelopes, sequence numbers, compression)
  * - Heartbeat protocol (ping/pong, latency measurement)
  * - Error handling (classification, recovery actions)
  * - State integration (reactive updates)
@@ -221,9 +221,7 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
         url: 'wss://api.example.com/ws',
       }
       client = createWebSocketClient(config)
-      // Heartbeat is disabled by default until backend heartbeat loop is implemented
-      expect(client.getConfig().heartbeat?.enabled).toBe(false)
-      expect(client.getConfig().heartbeat?.interval).toBe(30000)
+      expect(client.getConfig().heartbeat).toEqual({ enabled: true, interval: 30000, timeout: 5000 })
     })
 
     it('throws error when URL is not provided', () => {
@@ -481,30 +479,6 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
 
       expect(MockWebSocketConstructor).toHaveBeenCalledTimes(initialCallCount)
       expect(client.getState()).toBe('connected')
-    })
-
-    it('rejects pending acknowledgments on disconnect', async () => {
-      vi.useFakeTimers()
-
-      const connectPromise = client.connect()
-      mockWebSocketInstance!.simulateOpen()
-      await connectPromise
-
-      // Send a message requiring acknowledgment
-      const sendPromise = client.send(
-        'execution:abc123',
-        { action: 'pause' },
-        { requireAck: true, timeout: 10000 }
-      )
-
-      // Disconnect while waiting for ack
-      await client.disconnect()
-
-      // The pending ack should be rejected
-      await expect(sendPromise).rejects.toMatchObject({
-        type: 'network',
-        message: 'Connection closed',
-      })
     })
   })
 
@@ -815,40 +789,6 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
       )
       expect(mockWebSocketInstance!.send).toHaveBeenCalledWith(
         expect.stringContaining('"topic":"system"')
-      )
-    })
-
-    it('restores subscriptions with acknowledgment option after reconnection', async () => {
-      client = createWebSocketClient({
-        url: 'wss://api.example.com/ws',
-        reconnect: {
-          enabled: true,
-          maxAttempts: 5,
-          baseDelay: 100,
-          maxDelay: 1000,
-          backoffMultiplier: 2,
-          jitter: false,
-        },
-      })
-
-      const connectPromise = client.connect()
-      mockWebSocketInstance!.simulateOpen()
-      await connectPromise
-
-      // Subscribe with acknowledgment option
-      client.subscribe('execution:abc123', vi.fn(), { acknowledgment: true })
-
-      // Clear mock to check resubscription
-      mockWebSocketInstance!.send.mockClear()
-
-      // Disconnect and reconnect
-      mockWebSocketInstance!.simulateClose(1006)
-      await vi.advanceTimersByTimeAsync(100)
-      mockWebSocketInstance!.simulateOpen()
-
-      // Should have resubscribed with acknowledgment option
-      expect(mockWebSocketInstance!.send).toHaveBeenCalledWith(
-        expect.stringContaining('"acknowledgment":true')
       )
     })
 
@@ -1248,19 +1188,6 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
       expect(subscriptions).toContain('system')
     })
 
-    it('supports subscription options', () => {
-      const handler = vi.fn()
-      const options: SubscriptionOptions = {
-        acknowledgment: true,
-      }
-
-      client.subscribe('execution:abc123', handler, options)
-
-      expect(mockWebSocketInstance!.send).toHaveBeenCalledWith(
-        expect.stringContaining('"acknowledgment":true')
-      )
-    })
-
     it('supports level option in subscription', () => {
       const handler = vi.fn()
       const options: SubscriptionOptions = {
@@ -1272,24 +1199,6 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
       expect(mockWebSocketInstance!.send).toHaveBeenCalledWith(
         expect.stringContaining('"level":"DEBUG"')
       )
-    })
-
-    it('supports both acknowledgment and level options together', () => {
-      const handler = vi.fn()
-      const options: SubscriptionOptions = {
-        acknowledgment: true,
-        level: 'WARN',
-      }
-
-      client.subscribe('log:session-123', handler, options)
-
-      // Find the subscribe message (skip the identify message)
-      const subscribeCall = mockWebSocketInstance!.send.mock.calls.find(
-        (call) => call[0].includes('"type":"subscribe"')
-      )
-      expect(subscribeCall).toBeDefined()
-      expect(subscribeCall![0]).toContain('"acknowledgment":true')
-      expect(subscribeCall![0]).toContain('"level":"WARN"')
     })
 
     it('validates topic format', () => {
@@ -1851,10 +1760,9 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
       })
     })
 
-    it('sends acknowledgment for messages requiring it', () => {
+    it('answers no event and holds no part of an acknowledgment (REQ-5.2.1.4)', () => {
       const handler = vi.fn()
       client.subscribe('execution:abc123', handler)
-
       mockWebSocketInstance!.send.mockClear()
 
       mockWebSocketInstance!.simulateMessage({
@@ -1866,78 +1774,10 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
         ackId: 'ack-123',
       })
 
-      expect(mockWebSocketInstance!.send).toHaveBeenCalledWith(
-        expect.stringContaining('"type":"ack"')
-      )
-      expect(mockWebSocketInstance!.send).toHaveBeenCalledWith(
-        expect.stringContaining('"ackId":"ack-123"')
-      )
-    })
-
-    it('handles server acknowledgment responses', () => {
-      const ackHandler = vi.fn()
-      client.onAcknowledgment(ackHandler)
-
-      mockWebSocketInstance!.send.mockClear()
-
-      // Send a message that requires ack
-      client.send('execution:abc123', { action: 'pause' }, { requireAck: true })
-
-      // Extract the ackId from the sent message
-      const sentMessage = mockWebSocketInstance!.send.mock.calls.find((call) =>
-        call[0].includes('"type":"message"')
-      )
-      expect(sentMessage).toBeDefined()
-      const parsedMessage = JSON.parse(sentMessage![0]) as { ackId?: string }
-      expect(parsedMessage.ackId).toBeDefined()
-
-      // Simulate server ack response with the actual ackId
-      mockWebSocketInstance!.simulateMessage({
-        type: 'ack',
-        ackId: parsedMessage.ackId,
-        success: true,
-      })
-
-      expect(ackHandler).toHaveBeenCalledWith(
-        expect.objectContaining({
-          ackId: parsedMessage.ackId,
-          success: true,
-        })
-      )
-    })
-
-    it('ignores ack messages without ackId', () => {
-      const ackHandler = vi.fn()
-      client.onAcknowledgment(ackHandler)
-
-      // Simulate ack message without ackId
-      mockWebSocketInstance!.simulateMessage({
-        type: 'ack',
-        success: true,
-      })
-
-      // Should not call the handler since ackId is missing
-      expect(ackHandler).not.toHaveBeenCalled()
-    })
-
-    it('defaults success to false when undefined in ack message', () => {
-      const ackHandler = vi.fn()
-      client.onAcknowledgment(ackHandler)
-
-      // Simulate ack message with ackId but no success field
-      mockWebSocketInstance!.simulateMessage({
-        type: 'ack',
-        ackId: 'ack-123',
-        // success is deliberately omitted
-      })
-
-      // Handler should be called with success defaulted to false
-      expect(ackHandler).toHaveBeenCalledWith(
-        expect.objectContaining({
-          ackId: 'ack-123',
-          success: false,
-        })
-      )
+      expect(handler).toHaveBeenCalledTimes(1)
+      expect(mockWebSocketInstance!.send).not.toHaveBeenCalled()
+      expect(client).not.toHaveProperty('onAcknowledgment')
+      expect(client).not.toHaveProperty('send')
     })
 
     it('handles malformed JSON gracefully', () => {
@@ -2106,6 +1946,31 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
 
       // Should trigger reconnection
       expect(client.getState()).toBe('reconnecting')
+    })
+
+    it('leaves a connection that was silent for 35 seconds and listens again on the next one, with no setting (REQ-5.2.1.4)', async () => {
+      client = createWebSocketClient({ url: 'wss://api.example.com/ws' })
+      const connectPromise = client.connect()
+      mockWebSocketInstance!.simulateOpen()
+      await connectPromise
+      client.subscribe('workbench:run-1', vi.fn())
+
+      // The server pings every 30 seconds.
+      await vi.advanceTimersByTimeAsync(30000)
+      mockWebSocketInstance!.simulateMessage({ type: 'ping', timestamp: Date.now() })
+      await vi.advanceTimersByTimeAsync(34999)
+      expect(client.getState()).toBe('connected')
+      const silent = mockWebSocketInstance!
+
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(client.getState()).toBe('reconnecting')
+      expect(silent.close).toHaveBeenCalledExactlyOnceWith(4000, 'Heartbeat timeout')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(mockWebSocketInstance).not.toBe(silent)
+      mockWebSocketInstance!.simulateOpen()
+      expect(client.getState()).toBe('connected')
+      expect(mockWebSocketInstance!.send).toHaveBeenCalledWith(JSON.stringify({ type: 'subscribe', topic: 'workbench:run-1' }))
     })
 
     it('closes nothing when the timer fires while the client is not connected', async () => {
@@ -2603,23 +2468,6 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
         expect(callback).toHaveBeenCalledTimes(1)
       })
 
-      it('stops an acknowledgment callback', () => {
-        const callback = vi.fn()
-        const stop = client.onAcknowledgment(callback)
-        const acknowledge = () => {
-          client.send('execution:abc123', { action: 'pause' }, { requireAck: true })
-          const { ackId } = JSON.parse(mockWebSocketInstance!.send.mock.lastCall![0] as string) as { ackId: string }
-          mockWebSocketInstance!.simulateMessage({ type: 'ack', ackId, success: true })
-        }
-        acknowledge()
-        expect(callback).toHaveBeenCalledTimes(1)
-
-        stop()
-        acknowledge()
-
-        expect(callback).toHaveBeenCalledTimes(1)
-      })
-
       it('takes a connection info callback off the list', () => {
         const stop = client.onConnectionInfo(vi.fn()) as () => unknown
 
@@ -2675,25 +2523,6 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
         payload: { status: 'running' },
         timestamp: Date.now(),
         sequence: 1,
-      })
-
-      expect(throwingCallback).toHaveBeenCalled()
-      expect(normalCallback).toHaveBeenCalled()
-    })
-
-    it('handles errors in acknowledgment callbacks gracefully', () => {
-      const throwingCallback = vi.fn(() => {
-        throw new Error('Callback error')
-      })
-      const normalCallback = vi.fn()
-
-      client.onAcknowledgment(throwingCallback)
-      client.onAcknowledgment(normalCallback)
-
-      mockWebSocketInstance!.simulateMessage({
-        type: 'ack',
-        ackId: 'test-ack-id',
-        success: true,
       })
 
       expect(throwingCallback).toHaveBeenCalled()
@@ -3015,94 +2844,6 @@ describe('WebSocket Client - REQ-5.2.1.4', () => {
         expect(matchesTopic('debug', 'debug:execution:abc123')).toBe(true)
         expect(matchesTopic('debug:execution', 'debug:execution:abc123')).toBe(true)
       })
-    })
-  })
-
-  describe('Send Method', () => {
-    beforeEach(async () => {
-      client = createWebSocketClient({
-        url: 'wss://api.example.com/ws',
-      })
-      const connectPromise = client.connect()
-      mockWebSocketInstance!.simulateOpen()
-      await connectPromise
-    })
-
-    it('sends message to specified topic', () => {
-      mockWebSocketInstance!.send.mockClear()
-
-      client.send('execution:abc123', { action: 'pause' })
-
-      expect(mockWebSocketInstance!.send).toHaveBeenCalledWith(
-        expect.stringContaining('"type":"message"')
-      )
-      expect(mockWebSocketInstance!.send).toHaveBeenCalledWith(
-        expect.stringContaining('"topic":"execution:abc123"')
-      )
-      expect(mockWebSocketInstance!.send).toHaveBeenCalledWith(
-        expect.stringContaining('"action":"pause"')
-      )
-    })
-
-    it('throws when not connected', async () => {
-      await client.disconnect()
-
-      expect(() => client.send('execution:abc123', { action: 'pause' })).toThrow(
-        'Cannot send message: not connected'
-      )
-    })
-
-    it('returns promise for acknowledged sends', async () => {
-      vi.useFakeTimers()
-
-      mockWebSocketInstance!.send.mockClear()
-
-      const sendPromise = client.send(
-        'execution:abc123',
-        { action: 'pause' },
-        { requireAck: true, timeout: 5000 }
-      )
-
-      // Extract the ackId from the sent message
-      const sentMessage = mockWebSocketInstance!.send.mock.calls.find((call) =>
-        call[0].includes('"type":"message"')
-      )
-      expect(sentMessage).toBeDefined()
-      const parsedMessage = JSON.parse(sentMessage![0]) as { ackId?: string }
-      expect(parsedMessage.ackId).toBeDefined()
-
-      // Simulate server ack with the actual ackId
-      mockWebSocketInstance!.simulateMessage({
-        type: 'ack',
-        ackId: parsedMessage.ackId,
-        success: true,
-      })
-
-      await vi.advanceTimersByTimeAsync(100)
-
-      await expect(sendPromise).resolves.toMatchObject({
-        ackId: parsedMessage.ackId,
-        success: true,
-      })
-    })
-
-    it('times out acknowledged sends', async () => {
-      vi.useFakeTimers()
-
-      const sendPromise = client.send(
-        'execution:abc123',
-        { action: 'pause' },
-        { requireAck: true, timeout: 5000 }
-      )
-
-      // Attach rejection handler before advancing timers to avoid unhandled rejection
-      const rejectAssertion = expect(sendPromise).rejects.toMatchObject({
-        type: 'timeout',
-        message: 'Acknowledgment timeout',
-      })
-
-      await vi.advanceTimersByTimeAsync(5001)
-      await rejectAssertion
     })
   })
 

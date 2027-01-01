@@ -4,6 +4,7 @@ import { test, expect, type APIRequestContext, type Locator, type Page } from '.
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../../helpers/config'
 import { releaseWorkbenchOwnership } from '../../../helpers/fn-seed'
 import { seedFinishedRun } from '../../../helpers/seed-execution'
+import { hideRunInProgress } from '../../../helpers/run-windows'
 import { openToasts } from '../../../helpers/toasts'
 import {
   RUN_IN_PROGRESS,
@@ -185,6 +186,8 @@ test.describe('V-ENV-RECENT-SHARED: one Recent list for every Environment window
     const regressionRunsBefore = (await executionsOf(request, seeded.regressionId)).length
     const heldRun = await startTrackedRun(request, 'test', seeded.holdId, await e2eEnvironmentId(request))
     expect(await executionStatus(request, heldRun), 'a run is in progress').toBe('running')
+    // The windows have not heard of the run yet, so Run can be pressed and the start is refused.
+    await hideRunInProgress(page, () => true)
 
     for (const entry of dialogs) {
       await test.step(`${entry.what}, its start refused`, async () => {

@@ -248,6 +248,48 @@ class TestPersonClaimNeverAutoYields:
         assert response.json()["error"]["message"] == "The workbench session is already held"
 
 
+class TestAClaimSaysWhetherItStartedAHolding:
+    """Only the claim that began a holding may end it, so each claim says so (REQ-5.2.7.16)."""
+
+    async def test_a_claim_of_a_free_slot_started_it(self) -> None:
+        with patch.object(ownership, "_emit"):
+            result = ownership.claim("h1", "Holder One")
+
+        assert result.get("started") is True
+        assert result["holder"] == PERSON_HOLDER
+
+    async def test_a_claim_that_makes_the_holder_give_way_started_it(self) -> None:
+        with patch.object(ownership, "_emit"):
+            ownership.claim("h1", "Holder One")
+            result = ownership.claim("s1", "claude-code (MCP)", "mcp")
+
+        assert result.get("started") is True
+        assert result["holder"] == MCP_HOLDER
+
+    @pytest.mark.parametrize("kind", ["person", "mcp"])
+    async def test_a_claim_by_the_holder_itself_started_nothing(self, kind: str) -> None:
+        with patch.object(ownership, "_emit"):
+            ownership.claim("same", "Same Caller", kind)
+            result = ownership.claim("same", "Same Caller", kind)
+
+        assert result.get("started") is False
+        assert result["holder"] == {"id": "same", "label": "Same Caller", "kind": kind}
+
+    def test_the_claim_endpoint_answers_it(self) -> None:
+        from fastapi.testclient import TestClient
+
+        from wavecore.api.app import app
+
+        client = TestClient(app)
+        body = {"holder_id": "h1", "holder_label": "Holder One"}
+
+        first = client.post("/workbench/ownership/claim", json=body).json()["data"]
+        second = client.post("/workbench/ownership/claim", json=body).json()["data"]
+
+        assert (first.get("started"), second.get("started")) == (True, False)
+        assert (first["you_are_holder"], second["you_are_holder"]) == (True, True)
+
+
 class TestReleaseReason:
     """A graceful assistant release announces itself so the FE inherits silently."""
 
@@ -320,11 +362,16 @@ def ws_manager() -> Iterator[WebSocketManager]:
     session_registry.clear_sessions()
 
 
-async def _open_tab(manager: WebSocketManager, holder_id: str) -> str:
-    """A browser tab's socket, identified with the tab's holder id."""
+async def _open_tab(manager: WebSocketManager, holder_id: str, page_id: str | None = None) -> str:
+    """A browser tab's socket, identified with the tab's holder id and its page load."""
     conn = await manager.connect(_fresh_ws())
-    await manager.handle_message(conn, json.dumps({"type": "identify", "holderId": holder_id}))
+    identify = {"type": "identify", "holderId": holder_id, "pageId": page_id}
+    await manager.handle_message(conn, json.dumps(identify))
     return conn
+
+
+async def _announce_leaving(manager: WebSocketManager, conn: str, holder_id: str) -> None:
+    await manager.handle_message(conn, json.dumps({"type": "leaving", "holderId": holder_id}))
 
 
 def _yield_h1_to_the_assistant() -> None:
@@ -498,6 +545,72 @@ class TestHandBackToTheYieldedTab:
             ownership.release("s2", "handoff")
 
         assert ownership.get_holder() is None
+
+
+class TestATabThatAnnouncedItsLeaving:
+    """A closing tab gets no hand-back; a reloaded one, which announced leaving too, does."""
+
+    async def test_a_leaving_tab_whose_socket_is_still_open_gets_nothing_back(
+        self, ws_manager: WebSocketManager
+    ) -> None:
+        conn = await _open_tab(ws_manager, "h1", "page-1")
+        with patch.object(ownership, "_emit") as mock_emit:
+            _yield_h1_to_the_assistant()
+            await _announce_leaving(ws_manager, conn, "h1")
+            assert ws_manager.has_live_connection("h1") is True
+            assert ownership.get_holder() == MCP_HOLDER
+            mock_emit.reset_mock()
+
+            ownership.release("s1", "handoff")
+
+        assert ownership.get_holder() is None
+        mock_emit.assert_called_once_with(
+            {"event": "holder_changed", "holder": None, "reason": "handoff"}
+        )
+
+    async def test_a_leaving_told_by_the_beacon_counts_the_same(
+        self, ws_manager: WebSocketManager
+    ) -> None:
+        import httpx
+
+        from wavecore.api.app import app
+
+        await _open_tab(ws_manager, "h1", "page-1")
+        with patch.object(ownership, "_emit"):
+            _yield_h1_to_the_assistant()
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://testserver"
+            ) as http:
+                beacon = await http.post(
+                    "/workbench/ownership/leaving",
+                    json={"holder_id": "h1", "page_id": "page-1"},
+                )
+            assert beacon.status_code == 200
+            assert ws_manager.has_live_connection("h1") is True
+
+            ownership.release("s1", "handoff")
+
+        assert ownership.get_holder() is None
+
+    @pytest.mark.parametrize("old_socket", ["closed", "still-open"])
+    async def test_a_reloaded_tab_is_handed_the_slot_back(
+        self, ws_manager: WebSocketManager, old_socket: str
+    ) -> None:
+        conn = await _open_tab(ws_manager, "h1", "page-1")
+        with patch.object(ownership, "_emit") as mock_emit:
+            _yield_h1_to_the_assistant()
+            await _announce_leaving(ws_manager, conn, "h1")
+            if old_socket == "closed":
+                ws_manager.disconnect(conn)
+            await _open_tab(ws_manager, "h1", "page-2")
+            mock_emit.reset_mock()
+
+            ownership.release("s1", "handoff")
+
+        assert ownership.get_holder() == PERSON_HOLDER
+        mock_emit.assert_called_once_with(
+            {"event": "holder_changed", "holder": PERSON_HOLDER, "reason": "handoff"}
+        )
 
 
 class TestDraftStateFrame:

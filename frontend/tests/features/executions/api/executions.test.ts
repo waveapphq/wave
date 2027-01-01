@@ -38,6 +38,8 @@ import {
   deleteExecution,
   transformApiExecution,
   startExecution,
+  checkExecution,
+  fetchRunInProgress,
 } from '@/features/executions/api/executions'
 import { formatDuration } from '@/lib/format-duration'
 import type { ExecutionApiResponse } from '@/features/executions/api/types'
@@ -690,6 +692,53 @@ describe('Executions API', () => {
 
     it('formats hours with minutes', () => {
       expect(formatDuration(4320)).toBe('1h 12m')
+    })
+  })
+
+  describe('fetchRunInProgress', () => {
+    it.each([true, false])('answers whether a run goes: %s', async (inProgress) => {
+      vi.mocked(apiClient.get).mockResolvedValue({
+        data: { in_progress: inProgress },
+        meta: { requestId: '' },
+        status: 200,
+      })
+
+      expect(executionsApi).toHaveProperty('fetchRunInProgress')
+      await expect(fetchRunInProgress()).resolves.toBe(inProgress)
+      expect(apiClient.get).toHaveBeenCalledExactlyOnceWith('/executions/in-progress')
+    })
+  })
+
+  describe('checkExecution', () => {
+    const START = {
+      type: 'regression',
+      id: 'reg-abc',
+      environmentId: 'env-1',
+      selectedTests: [{ suiteId: 's1', testId: 't1' }],
+    }
+
+    it('sends the body a start would send, and starts nothing', async () => {
+      vi.mocked(apiClient.post).mockResolvedValue({ data: { ready: true }, meta: { requestId: '' }, status: 200 })
+
+      expect(executionsApi).toHaveProperty('checkExecution')
+      await checkExecution(START)
+
+      expect(apiClient.post).toHaveBeenCalledExactlyOnceWith('/executions/check', {
+        type: 'regression',
+        id: 'reg-abc',
+        environment_id: 'env-1',
+        selected_tests: [{ suite_id: 's1', test_id: 't1' }],
+      })
+    })
+
+    it('rejects with the refusal and what it names as gone', async () => {
+      const details = { missing: { entity: false, environment: true, suites: [], tests: [] } }
+      vi.mocked(apiClient.post).mockRejectedValue(
+        Object.assign(new Error("Environment with ID 'env-1' not found"), { type: 'not_found', status: 404, details }),
+      )
+
+      expect(executionsApi).toHaveProperty('checkExecution')
+      await expect(checkExecution(START)).rejects.toMatchObject({ status: 404, details })
     })
   })
 
