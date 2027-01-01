@@ -1026,7 +1026,7 @@ describe('DataTable with new column definitions (REQ-5.2.1.35)', () => {
     const onExport = vi.fn()
     // The table settles its page after new rows, outside the render itself.
     await act(async () => rerender(listOf(AFTER, onExport)))
-    expect(screen.queryByRole('menuitem', { name: 'Export' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Export' })).toBeInTheDocument()
     expect(screen.queryByText('Running')).not.toBeInTheDocument()
     await user.click(screen.getByRole('menuitem', { name: 'Export' }))
     expect(onExport).toHaveBeenCalledExactlyOnceWith('login')

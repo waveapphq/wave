@@ -169,9 +169,22 @@ interface SheetGeometry {
   leftHeight?: number
 }
 
-// A named sheet reopens where the user left it, for the browser session (SHELL-9).
+/** Where a named sheet's geometry is kept between two openings. */
+interface GeometryMemory {
+  read: (sheetId: string) => SheetGeometry | undefined
+  write: (sheetId: string, geometry: SheetGeometry) => void
+}
+
 function sessionKeyOf(sheetId: string): string {
   return `sheet.${sheetId}`
+}
+
+// A named sheet reopens where the user left it, for the browser session (SHELL-9).
+const sessionGeometry: GeometryMemory = {
+  read: (sheetId) =>
+    useLayoutSessionStore.getState().values[sessionKeyOf(sheetId)] as SheetGeometry | undefined,
+  write: (sheetId, geometry) =>
+    useLayoutSessionStore.getState().setValue(sessionKeyOf(sheetId), geometry),
 }
 
 // Sheets with `persistGeometry` keep their geometry beyond the session, in an LRU-capped map.
@@ -192,15 +205,6 @@ function readGeometryStore(): Record<string, SheetGeometry> {
   }
 }
 
-function readRememberedGeometry(
-  sheetId: string | undefined,
-  persistGeometry: boolean,
-): SheetGeometry | undefined {
-  if (!sheetId) return undefined
-  if (persistGeometry) return readGeometryStore()[sheetId]
-  return useLayoutSessionStore.getState().values[sessionKeyOf(sheetId)] as SheetGeometry | undefined
-}
-
 // A remembered size never reopens below the sheet's own floor.
 function floored(size: number | undefined, floor: number | undefined): number | undefined {
   return size === undefined ? undefined : Math.max(size, floor ?? 0)
@@ -218,9 +222,9 @@ function writePersistedGeometry(sheetId: string, geometry: SheetGeometry): void 
   localStorage.setItem(GEOMETRY_STORAGE_KEY, JSON.stringify(store))
 }
 
-function rememberGeometry(sheetId: string, persistGeometry: boolean, geometry: SheetGeometry): void {
-  if (persistGeometry) writePersistedGeometry(sheetId, geometry)
-  else useLayoutSessionStore.getState().setValue(sessionKeyOf(sheetId), geometry)
+const persistedGeometry: GeometryMemory = {
+  read: (sheetId) => readGeometryStore()[sheetId],
+  write: writePersistedGeometry,
 }
 
 /** Bring the open sheet registered under `sheetId` to the front. */
@@ -411,7 +415,8 @@ export function DraggableSheet({
 }: Readonly<DraggableSheetProps>) {
   const layer = use(SheetLayerContext)
   const frozen = use(SheetFrozenContext)
-  const remembered = readRememberedGeometry(sheetId, persistGeometry)
+  const geometryMemory = persistGeometry ? persistedGeometry : sessionGeometry
+  const remembered = sheetId ? geometryMemory.read(sheetId) : undefined
   const [offset, setOffset] = useState<SheetOffset>(
     remembered?.offset ?? initialOffset ?? ZERO_OFFSET,
   )
@@ -474,8 +479,8 @@ export function DraggableSheet({
   const rememberLeftHeight = (el: HTMLElement) => {
     // A sheet off the page measures 0.
     if (!fitsLoadedContent || !sheetId || !el.isConnected) return
-    const geometry = readRememberedGeometry(sheetId, persistGeometry)
-    if (geometry) rememberGeometry(sheetId, persistGeometry, { ...geometry, leftHeight: el.offsetHeight })
+    const geometry = geometryMemory.read(sheetId)
+    if (geometry) geometryMemory.write(sheetId, { ...geometry, leftHeight: el.offsetHeight })
   }
   const rememberLeftHeightRef = useRef(rememberLeftHeight)
   rememberLeftHeightRef.current = rememberLeftHeight
@@ -507,9 +512,9 @@ export function DraggableSheet({
     if (!userAdjustedRef.current) return
     const leftHeight = fitsLoadedContent
       ? (sheetRef.current as HTMLElement).offsetHeight
-      : readRememberedGeometry(sheetId, persistGeometry)?.leftHeight
-    rememberGeometry(sheetId, persistGeometry, { offset, width: dialogWidth, height: dialogHeight, leftHeight })
-  }, [open, sheetId, offset, dialogWidth, dialogHeight, persistGeometry, fitsLoadedContent])
+      : geometryMemory.read(sheetId)?.leftHeight
+    geometryMemory.write(sheetId, { offset, width: dialogWidth, height: dialogHeight, leftHeight })
+  }, [open, sheetId, offset, dialogWidth, dialogHeight, geometryMemory, fitsLoadedContent])
 
   // Open sheets join the shared z-order on top; any pointer-down inside the
   // sheet brings it to front. The listener is attached natively because the
