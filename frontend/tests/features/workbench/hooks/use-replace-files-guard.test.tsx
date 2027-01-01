@@ -6,8 +6,11 @@ import { useReplaceFilesGuard } from '@/features/workbench/hooks/use-replace-fil
 import { useCanvasOptionsStore } from '@/features/workbench/stores/canvas-options-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
-const listSessionArtifacts = vi.hoisted(() => vi.fn())
-vi.mock('@/features/workbench/api/workbench', () => ({ workbenchApi: { listSessionArtifacts } }))
+const { getCurrentSession, listSessionArtifacts } = vi.hoisted(() => ({
+  getCurrentSession: vi.fn(),
+  listSessionArtifacts: vi.fn(),
+}))
+vi.mock('@/features/workbench/api/workbench', () => ({ workbenchApi: { getCurrentSession, listSessionArtifacts } }))
 
 const files = (count: number) => ({
   items: Array.from({ length: count }, (_, n) => ({ path: `out-${n}.txt`, name: `out-${n}.txt`, size_bytes: 1 })),
@@ -25,6 +28,7 @@ async function request(count: number, action: 'run' | 'debug' = 'run') {
 
 describe('useReplaceFilesGuard', () => {
   beforeEach(() => {
+    getCurrentSession.mockReset().mockResolvedValue(null)
     listSessionArtifacts.mockReset()
     useCanvasOptionsStore.getState().clear()
     useWorkflowStore.getState().reset()
@@ -78,5 +82,32 @@ describe('useReplaceFilesGuard', () => {
     useWorkflowStore.setState({ functionViewMode: { functionId: 'fn-1', version: '1.0.0', name: 'Check' } as never })
     const { result } = await request(1)
     expect(result.current.dialog.entityKind).toBe('function')
+  })
+  const session = (lineage: { execution_id: string | null; parent_execution_id: string | null }) => ({
+    session_id: 'session-1',
+    status: 'passed',
+    test_id: 'test-1',
+    websocket_topic: 'workbench.session-1',
+    ...lineage,
+  })
+
+  it.each([
+    ['a tracked run', { execution_id: 'exec-1', parent_execution_id: null }],
+    ['a Test run inside a tracked run', { execution_id: null, parent_execution_id: 'exec-suite' }],
+  ])('starts with no question when the open session is %s', async (_whose, lineage) => {
+    getCurrentSession.mockResolvedValue(session(lineage))
+    const { start, result } = await request(1)
+    expect(result.current.dialog.isOpen).toBe(false)
+    expect(start).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['an untracked run left', session({ execution_id: null, parent_execution_id: null })],
+    ['a reset kept, with no session open', null],
+  ])('asks about a file %s', async (_whose, open) => {
+    getCurrentSession.mockResolvedValue(open)
+    const { start, result } = await request(1)
+    expect(result.current.dialog).toMatchObject({ isOpen: true, fileCount: 1 })
+    expect(start).not.toHaveBeenCalled()
   })
 })

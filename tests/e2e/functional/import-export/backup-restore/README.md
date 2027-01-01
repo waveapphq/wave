@@ -74,10 +74,11 @@ own stack.
 - **Preview accuracy:** the validation preview names the uploaded file, its
   format and its secrets mode, lists a row per entity type, and every type is
   selected when the store is empty; each row counts its seeded entities as OK
-  with no conflict, nothing fixable and no error, and no entry list is
-  drawn
+  with nothing fixable and no error; Environments also holds the built-in
+  Local, 1 conflict and the only item named, and every other row has no conflict
 - **Restore:** each result line reads `<type>: <n> imported, 0 skipped`, with no
-  failed count, and names no entity; the entity counts come back, and every
+  failed count; Environments reads `1 skipped` for the built-in Local, the only
+  item named; the entity counts come back, and every
   seeded entity answers under the ID it had with its name, the Suite listing
   its Tests and the Regression its Suite (REQ-5.2.4.9.5); a selective backup
   restores only the

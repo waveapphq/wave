@@ -16,7 +16,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from wavecore.api.exceptions import (
     NotFoundException,
@@ -62,6 +62,13 @@ class StartExecutionRequest(BaseModel):
     profile: str | None = None
     variables: dict[str, Any] | None = None
     selected_tests: list[str] | list[dict[str, str]] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _name_secret_overrides(cls, body: Any) -> Any:
+        """Runs before every check, so a refused body hides its secrets too (REQ-6.4.1)."""
+        execution_service.name_secret_overrides(body)
+        return body
 
 
 @router.get("/users")

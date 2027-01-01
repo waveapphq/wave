@@ -193,4 +193,23 @@ test.describe('V-MCP-LIST-TESTS-FUNCTIONAL: list_tests against the Tests page', 
     expect(await waitForStatus(request, executionId)).toBe('passed')
     expect(statusOf(), 'the tracked run ended passed').toBe('passed')
   })
+
+  test('an API run starts after the shared Environment was deleted and created again', async ({ page, request }) => {
+    const name = `${PREFIX}environment`
+    const testId = await seedTest(request, { name, description: 'Run before and after a new Environment', workflow: passingTest('lt-env') })
+    created.push(testId)
+    const runPasses = async (cellId: string): Promise<void> => {
+      const run = await startApiRun(page, cellId, testId)
+      const { verdict } = await finishApiRun(cellId, run, { timeoutMs: 60_000, bookend: '', awaitBookend: false, nodeIds: [] })
+      expect(verdict, `${cellId} passes`).toBe('passed')
+    }
+    await runPasses('lt-env-before')
+
+    const before = await resolveEnvironmentId(request)
+    const deleted = await request.delete(`${BACKEND_URL}/environments/${before}`)
+    expect(deleted.status(), 'the shared Environment is deleted').toBe(204)
+    expect(await resolveEnvironmentId(request), 'the Environment of the same name is a new one').not.toBe(before)
+
+    await runPasses('lt-env-after')
+  })
 })

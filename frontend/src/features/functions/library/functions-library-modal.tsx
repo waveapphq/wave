@@ -29,7 +29,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import { DraggableSheet, SheetTitle } from '@/components/shared/draggable-sheet'
+import { DraggableSheet, SheetTitle, useSheetCutsContent } from '@/components/shared/draggable-sheet'
 import { cn } from '@/lib/utils'
 
 import { listFunctionTags } from '@/features/functions/api/functions-api'
@@ -77,6 +77,7 @@ const GRID_STYLE = {
   gap: '0.5rem',
   overflowY: 'auto',
 } as const
+const CUT_GRID_STYLE = { ...GRID_STYLE, overflowY: 'hidden' } as const
 
 function nearBottom(grid: HTMLElement): boolean {
   return grid.scrollHeight - grid.scrollTop - grid.clientHeight <= LOAD_MORE_DISTANCE_PX
@@ -256,11 +257,12 @@ interface LibraryGridProps {
 }
 
 function LibraryGrid({ firstRead, functions, gridRef, onScroll }: Readonly<LibraryGridProps>) {
+  const cutsContent = useSheetCutsContent()
   return (
     <div
       ref={gridRef}
       data-testid="functions-library-grid"
-      style={GRID_STYLE}
+      style={cutsContent ? CUT_GRID_STYLE : GRID_STYLE}
       className="flex-1 min-h-0 overscroll-contain"
       onScroll={onScroll}
     >
@@ -507,6 +509,7 @@ export function FunctionsLibraryModal({
       initialWidth={640}
       minWidth={520}
       minHeight={360}
+      contentLoading={firstRead}
       className="max-w-[90vw] max-h-[80vh]"
       header={<LibraryHeader isRefreshing={isRefreshing} onRefresh={refresh} onClose={onClose} />}
     >

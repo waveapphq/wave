@@ -17,6 +17,8 @@ import {
   getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
+  type Cell,
+  type CellContext,
   type ExpandedState,
   type OnChangeFn,
   type Row,
@@ -202,6 +204,12 @@ function DataTableHead({ headerGroups, enableSelection, enableDnD, loading, allS
   )
 }
 
+/** Calls a cell function instead of mounting it, so new column definitions keep the cell's elements (REQ-5.2.1.35). */
+function renderCell<TData>(cell: Cell<TData, unknown>): ReactNode {
+  const render = cell.column.columnDef.cell as (context: CellContext<TData, unknown>) => ReactNode
+  return render(cell.getContext())
+}
+
 /** Extracted row renderer to reduce DataTable cognitive complexity. */
 function DataTableRow<TData>({ row, rowTestId, enableDnD, enableSelection, getRowLabel, getSelectDisabledReason }: Readonly<{
   row: Row<TData>
@@ -250,7 +258,7 @@ function DataTableRow<TData>({ row, rowTestId, enableDnD, enableSelection, getRo
                 meta?.sticky === 'right' && 'sticky right-0 bg-card transition-colors group-hover:bg-subtle',
               )}
             >
-              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+              {renderCell(cell)}
             </td>
           )
         })}

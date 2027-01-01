@@ -2,8 +2,8 @@
 
 import { randomUUID } from 'node:crypto'
 import { expect, type Page } from './playwright-fixtures'
-import { BACKEND_PORT, BACKEND_URL, E2E_ENV_NAME } from './config'
-import type { NodeStatus } from './k8s-run'
+import { BACKEND_PORT, BACKEND_URL } from './config'
+import { resolveEnvironmentId, type NodeStatus } from './k8s-run'
 import type { LogEntry, LogRow } from './log-reader'
 
 type Frame = Record<string, unknown>
@@ -28,23 +28,11 @@ const QUIET_LIMIT_MS = 5_000
 const PAINT_STATUS: Readonly<Record<string, string>> = { passed: 'success' }
 
 const openSockets = new Set<WebSocket>()
-let environmentId: string | null = null
 
 /** Close every socket this worker opened and did not finish; called from each spec's afterEach teardown. */
 export function closeApiSockets(): void {
   for (const socket of openSockets) socket.close()
   openSockets.clear()
-}
-
-async function e2eEnvironmentId(page: Page): Promise<string> {
-  if (environmentId) return environmentId
-  const response = await page.request.get(`${BACKEND_URL}/environments/`)
-  const body = await response.json()
-  const envs = (Array.isArray(body) ? body : (body.data ?? [])) as { id: string; name: string }[]
-  const found = envs.find((env) => env.name === E2E_ENV_NAME)
-  expect(found, `the ${E2E_ENV_NAME} environment exists`).toBeTruthy()
-  environmentId = found!.id
-  return environmentId
 }
 
 function subscribe(run: ApiRun, topics: readonly string[]): Promise<void> {
@@ -91,7 +79,7 @@ export async function startApiRun(page: Page, cellId: string, testId: string): P
   const run: ApiRun = { sessionId, socket, workbench: [], logs: [], wake: new Set() }
   await subscribe(run, [`workbench:${sessionId}`, `log:${sessionId}`])
   const response = await page.request.post(`${BACKEND_URL}/workbench/run`, {
-    data: { test_id: testId, environment_id: await e2eEnvironmentId(page), session_id: sessionId, log_level: 'DEBUG' },
+    data: { test_id: testId, environment_id: await resolveEnvironmentId(page.request), session_id: sessionId, log_level: 'DEBUG' },
   })
   const body = await response.json().catch(() => null)
   expect(response.ok(), `${cellId}: the run starts (${response.status()} ${JSON.stringify(body)})`).toBeTruthy()

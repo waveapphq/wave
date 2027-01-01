@@ -74,7 +74,11 @@ vi.mock('@/features/workbench/stores/workflow-store', () => {
 })
 
 vi.mock('@/features/workbench/api/workbench', () => ({
-  workbenchApi: { clearSession: vi.fn(), listSessionArtifacts: vi.fn(async () => ({ items: [] })) },
+  workbenchApi: {
+    clearSession: vi.fn(),
+    getCurrentSession: vi.fn(async () => null),
+    listSessionArtifacts: vi.fn(async () => ({ items: [] })),
+  },
 }))
 
 const { mockToastError } = vi.hoisted(() => ({ mockToastError: vi.fn() }))

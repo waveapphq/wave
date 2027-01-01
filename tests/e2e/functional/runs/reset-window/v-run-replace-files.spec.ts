@@ -1,9 +1,9 @@
-/** V-RUN-REPLACE-FILES: a run a person starts asks before it deletes the last run's files, in the Workbench and outside it (REQ-5.2.1.23). */
+/** V-RUN-REPLACE-FILES: a run a person starts asks before it deletes the last run's files, in the Workbench and outside it, but not for the files of a stored run (REQ-5.2.1.23). */
 
-import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
+import { test, expect, type APIRequestContext, type Locator, type Page } from '../../../helpers/playwright-fixtures'
 import { waitForCanvasLoad } from '../../../helpers/canvas'
-import { E2E_ENV_NAME } from '../../../helpers/config'
-import { logLine, openReady, runEnds, seedChain, seedName, writeFileBlock } from '../../../helpers/console-seed'
+import { BACKEND_URL, E2E_ENV_NAME } from '../../../helpers/config'
+import { holdBlock, logLine, openReady, runEnds, seedChain, seedName, writeFileBlock } from '../../../helpers/console-seed'
 import { cleanUp, createFunction, libraryFunction } from '../../../helpers/fn-block'
 import { openFunctionView } from '../../../helpers/fn-seed'
 import { clearSettledWorkbenchSession, runTrackedTest } from '../../../helpers/k8s-run'
@@ -17,19 +17,34 @@ import {
   runInRunWindow,
   sessionFiles,
 } from '../../../helpers/run-windows'
-import { deleteEntities, executionsOf, seedSuite, waitForRunEnd } from '../../../helpers/tracked-run'
+import {
+  deleteEntities,
+  e2eEnvironmentId,
+  executionsOf,
+  seedRegression,
+  seedSuite,
+  startTrackedRun,
+  waitForRunEnd,
+} from '../../../helpers/tracked-run'
 import { chooseEnvironmentForSetup, clickNodeContextMenuItem } from '../../../helpers/workbench'
 import { MCP_PORT, callMcp } from '../../mcp/mcp-lists/list-client'
+import { openExecutionRerunDialog, openListRunDialog } from '../environment-picker/picker-helpers'
 
 const FILES = ['one.txt', 'two.txt']
 const LOG = 'replace-log'
 
-const names = { files: seedName('replace files'), other: seedName('replace other'), suite: seedName('replace suite') }
+const names = {
+  files: seedName('replace files'),
+  other: seedName('replace other'),
+  suite: seedName('replace suite'),
+  regression: seedName('replace regression'),
+}
 const tests: string[] = []
 const functions: string[] = []
 let withFiles = ''
 let other = ''
 let suite = ''
+let regression = ''
 
 test.beforeAll(async ({ request }) => {
   withFiles = await seedChain(request, names.files, [
@@ -39,6 +54,7 @@ test.beforeAll(async ({ request }) => {
   ])
   other = await seedChain(request, names.other, [logLine('replace-other', 'replace-other')])
   suite = await seedSuite(request, names.suite, [other])
+  regression = await seedRegression(request, names.regression, [suite])
   tests.push(withFiles, other)
 })
 
@@ -47,7 +63,7 @@ test.beforeEach(async ({ request }) => {
 })
 
 test.afterAll(async ({ request }) => {
-  await deleteEntities(request, { suites: [suite] })
+  await deleteEntities(request, { regressions: [regression], suites: [suite] })
   await cleanUp(request, tests, functions)
 })
 
@@ -164,7 +180,9 @@ test.describe('a run started outside the Workbench while the open Test has files
       entity: () => other,
       start: async (page) => {
         await page.getByTestId('sidebar').getByRole('link', { name: 'Tests', exact: true }).click()
-        await page.locator('[data-testid="search-input"] input').fill(names.other)
+        const search = page.locator('[data-testid="search-input"] input')
+        await expect(search, 'the link opens the list with no search').toHaveValue('')
+        await search.fill(names.other)
         await page.getByRole('button', { name: `Run ${names.other}`, exact: true }).click()
       },
     },
@@ -248,5 +266,93 @@ test.describe('a run started outside the Workbench while the open Test has files
     } finally {
       await resetMcpSettings(page)
     }
+  })
+})
+
+test.describe('a run started after a run that is stored in Executions', () => {
+  interface After {
+    title: string
+    entity: () => string
+    open: (page: Page, storedRun: string) => Promise<Locator>
+  }
+  const PLACES: After[] = [
+    {
+      title: 'Run on the Tests page',
+      entity: () => withFiles,
+      open: (page) => openListRunDialog(page, 'tests', withFiles, names.files),
+    },
+    {
+      title: 'Run on the Suites page',
+      entity: () => suite,
+      open: (page) => openListRunDialog(page, 'suites', suite, names.suite),
+    },
+    {
+      title: 'Run on the Regressions page',
+      entity: () => regression,
+      open: (page) => openListRunDialog(page, 'regressions', regression, names.regression),
+    },
+    {
+      title: 'Re-run on the Executions page',
+      entity: () => withFiles,
+      open: (page, storedRun) => openExecutionRerunDialog(page, storedRun, names.files),
+    },
+  ]
+
+  /** Press Run in the open Run window and say what comes next: the file question or the run. */
+  async function afterRun(page: Page): Promise<string> {
+    const started = page.waitForRequest(
+      (request) => request.method() === 'POST' && /\/executions\/?$/.test(new URL(request.url()).pathname),
+    )
+    await runInRunWindow(page)
+    return Promise.race([
+      filesWindow(page)
+        .waitFor({ state: 'visible' })
+        .then(() => 'the file question'),
+      started.then(() => 'the run'),
+    ])
+  }
+
+  /** One more run of the entity is stored, and it passes. */
+  async function expectOneMoreRun(request: APIRequestContext, entityId: string, before: number): Promise<void> {
+    await expect.poll(async () => (await executionsOf(request, entityId)).length).toBe(before + 1)
+    for (const execution of await executionsOf(request, entityId)) {
+      expect(await waitForRunEnd(request, String(execution.id))).toBe('passed')
+    }
+  }
+
+  for (const { title, entity, open } of PLACES) {
+    test(`${title} starts with no question after a tracked run ended`, async ({ page, request }) => {
+      const { executionId, verdict } = await runTrackedTest(request, withFiles)
+      expect(verdict).toBe('passed')
+      expect(await sessionFiles(page), 'the stored run left its files').toEqual(expect.arrayContaining(FILES))
+      const before = (await executionsOf(request, entity())).length
+
+      await open(page, executionId)
+      const next = await afterRun(page)
+      expect(next, 'Run starts the run and asks nothing').toBe('the run')
+      await expectOneMoreRun(request, entity(), before)
+      await expect(filesWindow(page)).toHaveCount(0)
+    })
+  }
+
+  test('Run on the Tests page starts with no question after a tracked run was stopped', async ({ page, request }) => {
+    const held = await seedChain(request, seedName('replace stopped'), [
+      writeFileBlock('replace-stopped-one', 'one.txt'),
+      holdBlock('replace-stopped-hold', 60_000),
+    ])
+    tests.push(held)
+    const storedRun = await startTrackedRun(request, 'test', held, await e2eEnvironmentId(request))
+    await expect.poll(() => sessionFiles(page), { message: 'the run wrote its file' }).toContain('one.txt')
+    const stopped = await request.put(`${BACKEND_URL}/executions/${storedRun}/stop`)
+    expect(stopped.ok(), `PUT /executions/${storedRun}/stop: ${stopped.status()}`).toBeTruthy()
+    expect(await waitForRunEnd(request, storedRun)).toBe('stopped')
+    expect(await sessionFiles(page), 'the stopped run left its file').toContain('one.txt')
+    const before = (await executionsOf(request, other)).length
+
+    await openListRunDialog(page, 'tests', other, names.other)
+    const next = await afterRun(page)
+    expect(next, 'Run starts the run and asks nothing').toBe('the run')
+    await expectOneMoreRun(request, other, before)
+    await expect(filesWindow(page)).toHaveCount(0)
   })
 })

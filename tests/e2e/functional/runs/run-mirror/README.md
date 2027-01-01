@@ -36,7 +36,7 @@ same record as an unwatched one).
 | `v-runm-browse-functional.spec.ts` | Browsing watcher: browsing banner + Watch Session pill, holder edits/runs never move the browsed view, Watch Session mid-run attaches into the live run, closing the mirrored test flips to browsing with no snap-back |
 | `v-runm-holder-foreign-run-functional.spec.ts` | Holder tab with test A open while a tracked run of test B started over REST goes: it stays Idle on A with no badge, no line and no Stop, Run is refused, and B's end changes nothing |
 | `v-runm-take-over-follow-functional.spec.ts` | A take-over during a person's run, a paused debug run, an assistant's run and a run started from a list: taker, former holder and a third tab show every Block, value and line to the end; Stop and the step buttons at the taker only; the taker cannot edit; its reload during the run; the run's environment at the end |
-| `v-runm-late-tab-functional.spec.ts` | A tab opened during an assistant's run and one opened after it, with and without a take-over; a Test opened by link after a stopped debug run of another Test; the tabs that go to the results page: from a Run window and from View Running |
+| `v-runm-late-tab-functional.spec.ts` | A tab opened during an assistant's run and one opened after it, with and without a take-over; a Test opened by link after a stopped debug run of another Test; the tabs that go to the results page: from a Run window and from View Running; a tab opened during a run started from the Tests list or in the Workbench, whose first reads of the session and of its holder answer only after the holder's canvas arrived |
 | `v-runm-next-test-functional.spec.ts` | The next Test after an own, a watched and a taken-over run is clean in holder and watcher; an assistant's run takes the place of a tab's own Test; Reset in a watching tab |
 
 ## Validation
@@ -60,6 +60,8 @@ same record as an unwatched one).
   other tabs read `read-only, running live` with the `Env:` readout and no Stop;
   at the end the taker's environment control holds the run's environment and Run
   and Reset are on
+- **Late first reads:** the tab's loading cover goes while the run still goes; the tab
+  reads `read-only, running live` with the run's Test and its Block states
 - **Results page:** only a tab that started the run in a Run window, came by View
   Running, or was opened during a run a person started from a list goes there; a
   tab that took over never does

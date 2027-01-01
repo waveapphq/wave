@@ -35,7 +35,10 @@ vi.mock('@/features/executions/api/executions', () => ({
 }))
 
 vi.mock('@/features/workbench/api/workbench', () => ({
-  workbenchApi: { listSessionArtifacts: vi.fn(async () => ({ items: [] })) },
+  workbenchApi: {
+    getCurrentSession: vi.fn(async () => null),
+    listSessionArtifacts: vi.fn(async () => ({ items: [] })),
+  },
 }))
 
 // Re-run for suite / regression loads the subset via these endpoints so the

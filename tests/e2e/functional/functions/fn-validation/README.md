@@ -1,6 +1,6 @@
 # V-FN-VAL-* : Function validation completeness (REQ-3.1.2.4)
 
-Canonical, recursive, path-aware, Save/Run-consistent Function validation. Six
+Canonical, recursive, path-aware, Save/Run-consistent Function validation. Seven
 specs; all use `tests/e2e/helpers/fn-seed.ts` (raw-persist + library-publish +
 node-builders + the validate-contract helper), and the three `v-fn-block-*`,
 `v-fn-flow-*` and `v-fn-input-*` specs use `tests/e2e/helpers/fn-block.ts`.

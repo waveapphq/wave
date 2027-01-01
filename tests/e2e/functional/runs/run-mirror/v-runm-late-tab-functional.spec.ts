@@ -1,8 +1,9 @@
 /** V-RUNM-LATE-TAB-FUNCTIONAL: what a tab opened during a run or after it shows, and which tab goes to the results page (REQ-5.2.7.15, REQ-3.2.1.1). */
 
-import type { BrowserContext } from '@playwright/test'
-import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
-import { BACKEND_URL, E2E_ENV_NAME } from '../../../helpers/config'
+import type { Browser, BrowserContext } from '@playwright/test'
+import { test, expect, type APIRequestContext, type Page } from '../../../helpers/playwright-fixtures'
+import { apiPathMatcher, holdApiRoute } from '../../../helpers/api-route'
+import { BACKEND_URL, E2E_ENV_NAME, FRONTEND_URL } from '../../../helpers/config'
 import { seedName } from '../../../helpers/console-seed'
 import { cleanUp } from '../../../helpers/fn-block'
 import { resetMcpSettings } from '../../../helpers/mcp'
@@ -17,6 +18,7 @@ import {
   expectWholeResult,
   freeWorkbench,
   openTab,
+  pressRun,
   seedFollowed,
   startAssistantRun,
   stopRun,
@@ -164,6 +166,54 @@ test('a tab that started the run in a Run window goes to its results at the end,
   await expectWholeResult(taker, run, 'the taker')
   await expect(taker).toHaveURL(/\/workbench(\?|$)/)
 })
+
+/** Start the run from the Tests list, or with Run in the Workbench; returns the tab that holds it. */
+async function startAt(where: 'the Tests list' | 'the Workbench', browser: Browser, page: Page, run: { id: string; name: string }): Promise<Page> {
+  if (where === 'the Workbench') {
+    const holder = await openTab(browser, track, `/workbench?editTest=${run.id}`)
+    await pressRun(holder)
+    return holder
+  }
+  const dialog = await openListRunDialog(page, 'tests', run.id, run.name)
+  await pickEnvironmentRow(dialog, E2E_ENV_NAME)
+  await dialog.getByTestId('run-dialog-run').click()
+  await expect(page).toHaveURL(/\/workbench(\?|$)/)
+  return page
+}
+
+for (const where of ['the Tests list', 'the Workbench'] as const) {
+  test(`a tab opened during a run started from ${where} shows it live when the holder's canvas arrives before the tab's first reads`, async ({
+    browser,
+    page,
+    request,
+  }) => {
+    const run = await seed(request, 'late reads', [60_000])
+    await e2eEnvironmentId(request)
+    const holder = await startAt(where, browser, page, run)
+    await expectHolderOfRun(holder, 'the tab that started the run')
+    await expectBlock(holder, `${TAG}-hold-1`, 'running', 'the tab that started the run')
+    await waitUntilHeld(request)
+
+    const context = await browser.newContext({ baseURL: FRONTEND_URL })
+    track(context)
+    const late = await context.newPage()
+    const answerSession = await holdApiRoute(late, apiPathMatcher('/workbench/session'))
+    const answerHolder = await holdApiRoute(late, apiPathMatcher('/workbench/ownership'))
+    await late.goto('/workbench')
+    await expect(block(late, `${TAG}-log-1`), "the holder's canvas arrives first").toBeAttached({ timeout: 15_000 })
+    answerSession()
+    await expectStatus(late, 'running', 'the late tab reads the run')
+    answerHolder()
+    await expect(late.locator(SEL.bannerPerson), 'the late tab reads who holds the session').toBeVisible()
+
+    await expect(late.getByTestId('canvas-loading-overlay'), 'the late tab shows its canvas').toHaveCSS('opacity', '0', { timeout: 10_000 })
+    await expectWatcherOfRun(late, 'the late tab')
+    await expect(testNameOnCanvas(late)).toContainText(run.name)
+    await expectBlock(late, `${TAG}-log-0`, 'success', 'the late tab')
+    await expectBlock(late, `${TAG}-hold-1`, 'running', 'the late tab')
+    await expect(late).toHaveURL(/\/workbench(\?|$)/)
+  })
+}
 
 test('a tab that came by View Running follows the run and goes to its results at the end', async ({ page, request }) => {
   const run = await seed(request, 'late view running', [15_000])

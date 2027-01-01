@@ -122,6 +122,7 @@ beforeEach(() => {
   useCanvasOptionsStore.setState(useCanvasOptionsStore.getInitialState(), true)
   answerApi('GET /executions/in-progress', () => ({ in_progress: false }))
   answerApi(ENVIRONMENTS, () => [DEVELOPMENT, STAGING])
+  answerApi('GET /workbench/session', () => null)
   answerApi(FILES, () => ({ items: [] }))
   answerApi(SUITE_TESTS, () => [LOGIN, LOGOUT, REFUND])
   answerApi(REGRESSION_SUITES, () => [

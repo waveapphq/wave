@@ -2135,6 +2135,9 @@ describe('TestsListPage Integration', () => {
           json: () => Promise.resolve(mockSuitesData),
         })
       }
+      if (url.endsWith('/workbench/session')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(null) })
+      }
       if (url.includes('/workbench/session/artifacts')) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [] }) })
       }
@@ -4135,6 +4138,9 @@ describe('SuitesListPage Integration', () => {
           ok: true,
           json: () => Promise.resolve(mockSuitesListData),
         })
+      }
+      if (url.endsWith('/workbench/session')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(null) })
       }
       if (url.includes('/workbench/session/artifacts')) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [] }) })

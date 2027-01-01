@@ -22,6 +22,7 @@ from tests.scripts.script_support import (
     Repo,
     Run,
     Stubs,
+    copy_from_clone,
     file_lines,
     refuse_shared_temp,
     run,
@@ -223,6 +224,79 @@ class TestTestsAndCoverageOnly:
         result = backend_ci(repo, stubs, tmp_path, STUB_FAIL="pytest")
 
         assert result.code == 1, result.lines
+
+
+FAILURES = 70
+
+# poetry whose pytest prints a report as pytest does, with FAILURES failing tests when it fails.
+POETRY_WITH_REPORT = f"""
+if ARGS[:2] != ["run", "pytest"]:
+    sys.exit(0)
+print("........ [100%]")
+if "pytest" not in FAIL:
+    print("===== 8 passed in 1.00s =====")
+    sys.exit(0)
+names = [f"test_case_{{number}}" for number in range({FAILURES})]
+print("===== FAILURES =====")
+for name in names:
+    print(f"_____ {{name}} _____")
+    print("tests/api/test_a.py:5: in " + name)
+    print("E   AssertionError: " + name)
+print("===== short test summary info =====")
+for name in names:
+    print("FAILED tests/api/test_a.py::" + name)
+print("===== {FAILURES} failed in 1.00s =====")
+sys.exit(1)
+"""
+
+
+class TestEveryFailureIsListed:
+    """The gate runs the whole suite, past a failing test, and its report names every failure."""
+
+    @pytest.fixture
+    def real_coverage(self, repo: Repo, stubs: Stubs) -> Stubs:
+        """The clone's own coverage script in the work tree, over a stub pytest."""
+        copy_from_clone(repo, COVERAGE)
+        refuse_shared_temp(repo, COVERAGE)
+        repo.write("backend/tests/api/test_a.py", ["def test_case_0(): ..."])
+        stubs.tool("poetry", POETRY_WITH_REPORT)
+        return stubs
+
+    def test_pytest_gets_no_option_that_stops_early(
+        self, repo: Repo, real_coverage: Stubs, tmp_path: Path
+    ) -> None:
+        result = backend_ci(repo, real_coverage, tmp_path, **{IN_CONTAINER: "1"})
+
+        assert result.code == 0, result.lines
+        (call,) = [c for c in real_coverage.calls("poetry") if c.args[:2] == ["run", "pytest"]]
+        stops = [a for a in call.args if a in ("-x", "--exitfirst") or a.startswith("--maxfail")]
+        assert stops == [], call.line
+
+    def test_every_failing_test_is_printed(
+        self, repo: Repo, real_coverage: Stubs, tmp_path: Path
+    ) -> None:
+        result = backend_ci(
+            repo, real_coverage, tmp_path, STUB_FAIL="pytest", **{IN_CONTAINER: "1"}
+        )
+
+        assert result.code == 1, result.lines
+        assert result.has(rf"Failed \({FAILURES} tests failed, \d+s\)"), result.lines
+        names = [f"test_case_{number}" for number in range(FAILURES)]
+        errors = [line for line in result.lines if line.startswith("E   AssertionError: ")]
+        assert errors == [f"E   AssertionError: {name}" for name in names]
+        summary = [line for line in result.lines if line.startswith("FAILED ")]
+        assert summary == [f"FAILED tests/api/test_a.py::{name}" for name in names]
+
+    def test_the_coverage_script_refuses_fail_fast(
+        self, repo: Repo, real_coverage: Stubs, tmp_path: Path
+    ) -> None:
+        script = str(repo.root / COVERAGE)
+
+        result = run(repo, [script, "-n", "2", "--fail-fast"], stub_env(tmp_path, real_coverage))
+
+        assert result.code == 2, result.lines
+        assert result.lines == [f"Usage: {script} -n <workers>"]
+        assert real_coverage.calls("poetry") == []
 
 
 class TestCoveragePaths:

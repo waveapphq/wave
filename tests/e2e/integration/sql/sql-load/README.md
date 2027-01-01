@@ -37,9 +37,10 @@ SQL-5, SQL-7, SQL-8, SQL-9).
    `POST /tests` and opens it in the workbench.
 3. It uploads `sql-load-overwrite.csv` to the root of the test's Test Data, then
    validates with `POST /tests/{id}/validate?context=run` (zero errors).
-4. It sets the console to DEBUG, selects the shared E2E environment, presses Run
-   and waits for the bookend `sql-load-done`, then reads the console and the
-   session variables and deletes the imported test.
+4. It sets the run's log level to DEBUG, selects the shared E2E environment,
+   presses Run and waits for the bookend `sql-load-done`, then reads the lines
+   from the run's recorded events, not from the console on screen, and the
+   session variables, and deletes the imported test.
 
 ## Validation
 

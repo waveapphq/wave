@@ -571,7 +571,10 @@ export function useConfigModalState(
 
   const handleKeepEditing = useCallback(() => {
     setShowUnsavedDialog(false)
-    setTimeout(() => previousFocusRef.current?.focus(), 50)
+    setTimeout(() => {
+      // The question is gone by now, so focus is on the page body unless the person moved it.
+      if (document.activeElement === document.body) previousFocusRef.current?.focus()
+    }, 50)
   }, [])
 
   // PYRUN-19: what the Python editor needs from the draft. The interpreter row

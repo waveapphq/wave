@@ -24,6 +24,7 @@ routes and asserts the exact refusal texts.
 - `fixture-untouched.json` - one stored Assert, If/Else, Switch, While, Wait Until, Parallel and Setter
 - `v-ctrl-fields-save-functional.spec.ts` builds its bodies inline
 - `stored-blocks.ts` - the stored Test and canvas Block reads the specs share
+- `editor-close.ts` - closes the full value editor and clicks elsewhere at once, for the two cursor checks
 
 ## Isolation on the shared stack
 
@@ -34,10 +35,10 @@ Each test imports its own Test through `POST /tests` under a `zz-ctrl-fields-<sp
 
 | Spec | Covers |
 |---|---|
-| `v-ctrl-fields-conditions-functional.spec.ts` | A typed text value stores no flag; {x} on a filled value asks first and Clear & Empty starts at `''`; a Template from the Edit value sheet; a number compare value has no expand and stores its typed text; `is null` on a {x} row asks first and drops the value; the `Edit Condition` and `Edit Value` editor titles; window errors and the card mark; a Variable Manager rename reaching an untouched open window; filter rows in {x} and Template; 880 px control windows and the 672 px CSV Parser window; every row part by role and name; `_cell` offered in an As Integer filter block |
+| `v-ctrl-fields-conditions-functional.spec.ts` | A typed text value stores no flag; {x} on a filled value asks first and Clear & Empty starts at `''`; a Template from the Edit value sheet; a number compare value has no expand and stores its typed text; `is null` on a {x} row asks first and drops the value; the `Edit Condition` and `Edit Value` editor titles; window errors and the card mark; a Variable Manager rename reaching an untouched open window; filter rows in {x} and Template; 880 px control windows and the 672 px CSV Parser window; every row part by role and name; `_cell` offered in an As Integer filter block; Ctrl+E opening the editor of the row clicked right after another row's full editor closed |
 | `v-ctrl-fields-operator-fit-functional.spec.ts` | An operator change keeps a compare value only when it fits the new compare type: `contains abc` to `length equals` asks `Change operator?` first, Cancel keeps it, Change operator drops the value and its flags and holds Save until a new value is typed; a whole number stays with no question; a Template under `length equals` asks and goes |
 | `v-ctrl-fields-save-functional.spec.ts` | `POST /tests` refusals for control structure, condition rows, a Template on a number, undeclared names and Setter element types; a read-only refusal at import; `REQUIRED_PARAM_*` as warnings on load; a Function save with a blank {x} Setter row; the workbench Save dialog showing the backend text |
-| `v-ctrl-fields-setter-functional.spec.ts` | Setter rows from the window to the run: literal, null, {x}, Template and per-entry {x} rows, secret rows and Delete & Edit, the nameless row, per-row sheets and focus, type changes, the stored flags and the `(scope: function)` line |
+| `v-ctrl-fields-setter-functional.spec.ts` | Setter rows from the window to the run: literal, null, {x}, Template and per-entry {x} rows, secret rows and Delete & Edit, the nameless row, per-row sheets and focus, type changes, the stored flags and the `(scope: function)` line; the cursor staying in the new row's name when Add is pressed right after the first row's full editor closes |
 | `v-ctrl-fields-parallel-functional.spec.ts` | A lane limit in {x} stores its dotted flag, moves with its lane and stops exactly one lane per run; JOIN MODE stores `values.join` |
 | `v-ctrl-fields-modes-functional.spec.ts` | Mode sections keep their ids and store untouched defaults; edges a mode or lane change takes away at Save; the Note's stored text and color; a null For Count; a stored Watch Wait never running its retry lane |
 | `v-ctrl-fields-untouched-functional.spec.ts` | Each control window, fresh from the palette and stored, closes on Escape with no unsaved-changes question and leaves the Block unchanged; a fresh Assert reads as Split, a fresh Wait Until as Retry and a fresh Parallel as Wait for all |

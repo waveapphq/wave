@@ -38,6 +38,12 @@ export interface ReplaceFilesGuard {
   ) => Promise<StartFailure>
 }
 
+/** The files a new run would delete; those of a tracked run stay with its execution (ARTIF-17). */
+async function countLosableFiles(): Promise<number> {
+  const [session, files] = await Promise.all([workbenchApi.getCurrentSession(), workbenchApi.listSessionArtifacts()])
+  return session?.execution_id || session?.parent_execution_id ? 0 : files.items.length
+}
+
 interface HeldRun {
   start: () => void | Promise<void>
   onCancel?: () => void
@@ -56,7 +62,7 @@ export function useReplaceFilesGuard(): ReplaceFilesGuard {
       beforeAsking?: () => Promise<void>,
     ) => {
       const skips = useCanvasOptionsStore.getState().skipFileWindow
-      const fileCount = skips ? 0 : (await workbenchApi.listSessionArtifacts()).items.length
+      const fileCount = skips ? 0 : await countLosableFiles()
       if (fileCount === 0) {
         await start()
         return

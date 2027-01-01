@@ -9,12 +9,19 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { useState } from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import type { ColumnDef, OnChangeFn, RowSelectionState, SortingState } from '@tanstack/react-table'
 import { DataTable } from '@/components/shared/data-table/data-table'
 import { DataTableEmpty } from '@/components/shared/data-table/data-table-empty'
 import { DataTableToolbar } from '@/components/shared/data-table/data-table-toolbar'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { useAddressPaging } from '@/hooks/use-data-table'
 import { address, renderAt, step } from '../../../utils/address-router'
 
@@ -949,5 +956,79 @@ describe('DataTable per-row selectability (canSelectRow)', () => {
 
       expect(rowCheckbox('Beta')).toBeChecked()
     })
+  })
+})
+
+describe('DataTable with new column definitions (REQ-5.2.1.35)', () => {
+  interface RunRow extends TestRow {
+    status: string
+  }
+
+  const BEFORE: RunRow[] = [
+    { id: 'login', name: 'Login', status: 'Passed' },
+    { id: 'orders', name: 'Orders', status: 'Running' },
+  ]
+  const AFTER: RunRow[] = [BEFORE[0], { ...BEFORE[1], status: 'Passed' }]
+
+  /** New definitions on every call, as a list makes when one of its row handlers is new. */
+  function listOf(data: RunRow[], onExport: (id: string) => void, enableDnD = false) {
+    const columns: ColumnDef<RunRow, unknown>[] = [
+      { id: 'name', accessorKey: 'name', header: 'Name' },
+      { id: 'status', header: 'Status', cell: ({ row }) => <span>{row.original.status}</span> },
+      {
+        id: 'actions',
+        header: 'Actions',
+        cell: ({ row }) => (
+          <>
+            <button type="button">Run {row.original.name}</button>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger>More for {row.original.name}</DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem onSelect={() => onExport(row.original.id)}>Export</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        ),
+      },
+    ]
+    return <DataTable columns={columns} data={data} getRowId={(row) => row.id} enableDnD={enableDnD} />
+  }
+
+  const ordersRow = () => screen.getByRole('row', { name: /Orders/ })
+
+  it.each([
+    ['a list', false],
+    ['a list with rows to drag', true],
+  ])('keeps the button of a cell in %s', (_kind, enableDnD) => {
+    const { rerender } = render(listOf(BEFORE, vi.fn(), enableDnD))
+    const run = screen.getByRole('button', { name: 'Run Login' })
+
+    rerender(listOf(AFTER, vi.fn(), enableDnD))
+    expect(within(ordersRow()).getByText('Passed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run Login' })).toBe(run)
+  })
+
+  it('keeps the focus on the button of a cell', () => {
+    const { rerender } = render(listOf(BEFORE, vi.fn()))
+    act(() => screen.getByRole('button', { name: 'Run Login' }).focus())
+    expect(screen.getByRole('button', { name: 'Run Login' })).toHaveFocus()
+
+    rerender(listOf(AFTER, vi.fn()))
+    expect(screen.getByRole('button', { name: 'Run Login' })).toHaveFocus()
+  })
+
+  it('keeps an open row menu open while another row shows its new status, and its entry works', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(listOf(BEFORE, vi.fn()))
+    await user.click(screen.getByRole('button', { name: 'More for Login' }))
+    expect(screen.getByRole('menuitem', { name: 'Export' })).toBeInTheDocument()
+
+    const onExport = vi.fn()
+    // The table settles its page after new rows, outside the render itself.
+    await act(async () => rerender(listOf(AFTER, onExport)))
+    expect(screen.getByRole('menuitem', { name: 'Export' })).toBeInTheDocument()
+    expect(screen.queryByText('Running')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('menuitem', { name: 'Export' }))
+    expect(onExport).toHaveBeenCalledExactlyOnceWith('login')
   })
 })

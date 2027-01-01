@@ -1,7 +1,7 @@
 /**
  * StopConfirmationDialog
  *
- * Confirmation modal for stopping a tracked execution. The primary area of
+ * Confirmation modal for stopping any run. The primary area of
  * the split Stop button preselects Immediate mode; the caret's "Stop with
  * Finalization" option preselects Finalize mode. Both modes flow through
  * this single dialog (per the Stop Confirmation Policy).

@@ -91,6 +91,7 @@ const storeFns = {
   edges: [] as Array<{ id: string; source: string; target: string }>,
   viewport: { x: 0, y: 0, zoom: 1 },
   isCanvasReady: false,
+  fitViewRequested: false,
   reset: vi.fn(),
   setNodes: vi.fn(),
   setEdges: vi.fn(),
@@ -111,6 +112,7 @@ const VIEW_ROOT = [{ id: 'view-shared-root', data: { label: 'Outer', editMode: t
 const mockGetState = vi.fn(() => ({
   variables: storeFns.variables,
   nodes: storeFns.nodes,
+  fitViewRequested: storeFns.fitViewRequested,
 }))
 
 function setupStore(overrides: Partial<typeof storeFns> = {}) {
@@ -175,6 +177,7 @@ describe('useTestLifecycle', () => {
     storeFns.nodes = []
     storeFns.edges = []
     storeFns.viewport = { x: 0, y: 0, zoom: 1 }
+    storeFns.fitViewRequested = false
     storeFns.editingTestId = null
     storeFns.variables = []
     storeFns.functionViewMode = null
@@ -1097,6 +1100,48 @@ describe('useTestLifecycle', () => {
 
       expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
       expect(mockLoadTest).not.toHaveBeenCalled()
+    })
+
+    it("reveals a mirrored canvas that got the live run's Test before recovery found the run", () => {
+      setupStore({ editingTestId: 'running-test', nodes: [{ id: 'n1', data: {} }] })
+      const wrapper = createSimpleRouterWrapper(['/workbench'])
+      const beforeReads = { isMirroring: false, isSessionRecoveryComplete: false, workbenchStatus: 'idle', recoveredTestId: null as string | null }
+      const { rerender } = renderHook((read) => useTestLifecycle({ ...defaultParams(), ...read }), {
+        wrapper,
+        initialProps: beforeReads,
+      })
+      rerender({ isMirroring: false, isSessionRecoveryComplete: true, workbenchStatus: 'running', recoveredTestId: 'running-test' })
+      rerender({ isMirroring: true, isSessionRecoveryComplete: true, workbenchStatus: 'running', recoveredTestId: 'running-test' })
+      expect(mockLoadTest).not.toHaveBeenCalled()
+
+      expect(storeFns.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
+    })
+
+    it('keeps the fit the watched run already asked for on a hidden mirrored canvas (RUNM-11)', () => {
+      storeFns.fitViewRequested = true
+      setupStore({ editingTestId: 'running-test', nodes: [{ id: 'n1', data: {} }], isCanvasReady: false })
+      const liveRun = { ...defaultParams(), workbenchStatus: 'running', recoveredTestId: 'running-test' }
+      const { rerender } = renderHook(({ isMirroring }) => useTestLifecycle({ ...liveRun, isMirroring }), {
+        wrapper: createSimpleRouterWrapper(['/workbench']),
+        initialProps: { isMirroring: false },
+      })
+      rerender({ isMirroring: true })
+
+      expect(mockLoadTest).not.toHaveBeenCalled()
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
+    })
+
+    it('asks for no fit during the run when a tab that already shows the running Test starts to watch', () => {
+      setupStore({ editingTestId: 'running-test', nodes: [{ id: 'n1', data: {} }], isCanvasReady: true })
+      const liveRun = { ...defaultParams(), workbenchStatus: 'running', recoveredTestId: 'running-test' }
+      const { rerender } = renderHook(({ isMirroring }) => useTestLifecycle({ ...liveRun, isMirroring }), {
+        wrapper: createSimpleRouterWrapper(['/workbench']),
+        initialProps: { isMirroring: false },
+      })
+      rerender({ isMirroring: true })
+
+      expect(mockLoadTest).not.toHaveBeenCalled()
+      expect(storeFns.requestFitView).not.toHaveBeenCalled()
     })
 
     it('reveals a mirrored canvas although this tab holds a draft of its own, and leaves the draft alone', () => {

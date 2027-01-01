@@ -13,7 +13,10 @@ vi.mock('@/features/executions/api/executions', () => ({
 vi.mock('@/features/suites/api/crud', () => ({ fetchSuiteTests: vi.fn() }))
 vi.mock('@/features/regressions/api/crud', () => ({ fetchRegressionSuitesWithTests: vi.fn() }))
 vi.mock('@/features/workbench/api/workbench', () => ({
-  workbenchApi: { listSessionArtifacts: vi.fn(async () => ({ items: [] })) },
+  workbenchApi: {
+    getCurrentSession: vi.fn(async () => null),
+    listSessionArtifacts: vi.fn(async () => ({ items: [] })),
+  },
 }))
 
 import { startExecution } from '@/features/executions/api/executions'
