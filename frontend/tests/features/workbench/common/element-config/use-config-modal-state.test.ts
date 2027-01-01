@@ -30,7 +30,7 @@
  * The workflow store and enriched-variables hook are mocked so this stays a
  * pure state-logic test with no store or API dependency.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 
 vi.mock('@/features/workbench/stores/workflow-store', () => ({
@@ -2324,5 +2324,47 @@ describe('useConfigModalState Oracle dsn Driver option (SQL-8, REQ-3.4.1.19)', (
       driver_options: { dsn: DSN },
     })
     expect(result.current.isFormValid).toBe(false)
+  })
+})
+
+describe('the cursor after Keep Editing', () => {
+  const closeButton = document.createElement('button')
+  const field = document.createElement('input')
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    document.body.append(closeButton, field)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    closeButton.remove()
+    field.remove()
+  })
+
+  /** Asks about the unsaved changes from the Close button, then answers Keep Editing as the question closes. */
+  function keepEditing() {
+    const { result } = renderControl('http-client')
+    closeButton.focus()
+    act(() => result.current.tryClose(true))
+    expect(result.current.showUnsavedDialog).toBe(true)
+    closeButton.blur()
+    act(() => result.current.handleKeepEditing())
+    expect(result.current.showUnsavedDialog).toBe(false)
+  }
+
+  it('stays in the field the person clicked right after', () => {
+    keepEditing()
+    field.focus()
+    act(() => vi.advanceTimersByTime(1000))
+
+    expect(field).toHaveFocus()
+  })
+
+  it('goes back to the button that asked when nobody moved it', () => {
+    keepEditing()
+    act(() => vi.advanceTimersByTime(1000))
+
+    expect(closeButton).toHaveFocus()
   })
 })

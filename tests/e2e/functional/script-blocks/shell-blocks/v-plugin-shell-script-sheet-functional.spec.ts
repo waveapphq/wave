@@ -383,3 +383,52 @@ test.describe('SH-16: Shell Script sheet behavior', () => {
     })
   })
 })
+
+test.describe('SH-16: Keep Editing leaves the cursor where the person puts it', () => {
+  let testId: string | undefined
+
+  test.afterAll(async ({ request }) => {
+    if (testId) await deleteTest(request, testId)
+  })
+
+  test('SH-16 text typed right after Keep Editing stays in the field that was clicked', async ({ page }) => {
+    testId = await importValidateAndNavigate(page, loadFixture(newToken()))
+    const dialog = await openConfig(page, NODE)
+    await expandGroup(dialog, 'Stop on Pattern')
+    await dialog.getByRole('checkbox', { name: 'Stop on pattern' }).click()
+    await expect(editPreview(dialog, 'pass_pattern')).toHaveValue('')
+    await expect(editPreview(dialog, 'fail_pattern')).toHaveValue('')
+
+    // The page's clock stands still, so the click always comes right after Keep Editing.
+    const now = Date.now()
+    await page.clock.install({ time: now })
+    await page.clock.pauseAt(now + 10_000)
+    const unsaved = page.getByRole('dialog', { name: 'Unsaved changes' })
+    const closings = [
+      { closing: dialog.locator('button[aria-label="Close"]'), field: 'pass_pattern', text: '^ok' },
+      { closing: dialog.getByRole('button', { name: /^Cancel$/ }), field: 'fail_pattern', text: '^no' },
+    ]
+    for (const { closing, field, text } of closings) {
+      await closing.click()
+      await expect(unsaved).toBeVisible()
+      await unsaved.getByRole('button', { name: 'Keep Editing' }).click()
+      await expect(unsaved).toBeHidden()
+      const box = editPreview(dialog, field)
+      await box.click()
+      await page.keyboard.type(text.slice(0, 1))
+      await expect(box).toHaveValue(text.slice(0, 1))
+
+      await page.clock.runFor(1_000)
+      await expect(box, `the cursor stays in ${field}`).toBeFocused()
+      await page.keyboard.type(text.slice(1))
+      await expect(box).toHaveValue(text)
+    }
+    await page.clock.resume()
+
+    await saveConfig(dialog)
+    await saveWorkbench(page)
+    const { values } = (await persistedNodes(page.request, testId))[NODE].config
+    expect(values.pass_pattern).toBe('^ok')
+    expect(values.fail_pattern).toBe('^no')
+  })
+})

@@ -328,6 +328,10 @@ Steps (no run; `fixture-sheet.json` holds one Shell Script with script
 7. Rename binding: add the export `STATUS` bound to `STATUS`, save the config,
    rename the variable to `STATUS_RENAMED` in the Variable Manager, save the
    workbench.
+8. Keep Editing, in a Test of its own: tick Stop on pattern, close the sheet with
+   its X, press Keep Editing, click Pass pattern at once and type `^ok`; the same
+   with Cancel, Fail pattern and `^no`; save the config and the workbench. The
+   page's clock stands still from Keep Editing to the click.
 
 Validation:
 - Script Type: Source shows Script and not Script File; File shows Script File
@@ -357,6 +361,8 @@ Validation:
   `STATUS_RENAMED`; the persisted node has `outputBindings.STATUS`
   `STATUS_RENAMED`, `outputBindings.COUNT` still `f3_count`, no key
   `STATUS_RENAMED`, and `script_variables` contains `STATUS`.
+- Keep Editing: the cursor stays in the clicked field, which holds the whole text;
+  the persisted node has `pass_pattern` `^ok` and `fail_pattern` `^no`.
 
 ## v-plugin-start-line-functional.spec.ts (SH-19)
 

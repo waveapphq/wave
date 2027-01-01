@@ -574,10 +574,15 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
 
   const awaitsDraft = draft !== null && !isDraftSettled && !editingTestId && !viewOwnsCanvas
 
+  // The holder's frame put the running Test on this hidden canvas already, so no load comes to reveal it.
+  const mirrorHoldsRunTest = isMirroring && !isCanvasReady && nodes.length > 0 && editingTestId === recoveredTestId
+
   // Initial fitView for fresh canvas
   useEffect(() => {
     if (hasInitialFitView.current) return
-    if (!isSessionRecoveryComplete || recoveryLoadsTest) return
+    if (!isSessionRecoveryComplete) return
+    // A fit the watched run asked for reveals the canvas itself (RUNM-11).
+    if (recoveryLoadsTest && (!mirrorHoldsRunTest || useWorkflowStore.getState().fitViewRequested)) return
     // A mirrored canvas is the holder's work: no load or draft of this tab reveals it.
     if (!isMirroring && (editingTestId || draft)) {
       // Shown already: a fit asked for once the tab watches would replace the one its run asks for (RUNM-11).
@@ -589,7 +594,7 @@ export function useTestLifecycle(params: UseTestLifecycleParams): TestLifecycleR
     if (viewOwnsCanvas) return
     hasInitialFitView.current = true
     requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
-  }, [searchParams, editingTestId, isLoadingTest, draft, requestFitView, viewOwnsCanvas, isSessionRecoveryComplete, recoveryLoadsTest, isMirroring, isCanvasReady])
+  }, [searchParams, editingTestId, isLoadingTest, draft, requestFitView, viewOwnsCanvas, isSessionRecoveryComplete, recoveryLoadsTest, mirrorHoldsRunTest, isMirroring, isCanvasReady])
 
   // The saved test whose edits this tab last wrote a draft for.
   const dirtyDraftTestId = useRef<string | null>(null)
