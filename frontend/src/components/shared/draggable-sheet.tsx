@@ -210,6 +210,19 @@ function floored(size: number | undefined, floor: number | undefined): number | 
   return size === undefined ? undefined : Math.max(size, floor ?? 0)
 }
 
+// The height a sheet is drawn at: its own, or the one it was left at while its content loads.
+function resolveShownHeight(
+  ownHeight: number | undefined,
+  leftHeight: number | undefined,
+  contentLoading: boolean | undefined,
+): number | undefined {
+  return ownHeight ?? (contentLoading ? leftHeight : undefined)
+}
+
+function withExtraHeight(height: number | undefined, extraHeight: number): number | undefined {
+  return height === undefined ? undefined : height + extraHeight
+}
+
 function writePersistedGeometry(sheetId: string, geometry: SheetGeometry): void {
   const store = readGeometryStore()
   // Re-insert so the entry moves to the freshest LRU position.
@@ -474,7 +487,7 @@ export function DraggableSheet({
     minHeight,
   })
 
-  const shownHeight = dialogHeight ?? (contentLoading ? remembered?.leftHeight : undefined)
+  const shownHeight = resolveShownHeight(dialogHeight, remembered?.leftHeight, contentLoading)
   const fitsLoadedContent = open && contentLoading === false && dialogHeight === undefined
   const rememberLeftHeight = (el: HTMLElement) => {
     // A sheet off the page measures 0.
@@ -744,7 +757,7 @@ export function DraggableSheet({
       style={{
         transform,
         width: dialogWidth,
-        height: shownHeight === undefined ? undefined : shownHeight + extraHeight,
+        height: withExtraHeight(shownHeight, extraHeight),
         zIndex,
       }}
     >
