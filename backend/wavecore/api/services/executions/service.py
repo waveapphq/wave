@@ -167,6 +167,40 @@ def _build_regression_composition_for_execution(
 # ===========================================================================
 
 
+def name_secret_overrides(body: Any) -> None:
+    """Name the secret overrides of a start's unchecked body for the server log (REQ-6.4.1)."""
+    from wavecore.api.services.workbench import service as workbench_service
+
+    overrides = body.get("variables") if isinstance(body, dict) else None
+    if isinstance(overrides, dict):
+        test_ids = _run_test_ids(body.get("type"), body.get("id"), body.get("selected_tests"))
+        workbench_service.name_secret_overrides(test_ids, overrides)
+
+
+def _run_test_ids(entity_type: Any, entity_id: Any, picks: Any) -> list[str]:
+    """The Tests an unchecked start would run; none when it names no known item."""
+    from wavecore.api.services.regressions import service as regression_service
+    from wavecore.api.services.suites import service as suite_service
+
+    if not isinstance(entity_id, str):
+        return []
+    if entity_type == "test":
+        return [entity_id]
+    suite_ids: list[str] = []
+    if entity_type == "suite":
+        suite_ids = [entity_id]
+    elif entity_type == "regression":
+        suite_ids = (regression_service.get_regression(entity_id) or {}).get("suites") or []
+    return [
+        test_id
+        for suite_id in suite_ids
+        for test_id in (suite_service.get_suite(suite_id) or {}).get("tests") or []
+        if not isinstance(picks, list)
+        or test_id in picks
+        or {"suite_id": suite_id, "test_id": test_id} in picks
+    ]
+
+
 def start_execution(
     entity_type: str,
     entity_id: str,

@@ -65,7 +65,7 @@ show_progress() {
 
 START=$(date +%s)
 # Capped workers: past 16, Python startup and IPC cost outgrows the parallelism gain.
-"$ROOT/scripts/lib/run-coverage-backend.sh" --fail-fast -n "$WORKERS" 2>&1 | show_progress
+"$ROOT/scripts/lib/run-coverage-backend.sh" -n "$WORKERS" 2>&1 | show_progress
 TESTS_EXIT=${PIPESTATUS[0]}
 
 echo ""

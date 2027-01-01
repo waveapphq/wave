@@ -37,13 +37,16 @@ Verify Settings page layout with section navigation and Environments tab.
 - **Delete protection:** Delete of an in-use environment asks to type its name
 - **Pagination:** Full pagination ("Showing X-Y of Z environments", "N per page", navigation)
 
-### Environments Data (from fixture)
+### Environments Data
+Local is built in, not from the fixture; the other four rows come from the fixture.
+
 | Name | Description | Usage |
 |------|-------------|-------|
 | Production | Live customer environment | 5 profiles |
 | Staging | Pre-release testing | 3 profiles |
 | Development | Local development | 8 profiles |
 | QA | Quality assurance testing | 2 profiles |
+| Local | - | 0 profiles |
 
 ### Other Tabs (SETTINGS-14, SETTINGS-16)
 - **General group:** the pages Logging, Workbench, Time Zone and Secret Masking

@@ -28,6 +28,7 @@ import { expandVariableManager, variableRow } from '../../../helpers/variable-cr
 import { openBlockSheet, saveBlockSheet, saveTest } from '../../../helpers/workbench'
 import { renameVariable } from '../../variables/var-manager-panel/references-helpers'
 import { recordRuns } from '../../../helpers/log-reader'
+import { closeEditorAndClick } from './editor-close'
 
 test.beforeEach(async ({ page }) => {
   await recordRuns(page)
@@ -62,6 +63,16 @@ function itemIn(items: Item[], id: string): Item | undefined {
     if (inner) return inner
   }
   return undefined
+}
+
+/** The fixture with both compare values of the Healthy branch in {x}. */
+function fixtureWithTwoExpressionRows(n: number): Record<string, unknown> {
+  const fixture = loadFixture(n)
+  const nodes = (fixture.workflow as { nodes: Array<{ id: string; data: { config: { values: Item } } }> }).nodes
+  const items = branchItems(nodes.find((node) => node.id === ROUTE)!.data.config.values, 'branch_healthy')
+  Object.assign(findItem(items, 'cond-healthy-status'), { reference_value: 'region_prefix', reference_is_expression: true })
+  Object.assign(findItem(items, 'cond-healthy-expected'), { reference_value: 'expected_status', reference_is_expression: true })
+  return fixture
 }
 
 /** The item with `id` at any depth of a condition list. */
@@ -385,6 +396,24 @@ test.describe('V-CTRL-FIELDS-CONDITIONS: the one condition row', () => {
       const table = sessionTable(await getSessionVariables(page, await getActiveSessionId(page)), 'filtered')
       expect(table.rows.map((row) => row.map(String))).toEqual([['3', 'web-3']])
     })
+  })
+
+  test("Ctrl+E opens the editor of the row clicked right after another row's full editor closed", async ({ page }) => {
+    created.push(await importValidateAndNavigate(page, fixtureWithTwoExpressionRows(4)))
+    const sheet = await openBlockSheet(page, ROUTE)
+    const body = await openConditionBody(sheet, 'if-else', 'branch_healthy')
+    await expect(codeBox(body, '0')).toHaveText('region_prefix')
+    await expect(codeBox(body, '2')).toHaveText('expected_status')
+    await body.locator('[data-testid="param-expand-assert-value-0"]').click()
+    const editor = page.locator('[data-testid="expression-editor-modal"]')
+    await expect(editor.locator('.cm-content')).toHaveText('region_prefix')
+
+    await closeEditorAndClick(page, editor, codeBox(body, '2'))
+    await page.keyboard.press('Control+e')
+    await expect(editor.locator('h2').first()).toHaveText('Edit Value')
+    await expect(editor.locator('.cm-content'), 'the editor holds the value of the clicked row').toHaveText('expected_status')
+    await expectEditorTitle(page, 'Edit Value')
+    await discardSheet(page, sheet)
   })
 
   test('every part of a condition row and a filter row is reachable by its role and name', async ({ page }) => {

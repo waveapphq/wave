@@ -35,7 +35,6 @@
 import { test, expect } from '../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../helpers/config'
 import { exec } from '../../helpers/exec'
-import { LOCAL_ENVIRONMENT_ID } from '../../helpers/seed-execution'
 import { seedQuickTest, seedRegression, seedSuite, uniqueName, waitForRunEnd } from '../../helpers/tracked-run'
 
 // Helper to wait for regressions page to fully load with data
@@ -102,12 +101,8 @@ test.beforeAll(async ({ request }) => {
   // The seed keeps the environments of earlier specs, so they go first.
   exec('./tests/e2e/scripts/reset.sh')
   exec('./tests/e2e/fixtures/lists/v-list-10/01-seed.sh')
-  const readEnvironments = async () =>
-    (await (await request.get(`${BACKEND_URL}/environments/names`)).json()).data as Array<{ id: string; name: string }>
-  for (const env of (await readEnvironments()).filter((one) => one.name === 'Local' && one.id !== LOCAL_ENVIRONMENT_ID)) {
-    await request.delete(`${BACKEND_URL}/environments/${env.id}`)
-  }
-  const names = (await readEnvironments()).map((env) => env.name)
+  const environments = (await (await request.get(`${BACKEND_URL}/environments/names`)).json()).data as Array<{ name: string }>
+  const names = environments.map((env) => env.name)
   expect(names.sort(), 'the seeded environments read back, with one Local').toEqual(SEEDED_ENVIRONMENTS)
 
   const name = uniqueName('V-LIST-10 quick regression')

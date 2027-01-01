@@ -165,6 +165,8 @@ interface SheetGeometry {
   offset: SheetOffset
   width: number
   height: number | undefined
+  /** The content's height when the sheet was left; `height` is one the user set. */
+  leftHeight?: number
 }
 
 // A named sheet reopens where the user left it, for the browser session (SHELL-9).
@@ -214,6 +216,11 @@ function writePersistedGeometry(sheetId: string, geometry: SheetGeometry): void 
     delete store[keys[i]]
   }
   localStorage.setItem(GEOMETRY_STORAGE_KEY, JSON.stringify(store))
+}
+
+function rememberGeometry(sheetId: string, persistGeometry: boolean, geometry: SheetGeometry): void {
+  if (persistGeometry) writePersistedGeometry(sheetId, geometry)
+  else useLayoutSessionStore.getState().setValue(sessionKeyOf(sheetId), geometry)
 }
 
 /** Bring the open sheet registered under `sheetId` to the front. */
@@ -303,6 +310,13 @@ function hasOpenPopupLayer(): boolean {
   )
 }
 
+const SheetCutsContentContext = createContext(false)
+
+/** Whether the sheet holds a height of its own while its content loads, so placeholders are cut at its edge. */
+export function useSheetCutsContent(): boolean {
+  return use(SheetCutsContentContext)
+}
+
 // The id of the title that names the sheet it sits in.
 const SheetTitleIdContext = createContext<string | undefined>(undefined)
 
@@ -331,6 +345,8 @@ export interface DraggableSheetProps {
   captureEsc?: boolean
   /** Keep the adjusted geometry in localStorage instead, beyond the browser session. */
   persistGeometry?: boolean
+  /** While true, a moved or widened sheet holds the height it was left at (REQ-5.2.1.50). */
+  contentLoading?: boolean
   /** Header content (icon + SheetTitle + actions). The header bar is the drag handle. */
   header: ReactNode
   /** The field that takes the cursor when the sheet opens. */
@@ -374,6 +390,7 @@ export function DraggableSheet({
   sheetId,
   captureEsc = false,
   persistGeometry = false,
+  contentLoading,
   header,
   initialFocus,
   headerClassName,
@@ -452,6 +469,17 @@ export function DraggableSheet({
     minHeight,
   })
 
+  const shownHeight = dialogHeight ?? (contentLoading ? remembered?.leftHeight : undefined)
+  const fitsLoadedContent = open && contentLoading === false && dialogHeight === undefined
+  const rememberLeftHeight = (el: HTMLElement) => {
+    // A sheet off the page measures 0.
+    if (!fitsLoadedContent || !sheetId || !el.isConnected) return
+    const geometry = readRememberedGeometry(sheetId, persistGeometry)
+    if (geometry) rememberGeometry(sheetId, persistGeometry, { ...geometry, leftHeight: el.offsetHeight })
+  }
+  const rememberLeftHeightRef = useRef(rememberLeftHeight)
+  rememberLeftHeightRef.current = rememberLeftHeight
+
   // Responsive sheets (inspect modal) snap to the new default size when their
   // mode changes - but never on the first render (that would clobber remembered
   // geometry) and never once the user has manually RESIZED (a move/drag still
@@ -477,10 +505,11 @@ export function DraggableSheet({
   useEffect(() => {
     if (!open || !sheetId) return
     if (!userAdjustedRef.current) return
-    const geometry = { offset, width: dialogWidth, height: dialogHeight }
-    if (persistGeometry) writePersistedGeometry(sheetId, geometry)
-    else useLayoutSessionStore.getState().setValue(sessionKeyOf(sheetId), geometry)
-  }, [open, sheetId, offset, dialogWidth, dialogHeight, persistGeometry])
+    const leftHeight = fitsLoadedContent
+      ? (sheetRef.current as HTMLElement).offsetHeight
+      : readRememberedGeometry(sheetId, persistGeometry)?.leftHeight
+    rememberGeometry(sheetId, persistGeometry, { offset, width: dialogWidth, height: dialogHeight, leftHeight })
+  }, [open, sheetId, offset, dialogWidth, dialogHeight, persistGeometry, fitsLoadedContent])
 
   // Open sheets join the shared z-order on top; any pointer-down inside the
   // sheet brings it to front. The listener is attached natively because the
@@ -569,6 +598,7 @@ export function DraggableSheet({
         // that triggered it (ResizeObserver fires between layout and paint).
         flushSync(() => reclampToViewport(el, setOffset))
       }
+      rememberLeftHeightRef.current(el)
     })
     observer.observe(el)
     insideObserveCall = false
@@ -709,7 +739,7 @@ export function DraggableSheet({
       style={{
         transform,
         width: dialogWidth,
-        height: dialogHeight === undefined ? undefined : dialogHeight + extraHeight,
+        height: shownHeight === undefined ? undefined : shownHeight + extraHeight,
         zIndex,
       }}
     >
@@ -760,13 +790,15 @@ export function DraggableSheet({
       )}
       {/* The freeze covers the body only: the header's own close and maximize
           controls stay operable so a frozen sheet can still be dismissed. */}
-      {frozen === undefined ? (
-        children
-      ) : (
-        <fieldset disabled={frozen} className="contents">
-          {children}
-        </fieldset>
-      )}
+      <SheetCutsContentContext value={contentLoading === true && shownHeight !== undefined}>
+        {frozen === undefined ? (
+          children
+        ) : (
+          <fieldset disabled={frozen} className="contents">
+            {children}
+          </fieldset>
+        )}
+      </SheetCutsContentContext>
     </dialog>
   )
 

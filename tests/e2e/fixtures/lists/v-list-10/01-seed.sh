@@ -121,7 +121,6 @@ curl -sf -X POST "${BACKEND_URL}/admin/bulk/environments" \
       {"op": "add", "entity": {"id": "e0000001-0001-4001-8001-100000000001", "name": "Development", "description": "Dev environment"}},
       {"op": "add", "entity": {"id": "e0000002-0002-4002-8002-100000000002", "name": "Staging", "description": "Staging environment"}},
       {"op": "add", "entity": {"id": "e0000003-0003-4003-8003-100000000003", "name": "Production", "description": "Production environment"}},
-      {"op": "add", "entity": {"id": "e0000004-0004-4004-8004-100000000004", "name": "Local", "description": "Local development"}},
       {"op": "add", "entity": {"id": "e0000005-0005-4005-8005-100000000005", "name": "Demo", "description": "Demo environment"}},
       {"op": "add", "entity": {"id": "e0000006-0006-4006-8006-100000000006", "name": "Integration", "description": "Integration testing"}},
       {"op": "add", "entity": {"id": "e0000007-0007-4007-8007-100000000007", "name": "Performance", "description": "Performance testing"}},
@@ -133,7 +132,7 @@ echo "V-LIST-10 seeded:"
 echo "  6 regressions (varied suite/test combinations)"
 echo "  11 suites (some empty, some with tests)"
 echo "  12 tests"
-echo "  8 environments"
+echo "  7 environments"
 echo ""
 echo "Regression breakdown:"
 echo "  - WAVE 25.12: 1 suite, 1 test (passed)"

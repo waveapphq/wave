@@ -24,6 +24,7 @@ import {
 import { answerSwitch, SWITCH_TO_EXPRESSION_TITLE, switchWarning } from '../../../helpers/value-field'
 import { expandVariableManager, openEditWindow, retypeInWindow, saveWindow } from '../../../helpers/variable-create'
 import { canvasBlockIds, openBlockSheet, saveBlockSheet, saveTest } from '../../../helpers/workbench'
+import { closeEditorAndClick } from './editor-close'
 
 test.beforeEach(async ({ page }) => {
   await recordRuns(page)
@@ -506,6 +507,44 @@ test.describe('V-CTRL-FIELDS-SETTER: Variable Setter rows on the one value field
       await expect(secretBox(sheet, 1)).toHaveAttribute('aria-checked', 'false')
       await expect(secretBox(sheet, 1)).toBeDisabled()
     })
+
+    await closeWithoutSave(page, sheet)
+  })
+
+  test("Add pressed right after the first row's full editor closes keeps the cursor in the new row's name", async ({ page }) => {
+    await page.request.delete(`${BACKEND_URL}/workbench/session/`).catch(() => undefined)
+    await page.goto('/workbench')
+    await page.evaluate(() => localStorage.clear())
+    await page.goto('/workbench')
+    await waitForCanvasLoad(page)
+    await expandPalette(page)
+    const before = await canvasBlockIds(page)
+    const canvas = await page.getByTestId('workflow-canvas').boundingBox()
+    expect(canvas, 'the canvas has a box').toBeTruthy()
+    await dragPaletteItemToCanvas(
+      page,
+      { term: 'var setter', testId: 'palette-item-variable-setter' },
+      { x: canvas!.width / 2, y: canvas!.height / 2 },
+    )
+    const added = (await canvasBlockIds(page)).filter((id) => !before.includes(id))
+    expect(added, 'one Setter was dropped').toHaveLength(1)
+    const sheet = await openBlockSheet(page, added[0])
+    await nameBox(sheet, 0).fill('first')
+    await rowToggle(sheet, 0).click()
+    const code = valueBox(sheet, 0).locator('.cm-content')
+    await code.click()
+    await page.keyboard.insertText('1')
+    await leaveExpressionEditor(code)
+    await expandButton(sheet, 0).click()
+    const editor = page.getByTestId('expression-editor-modal')
+    await expect(editor).toBeVisible()
+
+    await closeEditorAndClick(page, editor, sheet.getByTestId('varset-add-button'))
+    await expect(nameBox(sheet, 1), 'Add made the new row').toBeVisible()
+    await expect(nameBox(sheet, 1), "the cursor is in the new row's name").toBeFocused()
+    await page.keyboard.type('second')
+    await expect(nameBox(sheet, 1)).toHaveValue('second')
+    await expect(code, 'the first row keeps its value').toHaveText('1')
 
     await closeWithoutSave(page, sheet)
   })

@@ -29,7 +29,10 @@ vi.mock('@/features/suites/api/crud', () => ({
 }))
 
 vi.mock('@/features/workbench/api/workbench', () => ({
-  workbenchApi: { listSessionArtifacts: vi.fn(async () => ({ items: [] })) },
+  workbenchApi: {
+    getCurrentSession: vi.fn(async () => null),
+    listSessionArtifacts: vi.fn(async () => ({ items: [] })),
+  },
 }))
 
 const mockToastError = vi.fn()

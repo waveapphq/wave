@@ -156,13 +156,13 @@ export function usePagedFunctions(
     if (!open) {
       seqRef.current += 1
       inFlightRef.current = false
+      setSettled(false)
       return
     }
     seedRef.current = seedQuery.trim()
     tagsKeyRef.current = tagsKey
     queryRef.current = seedRef.current
     pageRef.current = 1
-    setSettled(false)
     loadPage(1, false, queryRef.current)
   }, [open, seedQuery, tagsKey, clearPending, loadPage])
 

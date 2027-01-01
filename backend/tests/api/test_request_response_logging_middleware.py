@@ -2151,6 +2151,323 @@ class TestSecretValuesInTheRequestBodyLine:
         assert logged["config"] == {**config, "passphrase": HIDDEN}
 
 
+_ENVIRONMENT_ID = "env-test-00000000-0000-0000-0000-000000000001"
+_UNKNOWN_ID = "00000000-0000-4000-8000-0000000004a4"
+_STARTS = [
+    pytest.param("/executions", id="start"),
+    pytest.param("/executions/check", id="check"),
+]
+_ENTITY_TYPES = ["test", "suite", "regression"]
+
+
+class TestSecretOverridesInTheStartRequestLine:
+    """At DEBUG the line of a start or a check hides each secret override (REQ-6.4.1)."""
+
+    @pytest.fixture
+    def client(self) -> Generator[TestClient, None, None]:
+        """The real app, whose runs are planned and recorded but run no Block."""
+        from wavecore.api.app import app
+        from wavecore.api.services.executions import _storage as exec_storage
+        from wavecore.api.services.workbench import _common as workbench_common
+
+        exec_storage._clear_storage()
+        workbench_common._clear_sessions_sync()
+        with (
+            patch("wavecore.api.services.workbench.service._execute_workflow"),
+            patch("wavecore.api.services.executions._sequential.start_sequential_execution"),
+            TestClient(app) as client,
+        ):
+            yield client
+        workbench_common._clear_sessions_sync()
+        exec_storage._clear_storage()
+
+    @staticmethod
+    def _test(**secret_by_name: bool) -> str:
+        """Save a Test that declares each name, secret or not, and answer its ID."""
+        from wavecore.api.services.tests import service as test_service
+
+        block = {
+            "id": "block-1",
+            "type": "workflowNode",
+            "position": {"x": 0, "y": 0},
+            "data": {
+                "label": "Say Hello",
+                "elementType": "log",
+                "nodeType": "plugin",
+                "version": "1.0.0",
+                "config": {"values": {"message": "hello"}},
+            },
+        }
+        edges = [{"id": "e1", "source": "start-node", "target": "block-1"}]
+        variables = {
+            name: {"type": "string", "value": "", "secret": secret}
+            for name, secret in secret_by_name.items()
+        }
+        saved = test_service.create_test(
+            {
+                "name": f"Nightly {secret_by_name}",
+                "variables": variables,
+                "workflow": {"nodes": [block], "edges": edges},
+            }
+        )
+        stored = test_service.get_test(saved["id"])
+        assert stored is not None
+        declared = {n: bool(v.get("secret")) for n, v in stored["variables"].items()}
+        assert declared == secret_by_name
+        return str(saved["id"])
+
+    @staticmethod
+    def _suite(*test_ids: str) -> str:
+        from wavecore.api.services.suites import service as suite_service
+
+        return str(suite_service.create_suite({"name": "Nightly", "tests": [*test_ids]})["id"])
+
+    def _entity(self, entity_type: str, *test_ids: str) -> str:
+        """The one Test, a Suite of the Tests, or a Regression of that Suite."""
+        from wavecore.api.services.regressions import service as regression_service
+
+        if entity_type == "test":
+            return test_ids[0]
+        suite_id = self._suite(*test_ids)
+        if entity_type == "suite":
+            return suite_id
+        regression = {"name": "Release", "suites": [suite_id]}
+        return str(regression_service.create_regression(regression)["id"])
+
+    @staticmethod
+    def _body(entity_type: str, entity_id: str, **variables: Any) -> dict[str, Any]:
+        return {
+            "type": entity_type,
+            "id": entity_id,
+            "environment_id": _ENVIRONMENT_ID,
+            "variables": variables,
+        }
+
+    @staticmethod
+    def _sent(
+        client: TestClient,
+        records: list[logging.LogRecord],
+        path: str,
+        body: dict[str, Any],
+        status: int,
+        refusal: str | None = None,
+    ) -> dict[str, Any]:
+        """Send the body, check the answer and give the body as the log holds it."""
+        records.clear()
+        response = client.post(path, json=body)
+
+        assert response.status_code == status, response.text
+        if refusal is not None:
+            assert response.json()["error"]["message"] == refusal
+        [logged] = request_bodies(records)
+        assert isinstance(logged, dict)
+        return logged
+
+    @pytest.mark.parametrize(
+        ("path", "status"),
+        [
+            pytest.param("/executions", 201, id="start"),
+            pytest.param("/executions/check", 200, id="check"),
+        ],
+    )
+    def test_a_test_that_can_start(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], path: str, status: int
+    ) -> None:
+        test_id = self._test(db_login=True, region=False)
+        body = self._body("test", test_id, db_login=_SECRET_VALUE, region="eu-west")
+
+        logged = self._sent(client, wavecore_log, path, body, status)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN, "region": "eu-west"}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize(
+        ("path", "status"),
+        [
+            pytest.param("/executions", 201, id="start"),
+            pytest.param("/executions/check", 200, id="check"),
+        ],
+    )
+    @pytest.mark.parametrize("entity_type", ["suite", "regression"])
+    def test_a_suite_or_regression_that_can_start(
+        self,
+        client: TestClient,
+        wavecore_log: list[logging.LogRecord],
+        entity_type: str,
+        path: str,
+        status: int,
+    ) -> None:
+        entity_id = self._entity(
+            entity_type, self._test(region=False), self._test(db_login=True, region=False)
+        )
+        body = self._body(entity_type, entity_id, db_login=_SECRET_VALUE, region="eu-west")
+
+        logged = self._sent(client, wavecore_log, path, body, status)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN, "region": "eu-west"}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize("path", _STARTS)
+    @pytest.mark.parametrize("entity_type", _ENTITY_TYPES)
+    def test_an_unknown_environment(
+        self,
+        client: TestClient,
+        wavecore_log: list[logging.LogRecord],
+        entity_type: str,
+        path: str,
+    ) -> None:
+        entity_id = self._entity(entity_type, self._test(db_login=True, region=False))
+        body = self._body(entity_type, entity_id, db_login=_SECRET_VALUE, region="eu-west")
+        body["environment_id"] = _UNKNOWN_ID
+        refusal = f"Environment with ID '{_UNKNOWN_ID}' not found"
+
+        logged = self._sent(client, wavecore_log, path, body, 404, refusal)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN, "region": "eu-west"}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize("path", _STARTS)
+    def test_another_run_in_progress(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], path: str
+    ) -> None:
+        test_id = self._test(db_login=True, region=False)
+        running = client.post("/executions", json=self._body("test", test_id))
+        assert running.status_code == 201, running.text
+        body = self._body("test", test_id, db_login=_SECRET_VALUE, region="eu-west")
+        refusal = "Another run is in progress."
+
+        logged = self._sent(client, wavecore_log, path, body, 409, refusal)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN, "region": "eu-west"}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize("path", _STARTS)
+    @pytest.mark.parametrize("field", ["type", "id"])
+    def test_a_start_that_names_no_item(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], field: str, path: str
+    ) -> None:
+        body = self._body("test", self._test(db_login=True), db_login=_SECRET_VALUE)
+        del body[field]
+        refusal = f"Field '{field}' is required"
+
+        logged = self._sent(client, wavecore_log, path, body, 400, refusal)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize("path", _STARTS)
+    def test_a_start_that_names_no_environment(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], path: str
+    ) -> None:
+        body = self._body("test", self._test(db_login=True), db_login=_SECRET_VALUE)
+        del body["environment_id"]
+        refusal = "Validation error for 'environment_id': Field required"
+
+        logged = self._sent(client, wavecore_log, path, body, 400, refusal)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize("path", _STARTS)
+    @pytest.mark.parametrize("entity_type", _ENTITY_TYPES)
+    def test_an_unknown_item(
+        self,
+        client: TestClient,
+        wavecore_log: list[logging.LogRecord],
+        entity_type: str,
+        path: str,
+    ) -> None:
+        body = self._body(entity_type, _UNKNOWN_ID, db_login=_SECRET_VALUE)
+        refusal = f"{entity_type.capitalize()} with ID '{_UNKNOWN_ID}' not found"
+
+        logged = self._sent(client, wavecore_log, path, body, 404, refusal)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize("path", _STARTS)
+    def test_an_undeclared_name(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], path: str
+    ) -> None:
+        test_id = self._test(db_login=True, region=False)
+        body = self._body("test", test_id, region="eu-west", db_logn=_SECRET_VALUE)
+        refusal = "Variable 'db_logn' is not declared by this test"
+
+        logged = self._sent(client, wavecore_log, path, body, 400, refusal)
+
+        assert logged == {**body, "variables": {"region": "eu-west", "db_logn": HIDDEN}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize("path", _STARTS)
+    def test_the_typed_form_is_hidden_by_its_value(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], path: str
+    ) -> None:
+        typed = {"type": "string", "value": _SECRET_VALUE}
+        body = self._body("test", self._test(db_login=True), db_login=typed)
+        body["environment_id"] = _UNKNOWN_ID
+        refusal = f"Environment with ID '{_UNKNOWN_ID}' not found"
+
+        logged = self._sent(client, wavecore_log, path, body, 404, refusal)
+
+        assert logged["variables"] == {"db_login": {"type": "string", "value": HIDDEN}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    def test_a_name_only_one_test_of_the_suite_declares_secret(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        suite_id = self._suite(self._test(db_login=True), self._test(db_login=False))
+        body = self._body("suite", suite_id, db_login=_SECRET_VALUE)
+
+        logged = self._sent(client, wavecore_log, "/executions/check", body, 200)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize(
+        ("picked", "unpicked", "shown"),
+        [
+            pytest.param({"region": False}, {"db_login": False}, HIDDEN, id="undeclared"),
+            pytest.param({"db_login": False}, {"db_login": True}, _SECRET_VALUE, id="not-secret"),
+        ],
+    )
+    @pytest.mark.parametrize("entity_type", ["suite", "regression"])
+    def test_only_the_picked_tests_declare_an_override(
+        self,
+        client: TestClient,
+        wavecore_log: list[logging.LogRecord],
+        entity_type: str,
+        picked: dict[str, bool],
+        unpicked: dict[str, bool],
+        shown: str,
+    ) -> None:
+        from wavecore.api.services.regressions import service as regression_service
+
+        picked_id = self._test(**picked)
+        entity_id = self._entity(entity_type, picked_id, self._test(**unpicked))
+        body = self._body(entity_type, entity_id, db_login=_SECRET_VALUE)
+        body["selected_tests"] = [picked_id]
+        if entity_type == "regression":
+            regression = regression_service.get_regression(entity_id)
+            assert regression is not None
+            [suite_id] = regression["suites"]
+            body["selected_tests"] = [{"suite_id": suite_id, "test_id": picked_id}]
+
+        logged = self._sent(client, wavecore_log, "/executions", body, 201)
+
+        assert logged == {**body, "variables": {"db_login": shown}}
+
+    @pytest.mark.parametrize("entity_type", _ENTITY_TYPES)
+    def test_an_override_declared_not_secret_stays_readable(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], entity_type: str
+    ) -> None:
+        entity_id = self._entity(entity_type, self._test(region=False))
+        body = self._body(entity_type, entity_id, region="eu-west")
+
+        logged = self._sent(client, wavecore_log, "/executions", body, 201)
+
+        assert logged == body
+
+
 class TestBodyLinesAboveDebug:
     """Above DEBUG no body is parsed or filtered for a line nobody writes."""
 

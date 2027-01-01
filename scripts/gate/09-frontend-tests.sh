@@ -41,7 +41,7 @@ STDERR_DIR=$(mktemp -d)
 STDERR_FILE="$STDERR_DIR/stderr"
 START=$(date +%s)
 # stdout goes on as it is; stderr is shown and kept in the file as well.
-{ npm run test:coverage -- --run --reporter=./scripts/vitest-progress-reporter.mjs --bail 1 \
+{ npm run test:coverage -- --run --reporter=./scripts/vitest-progress-reporter.mjs \
     2>&1 1>&3 3>&- | tee "$STDERR_FILE" >&2; } 3>&1
 TEST_EXIT=${PIPESTATUS[0]}
 echo "Vitest and v8 coverage: $(( $(date +%s) - START ))s"

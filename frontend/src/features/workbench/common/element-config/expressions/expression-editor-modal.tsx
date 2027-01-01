@@ -96,6 +96,15 @@ const modalFooterTheme = EditorView.theme({
   },
 })
 
+// The delay lets the closing window's aria-hidden lift before its row takes the focus.
+const FOCUS_RETURN_DELAY_MS = 250
+
+/** Whether the person placed the focus elsewhere; the closing editor leaves it on nothing or inside itself. */
+function focusWasMoved(closingEditor: HTMLElement | null): boolean {
+  const focused = document.activeElement
+  return focused !== null && focused !== document.body && !closingEditor?.contains(focused)
+}
+
 // ============================================
 // Component
 // ============================================
@@ -161,6 +170,7 @@ export function ExpressionEditorModal({
   const [rawValidationIssues, setRawValidationIssues] = useState<ValidationIssue[]>([])
   const [showDiscardDialog, setShowDiscardDialog] = useState(false)
   const editorRef = useRef<ReactCodeMirrorRef>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
   // Without the parser the editor checks nothing, so it says so instead of
   // showing the clean look an empty issue list would otherwise give it.
   const {
@@ -260,15 +270,21 @@ export function ExpressionEditorModal({
     [runValidation]
   )
 
+  /** Hands the focus back to the originating field, unless the person moved it since the close. */
+  const returnFocus = useCallback(() => {
+    setTimeout(() => {
+      if (!focusWasMoved(contentRef.current)) onApply?.()
+    }, FOCUS_RETURN_DELAY_MS)
+  }, [onApply])
+
   /**
    * Apply changes and close
    */
   const handleApply = useCallback(() => {
     onChange(localValue)
     onOpenChange(false)
-    // Focus back to original field after a short delay
-    setTimeout(() => onApply?.(), 250)
-  }, [localValue, onChange, onOpenChange, onApply])
+    returnFocus()
+  }, [localValue, onChange, onOpenChange, returnFocus])
 
   /**
    * Cancel and close
@@ -276,9 +292,8 @@ export function ExpressionEditorModal({
   const handleCancel = useCallback(() => {
     setLocalValue(value)
     onOpenChange(false)
-    // Focus back to original field after a short delay
-    setTimeout(() => onApply?.(), 250)
-  }, [value, onOpenChange, onApply])
+    returnFocus()
+  }, [value, onOpenChange, returnFocus])
 
   /**
    * Check if changes were made
@@ -311,9 +326,8 @@ export function ExpressionEditorModal({
     setShowDiscardDialog(false)
     setLocalValue(value)
     onOpenChange(false)
-    // Focus back to simple field
-    setTimeout(() => onApply?.(), 250)
-  }, [value, onOpenChange, onApply])
+    returnFocus()
+  }, [value, onOpenChange, returnFocus])
 
   // Escape handler: close autocomplete or trigger tryClose
   useModalEscapeHandler(open, editorRef, tryClose)
@@ -377,6 +391,7 @@ export function ExpressionEditorModal({
   return (
     <Dialog open={open} onOpenChange={tryClose}>
       <DialogContent
+        ref={contentRef}
         className="p-0"
         style={{ width: `${modalWidth}px`, maxWidth: '90vw' }}
         data-testid="expression-editor-modal"
@@ -385,7 +400,7 @@ export function ExpressionEditorModal({
         onCloseAutoFocus={(event) => {
           // Prevent Radix from restoring focus while the dialog's
           // `.cm-content` is still inside the about-to-be-aria-hidden
-          // subtree. The `onApply` setTimeout in the close handlers
+          // subtree. `returnFocus` in the close handlers
           // refocuses the originating expression field afterwards.
           event.preventDefault()
         }}
@@ -519,7 +534,7 @@ export function ExpressionEditorModal({
             // the outer modal itself is closing next and restoring
             // focus into its `.cm-content` would put focus inside the
             // soon-to-be-aria-hidden subtree (browser logs a warning).
-            // We handle the post-close focus ourselves via onApply.
+            // We handle the post-close focus ourselves via returnFocus.
             event.preventDefault()
           }}
         >

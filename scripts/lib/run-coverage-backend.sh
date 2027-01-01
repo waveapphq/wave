@@ -2,7 +2,7 @@
 # Runs every backend test in one pytest run with coverage, writes coverage.xml for SonarQube and
 # fails below 100% coverage.
 #
-# Usage: ./scripts/lib/run-coverage-backend.sh -n <workers> [--fail-fast]
+# Usage: ./scripts/lib/run-coverage-backend.sh -n <workers>
 
 set -e
 
@@ -12,18 +12,13 @@ BACKEND_DIR="$PROJECT_ROOT/backend"
 COVERAGE_DIR="$BACKEND_DIR/.coverage"
 
 usage() {
-    echo "Usage: $0 -n <workers> [--fail-fast]" >&2
+    echo "Usage: $0 -n <workers>" >&2
     exit 2
 }
 
-FAIL_FAST=false
 PARALLEL_WORKERS=""
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --fail-fast)
-            FAIL_FAST=true
-            shift
-            ;;
         -n)
             [ "$#" -ge 2 ] || usage
             PARALLEL_WORKERS="$2"
@@ -49,9 +44,9 @@ print_failure_report() {
     report=$(printf '%s\n' "$1" | awk '
         /^=+ (ERRORS|FAILURES) =+$/ {on = 1}
         on && /^=+ (warnings summary|short test summary)/ {on = 0}
-        on && traced++ < 60
+        on
         /^=+ short test summary/ {summary = 1}
-        summary && summed++ < 50')
+        summary')
     if [ -n "$report" ]; then
         printf '%s\n' "$report"
     else
@@ -61,9 +56,6 @@ print_failure_report() {
 
 # --dist=loadfile keeps a file's tests together on one worker, so its module fixtures build once.
 PYTEST_ARGS=(tests/ --cov=wavecore --cov-report= --tb=short -n "$PARALLEL_WORKERS" --dist=loadfile --durations=20)
-if [ "$FAIL_FAST" = true ]; then
-    PYTEST_ARGS+=(-x)
-fi
 
 # pytest's output streams to a log file; only its progress rows reach the screen.
 PYTEST_LOG=$(mktemp)

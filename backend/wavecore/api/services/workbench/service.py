@@ -870,6 +870,20 @@ def _override_value(declaration: Any, submitted: Any) -> Any:
     return submitted
 
 
+def name_secret_overrides(test_ids: Iterable[str], overrides: Mapping[str, Any]) -> None:
+    """Name each override for the server log to hide, unless the Tests declare it and none
+    declares it secret (REQ-6.4.1)."""
+    declared = [test_service.get_test_variables_raw(test_id) or {} for test_id in test_ids]
+    for name, submitted in overrides.items():
+        declarations = [variables[name] for variables in declared if name in variables]
+        secret = [d for d in declarations if isinstance(d, dict) and d.get("secret")]
+        if declarations and not secret:
+            continue
+        # With no declaration to read it by, a typed form is taken at its own type.
+        for declaration in secret or [submitted]:
+            note_request_secret(_override_value(declaration, submitted))
+
+
 def _seed_of(
     function_variables: Iterable[Mapping[str, Any]] | None, root: tuple[str, ...] = ()
 ) -> dict[tuple[str, ...], dict[str, Any]]:

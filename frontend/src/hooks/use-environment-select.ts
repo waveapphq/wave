@@ -1,4 +1,4 @@
-/** Shared environment selection and the one Recent list every Environment picker shows (REQ-5.2.1.28). */
+/** Shared environment selection and the one Recent list of the Workbench, the script editors, the Run dialogs and Re-run (REQ-5.2.1.28). */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 

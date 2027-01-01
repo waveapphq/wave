@@ -21,7 +21,7 @@ const offlineBanner = (page: Page): Locator => page.locator('output').filter({ h
 
 /** Open the Workbench from the sidebar, so the app is not loaded again, and drop an SSH Session Open. */
 async function placeSshSessionOpen(page: Page): Promise<Locator> {
-  await page.getByRole('link', { name: 'Workbench', exact: true }).click()
+  await page.getByTestId('sidebar').getByRole('link', { name: 'Workbench', exact: true }).click()
   await waitForCanvasLoad(page)
   const id = await addsOneBlock(page, () => dragPaletteItemToCanvas(page, SSH_SESSION_OPEN, { x: 420, y: 320 }))
   const sheet = await openNodeSheet(page, page.locator(`[data-testid="workflow-node-${id}"]`))

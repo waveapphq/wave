@@ -123,6 +123,7 @@ test.describe('V-EXPORT-SECRETS: per-export Secret values choice', () => {
       await page.goto('/tests')
       await waitForTestsPageLoad(page)
       await page.getByPlaceholder(/Search tests/i).fill(testName)
+      await expect(page, 'the list searches for the Test').toHaveURL((url) => url.searchParams.get('search') === testName)
       await expect(page.locator('[data-testid="test-row"]')).toHaveCount(1)
 
       // Mask (default): placeholder + masked flag, raw value never present.

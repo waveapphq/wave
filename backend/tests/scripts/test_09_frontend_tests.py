@@ -214,6 +214,15 @@ class TestTestsAndCoverageOnly:
         assert "test:coverage" in call.args or "--coverage" in call.args
         assert Path(call.cwd) == repo.root / "frontend"
 
+    def test_the_run_does_not_stop_at_a_failing_test(
+        self, repo: Repo, stubs: Stubs, tmp_path: Path
+    ) -> None:
+        result = frontend_ci(repo, stubs, tmp_path)
+
+        assert result.code == 0, result.lines
+        (call,) = vitest_calls(stubs)
+        assert [arg for arg in call.args if arg.startswith("--bail")] == [], call.line
+
     def test_failing_tests_fail_the_run(self, repo: Repo, stubs: Stubs, tmp_path: Path) -> None:
         result = frontend_ci(repo, stubs, tmp_path, STUB_FAIL="vitest")
 

@@ -77,8 +77,9 @@ import {
   escapeRegExp,
   expectConsoleLine,
   formatEntries,
-  getLogCopyTexts,
-  setConsoleMinimumLevel,
+  recordRuns,
+  runCopyTexts,
+  setRunLogLevel,
   type LogEntry,
 } from '../../../helpers/log-reader'
 import { withSqlStack } from '../../../helpers/sql-stack'
@@ -255,7 +256,8 @@ test.describe('V-PLUGIN-SQL-LOAD-FUNCTIONAL: Load table on the real databases', 
       `the fixture must validate clean. Got: ${JSON.stringify(validation.errors)}`,
     ).toHaveLength(0)
 
-    await setConsoleMinimumLevel(page, 'DEBUG')
+    await recordRuns(page)
+    await setRunLogLevel(page, 'DEBUG')
     const status = await startRun(page)
     await finishRun(page, status, BOOKEND, 240_000)
 
@@ -263,7 +265,7 @@ test.describe('V-PLUGIN-SQL-LOAD-FUNCTIONAL: Load table on the real databases', 
       page,
       await getActiveSessionId(page),
     )) as SessionVariables
-    const entries = consoleEntriesFromCopy(await getLogCopyTexts(page))
+    const entries = consoleEntriesFromCopy(await runCopyTexts(page))
     const messages = entries.map((entry) => entry.message)
     const pgConnected = connected('PostgreSQL', POSTGRES_PORT)
     const sqliteConnected = new RegExp(`^INFO Connected to SQLite \\S+ at .*wave-ld-${token}\\.db$`)
