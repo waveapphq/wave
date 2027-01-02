@@ -243,7 +243,7 @@ test.describe('V-FN-LIB-01: Functions Library modal - populated', () => {
     // viewport and the result count grows (or shrinks), the modal's
     // ResizeObserver re-clamps the offset so the top edge stays >= 0.
     // Without the clamp, dragging the modal up while a search narrowed the
-    // grid and then clearing the search pushed the header off-screen.
+    // grid and then widening the search pushed the header off-screen.
     const seeded = await seedLibrary(page)
     const stamp = seeded[0].name.replace(/^LIB-01 [ABG] /, '')
     const testId = await seedHostTest(page)
@@ -262,19 +262,17 @@ test.describe('V-FN-LIB-01: Functions Library modal - populated', () => {
     await page.mouse.move(before!.x, before!.y - 600, { steps: 10 })
     await page.mouse.up()
 
-    // Step 3: clear the filter so the grid grows back. The modal must
-    // NOT travel above the viewport edge - the ResizeObserver clamp keeps
-    // the top edge in bounds.
-    await modal.getByLabel('Search Functions').fill('')
-    await expect(
-      modal.locator('[data-testid="library-card"]').filter({ hasText: stamp }),
-    ).toHaveCount(3)
+    // Step 3: widen the search to this test's own three Functions, so the grid grows.
+    const shrunk = await modal.boundingBox()
+    await modal.getByLabel('Search Functions').fill(stamp)
+    await expect(modal.locator('[data-testid="library-card"]')).toHaveCount(3)
 
     // The ResizeObserver re-clamp runs async after the grid grows; poll the
     // modal's top edge until the clamp settles it back into the viewport.
     await expect(async () => {
       const after = await modal.boundingBox()
       expect(after, 'modal still on screen').not.toBeNull()
+      expect(after!.height, 'modal grew').toBeGreaterThan(shrunk!.height)
       expect(after!.y).toBeGreaterThanOrEqual(0)
     }).toPass({ timeout: 5000 })
   })
