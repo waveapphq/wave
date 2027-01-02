@@ -11,11 +11,14 @@
  * - State transitions: idle → running → paused/passed/failed/stopped
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { ToastProvider } from '@/components/ui/toast'
+import { useLogStore } from '@/features/workbench/stores/log-store'
+import { useCanvasOptionsStore } from '@/features/workbench/stores/canvas-options-store'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import type { MirroredRun } from '@/features/workbench/api/ownership'
 import type { EventHandler, EventMetadata } from '@/services/websocket-client/types'
 
 // Types that the hook will export
@@ -68,29 +71,25 @@ const {
   let capturedVariableHandler: EventHandler<unknown> | null = null
   let isConnected = true
   const unsubscribeFn = vi.fn()
-  const subscribeFn = vi.fn().mockImplementation(
-    (topic: string, handler: EventHandler<unknown>) => {
+  const subscribeFn = vi.fn((topic: string, handler: EventHandler<unknown>) => {
       if (topic.startsWith('workbench:')) {
         capturedHandler = handler
       } else if (topic.startsWith('variable:')) {
         capturedVariableHandler = handler
       }
       return { topic, unsubscribe: unsubscribeFn }
-    }
-  )
+    })
   // Async version that returns a Promise (resolves immediately in tests)
   // Captures handler for workbench: topics and variable: topics separately
-  const subscribeAsyncFn = vi.fn().mockImplementation(
-    async (topic: string, handler: EventHandler<unknown>) => {
+  const subscribeAsyncFn = vi.fn(async (topic: string, handler: EventHandler<unknown>) => {
       if (topic.startsWith('workbench:')) {
         capturedHandler = handler
       } else if (topic.startsWith('variable:')) {
         capturedVariableHandler = handler
       }
       return { topic, unsubscribe: unsubscribeFn }
-    }
-  )
-  const connectFn = vi.fn().mockResolvedValue(undefined)
+    })
+  const connectFn = vi.fn(async () => undefined)
   return {
     mockApiPost: vi.fn(),
     mockApiGetCurrentSession: vi.fn(),
@@ -107,7 +106,7 @@ const {
     mockIsConnected: () => isConnected,
     setMockIsConnected: (v: boolean) => { isConnected = v },
     // Execution store mocks for V-CANVAS-04
-    mockStartExecution: vi.fn().mockReturnValue('mock-exec-id'),
+    mockStartExecution: vi.fn(() => 'mock-exec-id'),
     mockUpdateBlockExecution: vi.fn(),
     mockCompleteExecution: vi.fn(),
     mockClearExecution: vi.fn(),
@@ -124,31 +123,33 @@ vi.mock('@/features/functions/api/functions-api', () => ({
 }))
 
 // Tracked-session stop routes through apiClient.put directly.
-const mockApiClientPut = vi.hoisted(() => vi.fn().mockResolvedValue({ data: { status: 'stopped' } }))
+const mockApiClientPut = vi.hoisted(() =>
+  vi.fn(async (..._args: unknown[]) => ({ data: { status: 'stopped' } }))
+)
 
 vi.mock('@/features/workbench/api/workbench', () => ({
   workbenchApi: {
     startRun: mockApiPost,
     startDebugRun: mockApiPost,
-    stopRun: vi.fn().mockImplementation((sessionId: string) => mockApiPost(`/workbench/${sessionId}/stop`)),
+    stopRun: vi.fn((sessionId: string) => mockApiPost(`/workbench/${sessionId}/stop`)),
     getCurrentSession: mockApiGetCurrentSession,
-    clearSession: vi.fn().mockResolvedValue({ cleared: true }),
+    clearSession: vi.fn(async () => ({ cleared: true })),
     updateSkippedNodes: mockUpdateSkippedNodes,
-    updateWorkbenchBreakpoints: vi.fn().mockResolvedValue(undefined),
-    continueExecution: vi.fn().mockResolvedValue(undefined),
-    skipBlockAtPause: vi.fn().mockResolvedValue(undefined),
-    stepOver: vi.fn().mockResolvedValue(undefined),
-    stepInto: vi.fn().mockResolvedValue(undefined),
-    repeatStep: vi.fn().mockResolvedValue(undefined),
+    updateWorkbenchBreakpoints: vi.fn(async () => undefined),
+    continueExecution: vi.fn(async () => undefined),
+    skipBlockAtPause: vi.fn(async () => undefined),
+    stepOver: vi.fn(async () => undefined),
+    stepInto: vi.fn(async () => undefined),
+    repeatStep: vi.fn(async () => undefined),
   },
 }))
 
 vi.mock('@/lib/api', () => ({
   apiClient: {
     put: mockApiClientPut,
-    post: vi.fn().mockResolvedValue({ data: {} }),
-    get: vi.fn().mockResolvedValue({ data: {} }),
-    delete: vi.fn().mockResolvedValue({ data: {} }),
+    post: vi.fn(async () => ({ data: {} })),
+    get: vi.fn(async () => ({ data: {} })),
+    delete: vi.fn(async () => ({ data: {} })),
   },
 }))
 
@@ -188,15 +189,28 @@ vi.mock('@/components/ui/toast', async (importOriginal) => {
       info: vi.fn(),
       toast: vi.fn(),
       dismiss: vi.fn(),
-      dismissAll: vi.fn(),
       toasts: [],
-      maxToasts: 5,
     }),
   }
 })
 
 // Import hook
+// A run start 404 reads the test again to tell a deleted test from a missing environment.
+const mockFetchTest = vi.hoisted(() => vi.fn())
+vi.mock('@/features/tests/api/crud', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/tests/api/crud')>()),
+  fetchTest: mockFetchTest,
+}))
+
+// This tab's id, apart from the run's own session id.
+vi.mock('@/lib/session-identity', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/session-identity')>()),
+  getSessionId: () => 'tab-1',
+}))
+
 import { useWorkbenchRun } from '@/features/workbench/hooks/use-workbench-run/hook'
+import { closeCanvas } from '@/features/workbench/lib/clear-session'
+import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
 
 function TestWrapper({ children }: { children: ReactNode }) {
@@ -207,6 +221,9 @@ function TestWrapper({ children }: { children: ReactNode }) {
 function createEventMetadata(topic: string): EventMetadata {
   return { topic, timestamp: Date.now(), sequence: 1 }
 }
+
+/** Every topic the hook subscribed to, however it waits for the answer. */
+const subscribedTopics = () => [...mockSubscribe.mock.calls, ...mockSubscribeAsync.mock.calls].map(([topic]) => topic)
 
 describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
   const originalRandomUUID = crypto.randomUUID
@@ -221,6 +238,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
     // Make client-generated session IDs deterministic for assertions
     crypto.randomUUID = vi.fn().mockReturnValue('session-uuid-789')
     usePageBlockStore.setState({ block: null, retrying: false })
+    useWorkflowStore.getState().setEditingTest(null, null)
   })
 
   afterEach(() => {
@@ -286,6 +304,24 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       )
     })
 
+    it('names this tab as the holder of the run, so its kept secrets fill the draft (REQ-5.2.7.16)', async () => {
+      mockApiPost.mockResolvedValueOnce({
+        session_id: mockSessionId,
+        status: 'running',
+        websocket_topic: mockTopic,
+        warnings: [],
+      })
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+
+      await act(async () => {
+        await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
+      })
+
+      expect(mockApiPost).toHaveBeenCalledTimes(1)
+      expect(mockApiPost).toHaveBeenCalledWith(expect.objectContaining({ session_id: mockSessionId }))
+      expect(mockApiPost).toHaveBeenCalledWith(expect.objectContaining({ holder_id: 'tab-1' }))
+    })
+
     it('forces sessionId through null on a fresh full run after a prior session (Run All == Reset+Run)', async () => {
       mockApiPost.mockResolvedValueOnce({
         session_id: 'session-A',
@@ -329,6 +365,206 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       })
 
       expect(result.current.sessionId).toBe('session-B')
+    })
+
+    describe('what the open canvas sets rides every run request (REQ-3.2.1.2)', () => {
+      const SET = {
+        logLevel: 'DEBUG' as const,
+        reset: { consoleLogs: true, variableValues: false, inputValues: false, files: true },
+      }
+      const SENT = {
+        log_level: 'DEBUG',
+        reset: { console_logs: true, variable_values: false, input_values: false, files: true },
+      }
+      const answer = { session_id: mockSessionId, status: 'running', websocket_topic: mockTopic, warnings: [] }
+      const pauseOnErrors = { pauseOnFirstBlock: false, pauseOnErrors: true }
+
+      it('with a Run', async () => {
+        mockApiPost.mockResolvedValueOnce(answer)
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        const params = { testId: 'test-123', environmentId: 'env-456', debugOptions: pauseOnErrors, ...SET }
+        await act(async () => result.current.startRun(params))
+        expect(mockApiPost.mock.lastCall?.[0]).toMatchObject({
+          ...SENT,
+          debug_options: { pause_on_first_block: false, pause_on_errors: true },
+        })
+      })
+
+      it('with a Debug', async () => {
+        mockApiPost.mockResolvedValueOnce(answer)
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        const params = {
+          testId: 'test-123',
+          environmentId: 'env-456',
+          breakpoints: ['node-a'],
+          debugOptions: pauseOnErrors,
+          ...SET,
+        }
+        await act(async () => result.current.startDebugRun(params))
+        expect(mockApiPost.mock.lastCall?.[0]).toMatchObject({ breakpoints: ['node-a'], ...SENT })
+      })
+
+      it('with a run of a Function opened on its own', async () => {
+        mockRunFunctionStandalone.mockResolvedValueOnce(answer)
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        const params = { functionId: 'fn-1', version: '1.0.0', draft: null, environmentId: 'env-456', ...SET }
+        await act(async () => result.current.runStandaloneFunction(params))
+        expect(mockRunFunctionStandalone.mock.lastCall?.[1]).toMatchObject({ logLevel: 'DEBUG', reset: SENT.reset })
+      })
+    })
+
+    describe('the console lines of a run started with a reset (REQ-5.2.1.23)', () => {
+      const answer = { session_id: mockSessionId, status: 'running', websocket_topic: mockTopic, warnings: [] }
+      const test = { testId: 'test-123', environmentId: 'env-456' }
+      const choices = { variableValues: true, inputValues: false, files: true }
+      const debugOptions = { pauseOnFirstBlock: false, pauseOnErrors: false }
+      const heldTime = '2026-12-22T06:38:50.324Z'
+      const laterTime = '2026-12-22T06:38:51.000Z'
+      const line = (id: string, timestamp = heldTime) => ({
+        id,
+        timestamp,
+        level: 'INFO' as const,
+        message: id,
+        source: 'Log',
+      })
+      const heldIds = () => useLogStore.getState().entries.map((entry) => entry.id)
+      const cleared = () => useCanvasOptionsStore.getState().clearedConsole
+
+      beforeEach(() => {
+        useLogStore.getState().clearLogs()
+        useCanvasOptionsStore.getState().clear()
+      })
+      afterEach(() => {
+        useLogStore.getState().clearLogs()
+        useCanvasOptionsStore.getState().clear()
+      })
+
+      async function start(
+        run: (hook: ReturnType<typeof useWorkbenchRun>) => Promise<void>,
+        whileRequestIsOpen: () => void = () => {},
+      ) {
+        mockApiPost.mockImplementationOnce(async () => {
+          whileRequestIsOpen()
+          return answer
+        })
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        await act(async () => run(result.current))
+        expect(result.current.sessionId).toBe(mockSessionId)
+        expect(result.current.status).toBe('running')
+      }
+
+      it('a Run with Console Logs not ticked keeps the held lines', async () => {
+        useLogStore.getState().addEntry(line('kept'))
+        await start((hook) => hook.startRun({ ...test, reset: { ...choices, consoleLogs: false } }))
+        expect(heldIds()).toEqual(['kept'])
+        expect(cleared()).toBeNull()
+      })
+
+      it('a Run with Console Logs ticked and no line held shows the lines it writes', async () => {
+        await start((hook) => hook.startRun({ ...test, reset: { ...choices, consoleLogs: true } }))
+        expect(cleared()).toEqual({ place: 0, errors: 0, until: Number.NEGATIVE_INFINITY })
+        act(() => useLogStore.getState().addEntry(line('first')))
+        expect(heldIds()).toEqual(['first'])
+      })
+
+      it('a Debug with Console Logs not ticked keeps what Clear console left before it', async () => {
+        const before = { place: 4, errors: 1, until: Date.parse('2026-12-22T06:00:00.000Z') }
+        useCanvasOptionsStore.getState().setClearedConsole(before)
+        useLogStore.getState().addEntry(line('kept'))
+        const reset = { ...choices, consoleLogs: false }
+        await start((hook) => hook.startDebugRun({ ...test, breakpoints: [], debugOptions, reset }))
+        expect(heldIds()).toEqual(['kept'])
+        expect(cleared()).toEqual(before)
+      })
+
+      it('a Debug with Console Logs ticked and no line held shows the lines it writes', async () => {
+        const reset = { ...choices, consoleLogs: true }
+        await start((hook) => hook.startDebugRun({ ...test, breakpoints: [], debugOptions, reset }))
+        act(() => useLogStore.getState().addEntries([line('first'), line('second')]))
+        expect(heldIds()).toEqual(['first', 'second'])
+      })
+
+      it('a Run with Console Logs ticked drops the held lines and shows the ones it writes', async () => {
+        useLogStore.getState().addEntry(line('old'))
+        expect(heldIds()).toEqual(['old'])
+        await start((hook) => hook.startRun({ ...test, reset: { ...choices, consoleLogs: true } }))
+        expect(heldIds()).toEqual([])
+        expect(cleared()).toEqual({ place: 0, errors: 0, until: Date.parse(heldTime) })
+        act(() => useLogStore.getState().addEntry(line('new', laterTime)))
+        expect(heldIds()).toEqual(['new'])
+      })
+
+      it('a Debug with Console Logs ticked drops the held lines and shows the ones it writes', async () => {
+        useLogStore.getState().addEntry(line('old'))
+        expect(heldIds()).toEqual(['old'])
+        const reset = { ...choices, consoleLogs: true }
+        await start((hook) => hook.startDebugRun({ ...test, breakpoints: [], debugOptions, reset }))
+        expect(heldIds()).toEqual([])
+        expect(cleared()).toEqual({ place: 0, errors: 0, until: Date.parse(heldTime) })
+        act(() => useLogStore.getState().addEntry(line('new', laterTime)))
+        expect(heldIds()).toEqual(['new'])
+      })
+
+      it('a Run with Console Logs ticked keeps a line it writes before the start is answered', async () => {
+        useLogStore.getState().addEntry(line('old'))
+        expect(heldIds()).toEqual(['old'])
+        await start(
+          (hook) => hook.startRun({ ...test, reset: { ...choices, consoleLogs: true } }),
+          () => useLogStore.getState().addEntry(line('early', laterTime)),
+        )
+        expect(heldIds()).toEqual(['early'])
+      })
+    })
+
+    describe('whether a start says it debugs', () => {
+      const answer = { session_id: mockSessionId, status: 'running', websocket_topic: mockTopic, warnings: [] }
+      const test = { testId: 'test-123', environmentId: 'env-456' }
+      const fn = { functionId: 'fn-1', version: '1.0.0', draft: null, environmentId: 'env-456' }
+      const pauseOnErrors = { pauseOnFirstBlock: false, pauseOnErrors: true }
+      const functionDebug = { breakpoints: [], options: { pause_on_first_block: false, pause_on_errors: true } }
+
+      async function start(run: (hook: ReturnType<typeof useWorkbenchRun>) => Promise<void>) {
+        mockApiPost.mockResolvedValueOnce(answer)
+        mockRunFunctionStandalone.mockResolvedValueOnce(answer)
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        await act(async () => run(result.current))
+        expect(result.current.sessionId).toBe(mockSessionId)
+      }
+
+      it('a Debug of a Test says so', async () => {
+        await start((hook) =>
+          hook.startDebugRun({ ...test, breakpoints: [], debugOptions: pauseOnErrors, debugsRun: true }),
+        )
+        expect(mockApiPost.mock.lastCall?.[0]).toHaveProperty('debugs_run', true)
+      })
+
+      it('a Debug of a Function opened on its own says so', async () => {
+        await start((hook) => hook.runStandaloneFunction({ ...fn, debug: functionDebug, debugsRun: true }))
+        expect(mockRunFunctionStandalone.mock.lastCall?.[1]).toHaveProperty('debugsRun', true)
+      })
+
+      it('a Run of a Test with Pause on Errors leaves it out', async () => {
+        await start((hook) => hook.startRun({ ...test, debugOptions: pauseOnErrors }))
+        const sent = mockApiPost.mock.lastCall?.[0]
+        expect(sent).toHaveProperty('debug_options.pause_on_errors', true)
+        expect(sent).not.toHaveProperty('debugs_run')
+      })
+
+      it('a Run from Here with Pause on Errors leaves it out', async () => {
+        await start((hook) =>
+          hook.startDebugRun({ ...test, breakpoints: [], debugOptions: pauseOnErrors, startNodeId: 'node-a' }),
+        )
+        const sent = mockApiPost.mock.lastCall?.[0]
+        expect(sent).toHaveProperty('debug_options.pause_on_errors', true)
+        expect(sent).not.toHaveProperty('debugs_run')
+      })
+
+      it('a Run of a Function opened on its own with Pause on Errors leaves it out', async () => {
+        await start((hook) => hook.runStandaloneFunction({ ...fn, debug: functionDebug }))
+        const sent = mockRunFunctionStandalone.mock.lastCall?.[1]
+        expect(sent).toHaveProperty('debug.options.pause_on_errors', true)
+        expect(sent.debugsRun).toBeUndefined()
+      })
     })
 
     it('passes breakpoints and debug_options to API when startDebugRun is used', async () => {
@@ -559,25 +795,134 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
   })
 
   describe('Error Handling', () => {
-    it('handles 404 when test not found', async () => {
-      const error = Object.assign(new Error("Test with ID 'test-123' not found"), {
+    it('reads the test again on a run start 404 and keeps the Run Error toast while the test is there', async () => {
+      const error = Object.assign(new Error("Environment with ID 'env-456' not found"), {
         status: 404,
         code: 'NOT_FOUND',
       })
       mockApiPost.mockRejectedValueOnce(error)
+      mockFetchTest.mockResolvedValueOnce({ id: 'test-123', name: 'Payment smoke' })
+      useDeletedTestStore.getState().clear()
 
       const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
 
       await act(async () => {
         await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
       })
-
       expect(result.current.status).toBe('idle')
-      expect(result.current.error?.message).toContain('not found')
-      expect(mockToastError).toHaveBeenCalledWith(
-        expect.stringContaining('not found'),
-        'Run Error'
+
+      await waitFor(() => expect(mockFetchTest).toHaveBeenCalledWith('test-123'))
+      await waitFor(() =>
+        expect(mockToastError).toHaveBeenCalledWith(expect.stringContaining('not found'), 'Run Error'),
       )
+      expect(useDeletedTestStore.getState().info).toBeNull()
+    })
+
+    describe('a refused start (REQ-5.2.7.10)', () => {
+      const REFUSAL = 'Another run is in progress.'
+      const refused = (message: string, status: number) => Object.assign(new Error(message), { status })
+
+      type Run = ReturnType<typeof useWorkbenchRun>
+      const starts: Array<[string, (run: Run) => Promise<unknown>, (error: Error) => void]> = [
+        [
+          'a run',
+          (run) => run.startRun({ testId: 'test-123', environmentId: 'env-456' }),
+          (error) => mockApiPost.mockRejectedValueOnce(error),
+        ],
+        [
+          'a debug run',
+          (run) =>
+            run.startDebugRun({
+              testId: 'test-123',
+              environmentId: 'env-456',
+              breakpoints: [],
+              debugOptions: { pauseOnFirstBlock: false, pauseOnErrors: false },
+            }),
+          (error) => mockApiPost.mockRejectedValueOnce(error),
+        ],
+        [
+          'a Function run',
+          (run) => run.runStandaloneFunction({ functionId: 'fn-1', version: '1.0.0', draft: null, environmentId: 'env-456' }),
+          (error) => mockRunFunctionStandalone.mockRejectedValueOnce(error),
+        ],
+      ]
+
+      it.each(starts)('titles the refusal of a second run "Run not started" for %s', async (_name, start, refuse) => {
+        refuse(refused(REFUSAL, 409))
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+
+        await act(async () => {
+          await start(result.current)
+        })
+        expect(result.current.status).toBe('idle')
+        expect(mockToastError).toHaveBeenCalledOnce()
+
+        expect(mockToastError).toHaveBeenCalledWith(REFUSAL, 'Run not started')
+      })
+
+      it.each([
+        ['another 409', refused("Test 'Login' is being edited in another session", 409)],
+        ['the same words with another status', refused(REFUSAL, 500)],
+      ])('keeps Run Error for %s', async (_name, error) => {
+        mockApiPost.mockRejectedValueOnce(error)
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+
+        await act(async () => {
+          await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
+        })
+
+        expect(mockToastError).toHaveBeenCalledExactlyOnceWith(error.message, 'Run Error')
+      })
+    })
+
+    it('raises the window of a deleted Test, not the toast, when the test read after a run start 404 answers 404 too (REQ-5.2.1.22)', async () => {
+      const error = Object.assign(new Error("Test with ID 'test-123' not found"), {
+        status: 404,
+        code: 'NOT_FOUND',
+      })
+      mockApiPost.mockRejectedValueOnce(error)
+      mockFetchTest.mockRejectedValueOnce(Object.assign(new Error('Test not found'), { status: 404 }))
+      useDeletedTestStore.getState().clear()
+      useWorkflowStore.getState().setEditingTest('test-123', 'Payment smoke')
+
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+
+      await act(async () => {
+        await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
+      })
+      expect(result.current.status).toBe('idle')
+
+      await waitFor(() =>
+        expect(useDeletedTestStore.getState().info).toEqual({ testId: 'test-123', testName: 'Payment smoke' }),
+      )
+      expect(mockToastError).not.toHaveBeenCalledWith(expect.anything(), 'Run Error')
+      act(() => useWorkflowStore.getState().clearEditingTest())
+      useDeletedTestStore.getState().clear()
+    })
+
+    it('keeps the Run Error toast and raises no dialog when the test read after a run start 404 fails another way', async () => {
+      const error = Object.assign(new Error("Environment with ID 'env-456' not found"), {
+        status: 404,
+        code: 'NOT_FOUND',
+      })
+      mockApiPost.mockRejectedValueOnce(error)
+      mockFetchTest.mockRejectedValueOnce(Object.assign(new Error('Service Unavailable'), { status: 503 }))
+      useDeletedTestStore.getState().clear()
+      useWorkflowStore.getState().setEditingTest('test-123', 'Payment smoke')
+
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+
+      await act(async () => {
+        await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
+      })
+      expect(result.current.status).toBe('idle')
+
+      await waitFor(() => expect(mockFetchTest).toHaveBeenCalledWith('test-123'))
+      await waitFor(() =>
+        expect(mockToastError).toHaveBeenCalledWith("Environment with ID 'env-456' not found", 'Run Error'),
+      )
+      expect(useDeletedTestStore.getState().info).toBeNull()
+      act(() => useWorkflowStore.getState().clearEditingTest())
     })
 
     it('handles 400 when test has no workflow blocks', async () => {
@@ -642,6 +987,22 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         total: 10,
         percentage: 50.0,
       })
+    })
+
+    it('updates no Block when no execution is tracked in the store', async () => {
+      mockStartExecution.mockReturnValueOnce('')
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await startRun(result)
+
+      act(() => {
+        getCapturedWsHandler()?.(
+          { type: 'block_status_changed', block_id: 'block-002', block_name: 'Validate Response', status: 'running' },
+          createEventMetadata(mockTopic)
+        )
+      })
+
+      expect(result.current.currentBlock).toEqual({ blockId: 'block-002', blockName: 'Validate Response' })
+      expect(mockUpdateBlockExecution).not.toHaveBeenCalled()
     })
 
     it('maps block_status_changed "passed" status to "success" in execution store (V-CANVAS-04)', async () => {
@@ -1167,9 +1528,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
     it('skipBlockAtPause calls the API', async () => {
       const { workbenchApi } = await import('@/features/workbench/api/workbench')
       const mockSkip = vi.mocked(workbenchApi.skipBlockAtPause)
-      mockSkip.mockResolvedValueOnce(undefined as unknown as Awaited<
-        ReturnType<typeof workbenchApi.skipBlockAtPause>
-      >)
+      mockSkip.mockResolvedValueOnce({ session_id: mockSessionId, status: 'paused', skipped_node_id: 'paused-node' })
 
       const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
       await startDebugRun(result)
@@ -1179,6 +1538,58 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       })
 
       expect(mockSkip).toHaveBeenCalledWith(mockSessionId)
+    })
+
+    it('skipBlockAtPause marks the Block the server names as skipped, also with no paused Block known (REQ-3.2.2.2)', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const mockSkip = vi.mocked(workbenchApi.skipBlockAtPause)
+      mockSkip.mockResolvedValueOnce({ session_id: mockSessionId, status: 'paused', skipped_node_id: 'reloaded-pause-node' })
+
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await startDebugRun(result)
+      // A reload: no paused event set the paused Block on this page.
+      act(() => useWorkflowStore.setState({ pausedNodeId: null }))
+      expect(useWorkflowStore.getState().pausedNodeId).toBeNull()
+
+      await act(async () => {
+        await result.current.skipBlockAtPause()
+      })
+
+      expect(mockUpdateBlockExecution).toHaveBeenCalledWith('mock-exec-id', 'reloaded-pause-node', { status: 'skipped', resultSkipped: false })
+      expect(mockToastError).not.toHaveBeenCalled()
+    })
+
+    it('skipBlockAtPause marks no Block skipped when the server refuses the skip (REQ-3.2.2.2)', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const mockSkip = vi.mocked(workbenchApi.skipBlockAtPause)
+      mockSkip.mockRejectedValueOnce(new Error('skip refused'))
+
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await startDebugRun(result)
+
+      await act(async () => {
+        await result.current.skipBlockAtPause()
+      })
+
+      expect(mockUpdateBlockExecution).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ status: 'skipped' }))
+      expect(mockToastError).toHaveBeenCalledWith('skip refused', 'Skip Block Error')
+    })
+
+    it('skipBlockAtPause paints no Block when no execution is tracked in the store', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const mockSkip = vi.mocked(workbenchApi.skipBlockAtPause)
+      mockSkip.mockResolvedValueOnce({ session_id: mockSessionId, status: 'paused', skipped_node_id: 'paused-node' })
+      mockStartExecution.mockReturnValueOnce('')
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await startDebugRun(result)
+
+      await act(async () => {
+        await result.current.skipBlockAtPause()
+      })
+
+      expect(mockSkip).toHaveBeenCalledWith(mockSessionId)
+      expect(mockUpdateBlockExecution).not.toHaveBeenCalled()
+      expect(mockToastError).not.toHaveBeenCalled()
     })
 
     it('skipBlockAtPause no-ops when sessionId is null', async () => {
@@ -1450,6 +1861,31 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       expect(mockStopRunningBlocks).toHaveBeenCalledWith('mock-exec-id')
     })
 
+    it('only sets the status when no execution is tracked and nothing is subscribed', async () => {
+      mockStartExecution.mockReturnValueOnce('')
+      mockSubscribeAsync.mockResolvedValue(null as never)
+      mockApiPost.mockResolvedValueOnce({
+        session_id: mockSessionId,
+        status: 'running',
+        websocket_topic: `workbench:${mockSessionId}`,
+        warnings: [],
+      })
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await act(async () => {
+        await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
+      })
+      mockApiPost.mockResolvedValueOnce({ session_id: mockSessionId, status: 'stopped' })
+
+      await act(async () => {
+        await result.current.stopRun()
+      })
+
+      expect(result.current.status).toBe('stopped')
+      expect(mockStopRunningBlocks).not.toHaveBeenCalled()
+      expect(mockUnsubscribe).not.toHaveBeenCalled()
+      expect(mockToastError).not.toHaveBeenCalled()
+    })
+
     it('shows error toast on stop failure', async () => {
       mockApiPost.mockResolvedValueOnce({
         session_id: mockSessionId,
@@ -1508,6 +1944,57 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       expect(useWorkflowStore.getState().pausedNodeId).toBeNull()
     })
 
+    it('keeps the lines and the files that were not picked', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      vi.mocked(workbenchApi.clearSession).mockClear()
+      useLogStore.getState().clearLogs()
+      useLogStore.getState().addEntry({
+        id: 'kept',
+        timestamp: '2026-12-22T06:38:50.324Z',
+        level: 'INFO',
+        message: 'a line to keep',
+        source: 'Log',
+      })
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await waitFor(() => expect(result.current.isSessionRecoveryComplete).toBe(true))
+      const reset = result.current.reset as (choices?: object) => void
+      act(() => reset({ consoleLogs: false, variableValues: true, inputValues: false, files: false }))
+
+      expect(useLogStore.getState().entries).toHaveLength(1)
+      expect(workbenchApi.clearSession).toHaveBeenCalledWith({
+        console_logs: false,
+        variable_values: true,
+        input_values: false,
+        files: false,
+      })
+
+      act(() => reset())
+      expect(useLogStore.getState().entries).toHaveLength(0)
+      expect(workbenchApi.clearSession).toHaveBeenLastCalledWith()
+    })
+
+    it('keeps the lines in a watching tab when Console Logs is off, and asks nothing of the server', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const { result } = renderHook(() => useWorkbenchRun({ isWatching: true }), { wrapper: TestWrapper })
+      await waitFor(() => expect(result.current.isSessionRecoveryComplete).toBe(true))
+      useLogStore.getState().clearLogs()
+      useLogStore.getState().addEntry({
+        id: 'watched-line',
+        timestamp: '2026-12-22T06:38:50.324Z',
+        level: 'INFO',
+        source: 'Log',
+        message: 'a line of the watched run',
+      })
+      const choices = { consoleLogs: false, variableValues: true, inputValues: false, files: false }
+
+      act(() => result.current.reset(choices))
+      expect(useLogStore.getState().entries.map((entry) => entry.id)).toEqual(['watched-line'])
+
+      act(() => result.current.reset({ ...choices, consoleLogs: true }))
+      expect(useLogStore.getState().entries).toEqual([])
+      expect(workbenchApi.clearSession).not.toHaveBeenCalled()
+    })
+
     it('says the session is still on the server when the clear fails', async () => {
       const { workbenchApi } = await import('@/features/workbench/api/workbench')
       vi.mocked(workbenchApi.clearSession).mockRejectedValueOnce(new Error('Service Unavailable'))
@@ -1529,127 +2016,55 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
     })
   })
 
-  describe('attach to an announced run (run mirror)', () => {
-    const RUN_SESSION = {
-      session_id: 'run-sess-1',
-      test_id: 'test-1',
-      websocket_topic: 'workbench:run-sess-1',
-      status: 'running',
-      test_name: 'Nightly Smoke',
-      block_states: { 'node-1': 'passed' },
+  describe('the canvas closed by another part of the page (REQ-5.2.1.23)', () => {
+    const mockSessionId = 'session-uuid-789'
+
+    async function showFinishedRun() {
+      const topic = `workbench:${mockSessionId}`
+      mockApiPost.mockResolvedValueOnce({
+        session_id: mockSessionId,
+        status: 'running',
+        websocket_topic: topic,
+        warnings: [],
+      })
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await act(async () => {
+        await result.current.startRun({ testId: 'test-123', environmentId: 'env-456' })
+      })
+      act(() => {
+        getCapturedWsHandler()?.({ type: 'execution_completed', status: 'passed' }, createEventMetadata(topic))
+      })
+      expect(result.current.status).toBe('passed')
+      expect(result.current.sessionId).toBe(mockSessionId)
+      return result
     }
 
-    async function mountSettled() {
-      const rendered = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
-      await act(async () => {})
-      vi.mocked(mockSubscribe).mockClear()
-      return rendered
-    }
-
-    it('hydrates the announced session as a viewer and subscribes its topics', async () => {
-      const { result } = await mountSettled()
-      mockApiGetCurrentSession.mockResolvedValueOnce(RUN_SESSION)
+    it('leaves no finished run behind', async () => {
+      const result = await showFinishedRun()
 
       await act(async () => {
-        await result.current.attachToAnnouncedRun()
+        expect(await closeCanvas(mockToastError)).toBe(true)
       })
 
-      expect(result.current.sessionId).toBe('run-sess-1')
-      expect(result.current.status).toBe('running')
-      expect(mockSubscribe).toHaveBeenCalledWith('workbench:run-sess-1', expect.any(Function))
-      expect(mockSubscribe).toHaveBeenCalledWith('variable:run-sess-1', expect.any(Function))
-      expect(mockUpdateBlockExecution).toHaveBeenCalledWith(
-        expect.any(String),
-        'node-1',
-        { status: 'success' },
+      expect(result.current.status).toBe('idle')
+      expect(result.current.sessionId).toBeNull()
+    })
+
+    it('keeps the finished run when the server refuses the clear', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const result = await showFinishedRun()
+      vi.mocked(workbenchApi.clearSession).mockRejectedValueOnce(new Error('Service Unavailable'))
+
+      await act(async () => {
+        expect(await closeCanvas(mockToastError)).toBe(false)
+      })
+
+      expect(result.current.status).toBe('passed')
+      expect(result.current.sessionId).toBe(mockSessionId)
+      expect(mockToastError).toHaveBeenCalledWith(
+        'The workbench session is still open on the server: Service Unavailable',
+        'Session Not Cleared',
       )
-    })
-
-    it('drops the previous attachment before hydrating the next run', async () => {
-      const { result } = await mountSettled()
-      mockApiGetCurrentSession.mockResolvedValueOnce(RUN_SESSION)
-      await act(async () => {
-        await result.current.attachToAnnouncedRun()
-      })
-      mockUnsubscribe.mockClear()
-      mockApiGetCurrentSession.mockResolvedValueOnce({
-        ...RUN_SESSION,
-        session_id: 'run-sess-2',
-        websocket_topic: 'workbench:run-sess-2',
-      })
-
-      await act(async () => {
-        await result.current.attachToAnnouncedRun()
-      })
-
-      expect(mockUnsubscribe).toHaveBeenCalledTimes(2)
-      expect(result.current.sessionId).toBe('run-sess-2')
-    })
-
-    it('blocks the canvas when the announced session cannot be fetched', async () => {
-      const { result } = await mountSettled()
-      mockApiGetCurrentSession.mockRejectedValueOnce(new Error('down'))
-
-      await act(async () => {
-        await result.current.attachToAnnouncedRun()
-      })
-
-      expect(result.current.sessionId).toBeNull()
-      expect(mockSubscribe).not.toHaveBeenCalled()
-      const block = usePageBlockStore.getState().block
-      expect(block?.title).toBe('Could not load announced run')
-      expect(block?.detail.message).toBe('down')
-    })
-
-    it('attaches and clears the report when the retry succeeds', async () => {
-      const { result } = await mountSettled()
-      mockApiGetCurrentSession.mockRejectedValueOnce(new Error('down'))
-      await act(async () => {
-        await result.current.attachToAnnouncedRun()
-      })
-      mockApiGetCurrentSession.mockResolvedValueOnce(RUN_SESSION)
-
-      await act(async () => {
-        await usePageBlockStore.getState().block!.retry()
-      })
-
-      expect(result.current.sessionId).toBe('run-sess-1')
-      expect(usePageBlockStore.getState().block).toBeNull()
-    })
-
-    it('stays put when there is no announced session', async () => {
-      const { result } = await mountSettled()
-
-      await act(async () => {
-        await result.current.attachToAnnouncedRun()
-      })
-
-      expect(result.current.sessionId).toBeNull()
-      expect(mockSubscribe).not.toHaveBeenCalled()
-    })
-
-    it('detach unsubscribes the attached topics and is a no-op when idle', async () => {
-      const { result } = await mountSettled()
-      act(() => {
-        result.current.detachFromAnnouncedRun()
-      })
-      expect(mockUnsubscribe).not.toHaveBeenCalled()
-
-      mockApiGetCurrentSession.mockResolvedValueOnce(RUN_SESSION)
-      await act(async () => {
-        await result.current.attachToAnnouncedRun()
-      })
-      mockUnsubscribe.mockClear()
-
-      act(() => {
-        result.current.detachFromAnnouncedRun()
-      })
-      expect(mockUnsubscribe).toHaveBeenCalledTimes(2)
-
-      act(() => {
-        result.current.detachFromAnnouncedRun()
-      })
-      expect(mockUnsubscribe).toHaveBeenCalledTimes(2)
     })
   })
 
@@ -1687,7 +2102,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
      */
 
     it('queries backend for current session on mount', async () => {
-      mockApiGetCurrentSession.mockResolvedValueOnce(null)
+      mockApiGetCurrentSession.mockResolvedValue(null)
 
       renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
 
@@ -1700,7 +2115,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
     })
 
     it('stays in idle state when no session exists', async () => {
-      mockApiGetCurrentSession.mockResolvedValueOnce(null)
+      mockApiGetCurrentSession.mockResolvedValue(null)
 
       const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
 
@@ -1715,7 +2130,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
     })
 
     it('sets isSessionRecoveryComplete to true after recovery completes (no session)', async () => {
-      mockApiGetCurrentSession.mockResolvedValueOnce(null)
+      mockApiGetCurrentSession.mockResolvedValue(null)
 
       const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
 
@@ -1733,7 +2148,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
 
     it('sets isSessionRecoveryComplete to true after recovery completes (session found)', async () => {
       const mockSessionId = 'recovered-session-xyz'
-      mockApiGetCurrentSession.mockResolvedValueOnce({
+      mockApiGetCurrentSession.mockResolvedValue({
         session_id: mockSessionId,
         status: 'running',
         test_id: 'test-abc',
@@ -1786,7 +2201,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
 
     it('clears the session recovery report when the retry succeeds', async () => {
       mockApiGetCurrentSession.mockRejectedValueOnce(new Error('Sessions API down'))
-      mockApiGetCurrentSession.mockResolvedValueOnce(null)
+      mockApiGetCurrentSession.mockResolvedValue(null)
 
       renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
       await act(async () => {
@@ -1837,40 +2252,125 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       expect(true).toBe(true)
     })
 
-    it('fires tracked-terminal handler when recovery finds a fast-completed tracked session', async () => {
-      // Covers the session-recovery fast-complete branch: the test
-      // finished BEFORE the viewer mounted, so the live
-      // ``execution_completed`` WS event never fired on this page.
-      // Session recovery sees a terminal tracked session (with
-      // execution_id, without parent_execution_id) and invokes the
-      // tracked-terminal handler so the viewer redirects to the
-      // Historical Canvas for that execution.
-      const fastCompletedSessionId = 'recovered-fast-complete'
-      const trackedExecId = 'exec-fast-complete-1'
-      mockApiGetCurrentSession.mockResolvedValueOnce({
-        session_id: fastCompletedSessionId,
-        status: 'passed',
-        test_id: 'test-fast',
-        websocket_topic: `workbench:${fastCompletedSessionId}`,
-        current_block: null,
-        progress: { current: 1, total: 1, percentage: 100 },
-        execution_id: trackedExecId,
+    describe('a run that had ended before the page opened (REQ-3.2.1.1)', () => {
+      async function recoverEnded(followRun?: string) {
+        mockApiGetCurrentSession.mockResolvedValue({
+          session_id: 'ended-1',
+          status: 'passed',
+          test_id: 'test-fast',
+          websocket_topic: 'workbench:ended-1',
+          current_block: null,
+          progress: { current: 1, total: 1, percentage: 100 },
+          execution_id: 'exec-ended',
+          parent_execution_id: null,
+        })
+        const goTo = vi.fn()
+        const { result } = renderHook(() => useWorkbenchRun({ followRun }), { wrapper: TestWrapper })
+        act(() => result.current.registerTrackedTerminalHandler(goTo))
+        await waitFor(() => expect(result.current.isSessionRecoveryComplete).toBe(true))
+        return goTo
+      }
+
+      it('leads to its results page the tab that came to follow it', async () => {
+        expect(await recoverEnded('exec-ended')).toHaveBeenCalledExactlyOnceWith('exec-ended')
+      })
+
+      it.each([
+        ['came for nothing', undefined],
+        ['came to follow another run', 'exec-other'],
+      ])('leaves a tab that %s where it is', async (_case, followRun) => {
+        expect(await recoverEnded(followRun)).not.toHaveBeenCalled()
+      })
+    })
+
+    it.each([
+      ['a person', 'person', ['exec-live']],
+      ['an assistant', 'assistant', []],
+    ])('the end of a run %s started leads only a tab opened during the former to the results page', async (_who, startedBy, visited) => {
+      mockApiGetCurrentSession.mockResolvedValue({
+        session_id: 'live-1',
+        status: 'running',
+        test_id: 'test-live',
+        websocket_topic: 'workbench:live-1',
+        execution_id: 'exec-live',
         parent_execution_id: null,
+        started_by: startedBy,
       })
-
-      const navigateCalls: string[] = []
+      const visits: string[] = []
       const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
-      act(() => {
-        result.current.registerTrackedTerminalHandler((id: string) =>
-          navigateCalls.push(id),
-        )
+      act(() => result.current.registerTrackedTerminalHandler((id) => visits.push(id)))
+      await waitFor(() => expect(result.current.status).toBe('running'))
+      await waitFor(() => expect(getCapturedWsHandler()).not.toBeNull())
+
+      act(() => getCapturedWsHandler()!({ type: 'execution_completed', status: 'passed' }, createEventMetadata('workbench:live-1')))
+
+      expect(visits).toEqual(visited)
+      expect(result.current.status).toBe(visited.length > 0 ? 'idle' : 'passed')
+    })
+
+    describe('a run going when the page opens (REQ-3.2.1.1)', () => {
+      const LIVE_TOPIC = 'workbench:live-1'
+      const LIVE_RUN: MirroredRun = {
+        sessionId: 'live-1',
+        testId: 'test-live',
+        testName: 'Live Test',
+        environmentId: 'env-1',
+        environmentName: 'Staging',
+        status: 'running',
+        executionId: 'exec-live',
+        startedBy: 'person',
+      }
+      const live = (status = 'running') => ({
+        session_id: 'live-1',
+        status,
+        test_id: 'test-live',
+        test_name: 'Live Test',
+        websocket_topic: LIVE_TOPIC,
+        execution_id: 'exec-live',
+        parent_execution_id: null,
+        started_by: 'person',
+      })
+      const timesAsked = () => subscribedTopics().filter((topic) => topic === LIVE_TOPIC).length
+      const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+
+      it('leaves the Test its address names Idle while a list run of another Test goes', async () => {
+        mockApiGetCurrentSession.mockResolvedValue(live())
+
+        const { result } = renderHook(() => useWorkbenchRun({ addressedId: 'test-own' }), { wrapper: TestWrapper })
+        await waitFor(() => expect(result.current.isSessionRecoveryComplete).toBe(true))
+
+        expect(result.current.status).toBe('idle')
+        expect(result.current.sessionId).toBeNull()
+        expect(timesAsked()).toBe(0)
       })
 
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0))
+      it('is followed once when its announcement came before the page read the session', async () => {
+        let answerPage: (value: unknown) => void = () => {}
+        mockApiGetCurrentSession.mockReturnValueOnce(new Promise((resolve) => { answerPage = resolve }))
+        mockApiGetCurrentSession.mockResolvedValue(live())
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        await act(async () => result.current.attachToAnnouncedRun(LIVE_RUN))
+        expect(result.current.status).toBe('running')
+        expect(timesAsked()).toBe(1)
+
+        answerPage(live())
+        await settle()
+
+        expect(result.current.isSessionRecoveryComplete).toBe(true)
+        expect(timesAsked()).toBe(1)
       })
 
-      expect(navigateCalls).toEqual([trackedExecId])
+      it('is followed once when its announcement comes after the page read the session', async () => {
+        mockApiGetCurrentSession.mockResolvedValue(live())
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        await waitFor(() => expect(result.current.isSessionRecoveryComplete).toBe(true))
+        expect(timesAsked()).toBe(1)
+
+        await act(async () => result.current.attachToAnnouncedRun(LIVE_RUN))
+
+        expect(timesAsked()).toBe(1)
+        expect(result.current.status).toBe('running')
+      })
     })
 
     it('does NOT fire tracked-terminal handler for a terminal sequential child on recovery', async () => {
@@ -1879,7 +2379,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       // follow the parent's follow-next-child flow, not a direct
       // navigation to a historical execution.
       const childSessionId = 'child-recovered'
-      mockApiGetCurrentSession.mockResolvedValueOnce({
+      mockApiGetCurrentSession.mockResolvedValue({
         session_id: childSessionId,
         status: 'passed',
         test_id: 'test-child',
@@ -1907,7 +2407,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
 
     it('recovers running session with full state', async () => {
       const mockSessionId = 'recovered-session-123'
-      mockApiGetCurrentSession.mockResolvedValueOnce({
+      mockApiGetCurrentSession.mockResolvedValue({
         session_id: mockSessionId,
         status: 'running',
         test_id: 'test-456',
@@ -1940,7 +2440,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
 
     it('subscribes to WebSocket for running session recovery', async () => {
       const mockSessionId = 'running-session-456'
-      mockApiGetCurrentSession.mockResolvedValueOnce({
+      mockApiGetCurrentSession.mockResolvedValue({
         session_id: mockSessionId,
         status: 'running',
         test_id: 'test-789',
@@ -1956,16 +2456,13 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         await new Promise(resolve => setTimeout(resolve, 0))
       })
 
-      expect(mockSubscribe).toHaveBeenCalledWith(
-        `workbench:${mockSessionId}`,
-        expect.any(Function)
-      )
+      expect(subscribedTopics()).toContain(`workbench:${mockSessionId}`)
     })
 
     it('connects WebSocket if not connected during recovery', async () => {
       setMockIsConnected(false)
       const mockSessionId = 'running-session-789'
-      mockApiGetCurrentSession.mockResolvedValueOnce({
+      mockApiGetCurrentSession.mockResolvedValue({
         session_id: mockSessionId,
         status: 'running',
         test_id: 'test-abc',
@@ -1987,7 +2484,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
     // V-CANVAS-04: Terminal states ARE recovered for breadcrumb display and canvas visualization
     it('recovers terminal state (passed) without WebSocket subscription', async () => {
       const mockSessionId = 'passed-session-123'
-      mockApiGetCurrentSession.mockResolvedValueOnce({
+      mockApiGetCurrentSession.mockResolvedValue({
         session_id: mockSessionId,
         status: 'passed',
         test_id: 'test-def',
@@ -1996,6 +2493,8 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         progress: { current: 5, total: 5, percentage: 100 },
       })
 
+      // An ended run is shown on its own Test only.
+      useWorkflowStore.getState().setEditingTest('test-def', 'Open Test')
       const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
 
       // Wait for effect to run
@@ -2007,12 +2506,12 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       expect(result.current.sessionId).toBe(mockSessionId)
       expect(result.current.isRunning).toBe(false)
       // Should NOT subscribe to WebSocket for terminal states
-      expect(mockSubscribe).not.toHaveBeenCalled()
+      expect(subscribedTopics()).toEqual([])
     })
 
     it('recovers terminal state (failed) with current block status', async () => {
       const mockSessionId = 'failed-session-456'
-      mockApiGetCurrentSession.mockResolvedValueOnce({
+      mockApiGetCurrentSession.mockResolvedValue({
         session_id: mockSessionId,
         status: 'failed',
         test_id: 'test-ghi',
@@ -2022,6 +2521,8 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         progress: { current: 2, total: 5, percentage: 40 },
       })
 
+      // An ended run is shown on its own Test only.
+      useWorkflowStore.getState().setEditingTest('test-ghi', 'Open Test')
       const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
 
       // Wait for effect to run
@@ -2033,12 +2534,12 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       expect(result.current.sessionId).toBe(mockSessionId)
       expect(result.current.isRunning).toBe(false)
       // Should NOT subscribe to WebSocket for terminal states
-      expect(mockSubscribe).not.toHaveBeenCalled()
+      expect(subscribedTopics()).toEqual([])
     })
 
     it('recovers terminal state (stopped)', async () => {
       const mockSessionId = 'stopped-session-789'
-      mockApiGetCurrentSession.mockResolvedValueOnce({
+      mockApiGetCurrentSession.mockResolvedValue({
         session_id: mockSessionId,
         status: 'stopped',
         test_id: 'test-jkl',
@@ -2047,6 +2548,8 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         progress: { current: 3, total: 5, percentage: 60 },
       })
 
+      // An ended run is shown on its own Test only.
+      useWorkflowStore.getState().setEditingTest('test-jkl', 'Open Test')
       const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
 
       // Wait for effect to run
@@ -2057,12 +2560,12 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       expect(result.current.status).toBe('stopped')
       expect(result.current.sessionId).toBe(mockSessionId)
       // Should NOT subscribe to WebSocket for terminal states
-      expect(mockSubscribe).not.toHaveBeenCalled()
+      expect(subscribedTopics()).toEqual([])
     })
 
     it('recovers terminal state (skipped) from halt control', async () => {
       const mockSessionId = 'skipped-session-321'
-      mockApiGetCurrentSession.mockResolvedValueOnce({
+      mockApiGetCurrentSession.mockResolvedValue({
         session_id: mockSessionId,
         status: 'skipped',
         test_id: 'test-skip',
@@ -2071,6 +2574,8 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         progress: { current: 2, total: 5, percentage: 40 },
       })
 
+      // An ended run is shown on its own Test only.
+      useWorkflowStore.getState().setEditingTest('test-skip', 'Open Test')
       const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
 
       await act(async () => {
@@ -2081,7 +2586,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       expect(result.current.sessionId).toBe(mockSessionId)
       expect(result.current.isRunning).toBe(false)
       // Should NOT subscribe to WebSocket for terminal states
-      expect(mockSubscribe).not.toHaveBeenCalled()
+      expect(subscribedTopics()).toEqual([])
       // 'skipped' maps to 'skipped' in the store
       expect(mockCompleteExecution).toHaveBeenCalledWith(
         expect.any(String),
@@ -2093,7 +2598,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       // V-CANVAS-04: Session recovery should restore all block execution states
       // so the canvas shows completed/failed blocks correctly
       const mockSessionId = 'session-with-blocks'
-      mockApiGetCurrentSession.mockResolvedValueOnce({
+      mockApiGetCurrentSession.mockResolvedValue({
         session_id: mockSessionId,
         status: 'passed',
         test_id: 'test-blocks',
@@ -2110,6 +2615,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         },
       })
 
+      useWorkflowStore.getState().setEditingTest('test-blocks', 'Open Test')
       renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
 
       // Wait for effect to run
@@ -2140,7 +2646,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
 
     it('recovers the lanes each block took after its status', async () => {
       const mockSessionId = 'session-with-lanes'
-      mockApiGetCurrentSession.mockResolvedValueOnce({
+      mockApiGetCurrentSession.mockResolvedValue({
         session_id: mockSessionId,
         status: 'passed',
         test_id: 'test-lanes',
@@ -2151,6 +2657,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         lanes_taken: { 'route-1': ['branch_0'] },
       })
 
+      useWorkflowStore.getState().setEditingTest('test-lanes', 'Open Test')
       renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
       await act(async () => {
         await new Promise(resolve => setTimeout(resolve, 0))
@@ -2171,7 +2678,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
     it('handles unknown block status as pending during recovery', async () => {
       // V-CANVAS-04: Unknown block statuses default to 'pending'
       const mockSessionId = 'session-unknown-status'
-      mockApiGetCurrentSession.mockResolvedValueOnce({
+      mockApiGetCurrentSession.mockResolvedValue({
         session_id: mockSessionId,
         status: 'passed',
         test_id: 'test-unknown',
@@ -2183,6 +2690,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         },
       })
 
+      useWorkflowStore.getState().setEditingTest('test-unknown', 'Open Test')
       renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
 
       // Wait for effect to run
@@ -2246,7 +2754,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
 
     it('recovers paused session and subscribes to WebSocket', async () => {
       const mockSessionId = 'paused-session-abc'
-      mockApiGetCurrentSession.mockResolvedValueOnce({
+      mockApiGetCurrentSession.mockResolvedValue({
         session_id: mockSessionId,
         status: 'paused',
         test_id: 'test-mno',
@@ -2265,10 +2773,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       expect(result.current.status).toBe('paused')
       expect(result.current.isRunning).toBe(true) // paused is considered "running"
       // Should subscribe for paused sessions (can receive continue events)
-      expect(mockSubscribe).toHaveBeenCalledWith(
-        `workbench:${mockSessionId}`,
-        expect.any(Function)
-      )
+      expect(subscribedTopics()).toContain(`workbench:${mockSessionId}`)
     })
   })
 
@@ -2556,17 +3061,19 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         }
       }
 
-      async function renderWithChildOne() {
-        mockApiGetCurrentSession.mockResolvedValueOnce(
+      async function renderViewWithChildOne() {
+        mockApiGetCurrentSession.mockResolvedValue(
           sessionFixture(childOneSessionId, 'test-one', childOneTopic),
         )
-        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        const view = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
         // Let session-recovery effect resolve.
         await act(async () => {
           await new Promise((r) => setTimeout(r, 0))
         })
-        return result
+        return view
       }
+
+      const renderWithChildOne = async () => (await renderViewWithChildOne()).result
 
       it('does NOT redirect when a sequential child terminates and the parent is still running', async () => {
         const result = await renderWithChildOne()
@@ -2599,6 +3106,48 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         expect(navigateCalls).toEqual([])
         expect(result.current.testId).toBe('test-two')
         expect(result.current.websocketTopic).toBe(childTwoTopic)
+      })
+
+      it('follows the next child with no open run or variable subscription', async () => {
+        mockSubscribe.mockReturnValue(null as never)
+        mockSubscribeAsync.mockResolvedValue(null as never)
+        const result = await renderWithChildOne()
+        const handler = mockSubscribe.mock.calls.concat(mockSubscribeAsync.mock.calls as never).find(([topic]) => topic === childOneTopic)![1]
+        mockApiGetCurrentSession.mockResolvedValue(sessionFixture(childTwoSessionId, 'test-two', childTwoTopic))
+
+        act(() => handler({ type: 'execution_completed', status: 'passed' }, createEventMetadata(childOneTopic)))
+
+        await waitFor(() => expect(result.current.sessionId).toBe(childTwoSessionId))
+        expect(result.current.testId).toBe('test-two')
+        expect(mockUnsubscribe).not.toHaveBeenCalled()
+      })
+
+      it('raises no unhandled rejection when following the next child fails', async () => {
+        const unhandled = vi.fn()
+        process.on('unhandledRejection', unhandled)
+        try {
+          const result = await renderWithChildOne()
+          mockApiGetCurrentSession.mockResolvedValue(sessionFixture(childTwoSessionId, 'test-two', childTwoTopic))
+          const failed = vi.fn(() => { throw new Error('socket closed') })
+          mockSubscribe.mockImplementation(failed)
+          mockSubscribeAsync.mockImplementation(failed)
+
+          act(() => {
+            getCapturedWsHandler()?.(
+              { type: 'execution_completed', status: 'passed' },
+              createEventMetadata(childOneTopic),
+            )
+          })
+          await waitFor(() => expect(failed).toHaveBeenCalled())
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 0))
+          })
+
+          expect(unhandled).not.toHaveBeenCalled()
+          expect(result.current.isTransitioningToNextChild).toBe(false)
+        } finally {
+          process.off('unhandledRejection', unhandled)
+        }
       })
 
       it('marks isTransitioningToNextChild while polling for the next child', async () => {
@@ -2649,98 +3198,250 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         expect(result.current.sessionId).toBe(childTwoSessionId)
       })
 
-      it('falls back to redirect when no next child appears within the timeout', async () => {
+      it('keeps waiting while the reads answer and no next Test is there yet (REQ-5.2.1.22)', async () => {
         const result = await renderWithChildOne()
 
         const navigateCalls: string[] = []
         act(() => {
           result.current.registerTrackedTerminalHandler((id: string) => navigateCalls.push(id))
         })
-
-        // Every poll returns the terminated previous child - never a new
-        // running child. The poller eventually times out and redirects.
         mockApiGetCurrentSession.mockResolvedValue(
           sessionFixture(childOneSessionId, 'test-one', childOneTopic, {
             status: 'passed',
           }),
         )
 
-        act(() => {
-          getCapturedWsHandler()?.(
-            { type: 'execution_completed', status: 'passed' },
-            createEventMetadata(childOneTopic),
-          )
-        })
-
-        // 20 attempts * 150ms = 3000ms + buffer
+        endChildOne()
         await act(async () => {
-          await new Promise((r) => setTimeout(r, 3500))
+          await new Promise((r) => setTimeout(r, 3600))
         })
-
-        expect(navigateCalls).toEqual([parentExecutionId])
-      }, 10000)
-
-      it('short-circuits polling and redirects when parent execution reports terminal status', async () => {
-        const result = await renderWithChildOne()
-
-        const navigateCalls: string[] = []
-        act(() => {
-          result.current.registerTrackedTerminalHandler((id: string) => navigateCalls.push(id))
-        })
-
-        // Parent execution fetch returns terminal status on the first poll -
-        // the driver has finished running and the follow-next loop should
-        // abort immediately rather than waiting out the 3s timeout.
-        const { apiClient } = await import('@/lib/api')
-        const apiGet = apiClient.get as ReturnType<typeof vi.fn>
-        apiGet.mockResolvedValueOnce({ data: { status: 'passed' } })
-
-        mockApiGetCurrentSession.mockResolvedValue(
-          sessionFixture(childOneSessionId, 'test-one', childOneTopic, {
-            status: 'passed',
-          }),
-        )
-
-        act(() => {
-          getCapturedWsHandler()?.(
-            { type: 'execution_completed', status: 'passed' },
-            createEventMetadata(childOneTopic),
-          )
-        })
-
-        // One poll tick is enough for the short-circuit to fire.
-        await act(async () => {
-          await new Promise((r) => setTimeout(r, 400))
-        })
-
-        expect(navigateCalls).toEqual([parentExecutionId])
-      }, 10000)
-
-      it('continues polling when the parent-status fetch throws transiently', async () => {
-        const result = await renderWithChildOne()
-
-        // First parent-status fetch throws; next child appears on the
-        // subsequent iteration - polling must not abort on the transient.
-        const { apiClient } = await import('@/lib/api')
-        const apiGet = apiClient.get as ReturnType<typeof vi.fn>
-        apiGet.mockRejectedValueOnce(new Error('transient'))
+        expect(result.current.isTransitioningToNextChild).toBe(true)
+        expect(navigateCalls).toEqual([])
+        expect(usePageBlockStore.getState().block).toBeNull()
 
         mockApiGetCurrentSession.mockResolvedValue(
           sessionFixture(childTwoSessionId, 'test-two', childTwoTopic),
         )
+        await waitFor(() => expect(result.current.sessionId).toBe(childTwoSessionId))
+      }, 15000)
 
+      const NEXT_TEST_TITLE = 'Could not load the next Test of this run'
+
+      function endChildOne() {
         act(() => {
           getCapturedWsHandler()?.(
             { type: 'execution_completed', status: 'passed' },
             createEventMetadata(childOneTopic),
           )
         })
+      }
+
+      async function blockOnFailedReads() {
+        const result = await renderWithChildOne()
+        const navigateCalls: string[] = []
+        act(() => {
+          result.current.registerTrackedTerminalHandler((id: string) => navigateCalls.push(id))
+        })
+        mockApiGetCurrentSession.mockRejectedValue(new Error('session store down'))
+        endChildOne()
+        await waitFor(() => expect(usePageBlockStore.getState().block?.title).toBe(NEXT_TEST_TITLE), {
+          timeout: 6000,
+        })
+        return { result, navigateCalls }
+      }
+
+      it('blocks the page when every read of the session failed, and never ends the run (REQ-5.2.1.22)', async () => {
+        const { navigateCalls } = await blockOnFailedReads()
+
+        expect(usePageBlockStore.getState().block?.detail.message).toBe('session store down')
+        const { workbenchApi } = await import('@/features/workbench/api/workbench')
+        expect(navigateCalls).toEqual([])
+        expect(workbenchApi.clearSession).not.toHaveBeenCalled()
+        expect(mockApiClientPut).not.toHaveBeenCalled()
+      }, 15000)
+
+      it('Try Again on that card reads the session again and follows on (REQ-5.2.1.22)', async () => {
+        const { result, navigateCalls } = await blockOnFailedReads()
+        mockApiGetCurrentSession.mockResolvedValue(
+          sessionFixture(childTwoSessionId, 'test-two', childTwoTopic),
+        )
 
         await act(async () => {
-          await new Promise((r) => setTimeout(r, 500))
+          await usePageBlockStore.getState().block!.retry()
         })
 
+        expect(usePageBlockStore.getState().block).toBeNull()
         expect(result.current.sessionId).toBe(childTwoSessionId)
+        expect(result.current.testId).toBe('test-two')
+        expect(navigateCalls).toEqual([])
+      }, 15000)
+
+      it('goes to the page of the run when Try Again finds it ended (REQ-5.2.1.22)', async () => {
+        const { navigateCalls } = await blockOnFailedReads()
+        const { apiClient } = await import('@/lib/api')
+        const apiGet = apiClient.get as ReturnType<typeof vi.fn>
+        apiGet.mockResolvedValueOnce({ data: { status: 'stopped' } })
+
+        await act(async () => {
+          await usePageBlockStore.getState().block!.retry()
+        })
+
+        expect(navigateCalls).toEqual([parentExecutionId])
+        expect(usePageBlockStore.getState().block).toBeNull()
+      }, 15000)
+
+      /** Answers every read of the run with this until the test ends. */
+      async function answerRunReads(read: () => Promise<unknown>) {
+        const { apiClient } = await import('@/lib/api')
+        const apiGet = apiClient.get as ReturnType<typeof vi.fn>
+        apiGet.mockImplementation(read)
+        onTestFinished(() => void apiGet.mockImplementation(async () => ({ data: {} })))
+        return apiGet
+      }
+
+      it('goes to the page of a run that ends by itself while the card is up (REQ-5.2.1.22)', async () => {
+        const { navigateCalls } = await blockOnFailedReads()
+        await answerRunReads(async () => ({ data: { status: 'passed' } }))
+
+        await waitFor(() => expect(navigateCalls).toEqual([parentExecutionId]))
+        expect(usePageBlockStore.getState().block).toBeNull()
+      }, 15000)
+
+      it('a failed read of the run does not end the wait for its next Test (REQ-5.2.1.22)', async () => {
+        const result = await renderWithChildOne()
+        const runReads = await answerRunReads(async () => { throw new Error('run store down') })
+        mockApiGetCurrentSession.mockResolvedValue(
+          sessionFixture(childTwoSessionId, 'test-two', childTwoTopic),
+        )
+
+        endChildOne()
+
+        await waitFor(() => expect(result.current.sessionId).toBe(childTwoSessionId))
+        expect(runReads).toHaveBeenCalled()
+        expect(usePageBlockStore.getState().block).toBeNull()
+      })
+
+      it('a tab that took the session over keeps the result of the last Test when the run ends', async () => {
+        mockApiGetCurrentSession.mockResolvedValue(sessionFixture(childOneSessionId, 'test-one', childOneTopic))
+        const { result, rerender } = renderHook(({ isWatching }) => useWorkbenchRun({ isWatching }), {
+          wrapper: TestWrapper,
+          initialProps: { isWatching: true },
+        })
+        const navigateCalls: string[] = []
+        act(() => result.current.registerTrackedTerminalHandler((id: string) => navigateCalls.push(id)))
+        await waitFor(() => expect(result.current.isSessionRecoveryComplete).toBe(true))
+        rerender({ isWatching: false })
+        const runReads = await answerRunReads(async () => ({ success: true, data: { status: 'passed' } }))
+
+        endChildOne()
+        await waitFor(() => expect(runReads).toHaveBeenCalled())
+        await waitFor(() => expect(result.current.isTransitioningToNextChild).toBe(false))
+
+        expect(navigateCalls).toEqual([])
+        expect(result.current.status).toBe('passed')
+        expect(result.current.sessionId).toBe(childOneSessionId)
+      })
+
+      describe('a tab that came to follow the run and finds one ended Test of it', () => {
+        async function openOnEndedChild() {
+          mockApiGetCurrentSession.mockResolvedValueOnce(
+            sessionFixture(childOneSessionId, 'test-one', childOneTopic, { status: 'passed' }),
+          )
+          const { result } = renderHook(() => useWorkbenchRun({ followRun: parentExecutionId }), { wrapper: TestWrapper })
+          const navigateCalls: string[] = []
+          act(() => result.current.registerTrackedTerminalHandler((id: string) => navigateCalls.push(id)))
+          await waitFor(() => expect(result.current.isSessionRecoveryComplete).toBe(true))
+          return { result, navigateCalls }
+        }
+
+        it('goes on to the next Test', async () => {
+          mockApiGetCurrentSession.mockResolvedValue(sessionFixture(childTwoSessionId, 'test-two', childTwoTopic))
+
+          const { result, navigateCalls } = await openOnEndedChild()
+
+          await waitFor(() => expect(result.current.sessionId).toBe(childTwoSessionId))
+          expect(result.current.status).toBe('running')
+          expect(navigateCalls).toEqual([])
+        })
+
+        it('goes to the results page when the run is over', async () => {
+          await answerRunReads(async () => ({ success: true, data: { status: 'passed' } }))
+
+          const { navigateCalls } = await openOnEndedChild()
+
+          await waitFor(() => expect(navigateCalls).toEqual([parentExecutionId]))
+        })
+      })
+
+      it.each([
+        ['a Reset', 'the run'],
+        ['a Reset', 'the session'],
+        ['leaving the page', 'the run'],
+        ['leaving the page', 'the session'],
+      ])('%s during a read of %s ends the wait, with no card and no page change (REQ-5.2.1.22)', async (way, read) => {
+        const { result, unmount } = await renderViewWithChildOne()
+        const navigateCalls: string[] = []
+        act(() => {
+          result.current.registerTrackedTerminalHandler((id: string) => navigateCalls.push(id))
+        })
+        let answer: (value: unknown) => void = () => {}
+        const held = new Promise((resolve) => { answer = resolve })
+        const nextSession = sessionFixture(childTwoSessionId, 'test-two', childTwoTopic)
+        mockApiGetCurrentSession.mockClear()
+        mockApiGetCurrentSession.mockReturnValue(read === 'the session' ? held : Promise.resolve(nextSession))
+        const runReads = await answerRunReads(
+          read === 'the run' ? () => held : async () => ({ data: { status: 'running' } }),
+        )
+        endChildOne()
+        await waitFor(() => expect(read === 'the run' ? runReads : mockApiGetCurrentSession).toHaveBeenCalled())
+
+        act(() => (way === 'a Reset' ? result.current.reset() : unmount()))
+        await act(async () => {
+          answer(read === 'the run' ? { data: { status: 'passed' } } : nextSession)
+          await new Promise((r) => setTimeout(r, 300))
+        })
+
+        expect(navigateCalls).toEqual([])
+        expect(subscribedTopics()).not.toContain(childTwoTopic)
+        expect(usePageBlockStore.getState().block).toBeNull()
+      })
+    })
+
+    describe('a refused Stop of a run started outside the Workbench', () => {
+      const session = (status: string) => ({
+        session_id: 'live-1',
+        status,
+        test_id: 'test-live',
+        websocket_topic: 'workbench:live-1',
+        execution_id: 'exec-live',
+        parent_execution_id: null,
+        started_by: 'assistant',
+      })
+
+      async function pressRefusedStop(statusNow: string) {
+        mockApiGetCurrentSession.mockResolvedValue(session('running'))
+        const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+        await waitFor(() => expect(result.current.isSessionRecoveryComplete).toBe(true))
+        expect(result.current.status).toBe('running')
+        mockApiGetCurrentSession.mockResolvedValue(session(statusNow))
+        mockApiClientPut.mockRejectedValueOnce(Object.assign(new Error('The execution is not running'), { status: 400 }))
+        await act(async () => result.current.stopRun())
+        expect(mockApiClientPut).toHaveBeenCalledExactlyOnceWith('/executions/exec-live/stop')
+        return result
+      }
+
+      it.each(['stopped', 'passed'])('shows the end of a run that is over, with no toast: %s', async (status) => {
+        const result = await pressRefusedStop(status)
+
+        expect(result.current.status).toBe(status)
+        expect(mockToastError).not.toHaveBeenCalled()
+      })
+
+      it('says why while the run still goes', async () => {
+        const result = await pressRefusedStop('running')
+
+        expect(mockToastError).toHaveBeenCalledExactlyOnceWith('The execution is not running', 'Stop Error')
+        expect(result.current.status).toBe('running')
       })
     })
 
@@ -3114,22 +3815,31 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
       expect(mockApiPost).not.toHaveBeenCalled()
     })
 
-    it('is busy from the call until the block reports paused again', async () => {
+    it('is busy from the call until the repeat answers (REQ-3.2.1.4)', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const mockRepeat = vi.mocked(workbenchApi.repeatStep)
       const result = await renderRun()
       await startPausedAt(result, nodeId)
-
+      let answer: () => void = () => {}
+      mockRepeat.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = () => resolve(undefined as unknown as Awaited<ReturnType<typeof workbenchApi.repeatStep>>)
+          }),
+      )
       expect(result.current.runBusy).toBe(false)
 
       let pending: Promise<void> = Promise.resolve()
       await act(async () => {
         pending = result.current.repeatBlockDraft(nodeId, 'script', draft)
       })
-
       await waitFor(() => {
         expect(result.current.runBusy).toBe(true)
       })
 
-      pauseAt(nodeId)
+      await act(async () => {
+        answer()
+      })
 
       await waitFor(() => {
         expect(result.current.runBusy).toBe(false)
@@ -3138,6 +3848,53 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         await pending
       })
     })
+
+    it('stops being busy when the repeat answers and no pause event follows (REQ-3.2.1.4)', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const mockRepeat = vi.mocked(workbenchApi.repeatStep)
+      const result = await renderRun()
+      await startPausedAt(result, nodeId)
+      mockRepeat.mockResolvedValueOnce(undefined as unknown as Awaited<ReturnType<typeof workbenchApi.repeatStep>>)
+
+      await act(async () => {
+        void result.current.repeatBlockDraft(nodeId, 'script', draft)
+      })
+      expect(mockRepeat).toHaveBeenCalledWith(mockSessionId, overrideBody)
+
+      await waitFor(() => {
+        expect(result.current.runBusy).toBe(false)
+      })
+      expect(result.current.canRunBlockDraft(nodeId)).toBe(true)
+    })
+
+    it.each(['passed', 'failed'])(
+      'stops being busy when the repeated block reports %s before the repeat answers (REQ-3.2.1.4)',
+      async (blockStatus) => {
+        const { workbenchApi } = await import('@/features/workbench/api/workbench')
+        const mockRepeat = vi.mocked(workbenchApi.repeatStep)
+        const result = await renderRun()
+        await startPausedAt(result, nodeId)
+        mockRepeat.mockImplementationOnce(() => new Promise(() => {}))
+
+        await act(async () => {
+          void result.current.repeatBlockDraft(nodeId, 'script', draft)
+        })
+        await waitFor(() => {
+          expect(result.current.runBusy).toBe(true)
+        })
+
+        act(() => {
+          getCapturedWsHandler()?.(
+            { type: 'block_status_changed', block_id: nodeId, block_name: nodeId, status: blockStatus },
+            createEventMetadata(mockTopic)
+          )
+        })
+
+        await waitFor(() => {
+          expect(result.current.runBusy).toBe(false)
+        })
+      },
+    )
 
     it('reports a rejected repeat and stops being busy', async () => {
       const { workbenchApi } = await import('@/features/workbench/api/workbench')
@@ -3197,8 +3954,17 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
     })
 
     it('stops being busy when the session ends', async () => {
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const mockRepeat = vi.mocked(workbenchApi.repeatStep)
       const result = await renderRun()
       await startPausedAt(result, nodeId)
+      let answer: () => void = () => {}
+      mockRepeat.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            answer = () => resolve(undefined as unknown as Awaited<ReturnType<typeof workbenchApi.repeatStep>>)
+          }),
+      )
 
       let pending: Promise<void> = Promise.resolve()
       await act(async () => {
@@ -3220,6 +3986,7 @@ describe('useWorkbenchRun - V-CANVAS-14 / REQ-3.2.1.1', () => {
         expect(result.current.runBusy).toBe(false)
       })
       await act(async () => {
+        answer()
         await pending
       })
     })

@@ -18,6 +18,7 @@ import {
   expressionEditorTheme,
   expressionHighlightTheme,
   autocompleteDropdownTheme,
+  scriptEditorTheme,
 } from '@/features/workbench/lib/codemirror/expression-theme'
 
 // ============================================
@@ -189,5 +190,25 @@ describe('autocompleteDropdownTheme row colors', () => {
     expect(mountedRules('.cm-tooltip-autocomplete li[aria-selected]')).toContainEqual(
       expect.stringContaining('color: #fff !important'),
     )
+  })
+})
+
+// Foreground color of code text (REQ-5.2.1.8, PYRUN-13, SQL-10)
+
+describe('code text in the foreground color', () => {
+  it('paints the script editor line text, caret and cursor in the foreground color', () => {
+    createView('a = 1', [scriptEditorTheme])
+
+    expect(mountedRules('.cm-line')).toContainEqual(expect.stringContaining('color: var(--foreground);'))
+    expect(mountedRules('.cm-content')).toContainEqual(expect.stringContaining('caret-color: var(--foreground);'))
+    expect(mountedRules('.cm-cursor')).toContainEqual(expect.stringContaining('border-left-color: var(--foreground);'))
+  })
+
+  it('paints the expression field plain text and caret in the foreground color', () => {
+    createView('count + 1', [expressionEditorTheme])
+
+    const content = mountedRules('.cm-content')
+    expect(content).toContainEqual(expect.stringMatching(/[{;]\s*color: var\(--foreground\);/))
+    expect(content).toContainEqual(expect.stringContaining('caret-color: var(--foreground);'))
   })
 })

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Regressions API Client Tests
  *
@@ -164,7 +165,21 @@ describe('Regressions API', () => {
       )
     })
 
-    it('includes sort parameters when provided', async () => {
+    /** The query the last list read sent. */
+    function sentQuery(): URLSearchParams {
+      const path = vi.mocked(apiClient.get).mock.calls.at(-1)?.[0] as string
+      return new URLSearchParams(path.split('?')[1] ?? '')
+    }
+
+    it.each([
+      ['sends the sort in the endpoint form field:direction', 'name', 'asc', 'name'],
+      ['converts camelCase sort fields to snake_case (testsCount -> tests_count)', 'testsCount', 'desc', 'tests_count'],
+      ['converts camelCase sort fields to snake_case (suitesCount -> suites_count)', 'suitesCount', 'asc', 'suites_count'],
+      ['converts camelCase sort fields to snake_case (lastRun -> last_run)', 'lastRun', 'desc', 'last_run'],
+      ['converts camelCase sort fields to snake_case (createdAt -> created_at)', 'createdAt', 'asc', 'created_at'],
+      ['converts camelCase sort fields to snake_case (updatedAt -> updated_at)', 'updatedAt', 'desc', 'updated_at'],
+      ['sends the tags sort', 'tags', 'asc', 'tags'],
+    ] as const)('%s (REQ-5.2.1.37)', async (_title, sortBy, sortOrder, sentSortBy) => {
       vi.mocked(apiClient.get).mockResolvedValue({
         data: [],
         meta: { requestId: '' },
@@ -172,17 +187,15 @@ describe('Regressions API', () => {
         pagination: {},
       })
 
-      await fetchRegressions({ sort_by: 'name', sort_order: 'asc' })
+      await fetchRegressions({ sort_by: sortBy, sort_order: sortOrder })
+      expect(apiClient.get).toHaveBeenCalledOnce()
 
-      expect(apiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining('sort_by=name')
-      )
-      expect(apiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining('sort_order=asc')
-      )
+      expect(sentQuery().get('sort')).toBe(`${sentSortBy}:${sortOrder}`)
+      expect(sentQuery().has('sort_by')).toBe(false)
+      expect(sentQuery().has('sort_order')).toBe(false)
     })
 
-    it('includes sort_by without sort_order', async () => {
+    it('sends the sort field alone when no direction is given', async () => {
       vi.mocked(apiClient.get).mockResolvedValue({
         data: [],
         meta: { requestId: '' },
@@ -191,85 +204,10 @@ describe('Regressions API', () => {
       })
 
       await fetchRegressions({ sort_by: 'name' })
+      expect(apiClient.get).toHaveBeenCalledOnce()
 
-      expect(apiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining('sort_by=name')
-      )
-      expect(apiClient.get).not.toHaveBeenCalledWith(
-        expect.stringContaining('sort_order=')
-      )
-    })
-
-    it('converts camelCase sort fields to snake_case (testsCount -> tests_count)', async () => {
-      vi.mocked(apiClient.get).mockResolvedValue({
-        data: [],
-        meta: { requestId: '' },
-        status: 200,
-        pagination: {},
-      })
-
-      await fetchRegressions({ sort_by: 'testsCount', sort_order: 'desc' })
-
-      expect(apiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining('sort_by=tests_count')
-      )
-      expect(apiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining('sort_order=desc')
-      )
-    })
-
-    it('converts camelCase sort fields to snake_case (suitesCount -> suites_count)', async () => {
-      vi.mocked(apiClient.get).mockResolvedValue({
-        data: [],
-        meta: { requestId: '' },
-        status: 200,
-        pagination: {},
-      })
-
-      await fetchRegressions({ sort_by: 'suitesCount', sort_order: 'asc' })
-
-      expect(apiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining('sort_by=suites_count')
-      )
-      expect(apiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining('sort_order=asc')
-      )
-    })
-
-    it('converts camelCase sort fields to snake_case (lastRun -> last_run)', async () => {
-      vi.mocked(apiClient.get).mockResolvedValue({
-        data: [],
-        meta: { requestId: '' },
-        status: 200,
-        pagination: {},
-      })
-
-      await fetchRegressions({ sort_by: 'lastRun', sort_order: 'desc' })
-
-      expect(apiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining('sort_by=last_run')
-      )
-      expect(apiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining('sort_order=desc')
-      )
-    })
-
-    it('converts camelCase sort fields to snake_case (createdAt -> created_at)', async () => {
-      vi.mocked(apiClient.get).mockResolvedValue({
-        data: [],
-        meta: { requestId: '' },
-        status: 200,
-        pagination: {},
-      })
-
-      await fetchRegressions({ sort_by: 'createdAt', sort_order: 'asc' })
-
-      expect(apiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining('sort_by=created_at')
-      )
-      expect(apiClient.get).toHaveBeenCalledWith(
-        expect.stringContaining('sort_order=asc')
-      )
+      expect(sentQuery().get('sort')).toBe('name')
+      expect(sentQuery().has('sort_by')).toBe(false)
     })
 
     it('throws error on non-OK response', async () => {

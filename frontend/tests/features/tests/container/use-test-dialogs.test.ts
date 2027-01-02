@@ -32,6 +32,8 @@ vi.mock('react-router-dom', async (importOriginal) => {
 // Mock the executions API
 vi.mock('@/features/executions/api/executions', () => ({
   startExecution: vi.fn(),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
   fetchExecutions: vi.fn(),
   fetchExecution: vi.fn(),
   stopExecution: vi.fn(),
@@ -44,6 +46,8 @@ vi.mock('@/lib/format-duration', () => ({
 }))
 
 // The surface passes its gated environments list in; the hook reads nothing.
+const RUN_BUSY = 'Another run is in progress.'
+
 const TEST_ENVIRONMENTS = [
   { id: 'env-1', name: 'Development' },
   { id: 'env-2', name: 'Staging' },
@@ -53,10 +57,14 @@ const TEST_ENVIRONMENTS = [
 const workflowState = {
   editingTestName: null as string | null,
   editingTestId: null as string | null,
+  functionViewMode: null as { functionId: string; version: string } | null,
   nodes: [] as unknown[],
   edges: [] as unknown[],
+  variables: [] as unknown[],
   markSaved: vi.fn(),
   reset: vi.fn(),
+  setSaveInFlight: vi.fn(),
+  setNodeTree: vi.fn(),
 }
 
 vi.mock('@/features/workbench/stores/workflow-store', () => {
@@ -66,7 +74,11 @@ vi.mock('@/features/workbench/stores/workflow-store', () => {
 })
 
 vi.mock('@/features/workbench/api/workbench', () => ({
-  workbenchApi: { clearSession: vi.fn() },
+  workbenchApi: {
+    clearSession: vi.fn(),
+    getCurrentSession: vi.fn(async () => null),
+    listSessionArtifacts: vi.fn(async () => ({ items: [] })),
+  },
 }))
 
 const { mockToastError } = vi.hoisted(() => ({ mockToastError: vi.fn() }))
@@ -96,10 +108,11 @@ vi.mock('@/features/tests/api/crud', () => ({
 }))
 
 import { startExecution } from '@/features/executions/api/executions'
-import { createTest, updateTest } from '@/features/tests/api/crud'
+import { createTest } from '@/features/tests/api/crud'
 import { exportTest, exportTests } from '@/features/tests/api/export-import'
 import { downloadBlob } from '@/lib/download-blob'
 import { workbenchApi } from '@/features/workbench/api/workbench'
+import { RECENT_ENVIRONMENTS_KEY } from '@/hooks/use-environment-select'
 
 describe('useTestDialogs - handleTestRunDialogRun', () => {
   const wrapper = createSimpleRouterWrapper()
@@ -124,9 +137,6 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
       loadData: vi.fn().mockResolvedValue(undefined),
       setError: vi.fn(),
       environments: TEST_ENVIRONMENTS,
-      setSwitchTestDialogOpen: vi.fn(),
-      pendingOpenTestId: null,
-      setPendingOpenTestId: vi.fn(),
       setNewTestDialogOpen: vi.fn(),
     }
   }
@@ -137,6 +147,23 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it('asks before a run deletes the files of the open Test (ARTIF-17)', async () => {
+    vi.mocked(startExecution).mockResolvedValue({ id: 'exec-files' })
+    vi.mocked(workbenchApi.listSessionArtifacts).mockResolvedValueOnce({
+      items: [{ path: 'out.csv', size_bytes: 10, created_at: '2026-12-22T06:38:50Z' }],
+    })
+    const { result } = renderHook(() => useTestDialogs(createDeps()), { wrapper })
+    act(() => result.current.handleRunTest('test-1'))
+    act(() => result.current.handleTestEnvironmentSelect('env-1'))
+    await act(async () => {
+      void result.current.handleTestRunDialogRun()
+    })
+    expect(startExecution).not.toHaveBeenCalled()
+    expect(result.current.filesDialog).toMatchObject({ isOpen: true, action: 'run', fileCount: 1 })
+    await act(async () => result.current.filesDialog.onConfirm(false))
+    expect(startExecution).toHaveBeenCalledTimes(1)
   })
 
   it('calls startExecution with test ID and environment ID', async () => {
@@ -167,7 +194,7 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
     })
   })
 
-  it('navigates to /workbench on success (live run streams there)', async () => {
+  it('goes to the Workbench to follow the run it started (REQ-3.2.1.1)', async () => {
     vi.mocked(startExecution).mockResolvedValue({ id: 'exec-new-2' })
     const deps = createDeps()
 
@@ -185,7 +212,7 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
       await result.current.handleTestRunDialogRun()
     })
 
-    expect(mockNavigate).toHaveBeenCalledWith('/workbench')
+    expect(mockNavigate).toHaveBeenCalledWith('/workbench', { state: { followRun: 'exec-new-2' } })
   })
 
   it('closes dialog after successful execution start', async () => {
@@ -210,8 +237,8 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
     expect(result.current.testRunDialogOpen).toBe(false)
   })
 
-  it('shows error on failure (does not navigate)', async () => {
-    vi.mocked(startExecution).mockRejectedValue(new Error('Server Error'))
+  it('a refused start raises no toast and keeps the dialog open (REQ-5.2.7.10)', async () => {
+    vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
     const deps = createDeps()
 
     const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
@@ -219,20 +246,23 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
     act(() => {
       result.current.handleRunTest('test-1')
     })
-
     act(() => {
       result.current.handleTestEnvironmentSelect('env-1')
     })
+    expect(result.current.testRunDialogOpen).toBe(true)
 
     await act(async () => {
       await result.current.handleTestRunDialogRun()
     })
 
+    expect(mockToastError).not.toHaveBeenCalled()
+    expect(deps.setError).not.toHaveBeenCalled()
     expect(mockNavigate).not.toHaveBeenCalled()
-    expect(deps.setError).toHaveBeenCalledWith('Server Error')
+    expect(result.current.testRunDialogOpen).toBe(true)
+    expect(result.current.testSelectedEnvironmentId).toBe('env-1')
   })
 
-  it('shows generic error message when rejection is not an Error instance', async () => {
+  it('a start refused with no Error raises no toast and keeps the dialog open', async () => {
     vi.mocked(startExecution).mockRejectedValue('not an error object')
     const deps = createDeps()
 
@@ -249,8 +279,106 @@ describe('useTestDialogs - handleTestRunDialogRun', () => {
       await result.current.handleTestRunDialogRun()
     })
 
+    expect(mockToastError).not.toHaveBeenCalled()
+    expect(deps.setError).not.toHaveBeenCalled()
     expect(mockNavigate).not.toHaveBeenCalled()
-    expect(deps.setError).toHaveBeenCalledWith('Failed to start execution')
+    expect(result.current.testRunDialogOpen).toBe(true)
+  })
+})
+
+describe('useTestDialogs - shared Recent environments', () => {
+  const wrapper = createSimpleRouterWrapper()
+
+  function createDeps() {
+    return {
+      tests: [],
+      selectedIds: [] as string[],
+      loadData: vi.fn().mockResolvedValue(undefined),
+      setError: vi.fn(),
+      environments: TEST_ENVIRONMENTS,
+      setNewTestDialogOpen: vi.fn(),
+    }
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+  })
+
+  it('opens the Run dialog with the Recent list kept in this browser (REQ-5.2.1.28)', () => {
+    localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+
+    const { result } = renderHook(() => useTestDialogs(createDeps()), { wrapper })
+
+    expect(result.current.testRecentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
+  })
+
+  it('a run started from the Run dialog puts its Environment first in the shared Recent list', async () => {
+    localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    vi.mocked(startExecution).mockResolvedValue({ id: 'exec-recent' })
+    const { result } = renderHook(() => useTestDialogs(createDeps()), { wrapper })
+    act(() => {
+      result.current.handleRunTest('test-1')
+    })
+    act(() => {
+      result.current.handleTestEnvironmentSelect('env-1')
+    })
+
+    await act(async () => {
+      await result.current.handleTestRunDialogRun()
+    })
+
+    expect(mockNavigate).toHaveBeenCalledWith('/workbench', { state: { followRun: 'exec-recent' } })
+    expect(result.current.testRecentEnvironments).toEqual([
+      { id: 'env-1', name: 'Development' },
+      { id: 'env-2', name: 'Staging' },
+    ])
+    expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
+      { id: 'env-1', name: 'Development' },
+      { id: 'env-2', name: 'Staging' },
+    ])
+  })
+
+  it('a pick closed with Cancel leaves the shared Recent list as it is (REQ-5.2.1.28)', () => {
+    localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    const { result } = renderHook(() => useTestDialogs(createDeps()), { wrapper })
+    act(() => {
+      result.current.handleRunTest('test-1')
+    })
+    act(() => {
+      result.current.handleTestEnvironmentSelect('env-1')
+    })
+    expect(result.current.testSelectedEnvironmentId).toBe('env-1')
+
+    expect(result.current.testRecentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
+    act(() => {
+      result.current.handleTestRunDialogCancel()
+    })
+    expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
+      { id: 'env-2', name: 'Staging' },
+    ])
+  })
+
+  it('a pick followed by a refused start records nothing in the shared Recent list (REQ-5.2.1.28)', async () => {
+    localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify([{ id: 'env-2', name: 'Staging' }]))
+    vi.mocked(startExecution).mockRejectedValue(Object.assign(new Error(RUN_BUSY), { status: 409 }))
+    const { result } = renderHook(() => useTestDialogs(createDeps()), { wrapper })
+    act(() => {
+      result.current.handleRunTest('test-1')
+    })
+    act(() => {
+      result.current.handleTestEnvironmentSelect('env-1')
+    })
+    expect(result.current.testSelectedEnvironmentId).toBe('env-1')
+
+    expect(result.current.testRecentEnvironments).toEqual([{ id: 'env-2', name: 'Staging' }])
+    await act(async () => {
+      await result.current.handleTestRunDialogRun()
+    })
+    expect(mockToastError).not.toHaveBeenCalled()
+    expect(JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) ?? '[]')).toEqual([
+      { id: 'env-2', name: 'Staging' },
+    ])
   })
 })
 
@@ -271,9 +399,6 @@ describe('useTestDialogs - new test dialog handlers', () => {
       loadData: vi.fn().mockResolvedValue(undefined),
       setError: vi.fn(),
       environments: TEST_ENVIRONMENTS,
-      setSwitchTestDialogOpen: vi.fn(),
-      pendingOpenTestId: null,
-      setPendingOpenTestId: vi.fn(),
       setNewTestDialogOpen: vi.fn(),
     }
     const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
@@ -303,9 +428,6 @@ describe('useTestDialogs - new test dialog handlers', () => {
       loadData: vi.fn().mockResolvedValue(undefined),
       setError: vi.fn(),
       environments: TEST_ENVIRONMENTS,
-      setSwitchTestDialogOpen: vi.fn(),
-      pendingOpenTestId: null,
-      setPendingOpenTestId: vi.fn(),
       setNewTestDialogOpen: vi.fn(),
     }
     const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
@@ -313,162 +435,6 @@ describe('useTestDialogs - new test dialog handlers', () => {
       result.current.handleCloseNewTestDialog()
     })
     expect(deps.setNewTestDialogOpen).toHaveBeenCalledWith(false)
-  })
-})
-
-describe('useTestDialogs - save before switching test', () => {
-  const wrapper = createSimpleRouterWrapper()
-
-  function createDeps(pendingOpenTestId: string | null = null) {
-    return {
-      tests: [],
-      selectedIds: [] as string[],
-      loadData: vi.fn().mockResolvedValue(undefined),
-      setError: vi.fn(),
-      environments: TEST_ENVIRONMENTS,
-      setSwitchTestDialogOpen: vi.fn(),
-      pendingOpenTestId,
-      setPendingOpenTestId: vi.fn(),
-      setNewTestDialogOpen: vi.fn(),
-    }
-  }
-
-  beforeEach(() => {
-    vi.clearAllMocks()
-    workflowState.editingTestId = 'test-1'
-    workflowState.editingTestName = 'Login Test'
-    vi.mocked(updateTest).mockResolvedValue(undefined as never)
-    vi.mocked(workbenchApi.clearSession).mockResolvedValue(undefined as never)
-  })
-
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
-  it('saves the open test, clears the session and opens the target test', async () => {
-    const deps = createDeps('test-2')
-    const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
-
-    await act(async () => {
-      await result.current.handleSaveAndCreateNew()
-    })
-
-    expect(vi.mocked(updateTest)).toHaveBeenCalledWith('test-1', {
-      name: 'Login Test',
-      workflow: { nodes: [], edges: [] },
-    })
-    expect(workflowState.markSaved).toHaveBeenCalled()
-    expect(vi.mocked(workbenchApi.clearSession)).toHaveBeenCalled()
-    expect(deps.setSwitchTestDialogOpen).toHaveBeenCalledWith(false)
-    expect(mockNavigate).toHaveBeenCalledWith('/workbench?editTest=test-2')
-    expect(deps.setError).not.toHaveBeenCalled()
-    expect(result.current.isSavingBeforeNewTest).toBe(false)
-  })
-
-  it('opens the new-test dialog when nothing is queued, and skips the save with no open test', async () => {
-    workflowState.editingTestId = null
-    workflowState.editingTestName = null
-    const deps = createDeps(null)
-    const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
-
-    await act(async () => {
-      await result.current.handleSaveAndCreateNew()
-    })
-
-    expect(vi.mocked(updateTest)).not.toHaveBeenCalled()
-    expect(deps.setNewTestDialogOpen).toHaveBeenCalledWith(true)
-  })
-
-  it('does not save when the open test has no name', async () => {
-    workflowState.editingTestName = null
-    const deps = createDeps(null)
-    const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
-
-    await act(async () => {
-      await result.current.handleSaveAndCreateNew()
-    })
-
-    expect(vi.mocked(updateTest)).not.toHaveBeenCalled()
-  })
-
-  it('reports a failed session clear and does not switch', async () => {
-    vi.mocked(workbenchApi.clearSession).mockRejectedValue(new Error('Service Unavailable'))
-    const deps = createDeps('test-2')
-    const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
-
-    await act(async () => {
-      await result.current.handleSaveAndCreateNew()
-    })
-
-    expect(mockToastError).toHaveBeenCalledWith(
-      'The workbench session is still open on the server: Service Unavailable',
-      'Session Not Cleared',
-    )
-    // The save landed, but the switch does not present as done.
-    expect(mockNavigate).not.toHaveBeenCalled()
-    expect(deps.setSwitchTestDialogOpen).not.toHaveBeenCalledWith(false)
-    expect(workflowState.reset).not.toHaveBeenCalled()
-    expect(result.current.isSavingBeforeNewTest).toBe(false)
-  })
-
-  it('discards the canvas and opens the target test once the session is cleared', async () => {
-    const deps = createDeps('test-2')
-    const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
-
-    await act(async () => {
-      await result.current.handleDiscardAndCreateNew()
-    })
-
-    expect(workflowState.reset).toHaveBeenCalled()
-    expect(deps.setSwitchTestDialogOpen).toHaveBeenCalledWith(false)
-    expect(mockNavigate).toHaveBeenCalledWith('/workbench?editTest=test-2')
-  })
-
-  it('keeps the canvas and reports when the discard cannot clear the session', async () => {
-    vi.mocked(workbenchApi.clearSession).mockRejectedValue(new Error('Service Unavailable'))
-    const deps = createDeps('test-2')
-    const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
-
-    await act(async () => {
-      await result.current.handleDiscardAndCreateNew()
-    })
-
-    expect(mockToastError).toHaveBeenCalledWith(
-      'The workbench session is still open on the server: Service Unavailable',
-      'Session Not Cleared',
-    )
-    expect(workflowState.reset).not.toHaveBeenCalled()
-    expect(mockNavigate).not.toHaveBeenCalled()
-    expect(deps.setSwitchTestDialogOpen).not.toHaveBeenCalled()
-  })
-
-  it('reports the reason and does not switch when the save fails', async () => {
-    vi.mocked(updateTest).mockRejectedValue(new Error('Suite variable collision'))
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const deps = createDeps('test-2')
-    const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
-
-    await act(async () => {
-      await result.current.handleSaveAndCreateNew()
-    })
-
-    expect(deps.setError).toHaveBeenCalledWith('Suite variable collision')
-    expect(mockNavigate).not.toHaveBeenCalled()
-    expect(deps.setSwitchTestDialogOpen).not.toHaveBeenCalled()
-    expect(result.current.isSavingBeforeNewTest).toBe(false)
-  })
-
-  it('reports a generic reason when the rejection is not an Error', async () => {
-    vi.mocked(updateTest).mockRejectedValue('not an error object')
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const deps = createDeps('test-2')
-    const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
-
-    await act(async () => {
-      await result.current.handleSaveAndCreateNew()
-    })
-
-    expect(deps.setError).toHaveBeenCalledWith('Failed to save test')
   })
 })
 
@@ -507,9 +473,6 @@ describe('useTestDialogs - export downloads', () => {
       loadData: vi.fn().mockResolvedValue(undefined),
       setError: vi.fn(),
       environments: TEST_ENVIRONMENTS,
-      setSwitchTestDialogOpen: vi.fn(),
-      pendingOpenTestId: null,
-      setPendingOpenTestId: vi.fn(),
       setNewTestDialogOpen: vi.fn(),
     }
   }
@@ -596,6 +559,30 @@ describe('useTestDialogs - export downloads', () => {
     expect(vi.mocked(exportTest)).not.toHaveBeenCalled()
     expect(downloadBlob).toHaveBeenCalledWith(blob, 'tests-export.zip')
   })
+
+  it('shows the reason of a refused export and keeps the window', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(exportTest).mockRejectedValue(new Error('Export is unavailable'))
+    const deps = createDeps()
+    const { result } = renderHook(() => useTestDialogs(deps), { wrapper })
+    act(() => {
+      result.current.handleExportTest('test-1')
+    })
+
+    await act(async () => {
+      await result.current.handleExportAction({ format: 'yaml', secrets: 'mask' })
+    })
+
+    expect(mockToastError).toHaveBeenCalledExactlyOnceWith('Export is unavailable', 'Export Failed')
+    expect(deps.setError).not.toHaveBeenCalled()
+    expect(result.current.exportDialogOpen).toBe(true)
+    expect(result.current.exportLoading).toBe(false)
+    expect(downloadBlob).not.toHaveBeenCalled()
+    expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+      'Export failed:',
+      expect.objectContaining({ message: 'Export is unavailable' })
+    )
+  })
 })
 
 describe('useTestDialogs - reload after import', () => {
@@ -608,9 +595,6 @@ describe('useTestDialogs - reload after import', () => {
       loadData,
       setError: vi.fn(),
       environments: TEST_ENVIRONMENTS,
-      setSwitchTestDialogOpen: vi.fn(),
-      pendingOpenTestId: null,
-      setPendingOpenTestId: vi.fn(),
       setNewTestDialogOpen: vi.fn(),
     }
   }
@@ -639,5 +623,151 @@ describe('useTestDialogs - reload after import', () => {
     })
 
     expect(d.setError).toHaveBeenCalledWith('Could not reload the tests')
+  })
+
+  it('Import opens the import window', () => {
+    const d = deps(vi.fn().mockResolvedValue(undefined))
+    const { result } = renderHook(() => useTestDialogs(d), { wrapper })
+    expect(result.current.importDialogOpen).toBe(false)
+
+    act(() => result.current.handleImportOpen())
+
+    expect(result.current.importDialogOpen).toBe(true)
+  })
+
+  it.each([
+    ['the open Test overwritten', 'test-1', 'overwritten', 1],
+    ['another Test overwritten', 'test-2', 'overwritten', 0],
+    ['a Test created', 'test-1', 'created', 0],
+  ])('an import that overwrote the open Test resets the canvas, others do not: %s', async (_case, id, action, resets) => {
+    workflowState.editingTestId = 'test-1'
+    workflowState.reset.mockClear()
+    const d = deps(vi.fn().mockResolvedValue(undefined))
+    const { result } = renderHook(() => useTestDialogs(d), { wrapper })
+
+    await act(async () => {
+      result.current.handleImportComplete({
+        ...importResult,
+        imported: [{ id, name: 'Login Test', action }],
+      } as typeof importResult)
+    })
+
+    expect(d.loadData).toHaveBeenCalledExactlyOnceWith()
+    expect(workflowState.reset).toHaveBeenCalledTimes(resets)
+  })
+
+  it('an import with no Test open in the Workbench resets nothing', async () => {
+    workflowState.editingTestId = null
+    workflowState.reset.mockClear()
+    const d = deps(vi.fn().mockResolvedValue(undefined))
+    const { result } = renderHook(() => useTestDialogs(d), { wrapper })
+
+    await act(async () => {
+      result.current.handleImportComplete({
+        ...importResult,
+        imported: [{ id: 'test-1', name: 'Login Test', action: 'overwritten' }],
+      } as typeof importResult)
+    })
+
+    expect(d.loadData).toHaveBeenCalledExactlyOnceWith()
+    expect(workflowState.reset).not.toHaveBeenCalled()
+  })
+})
+
+describe('useTestDialogs - the run of a test the list does not hold', () => {
+  it('names the run by the id', () => {
+    const { result } = renderHook(
+      () =>
+        useTestDialogs({
+          tests: [],
+          selectedIds: [],
+          loadData: vi.fn(async () => undefined),
+          setError: vi.fn(),
+          environments: TEST_ENVIRONMENTS,
+          setNewTestDialogOpen: vi.fn(),
+        }),
+      { wrapper: createSimpleRouterWrapper() },
+    )
+
+    act(() => result.current.handleRunTest('gone'))
+
+    expect(result.current.testToRun).toEqual({ id: 'gone', name: 'gone' })
+    expect(result.current.testRunDialogOpen).toBe(true)
+  })
+})
+
+describe('useTestDialogs - Select New after a deleted Environment with no list to read again', () => {
+  it('drops the Environment and keeps the Run window open', async () => {
+    vi.mocked(startExecution).mockRejectedValueOnce(
+      Object.assign(new Error("Environment with ID 'env-1' not found"), {
+        status: 404,
+        details: { missing: { entity: false, environment: true, suites: [], tests: [] } },
+      }),
+    )
+    const { result } = renderHook(
+      () =>
+        useTestDialogs({
+          tests: [],
+          selectedIds: [],
+          loadData: vi.fn(async () => undefined),
+          setError: vi.fn(),
+          environments: TEST_ENVIRONMENTS,
+          setNewTestDialogOpen: vi.fn(),
+        }),
+      { wrapper: createSimpleRouterWrapper() },
+    )
+    act(() => result.current.handleRunTest('test-1'))
+    act(() => result.current.handleTestEnvironmentSelect('env-1'))
+    await act(async () => {
+      await result.current.handleTestRunDialogRun()
+    })
+    expect(result.current.goneDialog.picks?.line).toBe('Environment "Development" was deleted.')
+
+    await act(async () => result.current.goneDialog.onSelectNew())
+
+    expect(result.current.goneDialog.picks).toBeNull()
+    expect(result.current.testSelectedEnvironmentId).toBeNull()
+    expect(result.current.testRunDialogOpen).toBe(true)
+  })
+})
+
+describe('useTestDialogs - Recent environments of the Run dialog (LISTRUN-6)', () => {
+  const wrapper = createSimpleRouterWrapper()
+
+  function mount() {
+    return renderHook(
+      () =>
+        useTestDialogs({
+          tests: [],
+          selectedIds: [],
+          loadData: vi.fn(async () => undefined),
+          setError: vi.fn(),
+          environments: TEST_ENVIRONMENTS,
+          setNewTestDialogOpen: vi.fn(),
+        }),
+      { wrapper },
+    )
+  }
+
+  beforeEach(() => {
+    localStorage.removeItem(RECENT_ENVIRONMENTS_KEY)
+  })
+
+  it('shows the environment of a run started before the Tests page was left, and not a mere pick (REQ-5.2.1.28)', async () => {
+    vi.mocked(startExecution).mockResolvedValue({ id: 'exec-new-1' })
+    const first = mount()
+    act(() => first.result.current.handleRunTest('test-1'))
+    act(() => first.result.current.handleTestEnvironmentSelect('env-2'))
+    expect(first.result.current.testRecentEnvironments).toEqual([])
+
+    await act(async () => {
+      await first.result.current.handleTestRunDialogRun()
+    })
+    expect(first.result.current.testRecentEnvironments.map((e) => e.id)).toEqual(['env-2'])
+    first.unmount()
+
+    const next = mount()
+
+    expect(next.result.current.testRecentEnvironments.map((e) => e.id)).toEqual(['env-2'])
   })
 })

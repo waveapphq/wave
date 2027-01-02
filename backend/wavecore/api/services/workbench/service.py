@@ -34,13 +34,14 @@ from wavecore.api.services.block_schema import block_schema
 from wavecore.api.services.environments import service as environment_service
 from wavecore.api.services.network import proxy as network_proxy
 from wavecore.api.services.tests import service as test_service
-from wavecore.api.services.workbench import _common
+from wavecore.api.services.workbench import _common, open_canvas, ownership
 from wavecore.api.services.workbench._common import (
+    _STANDALONE_FUNCTION_NODE_ID,
     DEFAULT_USER_ID,
+    IN_PROGRESS_STATUSES,
     WorkbenchStatus,
     _active_tasks,
     _add_execution_log,
-    _drain_ssh_sessions,
     _get_session,
     _infer_variable_type,
     _terminate_session,
@@ -50,7 +51,12 @@ from wavecore.api.services.workbench._common import (
     current_instance_path,
     function_instance,
 )
-from wavecore.api.services.workbench.execution import _execute_workflow, _scrub_error_text
+from wavecore.api.services.workbench.block_status import block_name_of, paint_skipped
+from wavecore.api.services.workbench.execution import (
+    _execute_workflow,
+    _handle_workflow_cancellation,
+    _scrub_error_text,
+)
 from wavecore.api.services.workbench.functions import (
     FunctionCanvas,
     _log_unused_parameters,
@@ -64,6 +70,7 @@ from wavecore.api.services.workbench.functions import (
 from wavecore.api.services.workbench.graph import _build_adjacency_list
 from wavecore.api.services.workbench.lazy_variables import LazyVariables
 from wavecore.api.services.workbench.node_helpers import _extract_node_fields
+from wavecore.api.services.workbench.open_canvas import ResetChoices
 from wavecore.api.services.workbench.remote_exec import AdhocPlace, run_adhoc_in_body
 from wavecore.api.services.workbench.signals import (
     _cascade_skip_under_parent,
@@ -74,6 +81,7 @@ from wavecore.core.execution.plugin_executor import VALUE_TYPE_CHECKS, resolve_b
 from wavecore.core.expressions.errors import ExpressionEvaluationError
 from wavecore.core.functions.declarations import declared_value_of
 from wavecore.core.functions.executor import BodyEntry, ScopedStart
+from wavecore.core.logging.request_secrets import note_request_secret
 from wavecore.core.namespace_base import is_engine_injected
 from wavecore.core.secrets import masking_settings
 from wavecore.core.secrets.masking import MASK_PLACEHOLDER, mask_wire_values, structural_mask
@@ -101,6 +109,10 @@ from wavecore.core.variables.usage import (
 )
 from wavecore.core.variables.value_checks import ValueProblem, declared_value_problem
 from wavecore.core.variables.wire_form import wire_values
+from wavecore.plugins._file_ops import from_shown, shown
+from wavecore.plugins._pattern_process import holding_patterns
+from wavecore.plugins._tls_material import names_key_file
+from wavecore.plugins._verb_bridge import evaluate_off_loop
 
 logger = logging.getLogger(__name__)
 
@@ -122,13 +134,21 @@ def _log_task_exception(task: asyncio.Task[None]) -> None:
 
 
 def get_active_session_for_user(user_id: str = DEFAULT_USER_ID) -> str | None:
-    """Get the active workbench session for a user."""
+    """The user's session while its run is running or paused, else None."""
     session_id = _user_active_session.get(user_id)
     if session_id:
         session = _workbench_sessions.get(session_id)
-        if session and session.get("status") == WorkbenchStatus.RUNNING.value:
+        if session and session.get("status") in IN_PROGRESS_STATUSES:
             return session_id
     return None
+
+
+def run_in_workbench(user_id: str = DEFAULT_USER_ID) -> dict[str, Any] | None:
+    """The user's session while a run of its own goes in it; a Test of a group run is not one."""
+    session = _workbench_sessions.get(get_active_session_for_user(user_id) or "")
+    if session is None or session.get("parent_execution_id") is not None:
+        return None
+    return session
 
 
 def get_session_for_user(user_id: str = DEFAULT_USER_ID) -> dict[str, Any] | None:
@@ -161,69 +181,88 @@ def get_session_for_user(user_id: str = DEFAULT_USER_ID) -> dict[str, Any] | Non
         "lanes_taken": session.get("lanes_taken", {}),
         "execution_id": session.get("execution_id"),
         "parent_execution_id": session.get("parent_execution_id"),
+        "started_by": session.get("started_by"),
         "error": session.get("error"),
+        "variable_scopes": _variable_scopes(session),
+        "breakpoints": sorted(session.get("breakpoints") or ()),
+        "debugs_run": bool(session.get("debugs_run")),
+        "paused_node_id": session.get("paused_node_id"),
     }
 
 
-def clear_session_for_user(user_id: str = DEFAULT_USER_ID) -> dict[str, Any]:
-    """Clear/reset the session for a user."""
-    session_id = _user_active_session.get(user_id)
-    if not session_id:
-        return {"cleared": False}
+def _variable_scopes(session: Mapping[str, Any]) -> list[str | None]:
+    """The session's variable scopes as the ``function_path`` query names them (REQ-3.2.1.6).
 
-    task = _active_tasks.get(session_id)
-    if task and not task.done():
-        task.cancel()
-
-    # Test Close / reset closes any SSH sessions the run left open (the escape
-    # hatch, since Immediate Stop and ad-hoc runs now leave them open).
-    _drain_ssh_sessions(session_id)
-
-    # Wipe-by-id only touches sessions/; tracked execution dirs stay.
-    artifact_service.wipe_session_artifacts(session_id)
-
-    if session_id in _workbench_sessions:
-        del _workbench_sessions[session_id]
-    if session_id in _active_tasks:
-        del _active_tasks[session_id]
-    if user_id in _user_active_session:
-        del _user_active_session[user_id]
-
-    return {"cleared": True}
+    ``None`` is the scope at the session's root canvas; each Function instance under it is
+    its instance ids from that canvas inward, comma-joined.
+    """
+    root = tuple(session.get("root_path") or ())
+    nested = [
+        ",".join(path[len(root) :])
+        for path in session.get("function_scopes") or {}
+        if len(path) > len(root) and path[: len(root)] == root
+    ]
+    return [None, *nested]
 
 
-def _guard_no_active_session(user_id: str) -> None:
-    """Raise ConflictException when the user already has a live session."""
-    active_session = get_active_session_for_user(user_id)
-    if not active_session:
-        return
-    session_data = _workbench_sessions.get(active_session) or {}
-    kind = "tracked execution" if session_data.get("execution_id") else "workbench"
-    raise ConflictException(
-        f"User already has an active {kind} session: {active_session}. "
-        "Stop the current workbench or tracked execution before starting a new one."
-    )
+def clear_session_for_user(
+    user_id: str = DEFAULT_USER_ID, reset: ResetChoices | None = None
+) -> dict[str, Any]:
+    """Close the user's open canvas, or reset it by the given choices (REQ-5.2.1.23)."""
+    if reset is None:
+        return {"cleared": open_canvas.close(user_id)}
+    return {"cleared": open_canvas.clear(user_id, reset)}
 
 
-def _validate_run_preconditions(
+def drop_session_of_run(execution_id: str, user_id: str = DEFAULT_USER_ID) -> None:
+    """Clear the user's session when it belongs to a tracked run that was deleted (REQ-3.2.1.1)."""
+    session = _workbench_sessions.get(_user_active_session.get(user_id, "")) or {}
+    if session.get("execution_id") == execution_id:
+        open_canvas.end_session(_user_active_session.pop(user_id))
+
+
+ANOTHER_RUN_IN_PROGRESS = "Another run is in progress."
+
+
+def _guard_own_start(user_id: str) -> None:
+    """Refuse a start of the person's own while any run of theirs is in progress (REQ-5.2.7.10)."""
+    from wavecore.api.services.executions import service as execution_service
+
+    execution_service.refuse_start_while_run_in_progress(user_id)
+
+
+def _required_test(test_id: str) -> dict[str, Any]:
+    test = test_service.get_test(test_id)
+    if test is None:
+        raise NotFoundException(
+            f"Test with ID '{test_id}' not found", details=shared.missing_details(entity=True)
+        )
+    return test
+
+
+def required_environment(environment_id: str) -> dict[str, Any]:
+    """The Environment a run names, or the refusal that says it is gone (REQ-5.2.1.28)."""
+    environment = environment_service.get_environment(environment_id)
+    if environment is None:
+        raise NotFoundException(
+            f"Environment with ID '{environment_id}' not found",
+            details=shared.missing_details(environment=True),
+        )
+    return environment
+
+
+def _validate_run_body(
     test_id: str,
-    environment_id: str,
-    user_id: str,
+    test: dict[str, Any],
     in_memory_workflow: dict[str, Any] | None = None,
     in_memory_variables: dict[str, Any] | None = None,
     draft_block_id: str | None = None,
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Validate preconditions for starting a workbench run.
+) -> None:
+    """Hold what a run executes to the run gate.
 
     When ``in_memory_workflow`` is supplied (run-current), the run gate
     validates that dirty body instead of the on-disk test - the on-disk
     validate-by-id path cannot see unsaved edits."""
-    _guard_no_active_session(user_id)
-
-    test = test_service.get_test(test_id)
-    if test is None:
-        raise NotFoundException(f"Test with ID '{test_id}' not found")
-
     if in_memory_workflow is not None:
         in_memory_test = test_service.unsaved_test(
             test_id, test, in_memory_workflow, in_memory_variables
@@ -234,12 +273,6 @@ def _validate_run_preconditions(
         )
     else:
         _validate_test_for_run(test_id, _draft_block(test.get("workflow") or {}, draft_block_id))
-
-    environment = environment_service.get_environment(environment_id)
-    if environment is None:
-        raise NotFoundException(f"Environment with ID '{environment_id}' not found")
-
-    return test, environment
 
 
 _VARIABLE_FINDING = re.compile(r"^variables\.([^.\[]+)")
@@ -469,14 +502,19 @@ def _given_values(carried: _CarriedState | None) -> dict[str, Any] | None:
     """
     if carried is None or carried.variables is None:
         return None
-    seeds = carried.variable_seeds
     return {
         name: value
         for name, value in carried.variables.items()
-        if name in carried.given_variables
-        or name not in seeds
-        or not (value is seeds[name] or value == seeds[name])
+        if _is_given(name, value, carried.given_variables, carried.variable_seeds)
     }
+
+
+def _is_given(name: str, value: Any, written: Collection[str], seeds: Mapping[str, Any]) -> bool:
+    """Whether ``value`` is one the session gave ``name``, not its definition seed."""
+    if name in written or name not in seeds:
+        return True
+    seed = seeds[name]
+    return not (value is seed or value == seed)
 
 
 @dataclass(frozen=True)
@@ -597,10 +635,15 @@ def _pending_sources(
 
 @dataclass(frozen=True)
 class DebugRunOptions:
-    """Bundle of debug-mode parameters for ``start_workbench_run``."""
+    """The Runtime Options and breakpoints of one run: where it pauses, the lowest level it writes
+    (None = the Run Log Level) and the reset done as it starts (None = none)."""
 
     breakpoints: list[str] | None = None
     options: dict[str, bool] | None = None
+    log_level: str | None = None
+    reset: ResetChoices | None = None
+    # True for Debug: a Run that sends Pause on Errors only looks the same otherwise.
+    debugs_run: bool = False
 
 
 @dataclass(frozen=True)
@@ -621,6 +664,8 @@ class RunLineage:
     parent_execution_id: str | None = None
     suite_id: str | None = None
     regression_id: str | None = None
+    # False for an assistant's run that could not borrow the session: no tab is told of it.
+    mirrored: bool = True
 
 
 @dataclass(frozen=True)
@@ -660,8 +705,8 @@ def _validate_run_target(target: RunTarget) -> None:
 
 
 def _announce_run_state(session_id: str, lineage: RunLineage, session_data: dict[str, Any]) -> None:
-    """Announce a mirrorable run on the ownership slot; child sessions never announce."""
-    if lineage.execution_id != session_id and lineage != RunLineage():
+    """Announce a mirrored run on the ownership slot; child sessions never announce."""
+    if not lineage.mirrored or (lineage.execution_id != session_id and lineage != RunLineage()):
         return
     from wavecore.api.services.workbench import ownership
 
@@ -673,18 +718,34 @@ def _announce_run_state(session_id: str, lineage: RunLineage, session_data: dict
             "environment_id": session_data["environment_id"],
             "environment_name": session_data["environment_name"],
             "status": "running",
+            "execution_id": session_data["execution_id"],
+            "started_by": session_data["started_by"],
         }
     )
 
 
-def _resolve_tracked_artifacts_dir(execution_id: str) -> str | None:
-    """Resolve a tracked execution's artifact dir from its record."""
+def _tracked_record(execution_id: str) -> dict[str, Any]:
     from wavecore.api.services.executions import _storage as exec_storage
 
-    record = exec_storage._execution_storage.get(execution_id) or exec_storage._load_execution(
-        execution_id
+    return (
+        exec_storage._execution_storage.get(execution_id)
+        or exec_storage._load_execution(execution_id)
+        or {}
     )
-    artifact_dir = (record or {}).get("artifact_dir")
+
+
+def _started_by(lineage: RunLineage) -> str:
+    """``assistant`` for a run started over MCP, else ``person``."""
+    tracked_execution_id = lineage.execution_id or lineage.parent_execution_id
+    if tracked_execution_id is None:
+        return "person"
+    triggered_by = str(_tracked_record(tracked_execution_id).get("triggered_by") or "")
+    return "assistant" if triggered_by.startswith("mcp:") else "person"
+
+
+def _resolve_tracked_artifacts_dir(execution_id: str) -> str | None:
+    """Resolve a tracked execution's artifact dir from its record."""
+    artifact_dir = _tracked_record(execution_id).get("artifact_dir")
     if artifact_dir:
         return str(storage_paths.get_artifacts_storage_path() / artifact_dir)
     return None
@@ -707,6 +768,7 @@ def _prepare_session_artifacts(
         artifact_service.wipe_session_artifacts(previous_session_id)
     tracked_execution_id = lineage.execution_id or lineage.parent_execution_id
     if tracked_execution_id is not None:
+        open_canvas.drop_kept_files(DEFAULT_USER_ID)
         return _resolve_tracked_artifacts_dir(tracked_execution_id)
     new_dir = artifact_service.session_artifacts_dir(session_id)
     if previous_session_id is not None and inherit:
@@ -733,6 +795,23 @@ def _restore_and_unseal_run_inputs(
     if workflow is not None:
         workflow = _run_load_workflow(workflow, raw_disk_workflow)
     return variables, workflow
+
+
+def filled_from_draft(
+    test_id: str,
+    holder_id: str | None,
+    variables: dict[str, Any] | None,
+    workflow: dict[str, Any] | None,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """The masked secrets of a run's body filled from the draft the running tab holds and
+    continues (REQ-5.2.7.16)."""
+    kept = ownership.kept_draft_secrets(test_id, holder_id)
+    if kept is None or variables is None:
+        return variables, workflow
+    return (
+        shared.restore_masked_secrets(variables, unseal_all(kept["variables"])),
+        restore_masked_workflow_secrets(workflow, kept.get("workflow")),
+    )
 
 
 def _resolve_run_body(
@@ -769,6 +848,8 @@ def _apply_run_overrides(
         declaration = merged[name]
         value = _override_value(declaration, submitted)
         if isinstance(declaration, dict):
+            if declaration.get("secret"):
+                note_request_secret(value)
             merged[name] = {**declaration, "value": value}
         else:
             merged[name] = value
@@ -787,6 +868,20 @@ def _override_value(declaration: Any, submitted: Any) -> Any:
     ):
         return submitted.get("value")
     return submitted
+
+
+def name_secret_overrides(test_ids: Iterable[str], overrides: Mapping[str, Any]) -> None:
+    """Name each override for the server log to hide, unless the Tests declare it and none
+    declares it secret (REQ-6.4.1)."""
+    declared = [test_service.get_test_variables_raw(test_id) or {} for test_id in test_ids]
+    for name, submitted in overrides.items():
+        declarations = [variables[name] for variables in declared if name in variables]
+        secret = [d for d in declarations if isinstance(d, dict) and d.get("secret")]
+        if declarations and not secret:
+            continue
+        # With no declaration to read it by, a typed form is taken at its own type.
+        for declaration in secret or [submitted]:
+            note_request_secret(_override_value(declaration, submitted))
 
 
 def _seed_of(
@@ -830,6 +925,8 @@ def _checked_seed(
 def _checked_entry(
     scope: "ScopeAt", name: str, entry: Mapping[str, Any], secret: Collection[str]
 ) -> dict[str, Any]:
+    if name in secret:
+        note_request_secret(entry.get("value"))
     _check_declared(scope, name, str(entry.get("type")))
     try:
         declared_start(entry)
@@ -837,6 +934,16 @@ def _checked_entry(
         raise ValidationException(str(exc)) from exc
     _refuse_value_problem(name, declared_value_of(entry, "value"))
     return {**entry, "secret": True} if name in secret else dict(entry)
+
+
+def _note_staged_secrets(
+    workflow: dict[str, Any], seed: Mapping[tuple[str, ...], Mapping[str, Any]], owner_id: str
+) -> None:
+    """Keep staged secret values out of the server log, also when the run is refused."""
+    for path, variables in seed.items():
+        definition = _instance_definition(workflow, path, owner_id)
+        for name in declared_secret_names(definition or {}) & variables.keys():
+            note_request_secret(variables[name].get("value"))
 
 
 def _run_seed(
@@ -956,7 +1063,8 @@ def _build_run_secret_registry(
         if name in literals:
             registry.register(name, literals[name], "declared")
     for param_name, value in iter_plugin_credential_secret_items({"nodes": nodes or []}):
-        registry.register_value(value, f"credential:{param_name}")
+        if not names_key_file(param_name, value):
+            registry.register_value(value, f"credential:{param_name}")
     for name, value in iter_function_secret_items({"nodes": nodes or []}):
         registry.register_value(value, f"function:{name}")
     _keep_run_time_secrets(registry, literals, given, carried)
@@ -984,6 +1092,117 @@ def _session_registry(inherited_registry: Any, session_id: str) -> SSHSessionReg
         return cast(SSHSessionRegistry, inherited_registry)
     return SSHSessionRegistry(
         push_variable=functools.partial(_push_in_current_instance, session_id)
+    )
+
+
+def _guard_run_start(user_id: str, lineage: RunLineage) -> None:
+    """Refuse a start while another run goes; a tracked run was held to it before it began."""
+    if lineage == RunLineage():
+        _guard_own_start(user_id)
+
+
+@dataclass(frozen=True)
+class _RunPlan:
+    """A checked run of a Test, before anything is written or cleared for it."""
+
+    test: dict[str, Any]
+    environment: dict[str, Any]
+    nodes: list[dict[str, Any]]
+    edges: list[dict[str, Any]]
+    raw_variables: dict[str, Any]
+    seed: dict[tuple[str, ...], dict[str, Any]]
+    block_count: int
+    carried: _CarriedState
+    maps: _VariableMaps
+
+
+def _plan_run(
+    test_id: str,
+    environment_id: str,
+    user_id: str,
+    *,
+    debug: DebugRunOptions,
+    lineage: RunLineage,
+    target: RunTarget,
+    workflow: dict[str, Any] | None = None,
+    variables: dict[str, Any] | None = None,
+    overrides: dict[str, Any] | None = None,
+    function_variables: Iterable[Mapping[str, Any]] | None = None,
+) -> _RunPlan:
+    """Every check of a start, in order; it changes nothing, so a refused run clears nothing."""
+    # Run load is the unseal boundary: literals, restore, and registry need real values
+    raw_disk_variables = unseal_all(test_service.get_test_variables_raw(test_id) or {})
+    raw_disk_workflow = test_service.get_test_workflow_raw(test_id)
+    variables, workflow = _restore_and_unseal_run_inputs(
+        variables, workflow, raw_disk_variables, raw_disk_workflow
+    )
+
+    staged = _seed_of(function_variables)
+    _note_staged_secrets(workflow or raw_disk_workflow or {}, staged, test_id)
+
+    test = _required_test(test_id)
+    environment = required_environment(environment_id)
+    _guard_run_start(user_id, lineage)
+    _validate_run_body(
+        test_id,
+        test,
+        in_memory_workflow=workflow,
+        in_memory_variables=variables,
+        draft_block_id=target.draft_block_id,
+    )
+
+    nodes, edges, raw_variables = _resolve_run_body(
+        test, workflow, variables, raw_disk_variables, raw_disk_workflow
+    )
+    if overrides:
+        raw_variables = _apply_run_overrides(raw_variables, overrides)
+    carries = target.is_adhoc and debug.reset is None
+    previous = _inheritable_session(user_id, test_id) if carries else None
+    seed = _run_seed(
+        {"nodes": nodes, "edges": edges},
+        staged,
+        _unstarted_seed(previous),
+        test_id,
+    )
+
+    _validate_adhoc_target(nodes, target.start_node_id, target.single_node_id)
+
+    executable_blocks = [n for n in nodes if n.get("type") == "workflowNode"]
+    if not executable_blocks:
+        raise ValidationException("Test must have at least one workflow block defined")
+
+    carried = _carried_state(previous)
+
+    # Lazy-evaluation for expression variables (REQ-3.1.3.13): never
+    # pre-evaluate up front. Expressions stay pending until a node
+    # actually reads them, so unused expressions never run and never
+    # surface in the Variable Manager panel as evaluated values.
+    maps = _prepare_variable_maps(raw_variables, carried)
+    return _RunPlan(
+        test=test,
+        environment=environment,
+        nodes=nodes,
+        edges=edges,
+        raw_variables=raw_variables,
+        seed=seed,
+        block_count=len(executable_blocks),
+        carried=carried,
+        maps=maps,
+    )
+
+
+def check_tracked_start(
+    test_id: str, environment_id: str, overrides: dict[str, Any] | None = None
+) -> None:
+    """Refuse what ``start_workbench_run`` would refuse for a tracked run of the whole Test."""
+    _plan_run(
+        test_id,
+        environment_id,
+        DEFAULT_USER_ID,
+        debug=DebugRunOptions(),
+        lineage=RunLineage(execution_id=str(uuid.uuid4())),
+        target=RunTarget(),
+        overrides=overrides,
     )
 
 
@@ -1025,55 +1244,29 @@ def start_workbench_run(
             function_variables=function_variables,
         )
 
-    # Run load is the unseal boundary: literals, restore, and registry need real values
-    raw_disk_variables = unseal_all(test_service.get_test_variables_raw(test_id) or {})
-    raw_disk_workflow = test_service.get_test_workflow_raw(test_id)
-    variables, workflow = _restore_and_unseal_run_inputs(
-        variables, workflow, raw_disk_variables, raw_disk_workflow
-    )
-
-    test, environment = _validate_run_preconditions(
+    plan = _plan_run(
         test_id,
         environment_id,
         user_id,
-        in_memory_workflow=workflow,
-        in_memory_variables=variables,
-        draft_block_id=target.draft_block_id,
+        debug=debug,
+        lineage=lineage,
+        target=target,
+        workflow=workflow,
+        variables=variables,
+        overrides=overrides,
+        function_variables=function_variables,
     )
-
-    nodes, edges, raw_variables = _resolve_run_body(
-        test, workflow, variables, raw_disk_variables, raw_disk_workflow
-    )
-    if overrides:
-        raw_variables = _apply_run_overrides(raw_variables, overrides)
-    previous = _inheritable_session(user_id, test_id) if target.is_adhoc else None
-    seed = _run_seed(
-        {"nodes": nodes, "edges": edges},
-        _seed_of(function_variables),
-        _unstarted_seed(previous),
-        test_id,
-    )
-
-    _validate_adhoc_target(nodes, target.start_node_id, target.single_node_id)
-
-    executable_blocks = [n for n in nodes if n.get("type") == "workflowNode"]
-    if not executable_blocks:
-        raise ValidationException("Test must have at least one workflow block defined")
-
-    carried = _carried_state(previous)
+    test, environment, nodes, edges = plan.test, plan.environment, plan.nodes, plan.edges
+    raw_variables, seed, carried, maps = plan.raw_variables, plan.seed, plan.carried, plan.maps
     previous_session_id = _user_active_session.get(user_id)
-
-    # Lazy-evaluation for expression variables (REQ-3.1.3.13): never
-    # pre-evaluate up front. Expressions stay pending until a node
-    # actually reads them, so unused expressions never run and never
-    # surface in the Variable Manager panel as evaluated values.
-    maps = _prepare_variable_maps(raw_variables, carried)
 
     if session_id is None:
         session_id = str(uuid.uuid4())
     websocket_topic = f"workbench:{session_id}"
     log_topic = f"log:{session_id}"
 
+    if lineage == RunLineage():
+        _join_canvas(user_id, test_id, session_id, debug)
     artifacts_dir = _prepare_session_artifacts(
         session_id,
         lineage,
@@ -1088,7 +1281,7 @@ def start_workbench_run(
     _register_staged_secrets(secret_registry, seed)
 
     # Build the lazy variables wrapper now that session_id is fixed.
-    variables = _build_lazy_variables(
+    run_variables = _build_lazy_variables(
         session_id,
         maps.literals,
         maps.expressions,
@@ -1112,7 +1305,7 @@ def start_workbench_run(
         "log_topic": log_topic,
         "warnings": [],
         "current_block": None,
-        "progress": {"current": 0, "total": len(executable_blocks), "percentage": 0.0},
+        "progress": {"current": 0, "total": plan.block_count, "percentage": 0.0},
         "started_at": datetime.now(UTC).isoformat(),
         "block_states": dict(carried.block_states),
         "lanes_taken": carried.lanes_taken,
@@ -1122,6 +1315,7 @@ def start_workbench_run(
         "run_body": {"nodes": nodes, "edges": edges},
         "scope_failed": False,
         "breakpoints": set(breakpoint_list),
+        "debugs_run": debug.debugs_run or bool(breakpoint_list),
         "debug_options": debug.options,
         "pause_event": asyncio.Event(),
         "paused_node_id": None,
@@ -1129,6 +1323,7 @@ def start_workbench_run(
         "parent_execution_id": lineage.parent_execution_id,
         "suite_id": lineage.suite_id,
         "regression_id": lineage.regression_id,
+        "started_by": _started_by(lineage),
         "artifacts_dir": artifacts_dir,
         "testdata_dirs": [str(storage_paths.get_test_testdata_path(test_id))],
         "secret_variable_names": secret_names,
@@ -1145,6 +1340,7 @@ def start_workbench_run(
     }
     _workbench_sessions[session_id] = session_data
     _user_active_session[user_id] = session_id
+    _common.record_start(session_data)
 
     _announce_run_state(session_id, lineage, session_data)
 
@@ -1162,7 +1358,7 @@ def start_workbench_run(
             session_id,
             nodes,
             edges,
-            cast(dict[str, Any], variables),
+            cast(dict[str, Any], run_variables),
             environment_id=environment_id,
             skipped_node_ids=skipped_node_ids,
             start_node_id=target.start_node_id,
@@ -1198,6 +1394,14 @@ def start_workbench_run(
     }
 
 
+def _join_canvas(user_id: str, entity_id: str, session_id: str, debug: DebugRunOptions) -> None:
+    """The run joins the open canvas, after the reset it asks for, and writes from its level."""
+    from wavecore.api.services import log_level, log_streaming_service
+
+    open_canvas.begin_run(user_id, entity_id, session_id, debug.reset)
+    log_streaming_service.set_level(session_id, debug.log_level or log_level.run_level())
+
+
 def _runs_in_function_body(scope: ScopedRunOptions, target: RunTarget) -> bool:
     """Run Scope, or a Run Current / Run from Here whose target sits inside a Function body."""
     if scope.mode == "function":
@@ -1226,6 +1430,7 @@ class _FunctionRun:
     ``canvases`` go from the Test canvas to the canvas holding ``target_id``; ``path`` is the
     instance path of the Function whose body runs. ``entry`` None runs the whole body (Run
     Scope, painted on the instance); otherwise the run starts at a node inside the body.
+    ``in_test`` is False for a library Function run on its own.
     """
 
     canvases: list[FunctionCanvas]
@@ -1234,6 +1439,7 @@ class _FunctionRun:
     target_id: str
     entry: BodyEntry | None = None
     definition: dict[str, Any] | None = None
+    in_test: bool = True
 
 
 def _plan_function_run(
@@ -1306,7 +1512,12 @@ def _set_fields(node_fields: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _resolved_start(
+def _not_given(flagged: Collection[str], given: Collection[str]) -> set[str]:
+    """The flagged places of the inputs that hold no Current value."""
+    return {key for key in flagged if key.split(".")[0] not in given}
+
+
+async def _resolved_start(
     run: _FunctionRun, start: ScopedStart, outer: Any, session_id: str
 ) -> ScopedStart:
     """The values a run alone starts its inputs from: the Function Block's fields resolved over
@@ -1325,20 +1536,20 @@ def _resolved_start(
         if field["name"] in values
     ]
     try:
-        resolved = resolve_block_fields(
-            values,
-            fields,
-            expression_fields={
-                key for key in node_fields["expression_fields"] if key.split(".")[0] not in current
-            },
-            template_fields={
-                key for key in node_fields["template_fields"] if key.split(".")[0] not in current
-            },
-            element_types={},
-            variables=outer if outer is not None else {},
-            session_id=session_id,
-            exact_numbers=True,
-        )
+        with holding_patterns():
+            resolved = await evaluate_off_loop(
+                outer if outer is not None else {},
+                lambda seen: resolve_block_fields(
+                    values,
+                    fields,
+                    expression_fields=_not_given(node_fields["expression_fields"], current),
+                    template_fields=_not_given(node_fields["template_fields"], current),
+                    element_types={},
+                    variables=seen,
+                    session_id=session_id,
+                    exact_numbers=True,
+                ),
+            )
     except (ExpressionEvaluationError, ValueError) as exc:
         return start.changed(refusal=str(exc))
     return start.changed(input_values=resolved)
@@ -1382,11 +1593,12 @@ def _stage_scoped_function_session(
     session_id: str | None,
     debug: DebugRunOptions | None,
     previous: dict[str, Any] | None = None,
-    in_test: bool = True,
+    environment_name: str | None = None,
     test_variables: _TestVariables | None = None,
     seed: Mapping[tuple[str, ...], Mapping[str, Mapping[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """Register a ``scope_mode='function'`` session and spawn its run task."""
+    debug = debug or DebugRunOptions()
     test_variables = test_variables or _TestVariables()
     maps = test_variables.maps
     seed = seed or {}
@@ -1395,18 +1607,19 @@ def _stage_scoped_function_session(
     websocket_topic = f"workbench:{session_id}"
     log_topic = f"log:{session_id}"
     carried = _carried_state(previous)
+    previous_session_id = _user_active_session.get(user_id)
 
+    _join_canvas(user_id, test_id, session_id, debug)
     artifacts_dir = _prepare_session_artifacts(
         session_id,
         RunLineage(),
-        _user_active_session.get(user_id),
+        previous_session_id,
         inherit=previous is not None,
     )
 
     # Scoped Debug honors the same breakpoint + debug-option payload the
     # whole-test Debug uses, so breakpoints set inside the body still trigger.
-    breakpoint_list = list(debug.breakpoints) if debug and debug.breakpoints else []
-    debug_options = debug.options if debug else None
+    breakpoint_list = list(debug.breakpoints or [])
     if carried.secret_registry is not None:
         secret_registry = _with_proxy_passwords(carried.secret_registry)
         secret_names = list(carried.secret_variable_names)
@@ -1421,6 +1634,7 @@ def _stage_scoped_function_session(
         "test_id": test_id,
         "test_name": test_name,
         "environment_id": environment_id,
+        "environment_name": environment_name,
         "user_id": user_id,
         "websocket_topic": websocket_topic,
         "log_topic": log_topic,
@@ -1432,13 +1646,15 @@ def _stage_scoped_function_session(
         "lanes_taken": carried.lanes_taken,
         "scope_failed": False,
         "breakpoints": set(breakpoint_list),
-        "debug_options": debug_options,
+        "debugs_run": debug.debugs_run or bool(breakpoint_list),
+        "debug_options": debug.options,
         "pause_event": asyncio.Event(),
         "paused_node_id": None,
         "execution_id": None,
         "parent_execution_id": None,
         "suite_id": None,
         "regression_id": None,
+        "started_by": "person",
         "variables": _build_lazy_variables(
             session_id,
             maps.literals,
@@ -1459,29 +1675,27 @@ def _stage_scoped_function_session(
         "function_seed": dict(seed),
         "run_body": {"nodes": run.canvases[0].nodes, "edges": run.canvases[0].edges},
         "variable_types": dict(test_variables.types),
-        "root_path": () if in_test else run.path,
+        "root_path": () if run.in_test else run.path,
         "scope_mode": "function",
         "scoped_function_node_id": run.path[-1],
         "artifacts_dir": artifacts_dir,
-        "testdata_dirs": ([str(storage_paths.get_test_testdata_path(test_id))] if in_test else []),
+        "testdata_dirs": (
+            [str(storage_paths.get_test_testdata_path(test_id))] if run.in_test else []
+        ),
         "secret_registry": secret_registry,
         "secret_variable_names": secret_names,
         "ssh_session_registry": _session_registry(carried.ssh_session_registry, session_id),
-        "_is_adhoc": in_test,
+        "_is_adhoc": run.in_test,
     }
     _workbench_sessions[session_id] = session_data
     _user_active_session[user_id] = session_id
+    _common.record_start(session_data)
 
     from wavecore.api.services import log_streaming_service
 
     log_streaming_service.register_secret_registry(session_id, session_data["secret_registry"])
 
-    start = _resolved_start(
-        run,
-        _in_session(start, session_id, run.path),
-        _outer_variables(run, start, session_data),
-        session_id,
-    )
+    start = _in_session(start, session_id, run.path)
     task = asyncio.create_task(_run_scoped_function(session_id, run, start))
     task.add_done_callback(_log_task_exception)
     _active_tasks[session_id] = task
@@ -1501,7 +1715,7 @@ def _stage_scoped_function_session(
         "started_at": session_data["started_at"],
         "block_states": dict(session_data["block_states"]),
         "breakpoints": breakpoint_list,
-        "debug_options": debug_options,
+        "debug_options": debug.options,
         "paused_node_id": None,
         "execution_id": None,
         "parent_execution_id": None,
@@ -1526,24 +1740,24 @@ def _start_scoped_function_run(
     function_variables: Iterable[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Start a drilled-in run of one Function instance, at any depth (REQ-3.2.1.1, REQ-3.2.1.5)."""
-    _guard_no_active_session(user_id)
+    debug = debug or DebugRunOptions()
+    stored_workflow = test_service.get_test_workflow_raw(test_id)
+    staged = _seed_of(function_variables)
+    _note_staged_secrets(
+        workflow if workflow is not None else stored_workflow or {}, staged, test_id
+    )
 
-    test = test_service.get_test(test_id)
-    if test is None:
-        raise NotFoundException(f"Test with ID '{test_id}' not found")
-
-    environment = environment_service.get_environment(environment_id)
-    if environment is None:
-        raise NotFoundException(f"Environment with ID '{environment_id}' not found")
+    test = _required_test(test_id)
+    environment = required_environment(environment_id)
+    _guard_own_start(user_id)
 
     source = _run_load_workflow(
-        workflow if workflow is not None else (test.get("workflow") or {}),
-        test_service.get_test_workflow_raw(test_id),
+        workflow if workflow is not None else (test.get("workflow") or {}), stored_workflow
     )
     canvases = resolve_function_canvases(source, scope.function_path, test_id)
     run = _plan_function_run(canvases, scope, adhoc or BodyEntry(), test_id)
-    previous = _inheritable_session(user_id, test_id)
-    seed = _run_seed(source, _seed_of(function_variables), _unstarted_seed(previous), test_id)
+    previous = _inheritable_session(user_id, test_id) if debug.reset is None else None
+    seed = _run_seed(source, staged, _unstarted_seed(previous), test_id)
     test_variables = _test_variables_of_function_run(test_id, workflow, variables, previous)
     held = previous is not None and previous.get("variables") is not None
     start = _function_start(run, previous, test_variables.maps.literals if held else None)
@@ -1553,6 +1767,7 @@ def _start_scoped_function_run(
         test_id=test_id,
         test_name=test.get("name", test_id),
         environment_id=environment_id,
+        environment_name=environment.get("name"),
         user_id=user_id,
         run=run,
         start=start,
@@ -1585,7 +1800,38 @@ def _test_variables_of_function_run(
     )
 
 
-_STANDALONE_FUNCTION_NODE_ID = "fn-standalone"
+def _standalone_node(function_def: Mapping[str, Any], function_name: str) -> dict[str, Any]:
+    """The one Block a standalone run's body holds: the Function as a local one."""
+    return {
+        "id": _STANDALONE_FUNCTION_NODE_ID,
+        "type": "workflowNode",
+        "data": {
+            "nodeType": "function",
+            "functionLifecycle": "local",
+            "localDefinition": dict(function_def),
+            "label": function_name,
+        },
+    }
+
+
+def _standalone_seed(
+    variables: Mapping[str, Any] | None,
+    function_variables: Iterable[Mapping[str, Any]] | None,
+) -> dict[tuple[str, ...], dict[str, Any]]:
+    return _seed_of(
+        [{"variables": variables}, *(function_variables or ())], (_STANDALONE_FUNCTION_NODE_ID,)
+    )
+
+
+def note_standalone_secrets(
+    function_def: Mapping[str, Any],
+    function_id: str,
+    variables: Mapping[str, Any] | None,
+    function_variables: Iterable[Mapping[str, Any]] | None,
+) -> None:
+    """Keep a standalone run's staged secrets out of the server log, also when it is refused."""
+    body = {"nodes": [_standalone_node(function_def, "")]}
+    _note_staged_secrets(body, _standalone_seed(variables, function_variables), function_id)
 
 
 def start_standalone_function_run(
@@ -1601,49 +1847,34 @@ def start_standalone_function_run(
     function_variables: Iterable[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run a single Function in isolation (library-View standalone run)."""
-    _guard_no_active_session(user_id)
+    environment = required_environment(environment_id)
+    _guard_own_start(user_id)
 
-    function_node: dict[str, Any] = {
-        "id": _STANDALONE_FUNCTION_NODE_ID,
-        "type": "workflowNode",
-        "data": {
-            "nodeType": "function",
-            "functionLifecycle": "local",
-            "localDefinition": dict(function_def),
-            "label": function_name,
-        },
-    }
+    function_node = _standalone_node(function_def, function_name)
     root = (_STANDALONE_FUNCTION_NODE_ID,)
-    staged = _seed_of([{"variables": variables}, *(function_variables or ())], root)
+    staged = _standalone_seed(variables, function_variables)
     seed = _checked_seed({"nodes": [function_node]}, staged, function_id)
     run = _FunctionRun(
-        [FunctionCanvas([function_node], [])], function_node, root, _STANDALONE_FUNCTION_NODE_ID
+        [FunctionCanvas([function_node], [])],
+        function_node,
+        root,
+        _STANDALONE_FUNCTION_NODE_ID,
+        in_test=False,
     )
     start = _staged_start(ScopedStart(), seed.get(root) or {})
     return _stage_scoped_function_session(
         test_id=function_id,
         test_name=function_name,
         environment_id=environment_id,
+        environment_name=environment.get("name"),
         user_id=user_id,
         run=run,
         start=start,
         warnings=_scoped_run_warnings(start.clean),
         session_id=session_id,
         debug=debug,
-        in_test=False,
         seed=seed,
     )
-
-
-def clear_standalone_function_session(session_id: str) -> None:
-    """Best-effort teardown of a standalone-run session (library-View sweep).
-
-    Idempotent: an unknown session id is a no-op.
-    """
-    _active_tasks.pop(session_id, None)
-    _workbench_sessions.pop(session_id, None)
-    if _user_active_session.get(DEFAULT_USER_ID) == session_id:
-        del _user_active_session[DEFAULT_USER_ID]
 
 
 async def _run_scoped_function(session_id: str, run: _FunctionRun, start: ScopedStart) -> None:
@@ -1678,12 +1909,18 @@ async def _run_scoped_function(session_id: str, run: _FunctionRun, start: Scoped
     record_instance_scope(
         session_id, run.path, start.scope, types_of_function(function_def, every_input=True)
     )
-    await run_adhoc_in_body(
-        _adhoc_places(session, run),
-        session,
-        session_id,
-        functools.partial(_invoke_scoped_function, session, session_id, run, function_def, start),
-    )
+    try:
+        await run_adhoc_in_body(
+            _adhoc_places(session, run),
+            session,
+            session_id,
+            functools.partial(
+                _invoke_scoped_function, session, session_id, run, function_def, start
+            ),
+        )
+    except asyncio.CancelledError:
+        await _handle_workflow_cancellation(session, session_id, session["test_name"])
+        raise
 
 
 async def _invoke_scoped_function(
@@ -1696,6 +1933,7 @@ async def _invoke_scoped_function(
     """Run the Function body, record its result and broadcast the end of the run."""
     from wavecore.core.functions.executor import execute_scoped_function
 
+    start = await _resolved_start(run, start, _outer_variables(run, start, session), session_id)
     if run.entry is None:
         _log_unused_parameters(session_id, function_def, run.target_id)
     with function_instance(run.path):
@@ -1737,13 +1975,16 @@ async def _invoke_scoped_function(
     _notify_terminal(session_id, session["status"])
 
 
+_LIVE_DEBUG_STATUSES = (WorkbenchStatus.RUNNING.value, WorkbenchStatus.PAUSED.value)
+
+
 def update_skipped_nodes(session_id: str, skipped_node_ids: list[str]) -> dict[str, Any]:
-    """Update the skipped node IDs for a running workbench session."""
+    """Update the skipped node IDs of a running or paused session (read before each Block)."""
     session = _get_session(session_id)
     if session is None:
         raise NotFoundException(f"Workbench session '{session_id}' not found")
 
-    if session.get("status") != WorkbenchStatus.RUNNING.value:
+    if session.get("status") not in _LIVE_DEBUG_STATUSES:
         raise ConflictException(
             f"Cannot update skipped blocks: session is '{session.get('status')}', not running"
         )
@@ -1756,21 +1997,62 @@ def update_skipped_nodes(session_id: str, skipped_node_ids: list[str]) -> dict[s
     }
 
 
-_LIVE_DEBUG_STATUSES = (WorkbenchStatus.RUNNING.value, WorkbenchStatus.PAUSED.value)
+async def update_skipped_nodes_live(session_id: str, skipped_node_ids: list[str]) -> dict[str, Any]:
+    """Update the skipped node IDs; while paused, a skipped Block paints at once (REQ-3.2.2.2)."""
+    result = update_skipped_nodes(session_id, skipped_node_ids)
+    session = _get_session(session_id)
+    if session is not None and session.get("status") == WorkbenchStatus.PAUSED.value:
+        await _paint_skips_while_paused(session, session_id, skipped_node_ids)
+    return result
+
+
+async def _paint_skips_while_paused(
+    session: dict[str, Any], session_id: str, skipped_node_ids: list[str]
+) -> None:
+    """Paint newly skipped Blocks and drop the paint of unskipped ones."""
+    block_states: dict[str, Any] = session.setdefault("block_states", {})
+    painted: set[str] = session.setdefault("_skipped_while_paused", set())
+    for block_id in painted - set(skipped_node_ids):
+        block_states.pop(block_id, None)
+        painted.discard(block_id)
+    node_map = session.get("_node_map") or {}
+    for block_id in skipped_node_ids:
+        if block_id not in block_states:
+            await paint_skipped(session, session_id, block_id, block_name_of(node_map, block_id))
+            painted.add(block_id)
+
+
+STARTED_OUTSIDE_THE_WORKBENCH = "This run was started outside the Workbench, so it cannot be paused"
+
+
+def _live_workbench_run(session_id: str, subject: str) -> dict[str, Any]:
+    """The session of a running or paused run started in the Workbench; any other is refused."""
+    session = _get_session(session_id)
+    if session is None:
+        raise NotFoundException(f"Workbench session '{session_id}' not found")
+    current_status = session.get("status")
+    if current_status not in _LIVE_DEBUG_STATUSES:
+        raise ConflictException(
+            f"Cannot update {subject}: session is '{current_status}', not running"
+        )
+    # An unattended run never waits for a person (REQ-3.2.1.2).
+    if session.get("execution_id") or session.get("parent_execution_id"):
+        raise ConflictException(STARTED_OUTSIDE_THE_WORKBENCH)
+    return session
+
+
+def update_log_level(session_id: str, level: str) -> dict[str, Any]:
+    """Change what a running or paused run writes, from its next line on (REQ-3.7.2.6)."""
+    from wavecore.api.services import log_streaming_service
+
+    _live_workbench_run(session_id, "debug options")
+    log_streaming_service.set_level(session_id, level)
+    return {"session_id": session_id, "level": level}
 
 
 def update_breakpoints(session_id: str, breakpoints: list[str]) -> dict[str, Any]:
     """Replace the live breakpoint set on a running or paused session."""
-    session = _get_session(session_id)
-    if session is None:
-        raise NotFoundException(f"Workbench session '{session_id}' not found")
-
-    current_status = session.get("status")
-    if current_status not in _LIVE_DEBUG_STATUSES:
-        raise ConflictException(
-            f"Cannot update breakpoints: session is '{current_status}', not running"
-        )
-
+    session = _live_workbench_run(session_id, "breakpoints")
     session["breakpoints"] = set(breakpoints)
     return {
         "session_id": session_id,
@@ -1789,16 +2071,7 @@ def update_debug_options(
     right-click toggles use this so flipping one flag (e.g., Pause on
     Error) does not reset the other.
     """
-    session = _get_session(session_id)
-    if session is None:
-        raise NotFoundException(f"Workbench session '{session_id}' not found")
-
-    current_status = session.get("status")
-    if current_status not in _LIVE_DEBUG_STATUSES:
-        raise ConflictException(
-            f"Cannot update debug options: session is '{current_status}', not running"
-        )
-
+    session = _live_workbench_run(session_id, "debug options")
     debug_options = dict(session.get("debug_options") or {})
     if pause_on_first_block is not None:
         debug_options["pause_on_first_block"] = pause_on_first_block
@@ -2046,20 +2319,19 @@ def _require_active_session(user_id: str) -> dict[str, Any]:
 
 
 def list_session_artifacts(user_id: str = DEFAULT_USER_ID) -> dict[str, Any]:
-    """List the active session's artifact files sorted by path.
+    """List the open canvas's artifact files sorted by path.
 
     No session, or a session with nowhere to write, holds no artifacts: both
     answer an empty list rather than a 404 every caller would discard.
     """
-    session_id = _user_active_session.get(user_id)
-    session = _workbench_sessions.get(session_id) if session_id else None
-    artifacts_dir = session.get("artifacts_dir") if session else None
+    artifacts_dir = open_canvas.files_folder(user_id=user_id)
     if not artifacts_dir:
         return {"items": []}
     return {
         "items": [
             {
-                "path": entry["path"],
+                # A name byte that is not UTF-8 shows as \\xNN, as in a block's Summary (REQ-4.6.9).
+                "path": shown(entry["path"]),
                 "size_bytes": entry["size_bytes"],
                 "created_at": entry["modified_at"],
             }
@@ -2069,14 +2341,14 @@ def list_session_artifacts(user_id: str = DEFAULT_USER_ID) -> dict[str, Any]:
     }
 
 
-def _resolve_session_artifact(session: dict[str, Any], relative_path: str) -> Path:
+def _resolve_session_artifact(artifacts_dir: str | None, relative_path: str) -> Path:
     """Validate the relative path (400) and resolve it to an existing file (404)."""
     invalid = f"Invalid artifact path: {relative_path}"
     if not file_tree.is_safe_relative_path(relative_path):
         raise ValidationException(invalid)
-    artifacts_dir = session.get("artifacts_dir")
+    # The listing shows a name byte that is not UTF-8 as \\xNN; read it back to that byte.
     path = (
-        file_tree.contained_path(Path(artifacts_dir), relative_path, invalid)
+        file_tree.contained_path(Path(artifacts_dir), from_shown(relative_path), invalid)
         if artifacts_dir
         else None
     )
@@ -2085,19 +2357,28 @@ def _resolve_session_artifact(session: dict[str, Any], relative_path: str) -> Pa
     return path
 
 
+def _open_files_folder(user_id: str) -> str | None:
+    """The open canvas's artifact folder: its session's, or the files a reset kept."""
+    folder = open_canvas.files_folder(user_id=user_id)
+    if folder is None:
+        _require_active_session(user_id)
+    return folder
+
+
 def session_artifact_path(relative_path: str, user_id: str = DEFAULT_USER_ID) -> Path:
-    """The on-disk path of one artifact file in the active session's directory."""
-    return _resolve_session_artifact(_require_active_session(user_id), relative_path)
+    """The on-disk path of one artifact file of the open canvas."""
+    return _resolve_session_artifact(_open_files_folder(user_id), relative_path)
 
 
 def delete_session_artifact(relative_path: str, user_id: str = DEFAULT_USER_ID) -> None:
     """Hard-delete one artifact file from the active ephemeral session."""
-    session = _require_active_session(user_id)
+    folder = _open_files_folder(user_id)
+    session = _workbench_sessions.get(_user_active_session.get(user_id, "")) or {}
     # Tracked sessions point into the permanent store; deleting there would
     # bypass the artifact browser's audited soft-delete model.
     if session.get("execution_id") or session.get("parent_execution_id"):
         raise ConflictException("Tracked execution artifacts are managed in the Artifacts page")
-    _resolve_session_artifact(session, relative_path).unlink()
+    _resolve_session_artifact(folder, relative_path).unlink()
 
 
 def stop_workbench_run(session_id: str) -> dict[str, Any]:
@@ -2115,10 +2396,23 @@ def stop_workbench_run(session_id: str) -> dict[str, Any]:
 
 
 def get_workbench_status(session_id: str) -> dict[str, Any] | None:
-    """Get current status of a workbench session."""
+    """The session's status and progress; only its end status once WAVE no longer holds it.
+
+    None for a session this start of WAVE never had, which is how a page tells a restart.
+    """
     session = _get_session(session_id)
     if session is None:
-        return None
+        end = _common.ended_sessions.get(session_id)
+        if end is None:
+            return None
+        return {
+            "session_id": session_id,
+            "status": end,
+            "current_block": None,
+            "progress": None,
+            "warnings": None,
+            "scoped_result": None,
+        }
 
     return {
         "session_id": session["session_id"],
@@ -2169,7 +2463,24 @@ def get_session_variables(
     if session is None:
         raise NotFoundException(f"Workbench session '{session_id}' not found")
     scope = _scope_at(session, function_path)
+    realized = _realized_variables(scope, names)
 
+    store = scope.variables
+    current_edits = store.given_sources() if isinstance(store, LazyVariables) else {}
+    written = store.written_names() if isinstance(store, LazyVariables) else frozenset()
+    seeds = (session.get("variable_seeds") or {}) if scope.kind == "test" else {}
+    variables: dict[str, Any] = {}
+    for name, value in realized.items():
+        given = name in current_edits or _is_given(name, value, written, seeds)
+        variables[name] = _realized_entry(session, name, value, given)
+    for name, source in current_edits.items():
+        if name not in realized and (names is None or name in names):
+            variables[name] = _pending_edit_entry(source)
+    return {"variables": variables}
+
+
+def _realized_variables(scope: ScopeAt, names: list[str] | None) -> dict[str, Any]:
+    """The scope's realized, non-engine variables, limited to ``names`` when given."""
     # dict() over LazyVariables iterates realized entries only - pending
     # expressions are never indexed, so the copy cannot force evaluation.
     realized = {
@@ -2177,24 +2488,40 @@ def get_session_variables(
         for name, value in dict(scope.variables or {}).items()
         if not is_engine_injected(name, value)
     }
-    if names is not None:
-        realized = {name: realized[name] for name in names if name in realized}
+    if names is None:
+        return realized
+    return {name: realized[name] for name in names if name in realized}
 
-    registry = session.get("secret_registry")
-    variables: dict[str, Any] = {}
-    for name, value in realized.items():
-        var_type = "table" if isinstance(value, Table) else _infer_variable_type(value)
-        masked = _is_masked_name(session, name)
-        shown = _mask_session_value(value, masked, registry)
-        entry: dict[str, Any] = {"value": shown, "type": var_type}
-        # A value masked whole, flagged or a copy of a secret, shows no element types either.
-        element_types = (
-            None if masked or shown == MASK_PLACEHOLDER else runtime_element_types(value)
-        )
-        if element_types is not None:
-            entry["elementTypes"] = element_types
-        variables[name] = entry
-    return {"variables": variables}
+
+def _realized_entry(session: dict[str, Any], name: str, value: Any, given: bool) -> dict[str, Any]:
+    """One realized variable's read entry, masked, with its element types (REQ-3.2.1.6)."""
+    var_type = "table" if isinstance(value, Table) else _infer_variable_type(value)
+    masked = _is_masked_name(session, name)
+    shown = _mask_session_value(value, masked, session.get("secret_registry"))
+    entry: dict[str, Any] = {
+        "value": shown,
+        "type": var_type,
+        "given": given,
+        "currentEdit": None,
+    }
+    # A value masked whole, flagged or a copy of a secret, shows no element types either.
+    if masked or shown == MASK_PLACEHOLDER:
+        return entry
+    element_types = runtime_element_types(value)
+    if element_types is not None:
+        entry["elementTypes"] = element_types
+    return entry
+
+
+def _pending_edit_entry(source: tuple[str, str] | str) -> dict[str, Any]:
+    """A Current expression or template edit no run has evaluated yet (REQ-3.2.1.6)."""
+    if isinstance(source, tuple):
+        text, var_type = source
+        current_edit = {"kind": "expression", "source": text}
+    else:
+        text, var_type = source, "string"
+        current_edit = {"kind": "template", "source": text}
+    return {"value": None, "type": var_type, "given": True, "currentEdit": current_edit}
 
 
 def _mask_session_value(value: Any, masked_name: bool, registry: Any) -> Any:
@@ -2364,6 +2691,8 @@ def set_variable_override(
     session = _get_session(session_id)
     if session is None:
         raise NotFoundException(f"Workbench session '{session_id}' not found")
+    if _is_masked_name(session, name):
+        note_request_secret(value)
 
     if session.get("status") == WorkbenchStatus.RUNNING.value:
         raise ConflictException(f"Cannot override variable '{name}' while the session is running")

@@ -1,23 +1,17 @@
-/**
- * HistoryActionBar - paint-only toolbar for the historical test canvas.
- *
- * Unlike the live `CanvasActionBar`, this toolbar owns a tiny fixed set
- * of controls: the environment the run used (read-only label, not a
- * selector) and a single "Open in Workbench" button that navigates to
- * the editable test. No Save / Edit / Undo / Redo / Run / Debug / Pause
- * / Step controls because none of them mean anything on a frozen
- * snapshot.
- */
+/** The past run's toolbar: "Open in Workbench" is always on, it opens the Test or says that it was deleted. */
 
 import { type ReactNode } from 'react'
 import { ExternalLink, FileBarChart } from 'lucide-react'
+import { isPlainClick } from '@/lib/route-utils'
 import { Button } from '@/components/ui/button'
 import { EnvReadout } from '@/features/workbench/common/canvas/canvas-action-bar/env-readout'
 
 export interface HistoryActionBarProps {
   /** Environment name used for the run. `null` means "no env recorded". */
   environmentName: string | null
-  /** Click handler for the "Report" button (RVIEW-13 entry point). */
+  /** The address of the run's report; the "Report" button is a link to it (RVIEW-13). */
+  reportHref?: string
+  /** Answers a plain click on "Report". */
   onOpenReport?: () => void
   /** Click handler for the "Open in Workbench" button. */
   onOpenInWorkbench?: () => void
@@ -25,9 +19,11 @@ export interface HistoryActionBarProps {
 
 export function HistoryActionBar({
   environmentName,
+  reportHref,
   onOpenReport,
   onOpenInWorkbench,
 }: Readonly<HistoryActionBarProps>): ReactNode {
+  const Report = reportHref ? 'a' : 'button'
   return (
     <div
       data-testid="canvas-toolbar"
@@ -48,11 +44,20 @@ export function HistoryActionBar({
           data-testid="history-report-button"
           variant="outline"
           size="sm"
-          onClick={onOpenReport}
           className="h-8 gap-1.5"
+          asChild
         >
-          <FileBarChart className="h-4 w-4" />
-          <span className="text-sm">Report</span>
+          <Report
+            href={reportHref}
+            onClick={(event) => {
+              if (!isPlainClick(event)) return
+              event.preventDefault()
+              onOpenReport?.()
+            }}
+          >
+            <FileBarChart className="h-4 w-4" />
+            <span className="text-sm">Report</span>
+          </Report>
         </Button>
 
         <Button

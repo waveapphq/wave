@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * checkPythonScript - the live warnings of the Python script editor.
  *
@@ -88,19 +89,19 @@ describe('checkPythonScript - unknown names', () => {
 
   it('suggests a name the script binds in scope', () => {
     expect(messages('total = 1\nprint(totl)')).toEqual([
-      "Variable 'totl' not defined. Did you mean 'total'?",
+      "Variable 'totl' is not defined. Did you mean 'total'?",
     ])
   })
 
   it('suggests an Input Variable', () => {
     expect(messages('print(threshld)', { names: ['threshold'], types: {} })).toEqual([
-      "Variable 'threshld' not defined. Did you mean 'threshold'?",
+      "Variable 'threshld' is not defined. Did you mean 'threshold'?",
     ])
   })
 
   it('suggests a builtin', () => {
     expect(messages('try:\n    pass\nexcept ValueErrr:\n    pass')).toEqual([
-      "Variable 'ValueErrr' not defined. Did you mean 'ValueError'?",
+      "Variable 'ValueErrr' is not defined. Did you mean 'ValueError'?",
     ])
   })
 
@@ -283,6 +284,16 @@ describe('checkPythonScript - operator types', () => {
       "Cannot use '*' with Decimal and float",
       "Cannot use '/' with Decimal and float",
     ])
+  })
+
+  it('reads a number after a minus sign as that number, and one after ~ as no known type', () => {
+    expect(messages('-5 + "a"')).toEqual(["Cannot use '+' with int and str - use str() to convert"])
+    expect(messages('~5 + "a"')).toEqual([])
+  })
+
+  it('checks an Input Variable against a signed number, and not against one after ~', () => {
+    expect(messages('label + -5', TYPED_INPUTS)).toEqual(["Cannot use '+' with str and int - use str() to convert"])
+    expect(messages('label + ~5', TYPED_INPUTS)).toEqual([])
   })
 
   it('hints at str() for str + int, either way round', () => {

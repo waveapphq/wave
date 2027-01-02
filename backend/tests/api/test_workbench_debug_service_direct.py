@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from tests.timing_support import WaitedEvent
 from wavecore.api.exceptions import NotFoundException
 from wavecore.api.services.workbench import _common as _wb_common
 from wavecore.api.services.workbench import service as workbench_service
@@ -210,7 +211,7 @@ class TestMaybePauseBeforeNodeStopCases:
 
     @pytest.mark.asyncio
     async def test_returns_true_when_step_pause_then_stop(self) -> None:
-        event = asyncio.Event()
+        event = WaitedEvent()
         session: dict[str, Any] = {
             "session_id": "sess-step",
             "status": "running",
@@ -222,10 +223,11 @@ class TestMaybePauseBeforeNodeStopCases:
         }
 
         async def stop_then_resume() -> None:
-            # Wait a tick so _pause_for_debug has transitioned status to
+            # Wait until _pause_for_debug has transitioned status to
             # PAUSED and begun awaiting pause_event, then simulate a user
             # Stop by flipping status to STOPPED and releasing pause_event.
-            await asyncio.sleep(0.01)
+            await event.waited.wait()
+            assert event.waited.is_set()
             session["status"] = _wb_common.WorkbenchStatus.STOPPED.value
             event.set()
 
@@ -238,7 +240,7 @@ class TestMaybePauseBeforeNodeStopCases:
 
     @pytest.mark.asyncio
     async def test_returns_true_when_breakpoint_pause_then_stop(self) -> None:
-        event = asyncio.Event()
+        event = WaitedEvent()
         session: dict[str, Any] = {
             "session_id": "sess-bp",
             "status": "running",
@@ -249,7 +251,8 @@ class TestMaybePauseBeforeNodeStopCases:
         }
 
         async def stop_then_resume() -> None:
-            await asyncio.sleep(0.01)
+            await event.waited.wait()
+            assert event.waited.is_set()
             session["status"] = _wb_common.WorkbenchStatus.STOPPED.value
             event.set()
 
@@ -257,3 +260,51 @@ class TestMaybePauseBeforeNodeStopCases:
         result = await _wb_common._maybe_pause_before_node(session, "sess-bp", "node-bp", "Name")
         await stopper
         assert result is True
+
+
+class TestNoPauseEvent:
+    """A paused session that holds no pause event still takes each debug action."""
+
+    def setup_method(self) -> None:
+        _wb_common._clear_sessions_sync()
+
+    def teardown_method(self) -> None:
+        _wb_common._clear_sessions_sync()
+
+    @staticmethod
+    def _paused() -> dict[str, Any]:
+        session: dict[str, Any] = {
+            "session_id": "no-event",
+            "status": "paused",
+            "paused_node_id": "n-1",
+            "block_states": {},
+        }
+        _wb_common._workbench_sessions["no-event"] = session
+        return session
+
+    def test_step_over_marks_the_block(self) -> None:
+        session = self._paused()
+        assert workbench_service.step_over("no-event")["status"] == "running"
+        assert session["step_over_from_node"] == "n-1"
+
+    def test_step_into_marks_the_next_block(self) -> None:
+        session = self._paused()
+        assert workbench_service.step_into("no-event")["status"] == "running"
+        assert session["pause_at_next_node"] is True
+
+    def test_repeat_step_marks_the_request(self) -> None:
+        session = self._paused()
+        assert workbench_service.repeat_step("no-event")["repeated_node_id"] == "n-1"
+        assert session["repeat_step_requested"] is True
+
+    def test_skip_marks_the_block_skipped(self) -> None:
+        session = self._paused()
+        assert workbench_service.skip_current_block("no-event")["skipped_node_id"] == "n-1"
+        assert session["block_states"] == {"n-1": "skipped"}
+
+    def test_clearing_a_session_that_is_gone_frees_the_user(self) -> None:
+        _wb_common._user_active_session["user-1"] = "gone"
+
+        assert workbench_service.clear_session_for_user("user-1") == {"cleared": True}
+
+        assert "user-1" not in _wb_common._user_active_session

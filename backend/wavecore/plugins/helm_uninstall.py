@@ -13,6 +13,7 @@ from wavecore.connectivity.helm.verbs import uninstall
 from wavecore.plugins._helm_common import (
     RELEASE_NAMESPACE_DESCRIPTION,
     connection_parameters,
+    prepare_helm_path,
     release_parameter,
     tail_parameters,
     validate_common,
@@ -90,4 +91,6 @@ class HelmUninstallPlugin(PluginBase):
 
     async def execute(self, context: dict[str, Any]) -> dict[str, Any]:
         """Remove the release, then report the output core alone."""
-        return await run_verb(uninstall.run, context["parameters"], context)
+        return await run_verb(
+            uninstall.run, context["parameters"], context, prepare=prepare_helm_path
+        )

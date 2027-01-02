@@ -1,4 +1,4 @@
-"""Shell Exec: runs one command line on the WAVE server through the named shell (REQ-3.4.1.18)."""
+"""Shell Exec: runs one command line on the WAVE host through the named shell (REQ-3.4.1.18)."""
 
 from typing import Any, cast
 
@@ -11,6 +11,7 @@ from wavecore.plugins._local_process_common import (
     fail_or_record,
     failure_parameter,
     local_output_core,
+    match_apart,
     not_started,
     resolve_shell,
     resolve_working_dir,
@@ -34,6 +35,7 @@ from wavecore.plugins._local_process_runtime import (
     stream_values,
     working_dir_setting,
 )
+from wavecore.plugins._pattern_process import pattern_process
 from wavecore.plugins._shared_params import require_positive
 from wavecore.plugins.base import PluginBase
 
@@ -43,7 +45,7 @@ _REASONS = "NonZeroExit, Timeout, FailPattern or StartFailed"
 
 
 class ShellExecPlugin(PluginBase):
-    """Runs one command line as <shell> -c <command> on the WAVE server."""
+    """Runs one command line as <shell> -c <command> on the WAVE host."""
 
     @property
     def metadata(self) -> dict[str, Any]:
@@ -54,7 +56,7 @@ class ShellExecPlugin(PluginBase):
             "category": "system",
             "proxy_support": "unsupported",
             "description": (
-                "Runs one command line on the WAVE server through the shell named in its "
+                "Runs one command line on the WAVE host through the shell named in its "
                 "Shell row, so pipes, redirects, globs and && work as they do at a prompt."
             ),
             "tags": ["shell", "command", "exec", "system"],
@@ -99,8 +101,9 @@ class ShellExecPlugin(PluginBase):
         except (ValueError, NullValueError) as exc:
             return not_started(params, str(exc), logger, NOUN)
         argv = [*shell_argv, "-c", setting(params, "command", "")]
-        spec = launch_spec(params, context, argv, cwd, env, patterns)
-        outcome = await run_local_process(spec, stop_reporter(context))
+        spec = launch_spec(params, context, argv, cwd, env, patterns, match_apart)
+        with pattern_process():
+            outcome = await run_local_process(spec, stop_reporter(context))
         outputs = stream_values(outcome)
         timeout = setting(params, "timeout", 300)
         message, reason = judge_outcome(outcome, NOUN, timeout, spec.secret_streams)

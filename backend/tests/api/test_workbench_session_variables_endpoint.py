@@ -102,19 +102,48 @@ class TestSessionVariablesSuccess:
         body = response.json()
         assert body["success"] is True
         variables = body["data"]["variables"]
-        assert variables["greeting"] == {"value": "hello", "type": "string"}
-        assert variables["count"] == {"value": 42, "type": "integer"}
-        assert variables["ratio"] == {"value": 3.14, "type": "float"}
-        assert variables["enabled"] == {"value": True, "type": "boolean"}
-        assert variables["nothing"] == {"value": None, "type": "null"}
+        assert variables["greeting"] == {
+            "value": "hello",
+            "type": "string",
+            "given": True,
+            "currentEdit": None,
+        }
+        assert variables["count"] == {
+            "value": 42,
+            "type": "integer",
+            "given": True,
+            "currentEdit": None,
+        }
+        assert variables["ratio"] == {
+            "value": 3.14,
+            "type": "float",
+            "given": True,
+            "currentEdit": None,
+        }
+        assert variables["enabled"] == {
+            "value": True,
+            "type": "boolean",
+            "given": True,
+            "currentEdit": None,
+        }
+        assert variables["nothing"] == {
+            "value": None,
+            "type": "null",
+            "given": True,
+            "currentEdit": None,
+        }
         assert variables["items"] == {
             "value": [1, "two", True],
             "type": "array",
+            "given": True,
+            "currentEdit": None,
             "elementTypes": ["integer", "string", "boolean"],
         }
         assert variables["config"] == {
             "value": {"host": "localhost", "port": 8000},
             "type": "map",
+            "given": True,
+            "currentEdit": None,
             "elementTypes": {"host": "string", "port": "integer"},
         }
 
@@ -242,7 +271,12 @@ class TestSessionVariablesPendingExpressions:
         assert response.status_code == 200
         variables = response.json()["data"]["variables"]
         assert "lazy_sum" not in variables
-        assert variables["literal"] == {"value": 7, "type": "integer"}
+        assert variables["literal"] == {
+            "value": 7,
+            "type": "integer",
+            "given": True,
+            "currentEdit": None,
+        }
 
     def test_pending_expression_not_evaluated_by_the_call(self, client: TestClient) -> None:
         """Reading variables for the response must not force expression realization."""
@@ -286,8 +320,18 @@ class TestSessionVariablesSecrets:
 
         assert response.status_code == 200
         variables = response.json()["data"]["variables"]
-        assert variables["password"] == {"value": "********", "type": "string"}
-        assert variables["visible"] == {"value": "open", "type": "string"}
+        assert variables["password"] == {
+            "value": "********",
+            "type": "string",
+            "given": True,
+            "currentEdit": None,
+        }
+        assert variables["visible"] == {
+            "value": "open",
+            "type": "string",
+            "given": True,
+            "currentEdit": None,
+        }
 
     def test_declared_secret_non_string_type_preserved(self, client: TestClient) -> None:
         """Masking replaces the value but the type reflects the raw value."""
@@ -302,7 +346,12 @@ class TestSessionVariablesSecrets:
 
         assert response.status_code == 200
         variables = response.json()["data"]["variables"]
-        assert variables["pin"] == {"value": "********", "type": "integer"}
+        assert variables["pin"] == {
+            "value": "********",
+            "type": "integer",
+            "given": True,
+            "currentEdit": None,
+        }
 
     def test_session_without_secret_names_key_masks_nothing(self, client: TestClient) -> None:
         session_id = str(uuid.uuid4())
@@ -312,7 +361,12 @@ class TestSessionVariablesSecrets:
 
         assert response.status_code == 200
         variables = response.json()["data"]["variables"]
-        assert variables["password"] == {"value": "hunter2", "type": "string"}
+        assert variables["password"] == {
+            "value": "hunter2",
+            "type": "string",
+            "given": True,
+            "currentEdit": None,
+        }
 
 
 class TestEngineInjectedEntriesExcluded:
@@ -357,10 +411,17 @@ class TestEngineInjectedEntriesExcluded:
         assert response.status_code == 200
         variables = response.json()["data"]["variables"]
         assert set(variables.keys()) == {"greeting", "metrics"}
-        assert variables["greeting"] == {"value": "hello", "type": "string"}
+        assert variables["greeting"] == {
+            "value": "hello",
+            "type": "string",
+            "given": True,
+            "currentEdit": None,
+        }
         assert variables["metrics"] == {
             "value": [1, 2],
             "type": "array",
+            "given": True,
+            "currentEdit": None,
             "elementTypes": ["integer", "integer"],
         }
 
@@ -397,7 +458,12 @@ class TestSessionVariablesAnyStatus:
 
         assert response.status_code == 200
         variables = response.json()["data"]["variables"]
-        assert variables["outcome"] == {"value": "final", "type": "string"}
+        assert variables["outcome"] == {
+            "value": "final",
+            "type": "string",
+            "given": True,
+            "currentEdit": None,
+        }
 
 
 class TestSessionVariablesErrors:

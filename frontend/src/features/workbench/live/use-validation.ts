@@ -19,6 +19,7 @@ import { convertBackendVariables } from './variable-helpers'
 import { canvasLocalFunctionBodies } from '@/features/workbench/lib/canonical-workflow'
 import { fixTest } from '@/features/tests/api/validation'
 import { refusedFindings, reportedAsDeletedTest } from './save-utils'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 const EMPTY_SEGMENTS: PathSegment[] = []
 // The fix endpoint refuses a Test whose wires repeat an id and repairs nothing (REQ-5.2.4.3).
@@ -212,7 +213,7 @@ export function useValidation(
     markSaved()
     setPulseValidationNodeIds([])
     clearDraft()
-    requestFitView({ padding: 0.2, duration: 0 })
+    requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
     toast.success('All issues have been automatically fixed.', 'Test Fixed')
   }, [reset, setEditingTest, setNodes, setEdges, setVariables, markSaved, setPulseValidationNodeIds, clearDraft, requestFitView, toast])
 
@@ -251,7 +252,7 @@ export function useValidation(
     } catch (err) {
       const findings = refusedFindings(err)
       if (reportedAsDeletedTest(err)) {
-        // The "Test not found" dialog takes the place of the dialog of the Test that is gone.
+        // The window of a deleted Test takes the place of the dialog of the Test that is gone.
         closeDialog()
       } else if (findings.length > 0) {
         // Retrying cannot change a refusal, so the dialog lists what the fix endpoint refused.
@@ -280,7 +281,16 @@ export function useValidation(
         const nodeId = segments[i]?.nodeId
         if (nodeId) pathSegments.push({ nodeId })
       }
-      drillToPath(pathSegments, targetIsSegment ? undefined : error.node_id)
+      const leaf = targetIsSegment ? undefined : error.node_id
+      const store = useWorkflowStore.getState()
+      if (store.functionViewMode) {
+        // The library Function's own body stays open; its trail starts inside it.
+        store.popDrillTo(1)
+        for (const { nodeId } of pathSegments) store.pushDrill(nodeId)
+        if (leaf) store.setSelectedNodes([leaf])
+        return
+      }
+      drillToPath(pathSegments, leaf)
     },
     [],
   )

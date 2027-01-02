@@ -17,6 +17,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from tests.conftest import TEST_ENVIRONMENT_ID
+from tests.timing_support import HeldSleeps
+from tests.workbench_support import drop_run
 from wavecore.api.exceptions import ConflictException, NotFoundException, ValidationException
 from wavecore.core.profile_object import ProfileObject
 from wavecore.core.system_object import SystemObject
@@ -31,7 +34,9 @@ class TestStartWorkbenchRun:
         from wavecore.api.services.workbench import _common as _wb_common
 
         _wb_common._clear_sessions_sync()
-        with patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task:
+        with patch(
+            "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+        ) as mock_task:
             # Return a mock task that's immediately done
             mock_task.return_value = Mock()
             yield mock_task
@@ -198,7 +203,6 @@ class TestStartWorkbenchRun:
     def test_start_workbench_run_rejects_test_with_fatal_validation_errors(
         self,
         valid_test_id: str,
-        valid_environment_id: str,
         mock_test_with_blocks: dict[str, Any],
     ) -> None:
         """Test that workbench run rejects tests with fatal validation errors."""
@@ -220,13 +224,12 @@ class TestStartWorkbenchRun:
             with pytest.raises(ValidationException, match=r"fatal validation errors"):
                 workbench_service.start_workbench_run(
                     test_id=valid_test_id,
-                    environment_id=valid_environment_id,
+                    environment_id=TEST_ENVIRONMENT_ID,
                 )
 
     def test_start_workbench_run_rejects_test_with_validation_errors(
         self,
         valid_test_id: str,
-        valid_environment_id: str,
         mock_test_with_blocks: dict[str, Any],
     ) -> None:
         """Test that workbench run rejects tests with non-fatal validation errors."""
@@ -253,7 +256,7 @@ class TestStartWorkbenchRun:
             with pytest.raises(ValidationException, match=r"validation errors"):
                 workbench_service.start_workbench_run(
                     test_id=valid_test_id,
-                    environment_id=valid_environment_id,
+                    environment_id=TEST_ENVIRONMENT_ID,
                 )
 
     def test_start_workbench_run_validates_with_run_context(
@@ -1396,7 +1399,9 @@ class TestWorkbenchSessionIntegration:
         from wavecore.api.services.workbench import _common as _wb_common
 
         _wb_common._clear_sessions_sync()
-        with patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task:
+        with patch(
+            "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+        ) as mock_task:
             mock_task.return_value = Mock()
             yield mock_task
         _wb_common._clear_sessions_sync()
@@ -1554,9 +1559,12 @@ class TestAsyncSessionClearing:
         task_completed = False
         task_canceled = False
 
+        started = asyncio.Event()
+
         async def long_running_task() -> None:
             nonlocal task_completed, task_canceled
             try:
+                started.set()
                 await asyncio.sleep(100)  # Long running task
                 task_completed = True
             except asyncio.CancelledError:
@@ -1572,8 +1580,7 @@ class TestAsyncSessionClearing:
         task = asyncio.create_task(long_running_task())
         _wb_common._active_tasks[session_id] = task
 
-        # Give the task a moment to start running
-        await asyncio.sleep(0.01)
+        await started.wait()
 
         # Clear sessions asynchronously - this should cancel and await the task
         await _wb_common._clear_sessions()
@@ -1644,34 +1651,6 @@ class TestAsyncSessionClearing:
 
 class TestWorkflowExecutionInternals:
     """Tests for internal workflow execution functions."""
-
-    def test_topological_sort_workflow_orders_by_edges(self) -> None:
-        """Test that nodes are sorted in execution order based on edges."""
-        from wavecore.api.services.workbench import graph as _wb_graph
-
-        nodes = [
-            {"id": "node-3", "type": "workflowNode"},
-            {"id": "node-1", "type": "workflowNode"},
-            {"id": "node-2", "type": "workflowNode"},
-        ]
-        edges = [
-            {"source": "node-1", "target": "node-2"},
-            {"source": "node-2", "target": "node-3"},
-        ]
-
-        sorted_nodes = _wb_graph._topological_sort_workflow(nodes, edges)
-
-        # Should be sorted in dependency order
-        ids = [n["id"] for n in sorted_nodes]
-        assert ids.index("node-1") < ids.index("node-2")
-        assert ids.index("node-2") < ids.index("node-3")
-
-    def test_topological_sort_handles_empty_nodes(self) -> None:
-        """Test topological sort with no nodes."""
-        from wavecore.api.services.workbench import graph as _wb_graph
-
-        sorted_nodes = _wb_graph._topological_sort_workflow([], [])
-        assert sorted_nodes == []
 
     async def test_a_delay_duration_given_as_digit_text_waits_that_many_milliseconds(
         self,
@@ -2099,9 +2078,10 @@ class TestAsyncWorkflowExecution:
     @pytest.mark.asyncio
     async def test_execute_plugin_with_display_name(self) -> None:
         """Test executing plugin with session_id and display_name formats source correctly."""
+        from wavecore.api.services import log_streaming_service
         from wavecore.api.services.workbench import plugins as _wb_plugins
 
-        result = await _wb_plugins._execute_plugin(
+        await _wb_plugins._execute_plugin(
             plugin_type="log",
             version="1.0.0",
             parameters={"message": "Test message", "level": "INFO"},
@@ -2110,9 +2090,11 @@ class TestAsyncWorkflowExecution:
             block_id="block-456",
             block_label="Stopping Test",
         )
-        # The engine wrapper surfaces the Log's rendered `line` for output
-        # binding (the session logger source reads "Log : Stopping Test").
-        assert result == {"line": "Test message"}
+        written = log_streaming_service.get_logs("test-session-123")
+        log_streaming_service._clear_session_logs("test-session-123")
+        assert ("Log : Stopping Test", "Test message") in [
+            (line["source"], line["message"]) for line in written
+        ]
 
     @pytest.mark.asyncio
     async def test_execute_plugin_unknown_raises(self) -> None:
@@ -2843,7 +2825,9 @@ class TestAsyncWorkflowExecution:
                 app_module.app.state.ws_manager = original_ws_manager
 
     @pytest.mark.asyncio
-    async def test_execute_workflow_handles_canceled_error(self) -> None:
+    async def test_execute_workflow_handles_canceled_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Test workflow execution handles CancelledError properly."""
         import asyncio
 
@@ -2852,6 +2836,8 @@ class TestAsyncWorkflowExecution:
 
         session_id = "canceled-workflow-session"
         node_id = "long-delay-node"
+        sleeps = HeldSleeps()
+        monkeypatch.setattr("wavecore.controls.timing.asyncio", sleeps)
 
         # Create session
         _wb_common._workbench_sessions[session_id] = {
@@ -2883,9 +2869,9 @@ class TestAsyncWorkflowExecution:
         async def run_workflow() -> None:
             await workbench_service._execute_workflow(session_id, nodes, edges, {})
 
-        # Create the task and cancel it after a short delay
+        # Create the task and cancel it once its Delay waits
         task = asyncio.create_task(run_workflow())
-        await asyncio.sleep(0.01)  # Let it start
+        await sleeps.wait_held()
         task.cancel()
 
         # Wait for cancellation to complete
@@ -3584,8 +3570,10 @@ class TestTerminateSessionWithTask:
         # Task should be in canceling state (cancel() was called)
         assert task.cancelling() > 0
 
-        loop.close()
+        # The task is still pending when the sessions are cleared
         _wb_common._clear_sessions_sync()
+        loop.run_until_complete(asyncio.wait([task]))
+        loop.close()
 
     def test_terminate_session_handles_done_task(self) -> None:
         """Test that terminate_session handles already-done tasks."""
@@ -3631,7 +3619,9 @@ class TestUserActiveSessionConstraint:
         from wavecore.api.services.workbench import _common as _wb_common
 
         _wb_common._clear_sessions_sync()
-        with patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task:
+        with patch(
+            "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+        ) as mock_task:
             mock_task.return_value = Mock()
             yield mock_task
         _wb_common._clear_sessions_sync()
@@ -3685,7 +3675,10 @@ class TestUserActiveSessionConstraint:
             assert result1["status"] == "running"
 
             # Second run with same user should fail
-            with pytest.raises(ConflictException, match="already has an active workbench session"):
+            with pytest.raises(
+                ConflictException,
+                match=r"^Another run is in progress\.$",
+            ):
                 workbench_service.start_workbench_run(
                     test_id=test_id,
                     environment_id=env_id,
@@ -3984,6 +3977,7 @@ class TestClearSessionForUser:
         # Task should be canceled
         assert task.cancelling() > 0
 
+        loop.run_until_complete(asyncio.wait([task]))
         loop.close()
 
     def test_clear_session_for_user_uses_default_user_id(self) -> None:
@@ -4432,6 +4426,53 @@ class TestInjectProfileVariables:
             _wb_plugins._inject_profile_variables(bindings, variables, session_id="s1")
 
         assert "gone.url" not in variables
+
+    def test_a_renamed_profile_runs_under_its_current_name(self) -> None:
+        """A binding reads the profile's name by its id, not the name it stored (REQ-5.2.7.6)."""
+        from wavecore.api.services.profiles import service as profile_service
+        from wavecore.api.services.workbench import plugins as _wb_plugins
+
+        created = profile_service.create_profile(
+            "Run Before Rename", "database", config={"host": "db.local"}
+        )
+        profile_service.update_profile(created["id"], name="Run After Rename")
+        bindings = [
+            {
+                "profileId": created["id"],
+                "alias": "db",
+                "profileName": "Run Before Rename",
+                "profileType": "database",
+            },
+        ]
+        variables: dict[str, Any] = {}
+
+        with patch.object(_wb_plugins, "_add_execution_log") as log:
+            _wb_plugins._inject_profile_variables(bindings, variables, session_id="s1")
+
+        assert variables["db.host"] == "db.local"
+        assert str(variables["db"]).splitlines()[0] == "Profile: Run After Rename (database)"
+        log.assert_not_called()
+
+    def test_a_gone_profile_warns_under_its_stored_name(self) -> None:
+        from wavecore.api.services.workbench import plugins as _wb_plugins
+
+        bindings = [
+            {
+                "profileId": "00000000-0000-4000-8000-00000000dead",
+                "alias": "gone",
+                "profileName": "Gone Profile",
+                "profileType": "http",
+            },
+        ]
+        variables: dict[str, Any] = {}
+
+        with patch.object(_wb_plugins, "_add_execution_log") as log:
+            _wb_plugins._inject_profile_variables(bindings, variables, session_id="s1")
+
+        log.assert_called_once_with(
+            "s1", "WARN", "Profile 'Gone Profile' bound as 'gone' not found - skipping", "SYSTEM"
+        )
+        assert "gone" not in variables
 
     def test_skips_binding_with_empty_alias(self) -> None:
         """Bindings with empty alias are skipped."""

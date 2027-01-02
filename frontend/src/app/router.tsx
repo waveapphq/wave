@@ -1,29 +1,18 @@
 /* @refresh reset */
-/**
- * Router Configuration - REQ-5.2.1.2 Client-side routing with navigation history
- *
- * Main router configuration with route definitions, lazy loading,
- * authentication guards, and error handling.
- *
- * Note: @refresh reset directive above tells Vite to do full page reloads
- * instead of Fast Refresh, since this file exports both components and
- * non-component functions (routeConfig, createAppRouter).
- */
+/** REQ-5.2.1.2 client-side routing; @refresh reset because the file mixes components and functions. */
 
 import { lazy, Suspense, type ReactNode } from 'react'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom'
 import type { RouteObject } from 'react-router-dom'
-import { NotFoundPage } from './not-found'
+import { NotFoundPage } from '@/components/shared/not-found'
 
 // Layout components (loaded eagerly - needed for shell)
 import { MainLayout } from './layouts/main-layout'
 import { ProtectedRoute } from './layouts/protected-route'
+import { setPageOpener } from '@/lib/route-utils'
 
-// ============================================================================
 // Lazy-loaded containers (code-split into separate chunks)
-// ============================================================================
 
-/* v8 ignore next 3 - COV-BRANCH-157 */
 const LoginContainer = lazy(() =>
   import('@/features/auth/container/login-container').then((m) => ({ default: m.LoginContainer }))
 )
@@ -31,7 +20,7 @@ const DashboardContainer = lazy(() =>
   import('@/features/dashboard/container/container').then((m) => ({ default: m.DashboardContainer }))
 )
 const TestsListContainer = lazy(() =>
-  import('@/features/tests/container').then((m) => ({ default: m.TestsListContainer }))
+  import('@/features/tests/container/container').then((m) => ({ default: m.TestsListContainer }))
 )
 const SuitesListContainer = lazy(() =>
   import('@/features/suites/container/container').then((m) => ({ default: m.SuitesListContainer }))
@@ -46,19 +35,18 @@ const ExecutionsListContainer = lazy(() =>
     default: m.ExecutionsListContainer,
   }))
 )
-/* v8 ignore next 4 - COV-V8-004 */
 const ProfilesListContainer = lazy(() =>
-  import('@/features/profiles/container').then((m) => ({
+  import('@/features/profiles/container/container').then((m) => ({
     default: m.ProfilesListContainer,
   }))
 )
 const SettingsContainer = lazy(() =>
-  import('@/features/settings/container').then((m) => ({ default: m.SettingsContainer }))
+  import('@/features/settings/container/container').then((m) => ({ default: m.SettingsContainer }))
 )
 
 // WorkbenchPage is in its own file for better code-splitting (it's a large component)
 const WorkbenchPage = lazy(() =>
-  import('@/features/workbench/live').then((m) => ({ default: m.WorkbenchContainer }))
+  import('@/features/workbench/live/container').then((m) => ({ default: m.WorkbenchContainer }))
 )
 
 // Helper to create lazy placeholder components
@@ -84,14 +72,14 @@ const ExecutionDetailPage = lazy(() =>
     default: m.ExecutionDetailPage,
   }))
 )
-const ExecutionTestCanvasPage = lazy(() =>
+const HistoryWorkbench = lazy(() =>
   import('@/features/workbench/history/container').then((m) => ({
-    default: m.ExecutionTestCanvasPage,
+    default: m.HistoryWorkbench,
   }))
 )
 const UserPage = lazyPlaceholder('UserPage')
 const FunctionsListContainer = lazy(() =>
-  import('@/features/functions/container').then((m) => ({ default: m.FunctionsListContainer }))
+  import('@/features/functions/container/container').then((m) => ({ default: m.FunctionsListContainer }))
 )
 const FunctionDetailPage = lazy(() =>
   import('@/features/functions/container/function-detail-page').then((m) => ({
@@ -122,21 +110,17 @@ const ArtifactDrillPage = lazy(() =>
   }))
 )
 
-// ============================================================================
 // Loading fallback
-// ============================================================================
 
 function PageLoadingFallback() {
   return (
     <div className="flex h-full items-center justify-center">
-      <div className="text-muted-foreground">Loading…</div>
+      <output className="text-muted-foreground">Loading…</output>
     </div>
   )
 }
 
-// ============================================================================
 // Suspense wrapper for lazy components
-// ============================================================================
 
 function SuspenseWrapper({ children }: Readonly<{ children: ReactNode }>) {
   return <Suspense fallback={<PageLoadingFallback />}>{children}</Suspense>
@@ -162,9 +146,7 @@ function publicLazy(LazyComponent: React.LazyExoticComponent<React.ComponentType
   )
 }
 
-/**
- * Route configuration array
- */
+/** Route configuration array */
 export const routeConfig: RouteObject[] = [
   {
     path: '/',
@@ -187,11 +169,7 @@ export const routeConfig: RouteObject[] = [
         element: protectedLazy(TestsListContainer),
       },
       {
-        // Legacy /tests/new URL: redirect to a blank workbench. The
-        // `newTest=true` query param asks the lifecycle hook to reset
-        // the workflow store and clear any persisted draft so the user
-        // lands on a genuinely blank canvas; the hook strips the param
-        // after consuming it.
+        // newTest=true makes the lifecycle hook reset the store and clear the draft.
         path: 'tests/new',
         element: <Navigate to="/workbench?newTest=true" replace />,
       },
@@ -237,7 +215,7 @@ export const routeConfig: RouteObject[] = [
       },
       {
         path: 'executions/history/:runId',
-        element: protectedLazy(ExecutionTestCanvasPage),
+        element: protectedLazy(HistoryWorkbench),
       },
       {
         path: 'settings',
@@ -245,6 +223,10 @@ export const routeConfig: RouteObject[] = [
       },
       {
         path: 'settings/:section',
+        element: protectedLazy(SettingsContainer),
+      },
+      {
+        path: 'settings/general/:page',
         element: protectedLazy(SettingsContainer),
       },
       {
@@ -315,9 +297,7 @@ export const routeConfig: RouteObject[] = [
   },
 ]
 
-/**
- * Create the application router
- */
+/** Create the application router */
 export function createAppRouter() {
   return createBrowserRouter(routeConfig)
 }
@@ -325,17 +305,17 @@ export function createAppRouter() {
 // Singleton router instance for AppRouterProvider
 let appRouterInstance: ReturnType<typeof createBrowserRouter> | null = null
 
-/**
- * Get the singleton router instance
- */
+/** Get the singleton router instance */
 function getAppRouter() {
-  appRouterInstance ??= createBrowserRouter(routeConfig)
+  if (appRouterInstance === null) {
+    const router = createBrowserRouter(routeConfig)
+    setPageOpener((href) => router.navigate(href))
+    appRouterInstance = router
+  }
   return appRouterInstance
 }
 
-/**
- * Router provider component
- */
+/** Router provider component */
 export function AppRouterProvider(): ReactNode {
   const router = getAppRouter()
   return <RouterProvider router={router} />

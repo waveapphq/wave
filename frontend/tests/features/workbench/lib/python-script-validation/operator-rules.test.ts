@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * alwaysRaisesTypeError - operand types Python rejects for a binary operator.
  *

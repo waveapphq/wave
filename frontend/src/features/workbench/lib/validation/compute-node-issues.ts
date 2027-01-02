@@ -2,7 +2,7 @@
  * Live FE-side node validation.
  *
  * Mirrors the backend rules used by `_validate_test_data`: required parameter
- * checks (handles `required` and `requiredWhen`), the output binding type
+ * checks (the sheet's shared required rule), the output binding type
  * check (uses `OUTPUT_TYPE_COMPAT`), unresolved expression-field references
  * (identifiers that don't resolve to a known variable / namespace root /
  * profile alias / builtin), the control rules and the Variable Setter rows,
@@ -25,11 +25,15 @@ import {
 import { EXPRESSION_SAFE_NAMES } from '@/features/workbench/lib/expression-sandbox'
 import { NAMESPACE_ROOTS } from '@/features/workbench/lib/namespace-roots'
 import { literalFits } from '@/features/workbench/lib/saved-block-fields'
+import { foldNested } from '@/lib/nested-walk'
 import { mapEntryErrorMessages } from '@/lib/variable-validation'
 import { numberValueProblem, type NumberProblem } from '@/lib/number-rule'
-import { safeStringify } from '@/lib/utils'
+import {
+  isParameterRequired,
+  isParameterVisible,
+} from '@/features/workbench/common/element-config/parameters/parameter-table-types'
 import { describeBindingRejection } from './output-binding-rules'
-import { fieldLabel, literalNumberProblem, numberBoundError } from './number-bounds'
+import { fieldLabel, literalNumberProblem, numberBoundError } from '@/lib/number-bounds'
 import { controlFindings, numberRuleReason } from './control-checks'
 
 export type NodeIssueCode =
@@ -124,50 +128,6 @@ interface VarForValidation {
   type: string
 }
 
-function matchesCondition(
-  condition: { field: string; values: string[] },
-  values: Record<string, unknown>,
-  schema: InputParam[],
-): boolean {
-  let actual: unknown = values[condition.field]
-  if (actual === undefined || actual === null) {
-    const refParam = schema.find((p) => p.name === condition.field)
-    if (refParam) actual = refParam.defaultValue
-  }
-  return condition.values.includes(safeStringify(actual))
-}
-
-/** Mirrors the sheet's own row-reveal rules: a row it hides is never checked. */
-function isParamVisible(
-  param: InputParam,
-  values: Record<string, unknown>,
-  schema: InputParam[],
-): boolean {
-  if (param.showWhen && !matchesCondition(param.showWhen, values, schema)) return false
-  if (param.showWhenAny && !param.showWhenAny.some((c) => matchesCondition(c, values, schema))) {
-    return false
-  }
-  if (param.showWhenAll) {
-    return param.showWhenAll.every((c) => matchesCondition(c, values, schema))
-  }
-  return true
-}
-
-function isParamRequired(
-  param: InputParam,
-  values: Record<string, unknown>,
-  schema: InputParam[],
-): boolean {
-  if (param.required) return true
-  if (param.requiredWhen) return matchesCondition(param.requiredWhen, values, schema)
-  if (param.requiredWhenAll) {
-    return param.requiredWhenAll.every((condition) =>
-      matchesCondition(condition, values, schema),
-    )
-  }
-  return false
-}
-
 /** A value fills a field of this type: text that is not blank, a list or map with entries, any other value. */
 export function isValueNonEmpty(value: unknown, paramType: string): boolean {
   if (paramType === 'string') {
@@ -184,7 +144,6 @@ export function isValueNonEmpty(value: unknown, paramType: string): boolean {
     if (typeof value === 'string') return value.trim().length > 0
     return Array.isArray(value) && value.length > 0
   }
-  /* v8 ignore next - COV-BRANCH-003 */
   return value !== null && value !== undefined
 }
 
@@ -220,8 +179,8 @@ function checkRequiredParams(
   issues: NodeIssue[],
 ): void {
   for (const param of schema) {
-    if (!isParamVisible(param, values, schema)) continue
-    if (!isParamRequired(param, values, schema)) continue
+    if (!isParameterVisible(param, values, schema)) continue
+    if (!isParameterRequired(param, values, schema)) continue
     const issue = requiredParamIssue(param, values[param.name])
     if (issue) issues.push(issue)
   }
@@ -291,7 +250,7 @@ function checkNumberRanges(
   issues: NodeIssue[],
 ): void {
   for (const param of schema) {
-    if (!isParamVisible(param, values, schema)) continue
+    if (!isParameterVisible(param, values, schema)) continue
     const problem = literalNumberProblem(param.type, values[param.name], expressionFields.has(param.name))
     if (problem !== null) {
       const message = `${fieldLabel(param)}: ${problem}`
@@ -429,11 +388,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** The entry a dotted path addresses inside a list or map value; a key may itself hold a dot. */
 function entryAt(container: unknown, path: string): unknown {
-  if (isRecord(container) && Object.hasOwn(container, path)) return container[path]
-  const dot = path.indexOf('.')
-  const head = dot === -1 ? path : path.slice(0, dot)
-  const item = entryOf(container, head)
-  return dot === -1 ? item : entryAt(item, path.slice(dot + 1))
+  let current = container
+  let rest = path
+  for (;;) {
+    if (isRecord(current) && Object.hasOwn(current, rest)) return current[rest]
+    const dot = rest.indexOf('.')
+    if (dot === -1) return entryOf(current, rest)
+    current = entryOf(current, rest.slice(0, dot))
+    rest = rest.slice(dot + 1)
+  }
 }
 
 /** One list item or map value by its key. */
@@ -655,7 +618,7 @@ function missingVersionIssue(data: Record<string, unknown>): NodeIssue | null {
 
 /** Every badge one Block of a Function flow gets: the one Block check, the flow rules, a missing version. */
 function functionFlowBlockIssues(node: NodeForValidation, scope: FunctionFlowScope): NodeIssue[] {
-  if (node.data?.disabled) return []
+  if (!node.data || node.data.disabled) return []
   const issues = [
     ...issuesForNode(node, scope.available, scope.varsByName),
     ...functionFlowRuleIssues(node, scope.inputs),
@@ -665,58 +628,54 @@ function functionFlowBlockIssues(node: NodeForValidation, scope: FunctionFlowSco
   return issues
 }
 
-function flagFunctionIfBodyFails(
-  node: NodeForValidation,
-  result: Map<string, NodeIssue[]>,
-): boolean {
-  // Validate one Local Function's body (and descendants); flag the Function
-  // and return true when anything inside it failed (REQ-3.1.2.4 ancestor alert).
+/** The body the alert checks: a Local Function's, or an edited library or Shared Function's working copy (REQ-3.1.2.4). */
+function checkedBody(node: NodeForValidation): ScopeBody | null {
   const data = (node.data ?? {}) as Record<string, unknown>
-  if (data.nodeType !== 'function') return false
-  if (data.functionLifecycle !== 'local') return false
-  const localDef = data.localDefinition as ScopeBody | undefined
-  const innerRaw = localDef?.workflow?.nodes
-  if (!localDef || !Array.isArray(innerRaw) || innerRaw.length === 0) return false
-  const innerNodes = innerRaw as NodeForValidation[]
-  const scope = functionFlowScope(localDef)
-  let bodyHasIssue = false
-  for (const inner of innerNodes) {
-    const issues = functionFlowBlockIssues(inner, scope)
-    if (issues.length > 0) result.set(inner.id, issues)
+  if (data.nodeType !== 'function') return null
+  const edited = data.editMode === true
+  if (data.functionLifecycle !== 'local' && !edited) return null
+  return (data.localDefinition ?? (edited ? data.draft : undefined) ?? null) as ScopeBody | null
+}
+
+/** The Blocks of a checked body, each one's own issues entered into `result`. */
+function checkBody(body: ScopeBody | null, result: Map<string, NodeIssue[]>): { blocks: NodeForValidation[]; fails: boolean } {
+  const raw = body?.workflow?.nodes
+  if (!body || !Array.isArray(raw)) return { blocks: [], fails: false }
+  const blocks = raw as NodeForValidation[]
+  const scope = functionFlowScope(body)
+  let fails = false
+  for (const block of blocks) {
+    const issues = functionFlowBlockIssues(block, scope)
+    if (issues.length > 0) result.set(block.id, issues)
     // A warning never marks the enclosing Function invalid (PYRUN-14).
-    if (issues.some((issue) => issue.severity !== 'warning')) bodyHasIssue = true
+    fails ||= issues.some((issue) => issue.severity !== 'warning')
   }
-  // Recurse so nested Local Functions get their bodies validated and so a
-  // deeper failing descendant lights this enclosing Function too.
-  if (collectInnerFunctionIssues(innerNodes, result)) {
-    bodyHasIssue = true
-  }
-  if (bodyHasIssue) {
-    const existing = result.get(node.id) ?? []
-    existing.push({
-      code: 'CONTAINS_INVALID_DESCENDANT',
-      message: 'This Function contains a block with validation issues',
-    })
-    result.set(node.id, existing)
-  }
-  return bodyHasIssue
+  return { blocks, fails }
 }
 
-function collectInnerFunctionIssues(
-  nodes: NodeForValidation[],
-  result: Map<string, NodeIssue[]>,
-): boolean {
-  // Returns true when any node in `nodes` (or a descendant body) has an issue,
-  // so a caller can light the alert on every enclosing Function (REQ-3.1.2.4).
-  let subtreeHasIssue = false
-  for (const node of nodes) {
-    if (flagFunctionIfBodyFails(node, result)) {
-      subtreeHasIssue = true
-    }
+/** Checks every Function body under the nodes and lights each Function around a failing Block (REQ-3.1.2.4). */
+function collectBodyIssues(nodes: NodeForValidation[], result: Map<string, NodeIssue[]>): void {
+  const stepOf = (node: NodeForValidation) => ({ node, ...checkBody(checkedBody(node), result) })
+  for (const root of nodes) {
+    foldNested<ReturnType<typeof stepOf>, boolean>(
+      stepOf(root),
+      (step) => step.blocks.map(stepOf),
+      ({ node, fails }, inner) => {
+        const failed = fails || inner.includes(true)
+        if (failed) {
+          result.set(node.id, [
+            ...(result.get(node.id) ?? []),
+            {
+              code: 'CONTAINS_INVALID_DESCENDANT',
+              message: 'A Block inside this Function has issues.',
+            },
+          ])
+        }
+        return failed
+      },
+    )
   }
-  return subtreeHasIssue
 }
-
 
 /** Flag Shared instances whose pinned version is no longer in the library. */
 function collectMissingVersionIssues(
@@ -760,9 +719,7 @@ export function computeNodeIssues(
     }
   }
 
-  // Surface issues from inside every Local Function body so the
-  // NodeValidationAlert badge lights up on the drilled-in canvas.
-  collectInnerFunctionIssues(nodes, result)
+  collectBodyIssues(nodes, result)
 
   // Light the alert on Shared instances pinned to a now-missing version.
   collectMissingVersionIssues(nodes, result)

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for save-logic - validateOutputBindings, buildSaveData, computeHasChanges
  * and normalizeConditionLists.
@@ -262,6 +263,18 @@ describe('buildSaveData', () => {
 
   // REQ-3.1.3.16: the per-block reveal set persists in SaveData, like
   // outputSecretFields.
+  it.each(['xml-parser', 'json-parser'])('%s in individual mode with no queries keeps only its fixed outputs', (elementType) => {
+    const saved = buildSaveData({
+      ...baseCtx,
+      elementType,
+      outputParameters: [strOutput],
+      values: { output_mode: 'individual' },
+      outputBindings: { body: 'msg', old_query: 'old_query' },
+    }).data
+
+    expect(saved?.outputBindings).toEqual({ body: 'msg' })
+  })
+
   it('emits unmaskedSecretFields in SaveData', () => {
     const result = buildSaveData({
       ...baseCtx,
@@ -468,7 +481,7 @@ describe('buildSaveData', () => {
   describe('untouched control choices are saved with their declared defaults', () => {
     it.each([
       ['assert', { assertions: [] }, { mode: 'split', fail_current_scope: false }],
-      ['wait-until', { timeout: 30000, conditions: [] }, { mode: 'retry', fail_current_scope: false }],
+      ['wait-until', { timeout: 30000, conditions: [] }, { mode: 'retry', fail_current_scope: true }],
       ['while', { conditions: [] }, { mode: 'while-do' }],
       ['parallel', { branches: [] }, { join: 'all' }],
       ['for', { count: 3 }, { mode: 'count' }],
@@ -547,6 +560,20 @@ describe('buildSaveData', () => {
       }).data?.values.assertions
 
       expect(saved).toEqual([{ id: 'g-1', type: 'group', items: [UNARY_CLEAN, BINARY] }])
+    })
+
+    it('stores a list whose groups hide nothing as the same list', () => {
+      const assertions = [{ id: 'g-1', type: 'group', items: [BINARY] }]
+
+      const saved = buildSaveData({
+        ...baseCtx,
+        elementType: 'assert',
+        outputBindings: {},
+        versionParameters: getInputParams('assert') ?? [],
+        values: { assertions },
+      }).data?.values.assertions
+
+      expect(saved).toBe(assertions)
     })
   })
 
@@ -1260,6 +1287,11 @@ describe('computeHasChanges', () => {
     secretFields: [] as string[],
     elementSecretFields: undefined as unknown,
   }
+
+  it('reports a change when another version is picked', () => {
+    expect(computeHasChanges(baseChangesCtx as never)).toBe(false)
+    expect(computeHasChanges({ ...baseChangesCtx, selectedVersion: '1.1.0' } as never)).toBe(true)
+  })
 
   it('reads a changed element type of a Setter row or a typed setting as a change', () => {
     expect(

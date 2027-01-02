@@ -11,6 +11,7 @@
  */
 
 import { useState, type ReactNode, type Ref } from 'react'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { ChevronRight, GripVertical, X } from 'lucide-react'
 import {
   DndContext,
@@ -103,14 +104,14 @@ function CipherSection({
   testId?: string
   children: ReactNode
 }>) {
-  const [expanded, setExpanded] = useState(true)
+  const [expanded, setExpanded] = useSessionLayoutState(`cipher-picker.${sectionKey}.open`, true)
   return (
     <div data-testid={testId} className="shrink-0 overflow-hidden rounded-lg border">
       <button
         type="button"
         data-testid={`cipher-section-toggle-${sectionKey}`}
         aria-expanded={expanded}
-        onClick={() => setExpanded((prev) => !prev)}
+        onClick={() => setExpanded(!expanded)}
         className={cn(
           'flex w-full items-center gap-1.5 bg-muted px-2.5 py-1.5 text-left cursor-pointer select-none',
           expanded && 'border-b border-border',
@@ -229,7 +230,6 @@ export function CipherPickerSheet({
       return isSelected ? [...base, openssl] : base.filter((name) => findCipher(visible, name) !== target)
     })
 
-  /* v8 ignore start - COV-V8-003: dnd-kit drag events do not fire under jsdom */
   const dragEndWithin = (picks: CipherPick[]) => (event: DragEndEvent) => {
     const { active, over } = event
     if (!over) return
@@ -238,7 +238,6 @@ export function CipherPickerSheet({
     const to = heldName(picks, over.id)
     setSelected((prev) => moveCipherInFamily(prev ?? allVisibleNames, names, from, to))
   }
-  /* v8 ignore stop */
 
   const loading = capabilities === null && fetchError === null
 
@@ -280,11 +279,10 @@ export function CipherPickerSheet({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-xs"
             aria-label="Close cipher picker"
             onClick={onClose}
             onPointerDown={(event) => event.stopPropagation()}
-            className="h-7 w-7"
           >
             <X className="h-4 w-4" />
           </Button>

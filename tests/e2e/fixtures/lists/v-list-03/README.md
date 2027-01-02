@@ -18,6 +18,6 @@ Verify tests list displays loading skeleton during data fetch.
 - **Skeleton rows (LIST-4):** 9 skeleton rows filling viewport
 - **Skeleton bars:** Varying widths for visual variety
 - **Filters:** Visible but disabled during loading
-- **Pagination:** Skeleton or disabled state
+- **Pagination:** Pagination area visible, no page controls
 - **Table headers:** Column headers visible (not skeleton)
 - **Layout stability:** No flickering or layout shift when data loads

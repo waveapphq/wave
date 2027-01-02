@@ -11,18 +11,17 @@
 
 import { useEffect, useRef, useCallback } from 'react'
 import { useWebSocketStore } from '@/features/workbench/stores/websocket-store'
-import { useLogStore } from '@/features/workbench/stores/log-store'
+import { useLogStore, type LogStoreHook } from '@/features/workbench/stores/log-store'
 import { LOG_LEVELS, type LogLevel } from '@/lib/log-levels'
+import { alreadyReported } from '@/lib/already-reported'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { randomUUID } from '@/lib/uuid'
-import type { LogEntry } from '@/types/console'
-import type { Subscription } from '@/services/websocket-client'
+import { LOG_PAGE_SIZE, type LogEntry } from '@/types/console'
+import type { Subscription } from '@/services/websocket-client/types'
 
 // ============================================================================
 // Constants
 // ============================================================================
-
-const PAGE_SIZE = 100
 
 // Not 'SYSTEM': a display preference hides those rows, and this one must show.
 const CONSOLE_SOURCE = 'CONSOLE'
@@ -72,29 +71,39 @@ const readableEntries = (values: readonly unknown[]): LogEntry[] => {
 
 export function useLogSubscription(
   sessionId: string | null,
-  level: LogLevel
+  level: LogLevel,
+  useLines: LogStoreHook = useLogStore
 ): { requestMore: (cursor: LogCursor) => void } {
   const subscriptionRef = useRef<Subscription | null>(null)
   const previousLevelRef = useRef<LogLevel>(level)
   const hasMountedRef = useRef(false)
+  // The run whose log had a connection once; a lost one is told by the offline notice.
+  const connectedForRef = useRef<string | null>(null)
 
   const { isConnected, subscribe, connect } = useWebSocketStore()
-  const addEntry = useLogStore((state) => state.addEntry)
-  const addEntries = useLogStore((state) => state.addEntries)
-  // clearLogs removed - we no longer clear on level change, filtering is client-side
-  const prependHistoricalEntries = useLogStore((state) => state.prependHistoricalEntries)
-  const setPaginationLoading = useLogStore((state) => state.setPaginationLoading)
-  const setPaginationHasMore = useLogStore((state) => state.setPaginationHasMore)
-  const setPaginationCursor = useLogStore((state) => state.setPaginationCursor)
-  const pagination = useLogStore((state) => state.pagination)
+  const addEntry = useLines((state) => state.addEntry)
+  const addEntries = useLines((state) => state.addEntries)
+  // A level change keeps the logs; filtering is client-side
+  const prependHistoricalEntries = useLines((state) => state.prependHistoricalEntries)
+  const setPaginationLoading = useLines((state) => state.setPaginationLoading)
+  const setPaginationHasMore = useLines((state) => state.setPaginationHasMore)
+  const setPaginationCursor = useLines((state) => state.setPaginationCursor)
+  const setErrorCount = useLines((state) => state.setErrorCount)
+  const pagination = useLines((state) => state.pagination)
 
   // Handle incoming WebSocket events
   // Note: websocket-client passes payload directly to handlers, not the full envelope
   const handleEvent = useCallback(
     (payload: unknown) => {
+      const takeErrorCount = (carrier: object): void => {
+        if ('errors' in carrier && typeof carrier.errors === 'number') setErrorCount(carrier.errors)
+      }
+
       // Check if it's a batch (array of entries)
       if (Array.isArray(payload)) {
-        addEntries(readableEntries(payload))
+        const batch = readableEntries(payload)
+        addEntries(batch)
+        if (batch.length > 0) takeErrorCount(batch.at(-1)!)
         return
       }
 
@@ -104,6 +113,7 @@ export function useLogSubscription(
         // holds, so it prepends. The unsolicited page a subscribe delivers can
         // overlap lines that already arrived live, so it merges in log order.
         const entries = readableEntries(payload.entries)
+        takeErrorCount(payload)
         if (pagination?.isLoading) {
           prependHistoricalEntries(entries)
         } else {
@@ -119,6 +129,7 @@ export function useLogSubscription(
 
       // Single log entry
       if (isLogEntry(payload)) {
+        takeErrorCount(payload)
         addEntry(payload)
         return
       }
@@ -133,6 +144,7 @@ export function useLogSubscription(
       setPaginationHasMore,
       setPaginationCursor,
       setPaginationLoading,
+      setErrorCount,
     ]
   )
 
@@ -159,7 +171,7 @@ export function useLogSubscription(
           type: 'request_history',
           topic: `log:${sessionId}`,
           cursor,
-          pageSize: PAGE_SIZE,
+          pageSize: LOG_PAGE_SIZE,
         })
       } else {
         // No send channel (e.g. subscription hasn't wired yet). Release
@@ -189,26 +201,17 @@ export function useLogSubscription(
     }
 
     // Ensure connection
-    if (!isConnected) {
-      connect().catch(reportNotConnected)
+    if (isConnected) connectedForRef.current = sessionId
+    else {
+      const report = connectedForRef.current === sessionId ? alreadyReported : reportNotConnected
+      connect().catch(report)
     }
 
     const topic = `log:${sessionId}`
 
-    // Note: We don't clear logs on level change anymore since we filter client-side
-    // The log store's getFilteredEntries() handles level filtering
+    // A level change keeps the logs; getFilteredEntries() filters by level
     previousLevelRef.current = level
     hasMountedRef.current = true
-
-    // Cleanup previous subscription
-    // Note: In normal React flow, the useEffect cleanup (lines 137-142) runs before the effect
-    // re-executes, setting subscriptionRef.current to null. This cleanup is defensive code for
-    // potential React concurrent mode edge cases where cleanup might not run before re-execution.
-    /* v8 ignore next 4 - COV-REACT-005 */
-    if (subscriptionRef.current) {
-      subscriptionRef.current.unsubscribe()
-      subscriptionRef.current = null
-    }
 
     // Subscribe with level parameter
     try {

@@ -5,13 +5,18 @@
  * the OUTPUT_TYPE_COMPAT mismatch that surfaces as INVALID_OUTPUT_BINDING_TYPE.
  */
 
-import { describe, it, expect } from 'vitest'
+import '../../../../utils/tree-sitter-setup'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 
 import {
   computeNodeIssues,
   type NodeIssue,
 } from '@/features/workbench/lib/validation/compute-node-issues'
 import { MASK_PLACEHOLDER } from '@/lib/secret-envelope'
+
+afterEach(() => {
+  vi.resetModules()
+})
 
 interface NodeFixture {
   id: string
@@ -872,8 +877,8 @@ describe('computeNodeIssues', () => {
   })
 })
 
-// HTTP rework rules mirrored in live node validation.
-describe('computeNodeIssues - HTTP rework rules', () => {
+// HTTP rules mirrored in live node validation.
+describe('computeNodeIssues - HTTP rules', () => {
   const issuesFor = (values: Record<string, unknown>): NodeIssue[] => {
     const result = computeNodeIssues([httpNode({ config: { values } })], [])
     return result.get('http-1') ?? []
@@ -1046,13 +1051,13 @@ describe('computeNodeIssues - HTTP rework rules', () => {
       ])
     })
 
-    it('no longer flags Transfer-Encoding (left the blocklist)', () => {
+    it('does not flag Transfer-Encoding', () => {
       expect(
         issuesFor({ ...baseValues, headers: { 'Transfer-Encoding': 'chunked' } }),
       ).toEqual([])
     })
 
-    it('no longer flags Content-Type in form or multipart mode (mode-conflict retired)', () => {
+    it('does not flag Content-Type in form or multipart mode', () => {
       expect(
         issuesFor({
           ...baseValues,
@@ -1971,7 +1976,7 @@ describe('warnings inside a Local Function body (PYRUN-14)', () => {
 
     expect(result.get('fn-1')?.map((issue) => issue.code)).toEqual(['CONTAINS_INVALID_DESCENDANT'])
     expect(result.get('fn-1')?.map((issue) => issue.message)).toEqual([
-      'This Function contains a block with validation issues',
+      'A Block inside this Function has issues.',
     ])
   })
 })
@@ -2591,7 +2596,7 @@ describe('Blocks inside a Function flow (REQ-3.1.2.4)', () => {
   const DESCENDANT_ALERT: NodeIssue = {
     code: 'CONTAINS_INVALID_DESCENDANT',
     severity: 'error',
-    message: 'This Function contains a block with validation issues',
+    message: 'A Block inside this Function has issues.',
   }
 
   function bodyHttp(outputBindings: Record<string, string>, id = 'inner-http'): AnyNode {
@@ -3149,7 +3154,7 @@ describe('control Block rules on the canvas, worded as the save check', () => {
     const DESCENDANT: NodeIssue = {
       code: 'CONTAINS_INVALID_DESCENDANT',
       severity: 'error',
-      message: 'This Function contains a block with validation issues',
+      message: 'A Block inside this Function has issues.',
     }
     const SEALED = 'wave:enc:v1:c2VhbGVk'
 

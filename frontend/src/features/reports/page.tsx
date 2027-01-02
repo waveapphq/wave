@@ -7,7 +7,6 @@
  * actions, no "+ New" button (reports come from executions).
  */
 
-import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, FileBarChart } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -37,13 +36,14 @@ export interface ReportsPageProps {
   onColumnVisibilityChange: OnChangeFn<VisibilityState>
   visibleColumns: string[]
   onColumnToggle: (columnId: string, visible: boolean) => void
-  onViewReport: (executionId: string) => void
   onFilterChange: (filters: ReportsFiltersType) => void
   onPageChange: (page: number) => void
   onPageSizeChange: (pageSize: number) => void
   onRetry: () => void
   className?: string
 }
+
+const TABLE_COLUMNS = getReportsColumns()
 
 const COLUMNS = [
   { id: 'name', label: 'Name', visible: true },
@@ -67,14 +67,12 @@ export function ReportsPage({
   onColumnVisibilityChange,
   visibleColumns,
   onColumnToggle,
-  onViewReport,
   onFilterChange,
   onPageChange,
   onPageSizeChange,
   onRetry,
   className = '',
 }: Readonly<ReportsPageProps>) {
-  /* v8 ignore start - COV-BRANCH-093: V8 branch tracking inconsistency with || and && chains */
   const dateRangeActive = !!filters.dateRange && filters.dateRange.kind !== 'all-time'
   const hasActiveFilters =
     filters.search !== '' ||
@@ -85,21 +83,11 @@ export function ReportsPage({
 
   const isEmptyWithFilters = rows.length === 0 && hasActiveFilters && !loading && !error
   const isEmptyWithoutFilters = rows.length === 0 && !hasActiveFilters && !loading && !error
-  /* v8 ignore stop */
 
   const columnsWithVisibility = COLUMNS.map((col) => ({
     ...col,
     visible: visibleColumns.includes(col.id),
   }))
-
-  const tableColumns = useMemo(
-    () =>
-      getReportsColumns({
-        onRowClick: onViewReport,
-        onView: onViewReport,
-      }),
-    [onViewReport],
-  )
 
   function handleClearFilters() {
     onFilterChange({
@@ -247,11 +235,10 @@ export function ReportsPage({
       {showTable && (
         <DataTable
           data-testid="reports-table"
-          columns={tableColumns}
+          columns={TABLE_COLUMNS}
           data={rows}
           loading={loading}
           getRowId={(row) => row.execution.id}
-          getRowLabel={(row) => row.execution.name}
           sorting={sorting}
           onSortingChange={onSortingChange}
           manualSorting

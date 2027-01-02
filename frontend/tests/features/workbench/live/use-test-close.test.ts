@@ -13,6 +13,8 @@ import { useTestClose } from '@/features/workbench/live/use-test-close'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
+import { getSessionId } from '@/lib/session-identity'
+import { buildVariablesPayload } from '@/features/workbench/live/save-utils'
 import { createSimpleRouterWrapper } from '../../../utils/router-test-utils'
 
 // ---------------------------------------------------------------------------
@@ -71,6 +73,12 @@ const storeFns = {
   setEdges: vi.fn(),
   hasEditModeNodes: (() => false) as () => boolean,
   functionViewMode: null as { functionId: string; version: string; editable: boolean } | null,
+  variables: [] as Array<{ id: string; name: string; value: unknown; type: string }>,
+  setSaveInFlight: vi.fn(),
+  setNodeTree: vi.fn(),
+  drillPath: [] as Array<{ nodeId: string }>,
+  openPublishEditModeDialog: vi.fn(),
+  revertFunctionView: vi.fn(),
 }
 
 function setupStore(overrides: Partial<typeof storeFns> = {}) {
@@ -106,7 +114,6 @@ function defaultParams() {
     setValidationFatal: vi.fn(),
     setValidationMode: vi.fn(),
     setShowValidationErrorDialog: vi.fn(),
-    closeFunctionView: vi.fn(),
   }
 }
 
@@ -199,20 +206,6 @@ describe('useTestClose', () => {
       expect(state.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
       expect(result.current.showCloseConfirmDialog).toBe(false)
     })
-
-    it('hands a library View close to closeFunctionView, even when dirty', () => {
-      const view = { functionId: 'fn-outer', version: '1.0.0', editable: false }
-      const { result, params } = renderCloseHook({}, { functionViewMode: view, isDirty: true })
-
-      act(() => { result.current.handleClose() })
-
-      expect(params.closeFunctionView).toHaveBeenCalledOnce()
-      expect(storeFns.reset).not.toHaveBeenCalled()
-      expect(params.clearDraft).not.toHaveBeenCalled()
-      expect(mockNavigate).not.toHaveBeenCalled()
-      expect(result.current.showCloseConfirmDialog).toBe(false)
-      expect(result.current.showEditModeNag).toBe(false)
-    })
   })
 
   describe('onCanvasClosed (browse-away seam)', () => {
@@ -273,11 +266,14 @@ describe('useTestClose', () => {
     it('direct-saves existing test successfully', async () => {
       const testNodes = [{ id: 'n1', data: { label: 'Test' } }]
       const testEdges = [{ id: 'e1', source: 'n1', target: 'n2' }]
+      const testVariables = [{ id: 'v1', name: 'base_url', value: 'https://example.test', type: 'string' }]
       const state = setupStore({
         editingTestId: 'test-42',
         editingTestName: 'My Test',
         nodes: testNodes,
         edges: testEdges,
+        variables: testVariables,
+        setSaveInFlight: vi.fn(),
       })
       mockUpdateTest.mockResolvedValueOnce({ id: 'test-42' })
       const params = createParams()
@@ -289,7 +285,10 @@ describe('useTestClose', () => {
       expect(mockUpdateTest).toHaveBeenCalledWith('test-42', {
         name: 'My Test',
         workflow: { nodes: testNodes, edges: testEdges },
-      })
+        variables: buildVariablesPayload(testVariables as Parameters<typeof buildVariablesPayload>[0]),
+      }, getSessionId())
+      expect(state.setSaveInFlight).toHaveBeenCalledWith(true)
+      expect(state.setSaveInFlight).toHaveBeenLastCalledWith(false)
       expect(state.markSaved).toHaveBeenCalledOnce()
       expect(state.setPulseValidationNodeIds).toHaveBeenCalledWith([])
       expect(params.clearDraft).toHaveBeenCalledOnce()
@@ -431,92 +430,31 @@ describe('useTestClose', () => {
   })
 
   describe('handleDiscardAndStay', () => {
-    it('reverts to saved and keeps the test open (does not close it)', async () => {
-      mockFetchTestWorkflow.mockResolvedValue({ nodes: [], edges: [] })
+    it('reloads the saved test through the open path, variables included, and keeps it open', async () => {
       const state = setupStore({
         editingTestId: 'test-1',
         editingTestName: 'My Test',
         isDirty: true,
-        setNodes: vi.fn(),
-        setEdges: vi.fn(),
       })
       const params = createParams()
       const { result } = renderHook(() => useTestClose(params), { wrapper })
-
-      // The Close dialog has a Discard-and-Stay action.
-      expect(typeof result.current.handleDiscardAndStay).toBe('function')
 
       act(() => {
         result.current.setShowCloseConfirmDialog(true)
       })
       await act(async () => {
-        await result.current.handleDiscardAndStay?.()
+        await result.current.handleDiscardAndStay()
       })
 
-      // Dialog closes, but the test stays open: NOT reset, NOT cleared.
       expect(result.current.showCloseConfirmDialog).toBe(false)
+      expect(vi.mocked(params.loadTest).mock.calls.map(([testId]) => testId)).toContain('test-1')
       expect(state.clearEditingTest).not.toHaveBeenCalled()
-      expect(state.reset).not.toHaveBeenCalled()
-    })
-
-    it('blocks the canvas when the revert fetch fails, so the edits cannot be saved', async () => {
-      mockFetchTestWorkflow.mockRejectedValueOnce(new Error('network'))
-      const state = setupStore({ editingTestId: 'test-1', isDirty: true })
-      const params = createParams()
-      const { result } = renderHook(() => useTestClose(params), { wrapper })
-
-      await act(async () => {
-        await result.current.handleDiscardAndStay()
-      })
-
-      const block = usePageBlockStore.getState().block
-      expect(block?.title).toBe('Could not load saved test')
-      expect(block?.detail.message).toBe('network')
-      // The discard did not happen: nothing was reverted and nothing was marked saved.
-      expect(state.setNodes).not.toHaveBeenCalled()
       expect(state.markSaved).not.toHaveBeenCalled()
-      expect(state.clearEditingTest).not.toHaveBeenCalled()
+      expect(mockFetchTestWorkflow).not.toHaveBeenCalled()
     })
 
-    it('reverts and clears the report when the retry succeeds', async () => {
-      mockFetchTestWorkflow.mockRejectedValueOnce(new Error('network'))
-      mockFetchTestWorkflow.mockResolvedValueOnce({ nodes: [{ id: 'n1' }], edges: [] })
-      const state = setupStore({ editingTestId: 'test-1', isDirty: true })
-      const params = createParams()
-      const { result } = renderHook(() => useTestClose(params), { wrapper })
-
-      await act(async () => {
-        await result.current.handleDiscardAndStay()
-      })
-      await act(async () => {
-        await usePageBlockStore.getState().block!.retry()
-      })
-
-      expect(state.setNodes).toHaveBeenCalledWith([{ id: 'n1' }])
-      expect(state.markSaved).toHaveBeenCalled()
-      expect(usePageBlockStore.getState().block).toBeNull()
-    })
-
-    it('keeps the report with the newest reason when the retry fails again', async () => {
-      mockFetchTestWorkflow.mockRejectedValueOnce(new Error('network'))
-      mockFetchTestWorkflow.mockRejectedValueOnce(new Error('still down'))
-      setupStore({ editingTestId: 'test-1', isDirty: true })
-      const params = createParams()
-      const { result } = renderHook(() => useTestClose(params), { wrapper })
-
-      await act(async () => {
-        await result.current.handleDiscardAndStay()
-      })
-      await act(async () => {
-        await expect(usePageBlockStore.getState().block!.retry()).rejects.toThrow('still down')
-      })
-
-      expect(usePageBlockStore.getState().block?.detail.message).toBe('still down')
-    })
-
-    it('clears an earlier report once the revert succeeds', async () => {
-      mockFetchTestWorkflow.mockResolvedValue({ nodes: [], edges: [] })
-      setupStore({ editingTestId: 'test-1', isDirty: true })
+    it('reloads the saved test with the breakpoints kept, under the saved test label', async () => {
+      setupStore({ editingTestId: 'test-1', editingTestName: 'My Test', isDirty: true })
       const params = createParams()
       const { result } = renderHook(() => useTestClose(params), { wrapper })
 
@@ -524,10 +462,10 @@ describe('useTestClose', () => {
         await result.current.handleDiscardAndStay()
       })
 
-      expect(usePageBlockStore.getState().block).toBeNull()
+      expect(params.loadTest).toHaveBeenCalledWith('test-1', { blockLabel: 'saved test', keepBreakpoints: true })
     })
 
-    it('returns early without a revert fetch when there is no editing test', async () => {
+    it('returns early without a reload when there is no editing test', async () => {
       const state = setupStore({ editingTestId: null })
       const params = createParams()
       const { result } = renderHook(() => useTestClose(params), { wrapper })
@@ -536,6 +474,7 @@ describe('useTestClose', () => {
         await result.current.handleDiscardAndStay()
       })
 
+      expect(params.loadTest).not.toHaveBeenCalled()
       expect(mockFetchTestWorkflow).not.toHaveBeenCalled()
       expect(state.setNodes).not.toHaveBeenCalled()
     })
@@ -665,6 +604,7 @@ describe('useTestClose', () => {
       const state = setupStore({
         editingTestId: 'test-42',
         editingTestName: 'Old Test',
+        variables: [{ id: 'v1', name: 'token', value: 'abc', type: 'string' }],
       })
       mockUpdateTest.mockResolvedValueOnce({ id: 'test-42' })
       const params = createParams({ pendingEditTestId: 'test-99' })
@@ -673,7 +613,10 @@ describe('useTestClose', () => {
       await act(async () => { await result.current.handleSwitchTestSave() })
 
       expect(params.setIsDirectSaving).toHaveBeenCalledWith(true)
-      expect(mockUpdateTest).toHaveBeenCalled()
+      expect(mockUpdateTest).toHaveBeenCalledWith('test-42', expect.objectContaining({
+        name: 'Old Test',
+        variables: buildVariablesPayload(state.variables as Parameters<typeof buildVariablesPayload>[0]),
+      }), getSessionId())
       expect(state.markSaved).toHaveBeenCalledOnce()
       expect(params.loadTest).toHaveBeenCalledWith('test-99')
       expect(params.setIsDirectSaving).toHaveBeenCalledWith(false)
@@ -714,6 +657,10 @@ describe('useTestClose', () => {
       await act(async () => { await result.current.handleSwitchTestSave() })
 
       expect(state.reset).not.toHaveBeenCalled()
+      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
+        'Direct save failed:',
+        expect.objectContaining({ message: 'save failed' })
+      )
       consoleSpy.mockRestore()
     })
 
@@ -805,10 +752,44 @@ describe('useTestClose', () => {
       expect(params.loadTest).toHaveBeenCalledWith('test-99')
       expect(state.requestFitView).not.toHaveBeenCalled()
     })
+
+    describe('the stored draft of the open Test (REQ-5.2.1.22)', () => {
+      const DRAFT_KEY = 'wave-workbench-draft:test-1'
+      const DRAFT = JSON.stringify({ testId: 'test-1', isDirty: true, nodes: [], edges: [] })
+
+      beforeEach(() => {
+        localStorage.setItem(DRAFT_KEY, DRAFT)
+      })
+
+      it('goes when unsaved changes are discarded', () => {
+        const { result, params } = renderCloseHook(
+          { pendingEditTestId: 'test-99' },
+          { editingTestId: 'test-1', editingTestName: 'My Test', isDirty: true },
+        )
+        expect(localStorage.getItem(DRAFT_KEY)).toBe(DRAFT)
+
+        act(() => { result.current.handleSwitchTestDiscard() })
+
+        expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
+        expect(params.loadTest).toHaveBeenCalledWith('test-99')
+      })
+
+      it('stays when only a run is reset on a canvas with no unsaved changes, as after a page load', () => {
+        const { result, params } = renderCloseHook(
+          { pendingEditTestId: 'test-99', executionActive: true },
+          { editingTestId: 'test-1', editingTestName: 'My Test', isDirty: false },
+        )
+
+        act(() => { result.current.handleSwitchTestDiscard() })
+
+        expect(params.loadTest).toHaveBeenCalledWith('test-99')
+        expect(localStorage.getItem(DRAFT_KEY)).toBe(DRAFT)
+      })
+    })
   })
 
   describe('handleViewPendingWorkflow', () => {
-    it('closes dialog and navigates to workbench', () => {
+    it('closes the window, drops the pending Test and pushes no page', () => {
       setupStore()
       const params = createParams()
       const { result } = renderHook(() => useTestClose(params), { wrapper })
@@ -817,7 +798,19 @@ describe('useTestClose', () => {
 
       expect(result.current.showSwitchTestDialog).toBe(false)
       expect(params.setPendingEditTestId).toHaveBeenCalledWith(null)
-      expect(mockNavigate).toHaveBeenCalledWith('/workbench')
+      expect(mockNavigate).not.toHaveBeenCalled()
+    })
+
+    it('pushes no page over a Function view when the pending workflow is viewed', () => {
+      const { result, params } = renderCloseHook(
+        {},
+        { functionViewMode: { functionId: 'fn-1', version: '1.2.0', editable: false } }
+      )
+
+      act(() => { result.current.handleViewPendingWorkflow() })
+
+      expect(mockNavigate).not.toHaveBeenCalled()
+      expect(params.setPendingEditTestId).toHaveBeenCalledWith(null)
     })
   })
 
@@ -841,5 +834,92 @@ describe('useTestClose', () => {
       act(() => { result.current.setShowSwitchTestDialog(false) })
       expect(result.current.showSwitchTestDialog).toBe(false)
     })
+  })
+})
+
+describe('useTestClose - Save and Close names this tab, so a draft it continues keeps the secrets the server holds for it', () => {
+  it('sends the tab id with the save', async () => {
+    vi.clearAllMocks()
+    setupStore({ editingTestId: 'test-42', editingTestName: 'My Test' })
+    mockUpdateTest.mockResolvedValueOnce({ id: 'test-42' })
+    const { result } = renderHook(() => useTestClose(createParams()), { wrapper })
+
+    await act(async () => { await result.current.handleSaveAndClose() })
+
+    expect(mockUpdateTest).toHaveBeenCalledWith('test-42', expect.anything(), getSessionId())
+  })
+})
+
+describe('useTestClose - a Function opened on its own closes like a Test (VIEW-10)', () => {
+  const VIEW = { functionId: 'fn-1', version: '1.0.0', editable: true }
+  const view = { functionViewMode: VIEW, drillPath: [{ nodeId: 'view-root' }] }
+  // A close of its own for Functions is never taken.
+  const ownClose = vi.fn()
+  const viewParams = (executionActive = false) => ({ ...createParams({ executionActive }), closeFunctionView: ownClose })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('closes at once in edit mode while nothing changed', () => {
+    const state = setupStore({ ...view, hasEditModeNodes: () => true, reset: vi.fn() })
+    const params = viewParams()
+    const { result } = renderHook(() => useTestClose(params), { wrapper })
+    act(() => result.current.handleClose())
+    expect(state.reset).toHaveBeenCalledOnce()
+    expect(params.resetWorkbenchRun).toHaveBeenCalledOnce()
+    expect(result.current.showCloseConfirmDialog).toBe(false)
+    expect(result.current.showEditModeNag).toBe(false)
+    expect(mockNavigate).toHaveBeenCalledWith('/workbench')
+  })
+
+  it.each([
+    ['unpublished changes', { isDirty: true }, false],
+    ['changes in an open settings window', { dirtyConfigNodeIds: ['block-1'] }, false],
+    ['a finished run', {}, true],
+  ])('asks first with %s', (_state, changes, executionActive) => {
+    setupStore({ ...view, ...changes, reset: vi.fn() })
+    const params = viewParams(executionActive)
+    const { result } = renderHook(() => useTestClose(params), { wrapper })
+    act(() => result.current.handleClose())
+    expect(result.current.showCloseConfirmDialog).toBe(true)
+    expect(ownClose).not.toHaveBeenCalled()
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('opens the publish window first and keeps the Function until it is published', async () => {
+    const state = setupStore({ ...view, isDirty: true, reset: vi.fn(), openPublishEditModeDialog: vi.fn() })
+    const params = createParams()
+    const { result } = renderHook(() => useTestClose(params), { wrapper })
+    await act(async () => result.current.handleSaveAndClose())
+    expect(state.openPublishEditModeDialog).toHaveBeenCalledWith('view-root')
+    expect(params.setShowSaveDialog).not.toHaveBeenCalled()
+    expect(state.reset).not.toHaveBeenCalled()
+  })
+
+  it('leaves the address of the Function when the changes are discarded', () => {
+    const { result, params } = renderCloseHook({}, { ...view, isDirty: true, reset: vi.fn() })
+    act(() => result.current.handleDiscardAndClose())
+    expect(params.resetWorkbenchRun).toHaveBeenCalledOnce()
+    expect(mockNavigate).toHaveBeenCalledWith('/workbench')
+  })
+  it('drops the changes and keeps the Function open on Discard and Stay', async () => {
+    const { result, params } = renderCloseHook({}, { ...view, isDirty: true })
+    act(() => result.current.handleClose())
+    expect(result.current.showCloseConfirmDialog).toBe(true)
+    await act(async () => result.current.handleDiscardAndStay())
+    expect(result.current.showCloseConfirmDialog).toBe(false)
+    expect(storeFns.revertFunctionView).toHaveBeenCalledOnce()
+    expect(params.loadTest).not.toHaveBeenCalled()
+  })
+
+  it('leaves neither the canvas nor the address of the Function on Discard and Stay', async () => {
+    const { result, params } = renderCloseHook({}, { ...view, isDirty: true })
+    act(() => result.current.handleClose())
+    await act(async () => result.current.handleDiscardAndStay())
+    expect(storeFns.revertFunctionView).toHaveBeenCalledOnce()
+    expect(storeFns.reset).not.toHaveBeenCalled()
+    expect(params.resetWorkbenchRun).not.toHaveBeenCalled()
+    expect(mockNavigate).not.toHaveBeenCalled()
   })
 })

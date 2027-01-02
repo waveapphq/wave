@@ -6,6 +6,7 @@
  * exactly as it was, Close deletes it and drops the text with it.
  */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

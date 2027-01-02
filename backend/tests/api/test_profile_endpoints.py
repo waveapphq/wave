@@ -78,6 +78,17 @@ OPENSEARCH_SCHEMA_FIELDS = [
 ]
 
 
+def _profiles_page(profiles: list[dict[str, Any]]) -> dict[str, Any]:
+    """One page of profiles, as the service answers it."""
+    return {
+        "profiles": profiles,
+        "total": len(profiles),
+        "page": 1,
+        "per_page": 20,
+        "total_pages": 1,
+    }
+
+
 class TestListProfilesEndpoint:
     """Test suite for GET /profiles endpoint."""
 
@@ -95,16 +106,18 @@ class TestListProfilesEndpoint:
         with patch(
             "wavecore.api.routes.profiles.routes.profile_service.list_profiles"
         ) as mock_list:
-            mock_list.return_value = [
-                {
-                    "id": profile_id,
-                    "name": "my-database",
-                    "type": "database",
-                    "config": {"host": "localhost", "port": 5432},
-                    "created_at": "2024-01-01T00:00:00Z",
-                    "updated_at": "2024-01-01T00:00:00Z",
-                }
-            ]
+            mock_list.return_value = _profiles_page(
+                [
+                    {
+                        "id": profile_id,
+                        "name": "my-database",
+                        "type": "database",
+                        "config": {"host": "localhost", "port": 5432},
+                        "created_at": "2024-01-01T00:00:00Z",
+                        "updated_at": "2024-01-01T00:00:00Z",
+                    }
+                ]
+            )
 
             response = client.get("/profiles")
 
@@ -120,7 +133,7 @@ class TestListProfilesEndpoint:
         with patch(
             "wavecore.api.routes.profiles.routes.profile_service.list_profiles"
         ) as mock_list:
-            mock_list.return_value = []
+            mock_list.return_value = _profiles_page([])
 
             response = client.get("/profiles")
 
@@ -134,7 +147,7 @@ class TestListProfilesEndpoint:
         with patch(
             "wavecore.api.routes.profiles.routes.profile_service.list_profiles"
         ) as mock_list:
-            mock_list.return_value = []
+            mock_list.return_value = _profiles_page([])
 
             response = client.get("/profiles")
 
@@ -1317,19 +1330,21 @@ class TestSecretHandling:
         with patch(
             "wavecore.api.routes.profiles.routes.profile_service.list_profiles"
         ) as mock_list:
-            mock_list.return_value = [
-                {
-                    "id": profile_id,
-                    "name": "my-db",
-                    "type": "database",
-                    "config": {
-                        "host": "localhost",
-                        "password": "********",
-                    },
-                    "created_at": "2024-01-01T00:00:00Z",
-                    "updated_at": "2024-01-01T00:00:00Z",
-                }
-            ]
+            mock_list.return_value = _profiles_page(
+                [
+                    {
+                        "id": profile_id,
+                        "name": "my-db",
+                        "type": "database",
+                        "config": {
+                            "host": "localhost",
+                            "password": "********",
+                        },
+                        "created_at": "2024-01-01T00:00:00Z",
+                        "updated_at": "2024-01-01T00:00:00Z",
+                    }
+                ]
+            )
 
             response = client.get("/profiles")
 
@@ -1961,17 +1976,19 @@ class TestProfileTagsEndpoints:
         with patch(
             "wavecore.api.routes.profiles.routes.profile_service.list_profiles"
         ) as mock_list:
-            mock_list.return_value = [
-                {
-                    "id": profile_id,
-                    "name": "my-database",
-                    "type": "database",
-                    "config": {"host": "localhost"},
-                    "tags": ["production", "tier-1"],
-                    "created_at": "2025-01-01T00:00:00Z",
-                    "updated_at": "2025-01-01T00:00:00Z",
-                }
-            ]
+            mock_list.return_value = _profiles_page(
+                [
+                    {
+                        "id": profile_id,
+                        "name": "my-database",
+                        "type": "database",
+                        "config": {"host": "localhost"},
+                        "tags": ["production", "tier-1"],
+                        "created_at": "2025-01-01T00:00:00Z",
+                        "updated_at": "2025-01-01T00:00:00Z",
+                    }
+                ]
+            )
 
             response = client.get("/profiles")
 
@@ -1988,17 +2005,19 @@ class TestProfileTagsEndpoints:
         with patch(
             "wavecore.api.routes.profiles.routes.profile_service.list_profiles"
         ) as mock_list:
-            mock_list.return_value = [
-                {
-                    "id": profile_id,
-                    "name": "prod-database",
-                    "type": "database",
-                    "config": {"host": "localhost"},
-                    "tags": ["production"],
-                    "created_at": "2025-01-01T00:00:00Z",
-                    "updated_at": "2025-01-01T00:00:00Z",
-                }
-            ]
+            mock_list.return_value = _profiles_page(
+                [
+                    {
+                        "id": profile_id,
+                        "name": "prod-database",
+                        "type": "database",
+                        "config": {"host": "localhost"},
+                        "tags": ["production"],
+                        "created_at": "2025-01-01T00:00:00Z",
+                        "updated_at": "2025-01-01T00:00:00Z",
+                    }
+                ]
+            )
 
             response = client.get("/profiles?tags=production")
 
@@ -2014,17 +2033,19 @@ class TestProfileTagsEndpoints:
         with patch(
             "wavecore.api.routes.profiles.routes.profile_service.list_profiles"
         ) as mock_list:
-            mock_list.return_value = [
-                {
-                    "id": profile_id,
-                    "name": "prod-critical-database",
-                    "type": "database",
-                    "config": {"host": "localhost"},
-                    "tags": ["production", "critical"],
-                    "created_at": "2025-01-01T00:00:00Z",
-                    "updated_at": "2025-01-01T00:00:00Z",
-                }
-            ]
+            mock_list.return_value = _profiles_page(
+                [
+                    {
+                        "id": profile_id,
+                        "name": "prod-critical-database",
+                        "type": "database",
+                        "config": {"host": "localhost"},
+                        "tags": ["production", "critical"],
+                        "created_at": "2025-01-01T00:00:00Z",
+                        "updated_at": "2025-01-01T00:00:00Z",
+                    }
+                ]
+            )
 
             response = client.get("/profiles?tags=production&tags=critical")
 
@@ -2073,17 +2094,19 @@ class TestProfileTypeFilter:
         with patch(
             "wavecore.api.routes.profiles.routes.profile_service.list_profiles"
         ) as mock_list:
-            mock_list.return_value = [
-                {
-                    "id": profile_id,
-                    "name": "my-ssh",
-                    "type": "ssh",
-                    "config": {"host": "localhost"},
-                    "tags": [],
-                    "created_at": "2025-01-01T00:00:00Z",
-                    "updated_at": "2025-01-01T00:00:00Z",
-                }
-            ]
+            mock_list.return_value = _profiles_page(
+                [
+                    {
+                        "id": profile_id,
+                        "name": "my-ssh",
+                        "type": "ssh",
+                        "config": {"host": "localhost"},
+                        "tags": [],
+                        "created_at": "2025-01-01T00:00:00Z",
+                        "updated_at": "2025-01-01T00:00:00Z",
+                    }
+                ]
+            )
 
             response = client.get("/profiles?type=ssh")
 
@@ -2099,17 +2122,19 @@ class TestProfileTypeFilter:
         with patch(
             "wavecore.api.routes.profiles.routes.profile_service.list_profiles"
         ) as mock_list:
-            mock_list.return_value = [
-                {
-                    "id": profile_id,
-                    "name": "prod-database",
-                    "type": "database",
-                    "config": {"host": "localhost"},
-                    "tags": ["production"],
-                    "created_at": "2025-01-01T00:00:00Z",
-                    "updated_at": "2025-01-01T00:00:00Z",
-                }
-            ]
+            mock_list.return_value = _profiles_page(
+                [
+                    {
+                        "id": profile_id,
+                        "name": "prod-database",
+                        "type": "database",
+                        "config": {"host": "localhost"},
+                        "tags": ["production"],
+                        "created_at": "2025-01-01T00:00:00Z",
+                        "updated_at": "2025-01-01T00:00:00Z",
+                    }
+                ]
+            )
 
             response = client.get("/profiles?type=database&tags=production")
 
@@ -2137,17 +2162,19 @@ class TestProfileSearchEndpoint:
         with patch(
             "wavecore.api.routes.profiles.routes.profile_service.list_profiles"
         ) as mock_list:
-            mock_list.return_value = [
-                {
-                    "id": profile_id,
-                    "name": "production-database",
-                    "type": "database",
-                    "config": {"host": "localhost"},
-                    "tags": [],
-                    "created_at": "2025-01-01T00:00:00Z",
-                    "updated_at": "2025-01-01T00:00:00Z",
-                }
-            ]
+            mock_list.return_value = _profiles_page(
+                [
+                    {
+                        "id": profile_id,
+                        "name": "production-database",
+                        "type": "database",
+                        "config": {"host": "localhost"},
+                        "tags": [],
+                        "created_at": "2025-01-01T00:00:00Z",
+                        "updated_at": "2025-01-01T00:00:00Z",
+                    }
+                ]
+            )
 
             response = client.get("/profiles?search=production")
 
@@ -2163,17 +2190,19 @@ class TestProfileSearchEndpoint:
         with patch(
             "wavecore.api.routes.profiles.routes.profile_service.list_profiles"
         ) as mock_list:
-            mock_list.return_value = [
-                {
-                    "id": profile_id,
-                    "name": "prod-database",
-                    "type": "database",
-                    "config": {"host": "localhost"},
-                    "tags": ["production"],
-                    "created_at": "2025-01-01T00:00:00Z",
-                    "updated_at": "2025-01-01T00:00:00Z",
-                }
-            ]
+            mock_list.return_value = _profiles_page(
+                [
+                    {
+                        "id": profile_id,
+                        "name": "prod-database",
+                        "type": "database",
+                        "config": {"host": "localhost"},
+                        "tags": ["production"],
+                        "created_at": "2025-01-01T00:00:00Z",
+                        "updated_at": "2025-01-01T00:00:00Z",
+                    }
+                ]
+            )
 
             response = client.get("/profiles?search=prod&type=database&tags=production")
 

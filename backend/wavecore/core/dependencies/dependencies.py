@@ -20,7 +20,10 @@ from dataclasses import dataclass, field
 from functools import total_ordering
 from typing import Any, Literal
 
+from wavecore.core.nested_walk import Step, find_cycle, run_walk
 from wavecore.models.blocks import BlockDependency
+
+ResolutionStrategy = Literal["highest", "lowest", "exact"]
 
 # Semantic versioning pattern
 SEMVER_RE = re.compile(
@@ -151,7 +154,7 @@ class VersionResolver:
         self,
         constraint: str,
         available_versions: list[str],
-        strategy: Literal["highest", "lowest", "exact"] = "highest",
+        strategy: ResolutionStrategy = "highest",
     ) -> str:
         """
         Resolve a version constraint to a specific version.
@@ -202,7 +205,7 @@ class VersionResolver:
         self,
         constraints: list[str],
         available_versions: list[str],
-        strategy: Literal["highest", "lowest", "exact"] = "highest",
+        strategy: ResolutionStrategy = "highest",
     ) -> str:
         """
         Resolve multiple constraints to find a version satisfying all.
@@ -391,28 +394,11 @@ class DependencyGraph:
     def has_cycles(self) -> bool:
         """Check if graph has any cycles."""
         visited: set[str] = set()
-        rec_stack: set[str] = set()
-
-        for node in self._nodes:
-            if node not in visited and self._dfs_detects_cycle(node, visited, rec_stack):
-                return True
-
-        return False
-
-    def _dfs_detects_cycle(self, node: str, visited: set[str], rec_stack: set[str]) -> bool:
-        """Run DFS from node, return True if a cycle is found."""
-        visited.add(node)
-        rec_stack.add(node)
-
-        for neighbor in self._edges.get(node, set()):
-            if neighbor not in visited:
-                if self._dfs_detects_cycle(neighbor, visited, rec_stack):
-                    return True
-            elif neighbor in rec_stack:
-                return True
-
-        rec_stack.remove(node)
-        return False
+        return any(
+            find_cycle(node, lambda name: self._edges.get(name, set()), visited, set(), [])
+            is not None
+            for node in self._nodes
+        )
 
     def add_dependency_chain(self, chain: list[tuple[str, str]]) -> None:
         """
@@ -440,19 +426,21 @@ class DependencyGraph:
 
     def get_depth(self) -> int:
         """Get maximum depth of the dependency graph."""
-        if not self._nodes:
-            return 0
+        # A node still being measured counts as 0.
+        depths: dict[str, int] = {}
 
-        def dfs_depth(node: str, visited: set[str]) -> int:
-            if node in visited:
-                return 0
-            visited.add(node)
-            max_depth = 0
+        def _depth_step(node: str) -> Step[int]:
+            depths[node] = 0
+            deepest = 0
             for dep in self._edges.get(node, set()):
-                max_depth = max(max_depth, dfs_depth(dep, visited.copy()))
-            return max_depth + 1
+                deepest = max(deepest, depths[dep] if dep in depths else (yield (dep,)))
+            depths[node] = deepest + 1
+            return depths[node]
 
-        return max(dfs_depth(node, set()) for node in self._nodes)
+        for node in self._nodes:
+            if node not in depths:
+                run_walk(_depth_step, node)
+        return max(depths.values(), default=0)
 
     def get_load_order(self) -> list[str]:
         """
@@ -664,7 +652,9 @@ class DependencyResolver:
     Handles transitive dependency collection and version resolution.
     """
 
-    def __init__(self, registry: ComponentRegistry, default_strategy: str = "highest") -> None:
+    def __init__(
+        self, registry: ComponentRegistry, default_strategy: ResolutionStrategy = "highest"
+    ) -> None:
         """
         Initialize dependency resolver.
 
@@ -674,9 +664,9 @@ class DependencyResolver:
         """
         self._registry = registry
         self._default_strategy = default_strategy
-        self._workflow_strategies: dict[str, str] = {}
-        self._block_strategies: dict[str, str] = {}
-        self._dependency_strategies: dict[str, str] = {}
+        self._workflow_strategies: dict[str, ResolutionStrategy] = {}
+        self._block_strategies: dict[str, ResolutionStrategy] = {}
+        self._dependency_strategies: dict[str, ResolutionStrategy] = {}
         self._version_resolver = VersionResolver()
         self._cache: dict[str, dict[str, Any]] = {}
 
@@ -684,7 +674,7 @@ class DependencyResolver:
         self, block_id: str, block_version: str
     ) -> set[BlockDependency]:
         """
-        Collect all transitive dependencies recursively.
+        Collect the dependencies of a block and of everything it depends on.
 
         Args:
             block_id: Block identifier
@@ -695,23 +685,21 @@ class DependencyResolver:
         """
         visited: set[str] = set()
         all_deps: set[BlockDependency] = set()
-
-        def collect_recursive(comp_id: str, comp_ver: str) -> None:
+        waiting = [(block_id, block_version)]
+        while waiting:
+            comp_id, comp_ver = waiting.pop()
             key = f"{comp_id}@{comp_ver}"
             if key in visited:
-                return
+                continue
             visited.add(key)
 
             # Get component from registry
             component = self._registry.get_component(comp_id, comp_ver)
             if component is None:
-                return
+                continue
 
-            dependencies = component.get("dependencies", [])
-
-            for dep in dependencies:
+            for dep in component.get("dependencies", []):
                 all_deps.add(dep)
-                # Recursively collect transitive dependencies
                 available_versions = self._registry.get_available_versions(dep.component_id)
                 if available_versions:
                     # Use version resolver to find appropriate version
@@ -721,11 +709,9 @@ class DependencyResolver:
                             available_versions,
                             strategy="highest",
                         )
-                        collect_recursive(dep.component_id, resolved_ver)
                     except DependencyResolutionError:
-                        pass
-
-        collect_recursive(block_id, block_version)
+                        continue
+                    waiting.append((dep.component_id, resolved_ver))
         return all_deps
 
     def resolve_dependencies(self, block_id: str, block_version: str) -> dict[str, str]:
@@ -763,7 +749,7 @@ class DependencyResolver:
             )
 
             resolved_ver = self._version_resolver.resolve_version(
-                dep.version_constraint, available_versions, strategy=strategy  # type: ignore[arg-type]
+                dep.version_constraint, available_versions, strategy=strategy
             )
             resolved[f"{dep.component_id}@{resolved_ver}"] = resolved_ver
 
@@ -794,7 +780,7 @@ class DependencyResolver:
         block_version: str,
         dependency_id: str,
         workflow_id: str | None = None,
-    ) -> str:
+    ) -> ResolutionStrategy:
         """
         Get resolution strategy following override hierarchy.
 
@@ -824,16 +810,20 @@ class DependencyResolver:
         # System default
         return self._default_strategy
 
-    def set_workflow_strategy(self, workflow_id: str, strategy: str) -> None:
+    def set_workflow_strategy(self, workflow_id: str, strategy: ResolutionStrategy) -> None:
         """Set resolution strategy for a workflow."""
         self._workflow_strategies[workflow_id] = strategy
 
-    def set_block_strategy(self, block_key: str, strategy: str) -> None:
+    def set_block_strategy(self, block_key: str, strategy: ResolutionStrategy) -> None:
         """Set resolution strategy for a block."""
         self._block_strategies[block_key] = strategy
 
     def set_dependency_strategy(
-        self, block_id: str, block_version: str, dependency_id: str, strategy: str
+        self,
+        block_id: str,
+        block_version: str,
+        dependency_id: str,
+        strategy: ResolutionStrategy,
     ) -> None:
         """Set resolution strategy for a specific dependency."""
         dep_key = f"{block_id}@{block_version}:{dependency_id}"
@@ -910,8 +900,7 @@ class DependencyInjector:
         """
         Initialize a dependency component.
 
-        NOTE: This is a placeholder implementation. Actual component initialization
-        will be implemented by the plugin system in a future phase.
+        NOTE: Placeholder; the plugin system initializes components.
 
         Args:
             component_id: Component identifier
@@ -928,11 +917,6 @@ class DependencyInjector:
     def is_initialized(self, component_key: str) -> bool:
         """Check if a component is initialized."""
         return component_key in self._initialized
-
-    def cleanup_dependency(self, component_key: str) -> None:
-        """Clean up a dependency component."""
-        if component_key in self._initialized:
-            self._initialized.remove(component_key)
 
     def substitute_compatible_version(
         self,

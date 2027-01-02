@@ -57,7 +57,7 @@ const WAIT_MODE_OPTIONS = [
     value: 'retry',
     label: 'Retry',
     description:
-      'Two outputs - a retry branch that runs on every round to try to make the condition true, and the exit the flow continues down.',
+      'Two outputs - a retry branch that runs on every round to try to make the condition true, and the exit the flow continues down. A Block that fails in the retry branch ends the wait at once. To keep retrying, set its On error to Record and continue, or put it in a Try/Catch.',
   },
   {
     value: 'watch',
@@ -267,6 +267,8 @@ export function ConfigModalBody({
     .map((v) => ({
       name: v.name,
       type: v.type,
+      // A table's held value names its columns for the expression list (REQ-3.1.3.13).
+      ...(v.type === 'table' && v.isSecret !== true && { value: v.value }),
       ...(v.source !== undefined && { source: v.source }),
       ...(v.isOutputBinding && { isOutputBinding: true }),
     }))

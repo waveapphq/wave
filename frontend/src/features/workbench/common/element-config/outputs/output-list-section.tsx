@@ -9,7 +9,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { TextField } from '@/components/shared/fields/text-field'
-import { useStableKeys } from '@/components/shared/variable-bodies/use-stable-keys'
+import { useShownErrors } from '@/components/shared/fields/field-reveal'
 import type { OutputListRowState } from '@/features/workbench/lib/node-parameters/types'
 import type { VariableType } from '@/lib/variable-types'
 import { RowActionButton } from '../../config/move-pair'
@@ -23,20 +23,37 @@ const EMPTY_ROW: OutputListRowState = { name: '', binding: '', secret: false, ty
 const HEADING_CLASS = 'p-2 text-left text-xs font-medium text-muted-foreground'
 // Every cell centers its control on one 36 px line, so a message below never shifts the row.
 const LINE_CLASS = 'flex h-9 items-center'
+const NAME_ERROR = 'name'
+const BINDING_ERROR = 'binding'
 
 function withoutIndex<T>(items: T[], index: number): T[] {
   return items.filter((_, i) => i !== index)
+}
+
+let rowKeySeq = 0
+function newRowKey(): string {
+  rowKeySeq += 1
+  return `export-row-${rowKeySeq}`
+}
+
+/** One key per row that moves with its row, so a removed row takes its own field state with it. */
+function useRowKeys(count: number) {
+  // Only this section's add and remove change the row count, and each updates the keys with the rows.
+  const [keys, setKeys] = useState<string[]>(() => Array.from({ length: count }, newRowKey))
+  return {
+    keys,
+    add: () => setKeys((current) => [...current, newRowKey()]),
+    remove: (index: number) => setKeys((current) => withoutIndex(current, index)),
+  }
 }
 
 interface OutputListRowProps {
   index: number
   row: OutputListRowState
   nameError?: string
-  showNameError: boolean
   bindingError?: string
   variables: ComboboxVariable[]
   onChange: (row: OutputListRowState) => void
-  onNameBlur: () => void
   onRemove: () => void
 }
 
@@ -44,16 +61,21 @@ function OutputListRow({
   index,
   row,
   nameError,
-  showNameError,
   bindingError,
   variables,
   onChange,
-  onNameBlur,
   onRemove,
 }: Readonly<OutputListRowProps>) {
   const ordinal = index + 1
   const boundType = variables.find((variable) => variable.name === row.binding)?.type
-  const visibleNameError = showNameError ? nameError : undefined
+  // An empty or stored name waits until it is left or Save; a wrong name shows on the keystroke (SHRUN-6, FIELDERR-3).
+  const [openedName] = useState(row.name)
+  const shownErrors = useShownErrors([
+    { key: NAME_ERROR, error: nameError ?? null, waitsForLeave: row.name === '' || row.name === openedName },
+    // A wrong binding is a pick, so it shows at once.
+    { key: BINDING_ERROR, error: bindingError ?? null, waitsForLeave: false },
+  ])
+  const visibleNameError = shownErrors.shown.get(NAME_ERROR)
   const nameErrorId = `output-list-name-error-${index}`
   const bindingErrorId = `output-list-binding-error-${index}`
 
@@ -70,7 +92,7 @@ function OutputListRow({
           <TextField
             value={row.name}
             onChange={(name) => onChange({ ...row, name })}
-            onBlur={onNameBlur}
+            onBlur={() => shownErrors.leave(NAME_ERROR)}
             aria-invalid={visibleNameError !== undefined}
             aria-label={`Variable export ${ordinal} name`}
             aria-describedby={visibleNameError === undefined ? undefined : nameErrorId}
@@ -155,9 +177,7 @@ export function OutputListSection({
 }: Readonly<OutputListSectionProps>) {
   const tableRef = useRef<HTMLTableElement>(null)
   const addRef = useRef<HTMLButtonElement>(null)
-  const rowKeys = useStableKeys(rows.length)
-  // A name error shows once its field has lost focus, like the Variable Setter (VARSET-8).
-  const [touched, setTouched] = useState<boolean[]>(() => rows.map(() => false))
+  const rowKeys = useRowKeys(rows.length)
 
   const focusName = (index: number) => {
     tableRef.current
@@ -167,7 +187,7 @@ export function OutputListSection({
 
   const handleAdd = () => {
     flushSync(() => {
-      setTouched((current) => [...current.slice(0, rows.length), false])
+      rowKeys.add()
       onRowsChange([...rows, { ...EMPTY_ROW }])
     })
     focusName(rows.length)
@@ -176,7 +196,7 @@ export function OutputListSection({
   const handleRemove = (index: number) => {
     const next = withoutIndex(rows, index)
     flushSync(() => {
-      setTouched((current) => withoutIndex(current, index))
+      rowKeys.remove(index)
       onRowsChange(next)
     })
     if (index < next.length) focusName(index)
@@ -185,10 +205,6 @@ export function OutputListSection({
 
   const handleRowChange = (index: number, row: OutputListRowState) => {
     onRowsChange(rows.map((current, i) => (i === index ? row : current)))
-  }
-
-  const handleNameBlur = (index: number) => {
-    setTouched((current) => current.map((value, i) => (i === index ? true : value)))
   }
 
   return (
@@ -209,15 +225,13 @@ export function OutputListSection({
         <tbody>
           {rows.map((row, index) => (
             <OutputListRow
-              key={rowKeys[index]}
+              key={rowKeys.keys[index]}
               index={index}
               row={row}
               nameError={rowErrors[index]}
-              showNameError={touched[index] === true}
               bindingError={bindingErrors[index]}
               variables={availableVariables}
               onChange={(next) => handleRowChange(index, next)}
-              onNameBlur={() => handleNameBlur(index)}
               onRemove={() => handleRemove(index)}
             />
           ))}

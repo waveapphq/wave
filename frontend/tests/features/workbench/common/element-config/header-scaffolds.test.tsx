@@ -8,6 +8,7 @@
  * the host strip). Menus do not hide by body mode - the generated-row model
  * expresses mode ownership.
  */
+import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

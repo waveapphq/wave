@@ -11,6 +11,7 @@ import {
   ifExistsInput,
   ignoreMissingInput,
   includeSubfoldersInput,
+  NAME_BYTE_HELP,
 } from "./_file-shared";
 
 const READ = { field: "operation", values: ["read"] };
@@ -33,8 +34,8 @@ const CHECKSUM_CHOSEN = {
   values: ["md5", "sha1", "sha256", "sha512"],
 };
 
-const PATH_READABLE = "artifact://…, testdata://…, or /abs/path";
-const PATH_WRITABLE = "artifact://…, or /abs/path";
+const PATH_READABLE = "testdata://…, artifact://…, or a path";
+const PATH_WRITABLE = "artifact://…, or a path";
 
 const OPERATION_DESCRIPTION =
   "What to do. Read returns a file's text. Write creates or changes a file. Copy and Move take a " +
@@ -57,7 +58,7 @@ function pathInput(
   label: string,
   flavor: PathFlavor,
 ): InputParam {
-  return param(name, label, "string", false, flavor.description, {
+  return param(name, label, "string", false, `${flavor.description} ${NAME_BYTE_HELP}`, {
     showWhen: flavor.showWhen,
     requiredWhen: flavor.showWhen,
     placeholder: flavor.placeholder,

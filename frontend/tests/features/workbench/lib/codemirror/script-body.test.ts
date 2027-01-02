@@ -17,9 +17,16 @@ import {
   type KeyBinding,
 } from '@codemirror/view'
 import { startCompletion } from '@codemirror/autocomplete'
-import { indentLess, indentMore } from '@codemirror/commands'
+import { defaultKeymap, indentLess, indentMore } from '@codemirror/commands'
 import { language } from '@codemirror/language'
-import { closeSearchPanel, findNext, findPrevious, gotoLine, openSearchPanel } from '@codemirror/search'
+import {
+  closeSearchPanel,
+  findNext,
+  findPrevious,
+  gotoLine,
+  openSearchPanel,
+  searchKeymap,
+} from '@codemirror/search'
 
 import {
   buildScriptBodyExtensions,
@@ -161,14 +168,14 @@ describe('buildScriptBodyExtensions - editor facilities', () => {
     const view = mount('first\nsecond', { selection: { anchor: 0, head: 0 } })
     const active = view.dom.querySelectorAll('.cm-activeLine')
 
-    expect(active.length).toBe(1)
+    expect(active).toHaveLength(1)
     expect(active[0].textContent).toBe('first')
   })
 
   it('marks the bracket matching the one at the cursor', () => {
     const view = mount('x = (1)', { selection: { anchor: 5, head: 5 } })
 
-    expect(view.dom.querySelectorAll('.cm-matchingBracket').length).toBe(2)
+    expect(view.dom.querySelectorAll('.cm-matchingBracket')).toHaveLength(2)
   })
 
   it('closes a bracket as it is typed', () => {
@@ -196,7 +203,7 @@ describe('buildScriptBodyExtensions - editor facilities', () => {
   it('adds no line-number gutter of its own', () => {
     const view = mount('a = 1\nb = 2')
 
-    expect(view.dom.querySelectorAll('.cm-lineNumbers').length).toBe(0)
+    expect(view.dom.querySelectorAll('.cm-lineNumbers')).toHaveLength(0)
   })
 
   // The sheet host renders the line numbers; a second gutter reads as doubled numbers.
@@ -204,7 +211,7 @@ describe('buildScriptBodyExtensions - editor facilities', () => {
     const view = mount('a = 1\nb = 2\nc = 3', { extra: [lineNumbers()] })
     const gutters = view.dom.querySelectorAll('.cm-lineNumbers')
 
-    expect(gutters.length).toBe(1)
+    expect(gutters).toHaveLength(1)
     // The first element of a stock line-number gutter is its width spacer.
     const numbers = Array.from(gutters[0].querySelectorAll('.cm-gutterElement'))
       .map((element) => element.textContent)
@@ -272,6 +279,66 @@ describe('buildScriptBodyExtensions - keymap', () => {
     binding?.run?.(view)
     expect(binding?.run?.(view)).toBe(true)
     expect(view.state.doc.toString()).toBe('a = 1')
+  })
+})
+
+// No multi-cursor keys (REQ-4.2.5)
+
+describe('buildScriptBodyExtensions - no multi-cursor keys', () => {
+  // The stock keymaps bind these keys to multi-cursor commands; the body takes them first.
+  const stockMultiCursor: Extension[] = [
+    EditorState.allowMultipleSelections.of(true),
+    keymap.of([...searchKeymap, ...defaultKeymap]),
+  ]
+
+  function mountWord(): EditorView {
+    return mount('ab = ab\nab', { selection: { anchor: 0, head: 2 }, extra: stockMultiCursor })
+  }
+
+  function press(
+    view: EditorView,
+    key: string,
+    keyCode: number,
+    modifiers: { ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean },
+  ): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers })
+    Object.defineProperty(event, 'keyCode', { get: () => keyCode })
+    view.contentDOM.dispatchEvent(event)
+    return event
+  }
+
+  it.each([
+    ['Ctrl+D', 'd', 68, { ctrlKey: true }],
+    ['Cmd+D', 'd', 68, { metaKey: true }],
+    ['Ctrl+Alt+ArrowUp', 'ArrowUp', 38, { ctrlKey: true, altKey: true }],
+    ['Ctrl+Alt+ArrowDown', 'ArrowDown', 40, { ctrlKey: true, altKey: true }],
+  ] as const)('takes %s and leaves one cursor and the text unchanged', (_name, key, keyCode, modifiers) => {
+    const view = mountWord()
+
+    const event = press(view, key, keyCode, modifiers)
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(view.state.selection.ranges).toHaveLength(1)
+    expect(view.state.selection.main.from).toBe(0)
+    expect(view.state.selection.main.to).toBe(2)
+    expect(view.state.doc.toString()).toBe('ab = ab\nab')
+  })
+
+  it('lets Ctrl+Shift+D through to the page', () => {
+    const view = mount('ab = ab', { selection: { anchor: 0, head: 0 } })
+
+    const event = press(view, 'D', 68, { ctrlKey: true, shiftKey: true })
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(view.state.doc.toString()).toBe('ab = ab')
+  })
+
+  it('lets a plain D through for typing', () => {
+    const view = mount('ab = ab', { selection: { anchor: 0, head: 0 } })
+
+    const event = press(view, 'd', 68, {})
+
+    expect(event.defaultPrevented).toBe(false)
   })
 })
 

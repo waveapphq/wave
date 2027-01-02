@@ -8,6 +8,7 @@
 import jsYaml from 'js-yaml'
 import xmlFormatter from 'xml-formatter'
 
+import { foldNested, nothingInside } from '@/lib/nested-walk'
 import { JsonNumberText, plainJsonText } from '@/lib/variable-format'
 import { parseJsonExact } from '@/lib/variable-validation'
 import { describeJsonError } from './json-data-editor'
@@ -59,14 +60,24 @@ const EXACT_NUMBER_SCHEMA = jsYaml.DEFAULT_SCHEMA.extend({
 
 const JSON_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/
 
+function isYamlMap(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
+}
+
 /** A YAML value as JSON data: a number keeps its text when JSON can write it so, else its value. */
 function yamlAsJson(value: unknown): unknown {
-  if (value instanceof YamlNumberText) {
-    return JSON_NUMBER.test(value.text) ? new JsonNumberText(value.text) : value.value
-  }
-  if (Array.isArray(value)) return value.map(yamlAsJson)
-  if (value === null || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return value
-  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, yamlAsJson(entry)]))
+  return foldNested<unknown, unknown>(
+    value,
+    (item) => {
+      if (Array.isArray(item)) return item as unknown[]
+      return isYamlMap(item) ? Object.values(item) : nothingInside()
+    },
+    (item, inner) => {
+      if (item instanceof YamlNumberText) return JSON_NUMBER.test(item.text) ? new JsonNumberText(item.text) : item.value
+      if (Array.isArray(item)) return inner
+      return isYamlMap(item) ? Object.fromEntries(Object.keys(item).map((key, index) => [key, inner[index]])) : item
+    },
+  )
 }
 
 // ============================================================================
@@ -77,7 +88,6 @@ function yamlAsJson(value: unknown): unknown {
 function hasYamlKeyValueLine(text: string): boolean {
   for (const line of text.split('\n')) {
     const trimmedLine = line.trimStart()
-    /* v8 ignore next - COV-DEF-104 */
     if (trimmedLine.length === 0) continue
     const colonIdx = trimmedLine.indexOf(':')
     if (colonIdx <= 0) continue
@@ -90,7 +100,6 @@ function hasYamlKeyValueLine(text: string): boolean {
 function isWordCharsOnly(s: string): boolean {
   for (let i = 0; i < s.length; i++) {
     const c = s.codePointAt(i)!
-    /* v8 ignore next 2 - COV-BRANCH-121 */
     const isWordChar = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95
     if (!isWordChar) return false
   }
@@ -194,6 +203,7 @@ export function formatContent(content: string, format: ResolvedFormat): string {
 // ============================================================================
 
 function validateXmlWellFormed(text: string): string | null {
+  // CodeQL exclusion: CQL-XSS-001
   const doc = new DOMParser().parseFromString(text, 'application/xml')
   const errorNode = doc.querySelector('parsererror')
   if (!errorNode) return null

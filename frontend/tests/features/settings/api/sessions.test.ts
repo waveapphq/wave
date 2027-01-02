@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * WAVE Server Sessions API Client Tests
  *

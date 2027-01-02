@@ -12,7 +12,6 @@ export interface ImportEntityFields {
 }
 
 type EntityValidateResult = {
-  items?: ValidationItemResult[]
   total: number
   importable: number
   blocked: number
@@ -34,9 +33,6 @@ export async function requestEntityImportValidation(
   fields: ImportEntityFields
 ): Promise<ValidateImportResult> {
   const data = await requestImportValidation<EntityValidateResult>(path, file)
-  if (data.items) {
-    return data as ValidateImportResult
-  }
   const rows = ((data as Record<string, unknown>)[fields.collection] ??
     []) as EntityValidationRow[]
   return {

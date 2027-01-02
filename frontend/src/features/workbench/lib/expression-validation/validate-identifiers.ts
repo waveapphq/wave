@@ -20,10 +20,12 @@ import {
   extractMethodCalls,
 } from '../ast-visitor'
 
+import type { MethodCallInfo } from '../ast-visitor/types'
+
 import type { ValidationIssue } from './types'
 import type { ExpressionType } from './syntax-checks'
 import type { ValidationContext } from './validation-context'
-import { PYTHON_STATEMENT_KEYWORDS, PYTHON_LITERALS } from './security'
+import { PYTHON_LITERALS } from './security'
 import { findSimilarVariable } from './similarity'
 import {
   invalidMethodMessage,
@@ -32,6 +34,7 @@ import {
 } from './messages'
 import { validateBinaryOperations } from './type-inference'
 import { isKnownIdentifier, collectLocalNames } from './validation-helpers'
+import { validateFunctionCalls } from './shared-validators'
 
 // ============================================
 // Simple variable validation
@@ -48,18 +51,7 @@ export function validateSimpleVariable(
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = []
 
-  // Check if it's a Python statement keyword (e.g., pass is invalid)
-  // Note: True/False/None are valid expressions, so not flagged
-  /* v8 ignore next 9 - COV-CTRL-019: Python keyword as variable name check */
-  if (PYTHON_STATEMENT_KEYWORDS.has(classification.name)) {
-    issues.push({
-      type: 'invalid_function',
-      from,
-      to,
-      message: `'${classification.name}' is a Python keyword and cannot be used as a variable`,
-      identifier: classification.name,
-    })
-  } else if (
+  if (
     !ctx.availableVariableNames.has(classification.name) &&
     !PYTHON_LITERALS.has(classification.name)
   ) {
@@ -92,17 +84,6 @@ function checkMethodCallBase(
   to: number,
   ctx: ValidationContext,
 ): ValidationIssue | null {
-  /* v8 ignore next 9 - COV-CTRL-020: Python keyword as method base check */
-  if (PYTHON_STATEMENT_KEYWORDS.has(classification.base)) {
-    return {
-      type: 'invalid_function',
-      from,
-      to,
-      message: `'${classification.base}' is a Python keyword and cannot be used as a variable`,
-      identifier: classification.base,
-    }
-  }
-
   if (!ctx.availableVariableNames.has(classification.base)) {
     const suggestion = findSimilarVariable(classification.base, ctx.availableVariableNames)
     return {
@@ -175,27 +156,16 @@ function validateSingleMethodCall(
   return null
 }
 
-/**
- * Validate the method chain on a method call expression.
- * Returns an issue if any method in the chain is invalid, or null if all are OK.
- */
-function validateMethodChain(
-  classification: Extract<ExpressionType, { type: 'method_call' }>,
-  trimmed: string,
+/** Walk one chain of calls on the same receiver, typing each call by the previous one's result. */
+function validateChain(
+  chain: MethodCallInfo[],
+  receiverType: string | undefined,
   from: number,
   to: number,
   ctx: ValidationContext,
 ): ValidationIssue | null {
-  const astMethodCalls = extractMethodCalls(trimmed)
-
-  const sortedMethodCalls = astMethodCalls
-    /* v8 ignore next - COV-CTRL-014: Filter predicate branches for method chain processing */
-    .filter(m => m.objectName === classification.base || m.chainDepth > 0)
-    .sort((a, b) => a.chainDepth - b.chainDepth)
-
-  let currentType = ctx.variableTypes?.get(classification.base)
-
-  for (const methodCall of sortedMethodCalls) {
+  let currentType = receiverType
+  for (const methodCall of chain) {
     const issue = validateSingleMethodCall(
       methodCall.methodName,
       methodCall.argumentCount,
@@ -205,11 +175,31 @@ function validateMethodChain(
       ctx,
     )
     if (issue) return issue
+    if (currentType) currentType = getMethodReturnType(methodCall.methodName, currentType)
+  }
+  return null
+}
 
-    if (currentType) {
-      const returnType = getMethodReturnType(methodCall.methodName, currentType)
-      currentType = returnType
-    }
+/** First invalid method in a call chain, each method typed by its own receiver, else null. */
+function validateMethodChain(
+  trimmed: string,
+  from: number,
+  to: number,
+  ctx: ValidationContext,
+): ValidationIssue | null {
+  // The calls of one chain all start where its receiver starts
+  const chains = new Map<number, MethodCallInfo[]>()
+  for (const methodCall of extractMethodCalls(trimmed)) {
+    const chain = chains.get(methodCall.startIndex)
+    if (chain) chain.push(methodCall)
+    else chains.set(methodCall.startIndex, [methodCall])
+  }
+
+  for (const chain of chains.values()) {
+    chain.sort((a, b) => a.chainDepth - b.chainDepth)
+    // A receiver that is no name has objectName '', which no variable carries
+    const issue = validateChain(chain, ctx.variableTypes?.get(chain[0].objectName), from, to, ctx)
+    if (issue) return issue
   }
 
   return null
@@ -238,7 +228,6 @@ function validateMethodIdentifiers(
 
     if (identifier === classification.base) continue
 
-    /* v8 ignore next - COV-CTRL-015: Local variable skip branch in interpolation validation */
     if (localVariables.has(identifier)) continue
     if (kwargNames.has(identifier)) continue
 
@@ -272,8 +261,10 @@ export function validateMethodCall(
   const baseIssue = checkMethodCallBase(classification, from, to, ctx)
   if (baseIssue) return [baseIssue]
 
-  // Validate the method chain
-  const chainIssue = validateMethodChain(classification, trimmed, from, to, ctx)
+  const funcIssue = validateFunctionCalls(trimmed, from, to, ctx)
+  if (funcIssue) return [funcIssue]
+
+  const chainIssue = validateMethodChain(trimmed, from, to, ctx)
   if (chainIssue) return [chainIssue]
 
   // Type check binary operations if we have type information

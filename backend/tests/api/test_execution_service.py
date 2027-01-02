@@ -21,6 +21,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests.api.raw_test_support import store_raw_test
 from tests.api.suite_test_helpers import make_test_ids
 from wavecore.api.exceptions import ConflictException, NotFoundException, ValidationException
 
@@ -46,6 +47,15 @@ def _empty_run_list() -> None:
     from wavecore.api.services.executions import _storage as _exec_storage
 
     _exec_storage._clear_storage()
+
+
+def _end_running_runs() -> None:
+    """End the runs still in progress, so the next start is not refused (REQ-5.2.7.10)."""
+    from wavecore.api.services.executions import _storage as _exec_storage
+
+    for record in list(_exec_storage._execution_storage.values()):
+        if record.get("status") in ("running", "paused"):
+            _exec_storage._update_execution_status(record["id"], "passed")
 
 
 class TestStartExecution:
@@ -373,6 +383,7 @@ class TestListExecutions:
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -397,12 +408,11 @@ class TestListExecutions:
             _exec1 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
-            exec2 = execution_service.start_execution(
+            # End the first as passed so they differ
+            _end_running_runs()
+            execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
-
-            # Transition second to passed so they differ
-            _exec_storage._update_execution_status(exec2["id"], "passed")
 
             result = execution_service.list_executions(status=["running"])
 
@@ -524,6 +534,7 @@ class TestListExecutions:
             execution_service.start_execution(
                 entity_type="test", entity_id=test_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             execution_service.start_execution(
                 entity_type="suite", entity_id=suite_id, environment_id=TEST_ENV_ID
             )
@@ -549,6 +560,7 @@ class TestListExecutions:
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id_1, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id_2, environment_id=TEST_ENV_ID
             )
@@ -571,6 +583,7 @@ class TestListExecutions:
             execution_service, "_get_entity", return_value={"id": entity_id, "name": "test"}
         ):
             for _ in range(25):
+                _end_running_runs()
                 execution_service.start_execution(
                     entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
                 )
@@ -1195,6 +1208,7 @@ class TestListExecutionsSorting:
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -1219,6 +1233,7 @@ class TestListExecutionsSorting:
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -1243,6 +1258,7 @@ class TestListExecutionsSorting:
             exec1 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             exec2 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -1275,9 +1291,11 @@ class TestListExecutionsSorting:
             exec1 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             exec2 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             exec3 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -1311,6 +1329,7 @@ class TestListExecutionsSorting:
             exec1 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             exec2 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -1347,6 +1366,7 @@ class TestListExecutionsSorting:
             execution_service.start_execution(
                 entity_type="suite", entity_id=entity_id_suite, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id_test, environment_id=TEST_ENV_ID
             )
@@ -1373,9 +1393,11 @@ class TestListExecutionsSorting:
             exec1 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             exec2 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             exec3 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -1393,8 +1415,8 @@ class TestListExecutionsSorting:
             assert executions[1]["duration"] == 100
             assert executions[2]["duration"] is None
 
-    def test_list_executions_sorts_by_completed_at(self) -> None:
-        """Test that list_executions sorts by completed_at."""
+    def test_list_executions_has_no_completed_at_sort(self) -> None:
+        """`completed_at` sorts nothing, as any unknown sort key."""
         from wavecore.api.services.executions import _storage as _exec_storage
         from wavecore.api.services.executions import service as execution_service
 
@@ -1408,6 +1430,7 @@ class TestListExecutionsSorting:
             exec1 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             exec2 = execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -1416,14 +1439,12 @@ class TestListExecutionsSorting:
             _exec_storage._execution_storage[exec1["id"]]["completed_at"] = "2025-01-01T12:00:00Z"
             _exec_storage._execution_storage[exec2["id"]]["completed_at"] = "2025-01-01T10:00:00Z"
 
-            result = execution_service.list_executions(sort="completed_at", order="asc")
+            for order in ("asc", "desc"):
+                unknown = execution_service.list_executions(sort="no_such_key", order=order)
+                assert len(unknown["executions"]) == 2
+                result = execution_service.list_executions(sort="completed_at", order=order)
 
-            assert result is not None
-            executions = result["executions"]
-            assert len(executions) == 2
-            # Earlier time comes first in ascending order
-            assert executions[0]["completed_at"] == "2025-01-01T10:00:00Z"
-            assert executions[1]["completed_at"] == "2025-01-01T12:00:00Z"
+                assert result["executions"] == unknown["executions"]
 
 
 class TestEdgeCases:
@@ -1494,6 +1515,7 @@ class TestEdgeCases:
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
+            _end_running_runs()
             execution_service.start_execution(
                 entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
             )
@@ -2123,7 +2145,7 @@ class TestGetEntityServiceWiring:
         test_service._clear_storage()
         created = test_service.create_test({"name": "Fatal Validation Test"})
         test_id = created["id"]
-        test_service._update_raw_test(test_id, {"workflow": "not-a-dict"})
+        store_raw_test(test_id, {"workflow": "not-a-dict"})
 
         with pytest.raises(ValidationException, match=r"fatal validation errors"):
             execution_service.start_execution(
@@ -2139,11 +2161,11 @@ class TestGetEntityServiceWiring:
 
         # Create a clean test, then inject an invalid variable name post-create.
         # The create_test pipeline auto-fixes INVALID_VARIABLE, so this data
-        # must be planted directly via _update_raw_test.
+        # must be planted directly in storage.
         test_service._clear_storage()
         created = test_service.create_test({"name": "Invalid Var Execution Test"})
         test_id = created["id"]
-        test_service._update_raw_test(
+        store_raw_test(
             test_id,
             {"variables": {"123-bad": {"type": "string", "value": "test"}}},
         )
@@ -2212,6 +2234,7 @@ class TestGetEntityServiceWiring:
                 "_get_entity",
                 return_value=entity,
             ):
+                _end_running_runs()
                 result = execution_service.start_execution(
                     entity_type=entity_type,
                     entity_id=entity_id,
@@ -2221,7 +2244,7 @@ class TestGetEntityServiceWiring:
 
 
 # ============================================================================
-# Item 8 - Workbench Tracked Execution Viewer
+# Workbench Tracked Execution Viewer
 # start_execution delegates to workbench engine (session_id = execution_id)
 # terminal bridge updates execution record on workbench terminal event
 # stop_execution routes through workbench stop
@@ -2350,7 +2373,11 @@ class TestStartExecutionWorkbenchIntegration:
                 )
 
                 lineage = mock_start.call_args.kwargs.get("lineage")
-                assert lineage is not None and lineage.execution_id == created["id"], (
+                assert lineage is not None, (
+                    "start_execution must forward execution_id to workbench (via RunLineage) so "
+                    "session_data records the tracked-execution linkage"
+                )
+                assert lineage.execution_id == created["id"], (
                     "start_execution must forward execution_id to workbench (via RunLineage) so "
                     "session_data records the tracked-execution linkage"
                 )
@@ -2894,7 +2921,7 @@ class TestStartExecutionSubsetContract:
                 entity_type="suite",
                 entity_id=suite_id,
                 environment_id=TEST_ENV_ID,
-                selected_tests=[{"unexpected": "shape"}],  # type: ignore[list-item]
+                selected_tests=[{"unexpected": "shape"}],
             )
 
     def test_start_execution_skips_missing_suite_when_seeding_regression_timeline(self) -> None:
@@ -2985,12 +3012,23 @@ class TestExecutionServiceHelpers:
             "t1",
             "r1",
             None,
-            {"name": "T", "tags": ["slow"]},
+            {"name": "T", "metadata": {"tags": ["slow"]}},
             datetime.now(UTC),
         )
         assert row["status"] == "pending"
         assert row["tags"] == ["slow"]
         assert row["duration"] is None
+
+    def test_run_row_reads_no_top_level_tags(self) -> None:
+        from datetime import UTC, datetime
+
+        from wavecore.api.services.executions import service as execution_service
+
+        entity = {"name": "T", "tags": ["slow"], "metadata": {"tags": []}}
+
+        row = execution_service._run_row("t1", "r1", None, entity, datetime.now(UTC))
+
+        assert row["tags"] == []
 
     def test_run_row_running_computes_live_duration(self) -> None:
         from datetime import UTC, datetime
@@ -3207,6 +3245,31 @@ class TestExportExecutionService:
         data = _json.loads(content)
         assert data["id"] == created["id"]
         assert data["entity_id"] == entity_id
+
+    def test_the_exported_end_time_is_the_stored_ended_at(self) -> None:
+        import json as _json
+
+        from wavecore.api.services.executions import _storage as _exec_storage
+        from wavecore.api.services.executions import service as execution_service
+
+        _exec_storage._clear_storage()
+        entity_id = str(uuid.uuid4())
+        with patch.object(
+            execution_service, "_get_entity", return_value={"id": entity_id, "name": "ExportMe"}
+        ):
+            created = execution_service.start_execution(
+                entity_type="test", entity_id=entity_id, environment_id=TEST_ENV_ID
+            )
+        stored = _exec_storage._execution_storage[created["id"]]
+        stored["ended_at"] = "2026-04-22T10:05:00+00:00"
+        stored["completed_at"] = "2026-04-22T11:00:00+00:00"
+
+        result = execution_service.export_execution(created["id"], None, "json")
+
+        assert result is not None
+        exported = _json.loads(result[0])
+        assert exported["id"] == created["id"]
+        assert exported["completed_at"] == "2026-04-22T10:05:00+00:00"
 
     def test_export_yaml_payload_includes_tests_key(self) -> None:
         import yaml as _yaml
@@ -3543,7 +3606,8 @@ class TestEnrichmentRegressionPath:
             detail = execution_service.get_execution(exec_id)
 
         assert detail is not None
-        assert detail["suites"] and detail["suites"][0]["id"] == "s1"
+        assert detail["suites"]
+        assert detail["suites"][0]["id"] == "s1"
         assert detail["suites"][0]["tests"][0]["id"] == "t1"
         assert detail["duplicate_tests"] == {"t1": ["s1"]}
 
@@ -3689,3 +3753,73 @@ class TestTestRunRowFidelity:
         detail = execution_service.get_execution(execution_id)
         assert detail is not None
         assert detail["tests"][0]["duration"] == 0.284
+
+
+class TestExecutionServiceGuards:
+    """The other side of each guard in the execution service."""
+
+    def test_a_test_in_two_suites_is_read_once(self) -> None:
+        from wavecore.api.services.executions import service as execution_service
+        from wavecore.api.services.suites import service as suite_service
+        from wavecore.api.services.tests import service as test_service
+
+        suites = {
+            name: {"id": name, "name": name, "tests": ["t-1"], "variables": {}}
+            for name in ("s-1", "s-2")
+        }
+        test = {"id": "t-1", "name": "One"}
+        with (
+            patch.object(suite_service, "get_suite", side_effect=suites.get),
+            patch.object(test_service, "get_test", return_value=test) as read,
+        ):
+            execution_service._build_regression_composition_for_execution(
+                {"id": "r-1", "name": "R", "suites": ["s-1", "s-2"]}, None
+            )
+
+        read.assert_called_once_with("t-1")
+
+    def test_a_failed_run_of_a_gone_parent_writes_no_error_file(self) -> None:
+        from wavecore.api.services.executions import service as execution_service
+
+        with patch.object(execution_service, "_write_failure_artifact") as written:
+            execution_service._capture_child_failure({"parent_id": "gone"}, "failed")
+
+        written.assert_not_called()
+
+    def test_a_past_run_with_no_test_has_no_declared_variables(self) -> None:
+        from wavecore.api.services.executions import service as execution_service
+
+        execution = {"id": "e-1", "entity_type": "test"}
+        with (
+            patch.object(execution_service, "_locate_run", return_value=(execution, None)),
+            patch.object(execution_service, "_load_snapshot", return_value=None),
+            patch.object(execution_service, "_get_runtime_state", return_value=None),
+            patch.object(execution_service, "_load_test_logs", return_value=[]),
+        ):
+            payload = execution_service.get_historical_test_run("run-1")
+
+        assert payload is not None
+        assert payload["variable_definitions"] == {}
+
+    def test_an_execution_that_is_only_on_disk_is_exported(self) -> None:
+        from wavecore.api.services.executions import _storage as _exec_storage
+        from wavecore.api.services.executions import service as execution_service
+
+        execution_id = str(uuid.uuid4())
+        _exec_storage._ensure_cache_loaded()
+        _exec_storage._save_execution(
+            {
+                "id": execution_id,
+                "name": "On Disk",
+                "entity_type": "test",
+                "status": "passed",
+                "started_at": "2026-01-01T00:00:00Z",
+            }
+        )
+        _exec_storage._execution_storage.pop(execution_id, None)
+
+        with patch.object(execution_service, "_execution_storage", {}):
+            exported = execution_service.export_execution(execution_id, None, "json")
+
+        assert exported is not None
+        assert "On Disk" in exported[0]

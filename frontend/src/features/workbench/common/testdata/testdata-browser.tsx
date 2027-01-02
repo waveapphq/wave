@@ -418,6 +418,8 @@ export function TestDataBrowser({
       <TestDataTree
         key={filter}
         nodes={nodes}
+        // A filter opens every folder of its result and leaves the kept ones alone.
+        testId={filter === '' ? testId : null}
         mode={mode}
         readOnly={readOnly}
         uploads={uploads}

@@ -17,6 +17,7 @@ from unittest.mock import call, patch
 
 import pytest
 
+from tests import log_streaming_support
 from wavecore.api.services import log_streaming_service, storage_paths
 from wavecore.api.services.executions import _sequential, orchestrator
 from wavecore.api.services.executions import _storage as _exec_storage
@@ -26,13 +27,13 @@ from wavecore.api.services.executions import _storage as _exec_storage
 def tmp_storage(tmp_path: Any) -> Any:
     storage_paths.set_base_path(Path(tmp_path))
     _exec_storage._clear_storage()
-    log_streaming_service._clear_cache()
+    log_streaming_support.clear_log_streaming()
     _sequential._child_sessions.clear()
     _sequential._stop_flags.clear()
     yield tmp_path
     _sequential._child_sessions.clear()
     _sequential._stop_flags.clear()
-    log_streaming_service._clear_cache()
+    log_streaming_support.clear_log_streaming()
     _exec_storage._clear_storage()
 
 
@@ -614,7 +615,8 @@ def test_boundary_banners_suite_canceled_by_shutdown(tmp_storage: Any) -> None:
     banners.finish("stopped", user_stopped=False)
     chronology = _exec_storage._load_chronology(exec_id)
     fatal = [c for c in chronology if c.get("level") == "FATAL"]
-    assert fatal and "canceled by backend shutdown" in fatal[-1]["message"]
+    assert fatal
+    assert "canceled by backend shutdown" in fatal[-1]["message"]
 
 
 def test_boundary_banners_regression_without_active_suite_at_finish(
@@ -750,3 +752,20 @@ async def test_start_sequential_execution_schedules_task(tmp_storage: Any) -> No
         "passed",
         "failed",
     )
+
+
+class TestFinalizeWithMissingParts:
+    """Finalizing an execution that has no start time and no runtime state."""
+
+    def test_it_ends_with_no_duration(self) -> None:
+        execution_id = str(uuid.uuid4())
+        execution = {"id": execution_id, "entity_type": "suite", "status": "running"}
+        _exec_storage._execution_storage[execution_id] = execution
+
+        with patch.object(_sequential, "_get_runtime_state", return_value=None):
+            _sequential._finalize_execution(execution_id, "passed")
+
+        stored = _exec_storage._load_execution(execution_id)
+        assert stored is not None
+        assert stored["status"] == "passed"
+        assert "duration" not in stored

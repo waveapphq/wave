@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for validate-identifiers.ts - validateSimpleVariable and validateMethodCall.
  *
@@ -5,9 +6,10 @@
  * - simple_variable: bare identifier (e.g., "my_var")
  * - method_call: variable with method chain (e.g., "my_var.upper()")
  *
- * Tree-sitter is initialized globally in tests/setup.ts (required by AST extractors).
+ * The parser is started by tests/utils/tree-sitter-setup.ts (required by AST extractors).
  */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect } from 'vitest'
 import {
   validateSimpleVariable,
@@ -17,7 +19,7 @@ import { buildValidationContext } from '@/features/workbench/lib/expression-vali
 import type { ValidationContext } from '@/features/workbench/lib/expression-validation/validation-context'
 import type { ValidationIssue } from '@/features/workbench/lib/expression-validation/types'
 
-// Note: tree-sitter is initialized globally in tests/setup.ts
+// Note: the parser is started by tests/utils/tree-sitter-setup.ts
 
 // ============================================
 // Helpers
@@ -68,27 +70,9 @@ describe('validateSimpleVariable', () => {
   })
 
   describe('Python literals (True, False, None)', () => {
-    it('returns no issues for True', () => {
+    it.each(['True', 'False', 'None'])('returns no issues for %s', (name) => {
       const ctx = makeCtx([])
-      const classification = { type: 'simple_variable' as const, name: 'True' }
-
-      const issues = validateSimpleVariable(classification, FROM, TO, ctx)
-
-      expect(issues).toHaveLength(0)
-    })
-
-    it('returns no issues for False', () => {
-      const ctx = makeCtx([])
-      const classification = { type: 'simple_variable' as const, name: 'False' }
-
-      const issues = validateSimpleVariable(classification, FROM, TO, ctx)
-
-      expect(issues).toHaveLength(0)
-    })
-
-    it('returns no issues for None', () => {
-      const ctx = makeCtx([])
-      const classification = { type: 'simple_variable' as const, name: 'None' }
+      const classification = { type: 'simple_variable' as const, name }
 
       const issues = validateSimpleVariable(classification, FROM, TO, ctx)
 
@@ -134,63 +118,6 @@ describe('validateSimpleVariable', () => {
       expect(issues[0].message).not.toContain('Did you mean')
     })
   })
-
-  describe('Python keyword detection', () => {
-    it('returns invalid_function issue for "class"', () => {
-      const ctx = makeCtx([])
-      const classification = { type: 'simple_variable' as const, name: 'class' }
-
-      const issues = validateSimpleVariable(classification, FROM, TO, ctx)
-
-      expect(issues).toHaveLength(1)
-      expect(issues[0].type).toBe('invalid_function')
-      expect(issues[0].message).toContain("'class' is a Python keyword")
-      expect(issues[0].identifier).toBe('class')
-    })
-
-    it('returns invalid_function issue for "import"', () => {
-      const ctx = makeCtx([])
-      const classification = { type: 'simple_variable' as const, name: 'import' }
-
-      const issues = validateSimpleVariable(classification, FROM, TO, ctx)
-
-      expect(issues).toHaveLength(1)
-      expect(issues[0].type).toBe('invalid_function')
-      expect(issues[0].message).toContain("'import' is a Python keyword")
-    })
-
-    it('returns invalid_function issue for "pass"', () => {
-      const ctx = makeCtx([])
-      const classification = { type: 'simple_variable' as const, name: 'pass' }
-
-      const issues = validateSimpleVariable(classification, FROM, TO, ctx)
-
-      expect(issues).toHaveLength(1)
-      expect(issues[0].type).toBe('invalid_function')
-      expect(issues[0].message).toContain("'pass' is a Python keyword")
-    })
-
-    it('returns invalid_function issue for "return"', () => {
-      const ctx = makeCtx([])
-      const classification = { type: 'simple_variable' as const, name: 'return' }
-
-      const issues = validateSimpleVariable(classification, FROM, TO, ctx)
-
-      expect(issues).toHaveLength(1)
-      expect(issues[0].type).toBe('invalid_function')
-    })
-
-    it('returns invalid_function issue for "while"', () => {
-      const ctx = makeCtx([])
-      const classification = { type: 'simple_variable' as const, name: 'while' }
-
-      const issues = validateSimpleVariable(classification, FROM, TO, ctx)
-
-      expect(issues).toHaveLength(1)
-      expect(issues[0].type).toBe('invalid_function')
-      expect(issues[0].message).toContain('Python keyword')
-    })
-  })
 })
 
 // ============================================
@@ -199,29 +126,15 @@ describe('validateSimpleVariable', () => {
 
 describe('validateMethodCall', () => {
   describe('valid method calls', () => {
-    it('returns no issues for a valid string method', () => {
+    it.each([
+      ['a valid string method', '.upper()', 'name.upper()'],
+      ['chained valid methods', '.strip().upper()', 'name.strip().upper()'],
+      ['a method with arguments', ".replace('a', 'b')", "name.replace('a', 'b')"],
+    ])('returns no issues for %s', (_name, chain, expression) => {
       const ctx = makeCtx(['name'])
-      const classification = { type: 'method_call' as const, base: 'name', chain: '.upper()' }
+      const classification = { type: 'method_call' as const, base: 'name', chain }
 
-      const issues = validateMethodCall(classification, 'name.upper()', FROM, TO, ctx)
-
-      expect(issues).toHaveLength(0)
-    })
-
-    it('returns no issues for chained valid methods', () => {
-      const ctx = makeCtx(['name'])
-      const classification = { type: 'method_call' as const, base: 'name', chain: '.strip().upper()' }
-
-      const issues = validateMethodCall(classification, 'name.strip().upper()', FROM, TO, ctx)
-
-      expect(issues).toHaveLength(0)
-    })
-
-    it('returns no issues for a method with arguments', () => {
-      const ctx = makeCtx(['name'])
-      const classification = { type: 'method_call' as const, base: 'name', chain: ".replace('a', 'b')" }
-
-      const issues = validateMethodCall(classification, "name.replace('a', 'b')", FROM, TO, ctx)
+      const issues = validateMethodCall(classification, expression, FROM, TO, ctx)
 
       expect(issues).toHaveLength(0)
     })
@@ -262,31 +175,6 @@ describe('validateMethodCall', () => {
       expect(issues[0].type).toBe('unknown_variable')
       expect(issues[0].suggestion).toBeUndefined()
       expect(issues[0].message).toBe("Variable 'zzz' is not defined")
-    })
-  })
-
-  describe('Python keyword as base', () => {
-    it('returns invalid_function when base is a keyword like "class"', () => {
-      const ctx = makeCtx([])
-      const classification = { type: 'method_call' as const, base: 'class', chain: '.upper()' }
-
-      const issues = validateMethodCall(classification, 'class.upper()', FROM, TO, ctx)
-
-      expect(issues).toHaveLength(1)
-      expect(issues[0].type).toBe('invalid_function')
-      expect(issues[0].message).toContain("'class' is a Python keyword")
-      expect(issues[0].identifier).toBe('class')
-    })
-
-    it('returns invalid_function when base is "pass"', () => {
-      const ctx = makeCtx([])
-      const classification = { type: 'method_call' as const, base: 'pass', chain: ".encode('!')" }
-
-      const issues = validateMethodCall(classification, "pass.encode('!')", FROM, TO, ctx)
-
-      expect(issues).toHaveLength(1)
-      expect(issues[0].type).toBe('invalid_function')
-      expect(issues[0].message).toContain("'pass' is a Python keyword")
     })
   })
 
@@ -527,6 +415,30 @@ describe('validateMethodCall', () => {
         (i: ValidationIssue) => i.identifier === 'default',
       )
       expect(defaultIssue).toBeUndefined()
+    })
+
+    it('accepts the loop name of a list built inside a method argument', () => {
+      const ctx = makeCtx(['sep', 'items'], {
+        variableTypes: new Map([['sep', 'string'], ['items', 'array']]),
+      })
+      const expression = 'sep.join([x for x in items])'
+      const classification = { type: 'method_call' as const, base: 'sep', chain: '.join([x for x in items])' }
+
+      expect(validateMethodCall(classification, expression, FROM, expression.length, ctx)).toEqual([])
+    })
+  })
+
+  describe('which calls a method chain checks', () => {
+    it('checks only the calls of the base name in a chain', () => {
+      const ctx = makeCtx(['items', 'name'], {
+        variableTypes: new Map([['items', 'array'], ['name', 'string']]),
+      })
+      const messages = (chain: string) =>
+        validateMethodCall({ type: 'method_call', base: 'items', chain }, `items${chain}`, FROM, TO, ctx)
+          .map((issue) => issue.message)
+
+      expect(messages('.count(name.strip())')).toEqual([])
+      expect(messages('.nope(name.strip())')).toEqual(["'nope' is not a valid method for type 'array'"])
     })
   })
 

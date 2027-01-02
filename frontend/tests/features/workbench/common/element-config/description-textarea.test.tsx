@@ -9,6 +9,8 @@
  * - The textarea enforces maxLength=64 client-side.
  */
 
+import '../../../../utils/tree-sitter-setup'
+import '@/features/workbench/common/element-config'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 

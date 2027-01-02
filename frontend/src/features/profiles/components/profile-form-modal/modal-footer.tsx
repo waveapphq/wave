@@ -6,7 +6,7 @@
  * PROFILE-53: Delete blocked when Usage > 0
  */
 
-import { Loader2, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
@@ -65,16 +65,9 @@ export function ModalFooter({
         <Button
           type="submit"
           disabled={!canSubmit}
-          className="relative"
+          loading={loading}
         >
-          {loading && (
-            <span data-testid="submit-loading" className="absolute inset-0 flex items-center justify-center">
-              <Loader2 className="h-4 w-4 animate-spin" />
-            </span>
-          )}
-          <span className={loading ? 'invisible' : ''}>
-            {isEditMode ? 'Save Changes' : 'Create'}
-          </span>
+          {isEditMode ? 'Save Changes' : 'Create'}
         </Button>
       </div>
       <SaveBlockedNote note={saveBlockedNote} className="basis-full text-right" />

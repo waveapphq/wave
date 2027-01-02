@@ -1388,7 +1388,7 @@ class TestBuildPlan:
 
         item = _planned("profiles", documents[kind], **options)
 
-        assert (item.status, item.action) == expected
+        assert expected == (item.status, item.action)
 
 
 MISSING_PARTS = [
@@ -1587,7 +1587,7 @@ def _reason_of(
 
 MISSING_FUNCTION = _finding(
     "MISSING_FUNCTION_ID",
-    "References unknown Function 'id-login'",
+    "This Function is no longer in the library.",
     function_id="id-login",
     function_version="2.0.0",
 )

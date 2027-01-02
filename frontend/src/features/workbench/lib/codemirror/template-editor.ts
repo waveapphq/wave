@@ -52,11 +52,9 @@ export function buildTemplateExtensions({
       activateOnTyping: true,
     }),
     Prec.highest(keymap.of([
-      { key: 'Ctrl-Space', run: (view) => { startCompletion(view); return true } },
       { key: 'Cmd-Space', run: (view) => { startCompletion(view); return true } },
       {
         key: 'Tab',
-        /* v8 ignore next 7 - COV-JSDOM-015 */
         run: (view) => {
           if (completionStatus(view.state) === 'active') {
             acceptCompletion(view)

@@ -15,11 +15,18 @@ import socket
 import threading
 import time
 from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from typing import Any
 
 import pytest
 
 from tests.api.services._pull_threads import pull_threads_ended
+from tests.api.services.sql_tools.test_catalog_jobs import (
+    TLS_FILE_ROWS,
+    open_canvas_files,
+    pem,
+    silent_database,
+)
 from tests.connectivity._proxy_servers import Proxy
 from tests.connectivity.opensearch.fakes import (
     enqueue_json,
@@ -35,11 +42,14 @@ from wavecore.api.exceptions import NotFoundException, UnprocessableEntityExcept
 from wavecore.api.services import catalog_jobs
 from wavecore.api.services.opensearch_tools import fields
 from wavecore.api.services.profiles import service as profile_service
+from wavecore.api.services.storage_paths import get_test_testdata_path
 from wavecore.api.services.tests import service as test_service
+from wavecore.api.services.workbench import _common as wb_common
 from wavecore.connectivity.opensearch import _fields, _rest
 from wavecore.connectivity.opensearch._errors import OpenSearchFailure, failure_for
 from wavecore.connectivity.opensearch._url import parse_cluster_url
 from wavecore.connectivity.run_log import RunLog
+from wavecore.connectivity.tls_context import read_files
 from wavecore.core.execution.plugin_executor import resolve_parameters
 from wavecore.core.expressions.errors import ExpressionEvaluationError
 from wavecore.core.secrets.sealing import seal_value
@@ -280,7 +290,8 @@ class TestJobStates:
         started = start(connection())
 
         assert started == {"job_id": started["job_id"], "cached": False}
-        assert isinstance(started["job_id"], str) and started["job_id"]
+        assert isinstance(started["job_id"], str)
+        assert started["job_id"]
 
     def test_the_pull_steps_through_connecting_and_reading_to_done(
         self, reads: Callable[..., SteppedReads]
@@ -361,6 +372,33 @@ class TestClientSettings:
 
         tls_rows = stepped.clients[0]["tls_rows"]
         assert {row: tls_rows[row] for row in TRUST_ROWS} == trust
+
+    @pytest.mark.parametrize("scheme", ["testdata://", "artifact://"])
+    def test_the_trust_rows_take_a_file_of_the_test_and_of_its_last_run(
+        self, reads: Callable[..., SteppedReads], scheme: str
+    ) -> None:
+        """REQ-4.5.16: both forms read here as they do in the run."""
+        stepped = reads(stepped=False)
+        test_id = saved_test({})
+        folder = get_test_testdata_path(test_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        if scheme == "artifact://":
+            folder = open_canvas_files(test_id)
+        for row in TLS_FILE_ROWS:
+            (folder / f"{row}.pem").write_text(pem(row), encoding="utf-8")
+        trust = {row: f"{scheme}{row}.pem" for row in TLS_FILE_ROWS}
+
+        try:
+            job_id = pulled(
+                connection(url="https://opensearch.internal:9200", **trust), test_id=test_id
+            )
+        finally:
+            wb_common._clear_sessions_sync()
+
+        assert fields.status(job_id)["status"] == "done"
+        tls_rows = stepped.clients[0]["tls_rows"]
+        assert [tls_rows[row] for row in TLS_FILE_ROWS] != list(trust.values())
+        assert list(read_files(tls_rows)) == [pem(row) for row in TLS_FILE_ROWS]
 
     @pytest.mark.parametrize(
         ("rows", "authorization"),
@@ -631,9 +669,10 @@ class TestResolution:
         self, reads: Callable[..., SteppedReads], url: str
     ) -> None:
         stepped = reads(stepped=False)
+        rows = connection(url=url)
 
         with pytest.raises(UnprocessableEntityException, match=exact("Cluster URL is required")):
-            start(connection(url=url))
+            start(rows)
 
         assert catalog_jobs._JOBS == {}
         assert stepped.clients == []
@@ -752,11 +791,12 @@ class TestResolution:
         self, reads: Callable[..., SteppedReads]
     ) -> None:
         stepped = reads(stepped=False)
+        rows = connection()
 
         with pytest.raises(
             UnprocessableEntityException, match=exact("Environment with ID 'e1' not found")
         ):
-            start(connection(), environment_id="e1")
+            start(rows, environment_id="e1")
 
         assert catalog_jobs._JOBS == {}
         assert stepped.clients == []
@@ -767,9 +807,10 @@ class TestResolution:
     ) -> None:
         stepped = reads(stepped=False)
         expected = f"Cannot resolve {label}: {resolver_text(row, 'later_value', declared)}"
+        rows = connection(**{row: "later_value"})
 
         with pytest.raises(UnprocessableEntityException, match=exact(expected)):
-            start(connection(**{row: "later_value"}), expression_fields=[row])
+            start(rows, expression_fields=[row])
 
         assert catalog_jobs._JOBS == {}
         assert stepped.clients == []
@@ -1045,3 +1086,113 @@ class TestProxy:
             assert not server.untouched
         assert written == []
         assert "Using the proxy" not in caplog.text
+
+
+def not_pem(path: Any) -> str:
+    """The refusal of a CA Certificate file that is not PEM text (REQ-4.5.16)."""
+    return f"CA Certificate is not PEM text: {path}"
+
+
+# A DER certificate's first bytes: a file of binary certificate data, not text.
+DER_BYTES = bytes.fromhex("3082038c30820274a003020102021400") * 8
+# Field caps as a cluster lists them: unsorted, with each object parent beside its sub-fields.
+UNSORTED_CAPS: dict[str, str | list[str]] = {
+    "service.name": "keyword",
+    "log": "object",
+    "message": "text",
+    "log.level": "keyword",
+    "@timestamp": "date",
+    "host": "object",
+    "host.name": ["keyword", "text"],
+    "labels": "object",
+}
+
+
+class TestTheFieldList:
+    """Get fields lists fields sorted by name, without object parents of sub-fields (OS-13)."""
+
+    def test_the_list_is_sorted_and_holds_no_parent_object(self) -> None:
+        server = serve()
+        try:
+            enqueue_json(server, resolve_index_answer(indices=[PULLED_INDEX]))
+            enqueue_json(server, field_caps_answer(UNSORTED_CAPS, [PULLED_INDEX]))
+
+            job_id = pulled(connection(url=server.base_url))
+        finally:
+            stop(server)
+
+        answer = fields.status(job_id)
+        assert answer["status"] == "done"
+        assert answer["fields"] == [
+            {"name": "@timestamp", "types": ["date"], "aggregatable": True},
+            {"name": "host.name", "types": ["keyword", "text"], "aggregatable": True},
+            {"name": "labels", "types": ["object"], "aggregatable": True},
+            {"name": "log.level", "types": ["keyword"], "aggregatable": True},
+            {"name": "message", "types": ["text"], "aggregatable": True},
+            {"name": "service.name", "types": ["keyword"], "aggregatable": True},
+        ]
+
+
+class TestCaCertificateNotPemText:
+    """A CA Certificate that is not PEM text fails the pull with the run's text (REQ-3.4.1.15)."""
+
+    @pytest.mark.parametrize("index", ["", PATTERN], ids=["get-indexes", "get-fields"])
+    def test_the_pull_fails_before_connecting(self, tmp_path: Any, index: str) -> None:
+        der = tmp_path / "ca.der"
+        der.write_bytes(DER_BYTES)
+
+        job_id = pulled(connection(url="https://127.0.0.1:9", ca_cert=str(der), index=index))
+
+        assert fields.status(job_id) == {"status": "failed", "error": not_pem(der)}
+
+
+class TestCancelWhileConnecting:
+    """Stop while the pull still waits on the cluster closes its socket at once (OS-13)."""
+
+    def test_cancel_closes_the_socket_of_a_request_that_hangs(self) -> None:
+        with silent_database() as (port, opened, closed):
+            job_id = start(connection(url=f"http://127.0.0.1:{port}", connect_timeout=5))["job_id"]
+            assert opened.wait(BOUND)
+            assert fields.status(job_id) == {"status": "connecting"}
+
+            assert fields.cancel(job_id) == {"status": "canceled"}
+
+            assert closed.wait(BOUND)
+            assert fields.status(job_id) == {"status": "canceled"}
+
+    def test_cancel_shuts_a_connect_still_waiting_on_the_handshake_down_at_once(self) -> None:
+        with full_backlog() as port:
+            job_id = start(connection(url=f"http://127.0.0.1:{port}", connect_timeout=30))["job_id"]
+            dialed = catalog_jobs._JOBS[job_id].dialed
+            assert wait_for(lambda: len(dialed) == 1)
+            assert fields.status(job_id) == {"status": "connecting"}
+
+            assert fields.cancel(job_id) == {"status": "canceled"}
+
+            assert wait_for(lambda: dialed[0].fileno() == -1)
+            assert fields.status(job_id) == {"status": "canceled"}
+
+
+@contextmanager
+def full_backlog() -> Generator[int, None, None]:
+    """A port whose accept queue is full, so a new connect waits on its handshake."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(0)
+    port = listener.getsockname()[1]
+    queued = socket.create_connection(("127.0.0.1", port), BOUND)
+    try:
+        yield port
+    finally:
+        queued.close()
+        listener.close()
+
+
+def wait_for(condition: Callable[[], bool]) -> bool:
+    """True once `condition` holds, polled within BOUND."""
+    deadline = time.monotonic() + BOUND
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.01)
+    return condition()

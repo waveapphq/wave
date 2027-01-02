@@ -1,13 +1,13 @@
 # E2E Real-Service Stack
 
-Real backing services the functional E2E suite runs against, so plugin tests
+Real backing services the integration specs run against, so plugin tests
 exercise real protocols instead of in-process fakes. Managed by
-`scripts/e2e-stack.sh` (a docker-compose v2 wrapper over the rootless podman
+`scripts/e2e/e2e-stack.sh` (a docker-compose v2 wrapper over the rootless podman
 socket).
 
 ## Licenses
 
-The `mssql` and `oracle` services use vendor images under the vendors' own terms. Building or running the stack means you accept them: the SQL Server Developer Edition license (`mssql/Containerfile` sets `ACCEPT_EULA=Y` and `MSSQL_PID=Developer`; Developer Edition is for development and test, not production) and the Oracle Free Use Terms and Conditions (the Oracle Database Free in `gvenzl/oracle-free`). `scripts/e2e-stack.sh up` and `run` build missing images by themselves, so the first run of any E2E script also does this.
+The `mssql` and `oracle` services use vendor images under the vendors' own terms. Building or running the stack means you accept them: the SQL Server Developer Edition license (`mssql/Containerfile` sets `ACCEPT_EULA=Y` and `MSSQL_PID=Developer`; Developer Edition is for development and test, not production) and the Oracle Free Use Terms and Conditions (the Oracle Database Free in `gvenzl/oracle-free`). `scripts/e2e/e2e-stack.sh up` builds missing images by itself, so the first run of an E2E script that holds an integration spec also does this.
 
 ## Test certificates
 
@@ -22,6 +22,9 @@ Every key here is public and for tests only. Never add these CAs to a system or 
 | `sshd-no-fwd` | 127.0.0.1:9448 | `sshd-no-fwd:22` | `AllowTcpForwarding no` (tunnel / multi-hop negative cases). |
 | `sshd-banner` | 127.0.0.1:9446 | `sshd-banner:22` | `ForceCommand` prints one fixed line on stdout, then runs the requested command: every exec channel carries noise ahead of the command's own output. |
 | `sshd-badpy` | 127.0.0.1:9462 | `sshd-badpy:22` | `ForceCommand` runs the interpreter probe for real and fails every other command on stderr with nothing on stdout. |
+| `sshd-noexec` | 127.0.0.1:9465 | `sshd-noexec:22` | `/tmp` is a `noexec` tmpfs: a program unpacked in the temp folder cannot run. Runs the base config of `sshd`. |
+| `sshd-nossl` | 127.0.0.1:9466 | `sshd-nossl:22` | `ForceCommand` runs every command with a `python3` whose `import ssl` fails. |
+| `sshd-oldglibc` | 127.0.0.1:9467 | `sshd-oldglibc:22` | `ForceCommand` answers the interpreter probe with glibc 2.17 and runs every other command for real. |
 | `nested-sshd` | none (internal) | `nested-sshd:22` | Jump-host target: reachable ONLY through `sshd`, never from host or shard. |
 | `http-target` | none (internal) | `http-target:9443` (HTTPS), `:9444` (HTTP health) | Tunnel-only destination + Remote-Exec HTTP target + cookie/secret canary source. Wraps `../simulators/https/server.ts`. |
 | `http-echo` | 127.0.0.1:9449 (HTTPS), :9450 (HTTP health) | `http-echo:9443` / `:9444` | Published sibling of `http-target` - SAME image, no rebuild. The HTTP plugin's direct target (echo/delay/status/retry/redirect/cookie/secret endpoints). |
@@ -36,8 +39,8 @@ Every key here is public and for tests only. Never add these CAs to a system or 
 | `netcat-echo` | 127.0.0.1:9470 (TCP), :9471 (UDP), :9472 (UDP) | `netcat-echo:9470` / `:9471` / `:9472` | Published sibling of `netcat-target` - SAME image, no rebuild. The Netcat block's direct target: TCP `open` and Talk echo on 9470, UDP `open` on 9471 (the `X` probe is echoed), UDP `open or filtered` on 9472. |
 | `postgres` | 127.0.0.1:9473 | `postgres:5432` | PostgreSQL (`postgres:alpine`). Login `wave` / `sql-secret` owns database `wave` (tables go in `public`). TLS offered on the database leaf, plain still accepted; a client certificate, when sent, is verified against the WAVE Test CA. Seed procedure `wave_add`. The SQL block's direct target, the tunnel far host and the remote-host target. |
 | `mariadb` | 127.0.0.1:9474 | `mariadb:3306` | MariaDB 11. User `wave` / `sql-secret` holds every right on database `wave`. TLS offered on the database leaf, plain still accepted; a client certificate, when sent, is verified against the WAVE Test CA. Seed procedure `wave.wave_add`. The service records connection attributes (performance schema on, `mariadb/attrs.cnf`), and `wave` may read them from `performance_schema.session_connect_attrs`: a client's program name is the `program_name` attribute. |
-| `oracle` | 127.0.0.1:9475 | `oracle:1521` | Oracle Database Free (`gvenzl/oracle-free:slim-faststart`). User `wave` / `sql-secret` (schema `WAVE`) in the default pluggable database, service name `FREEPDB1` - the block's Database row. Plain TCP only, no TLS. Seed procedure `WAVE.WAVE_ADD`. |
-| `mssql` | 127.0.0.1:9476 | `mssql:1433` | SQL Server 2022 Developer (`mcr.microsoft.com/mssql/server:2022-latest`). Login `wave` / `sql-secret` is `db_owner` of database `wave` (default schema `dbo`) and may read its own row of `sys.dm_exec_connections` (`encrypt_option`). TLS offered on the database leaf, encryption not forced, so plain is still accepted. Seed procedure `dbo.wave_add`. |
+| `oracle` | 127.0.0.1:9475 | `oracle:1521` | Oracle Database Free (`gvenzl/oracle-free:slim-faststart`). User `wave` / `sql-secret` (schema `WAVE`) in the default pluggable database, service name `FREEPDB1` - the block's Database row. TLS only: one TCPS listener on the Oracle leaf, no plain TCP listener, so every Oracle spec runs with TLS on the WAVE Test CA. Seed procedure `WAVE.WAVE_ADD`. |
+| `mssql` | 127.0.0.1:9476 | `mssql:1433` | SQL Server 2022 Developer (`mcr.microsoft.com/mssql/server:2022-CU27-GDR1-ubuntu-22.04`). Login `wave` / `sql-secret` is `db_owner` of database `wave` (default schema `dbo`) and may read its own row of `sys.dm_exec_connections` (`encrypt_option`). TLS offered on the database leaf, encryption not forced, so plain is still accepted. Seed procedure `dbo.wave_add`. |
 | `opensearch` | 127.0.0.1:9477 | `opensearch:9200` | OpenSearch 3.8.0, one node, only the security, SQL and job-scheduler plugins. HTTPS only, on the OpenSearch leaf signed by the WAVE Test CA; logins by Basic (`wave` / `os-secret`), the tls-lab client certificate, the checked-in JWT and minted API tokens. The OpenSearch block's direct target, the tunnel far host and the remote-host target. See below. |
 | `opensearch-gateway` | 127.0.0.1:9478 | `opensearch-gateway:9478` | nginx path-prefix front for `opensearch`: plain HTTP, `http://127.0.0.1:9478/os/<api path>` proxies to `https://opensearch:9200/<api path>` over verified TLS (lab CA, server name `opensearch`). The raw request path after `/os` is passed on unchanged, so an encoded index pattern (`%2A`, `%2C`, `%2F`) arrives as sent; `Authorization` is passed through; paths outside the prefix 404 at nginx. Resolves `opensearch` per request. |
 | `oci-registry` | 127.0.0.1:9482 | `oci-registry:5000` | OCI registry (the distribution registry, `registry:3.1.2`). HTTPS only, on the registry leaf signed by the WAVE Test CA (`tls-lab/certs/registry.crt`, SAN `DNS:localhost, IP:127.0.0.1, IP:10.0.2.2, DNS:oci-registry`, generator `tls-lab/certs/generate-registry-cert.sh`). Basic login `wave` / `oci-secret` from `oci-registry/htpasswd` (bcrypt, the one scheme this registry accepts); 401 without it. Holds one chart, `oci://<host>:9482/charts/wave-demo` version 0.1.0, the same archive as `tls-lab/charts/wave-demo-0.1.0.tgz`. The chart is pushed into the image at BUILD time (pinned Helm 4.2.4 in a build stage) and the storage folder is not a volume, so every start holds exactly that chart and nothing is pushed at run time; healthy also proves the chart is there. Address the chart by its version, not by digest: the digest follows the archive's file time on the build machine. The Helm blocks' OCI chart source: direct on the published port, and by its network name through `http-proxy` / `http-proxy-auth`. Exported from `helpers/config.ts` as `OCI_REGISTRY_PORT`, `OCI_REGISTRY_SERVICE`, `OCI_REGISTRY_INTERNAL_PORT`, `OCI_REGISTRY_USER`, `OCI_REGISTRY_PASSWORD` and `OCI_CHART_REF`. |
@@ -72,7 +75,7 @@ an admin anywhere: it owns its own database or schema and nothing else.
 
 | Constant | Value |
 |----------|-------|
-| `SQL_TARGET_HOST` | `127.0.0.1` in host mode, `10.0.2.2` in container shards (same rule as `HTTP_TARGET_HOST`) |
+| `SQL_TARGET_HOST` | `10.0.2.2`, the slirp gateway (same rule as `HTTP_TARGET_HOST`) |
 | `POSTGRES_PORT`, `MARIADB_PORT`, `ORACLE_PORT`, `MSSQL_PORT` | `9473`, `9474`, `9475`, `9476` (published) |
 | `POSTGRES_SERVICE` / `POSTGRES_INTERNAL_PORT` (and the `MARIADB_`, `ORACLE_`, `MSSQL_` siblings) | the compose DNS name and native port, for the tunnel far host and the remote-host leg |
 | `SQL_SEED_PROCEDURE` | `wave_add` |
@@ -83,18 +86,31 @@ Provisioning runs once, at the container's first start (each image's own
 init-script hook), so `down` + `up` always starts clean. Each healthcheck logs in
 as `wave` over TCP and calls `wave_add(2, 3)`, so healthy also means provisioned
 (MariaDB's check logs in over verified TLS, because MariaDB starts without TLS
-when it cannot load its files).
+when it cannot load its files; Oracle's logs in over TCPS with the server name
+checked, as it has no plain listener).
 
 TLS on postgres, mariadb and mssql uses one database leaf,
 `tls-lab/certs/database.crt` + `database.key`, signed by the WAVE Test CA (the
 `CA_CERT_PEM` trust anchor) and baked into each image where the server takes
 files by config. Its SAN covers `localhost`, `127.0.0.1`, `10.0.2.2`, `postgres`,
-`mariadb` and `mssql`, so verification passes on the direct leg in both modes and
+`mariadb` and `mssql`, so verification passes on the direct leg from a shard and
 on the tunnel and remote-host legs, where the server name is the compose DNS
 name. `tls-lab/certs/generate-database-cert.sh` reissues it without touching the
 tls-lab leaf. The tls-lab client pair (`TLS_LAB_CLIENT_CERT_PEM`,
 `TLS_LAB_CLIENT_KEY_PEM`) is accepted by postgres and mariadb; no login requires
 it.
+
+Oracle serves TLS only, on its own leaf, `tls-lab/certs/oracle.crt` +
+`oracle.key`, signed by the WAVE Test CA (`ORACLE_CA_CERT_PEM`). Its SAN covers
+`localhost`, `127.0.0.1`, `10.0.2.2` and `oracle`; the container name
+`wave-e2e-oracle` is left out on purpose, so dialing it with verification on
+fails (the far-name negative). At its first start the service builds its server
+wallet from that leaf with `orapki` (the image adds the Java runtime and the PKI
+jar the slim base leaves out), and the database registers with the listener over
+IPC, since the listener has no plain TCP address. `oracle.key` is encrypted,
+because `orapki` imports only an encrypted key; its password is in
+`tls-lab/certs/generate-oracle-cert.sh`, which reissues the leaf, and in
+`oracle/start.sh`. The image is `localhost/wave-e2e-oracle-tls`, tagged with a hash of the files its build reads.
 
 Every provisioned object is shared by all shards: specs create their own tables
 with the test id in the name and never alter `wave_add`.
@@ -159,14 +175,20 @@ and a small seed it holds about 1.0 GB.
 
 ## sshd ForceCommand variants (TEST-ONLY, `sshd/`)
 
-`sshd-banner` and `sshd-badpy` run the same image and the same credentials as
-`sshd`; each selects a config variant whose only extra line is a `ForceCommand`
-pointing at a shim baked into the image at `/usr/local/bin`.
+`sshd-banner`, `sshd-badpy`, `sshd-nossl` and `sshd-oldglibc` run the same image
+and the same credentials as `sshd`; each selects a config variant whose only
+extra line is a `ForceCommand` pointing at a shim baked into the image at
+`/usr/local/bin`.
 
 | Service | Config | Shim | Behavior |
 |---------|--------|------|----------|
 | `sshd-banner` | `sshd_config.banner` | `wave-banner-shim` | Echoes one line on stdout, then `exec`s `$SSH_ORIGINAL_COMMAND`. Exit status and stderr are the command's own. |
-| `sshd-badpy` | `sshd_config.badpy` | `wave-badpy-shim` | `$SSH_ORIGINAL_COMMAND` containing `sys.version_info` (the interpreter probe) is `exec`ed, so the image's own Python 3.10 answers it; anything else prints one line on stderr, nothing on stdout, and exits 1. |
+| `sshd-badpy` | `sshd_config.badpy` | `wave-badpy-shim` | `$SSH_ORIGINAL_COMMAND` that is the interpreter probe (its base64 program, decoded, reads `sys.version_info`) is `exec`ed, so the image's own Python 3.10 answers it; anything else prints one line on stderr, nothing on stdout, and exits 1. |
+| `sshd-nossl` | `sshd_config.nossl` | `wave-nossl-shim` | Puts `/usr/local/lib/wave-nossl/bin` first on `PATH`, then `exec`s `$SSH_ORIGINAL_COMMAND`. The `python3` there (`wave-nossl-python3`) runs the image's own Python 3.10 with `/usr/local/lib/wave-nossl/hide` first on `PYTHONPATH`, whose `_ssl.py` (`wave-nossl-ssl.py`) raises `ModuleNotFoundError`, so `import ssl` fails as on a Python built without it. Every other command runs for real. |
+| `sshd-oldglibc` | `sshd_config.oldglibc` | `wave-oldglibc-shim` | `$SSH_ORIGINAL_COMMAND` that is the interpreter probe (its base64 program, decoded, reads `sys.version_info`) runs for real, and its last line is answered as `<python> <machine> glibc 2.17 ssl`, the probe's five-word format; every other command runs for real, so the host's real glibc 2.35 loads any build that is sent. |
+
+`sshd-noexec` runs the same image with the base `sshd_config` and no shim: compose
+mounts its `/tmp` as a `noexec` tmpfs (256 MB), so nothing unpacked there can run.
 
 The exact strings, exported from `helpers/config.ts` so specs never retype them:
 
@@ -178,9 +200,13 @@ persistent remote worker's own stream too, not only a one-shot probe.
 `sshd-badpy` runs no command for real but the probe: it is a host that passes
 the interpreter check and then cannot start anything.
 
-Both are published like their siblings, so `SSH_TARGET_HOST` plus
-`SSH_BANNER_PORT` / `SSH_BADPY_PORT` reach them in host mode and in
-container-shard mode alike. Neither is in the trusted SSH hosts list
+`sshd-nossl` is a host whose interpreter passes the version check and has no ssl
+module. `sshd-oldglibc` is a host whose interpreter reports a C library older
+than some carried builds need.
+
+All five are published like their siblings, so `SSH_TARGET_HOST` plus
+`SSH_BANNER_PORT`, `SSH_BADPY_PORT`, `SSH_NOEXEC_PORT`, `SSH_NOSSL_PORT` or
+`SSH_OLDGLIBC_PORT` reach them from a shard. None is in the trusted SSH hosts list
 `setup/global-setup.ts` seeds, so they behave like `sshd-no-sftp` on first contact.
 
 ## kwok credentials & bootstrap (TEST-ONLY, `kwok/`)
@@ -199,14 +225,13 @@ container-shard mode alike. Neither is in the trusted SSH hosts list
   fake node `kwok-node-0` (so pods schedule without any test creating
   cluster-scoped objects; carries the `metrics.k8s.io/resource-metrics-path`
   annotation metrics-server scrapes), plus the impersonation subjects below.
-- **Changing any of it needs a rebuild**: `kwok/manifests/` is copied into the
-  image at build time (`Containerfile`) and applied from inside the container at
-  startup (`entrypoint.sh`). Editing a manifest and running `up` leaves the
-  cluster exactly as it was, and the stale permissions look like a plugin bug.
-  The sequence is `scripts/e2e-stack.sh build`, then `down`, then
-  `up --wait kwok`. A rebuild recreates the cluster from scratch, so every
-  runtime object any suite or person created is wiped; only the baked bootstrap
-  comes back.
+- **Changing any of it recreates the cluster**: `kwok/manifests/` is copied into
+  the image at build time (`Containerfile`) and applied from inside the container
+  at startup (`entrypoint.sh`). After an edit, `scripts/e2e/e2e-stack.sh up --wait kwok`
+  builds the image the changed files ask for and recreates the container from
+  it, so every runtime object any suite or person created is wiped; only the
+  baked bootstrap comes back. `kwok-internal` runs the same image and keeps the
+  old one until it is named too.
 - **Healthcheck**: authenticated `/readyz`, an authenticated read of the
   `restricted` namespace, and `GET /apis/metrics.k8s.io/v1beta1`, so healthy
   also proves token auth, RBAC bindings, bootstrap completion and the
@@ -384,8 +409,7 @@ Fidelity gaps versus a real kubelet, and what the cluster CAN fail with:
 ### kwok pod exec (`ClusterExec` in `kwok/kwok.yaml`)
 
 The `ClusterExec` doc turns on `kubectl exec` for the cluster. Without it every
-exec call fails with `no exec found for container "<name>" in pod "<ns>/<pod>"`,
-which is what the checked-in stack used to do.
+exec call fails with `no exec found for container "<name>" in pod "<ns>/<pod>"`.
 
 kwok's only exec target type is `local`, so **the command runs as a real process
 on the kwok container itself**, not in a pod. Real busybox, real exit codes, real
@@ -461,7 +485,7 @@ Cost of the patch: the fixture image build goes from a few seconds to about 40 s
 and from 593 MB to 659 MB, because it now compiles kwok. That is paid once per
 machine and again after any `Containerfile` change. **GitHub CI never builds or
 runs this image** - the stack is brought up only by
-`scripts/ci-playwright-local.sh` and `scripts/e2e-targeted-local.sh` on a
+`scripts/gate/15-playwright.sh` and `scripts/e2e/e2e-targeted-local.sh` on a
 developer machine - so CI is unaffected.
 
 The source is fetched at build time from the Go module proxy
@@ -628,15 +652,14 @@ there. Get's `search_by` defaults to `name`, so a list read must set
 TLS: the stub has its own CA (`k8s-stub/certs/ca.crt`, exported as
 `K8S_STUB_CA_PEM`), not the WAVE Test CA. The SAN covers `localhost`,
 `127.0.0.1`, the slirp gateway `10.0.2.2` and the compose name `k8s-stub`, so
-`verify_ssl` stays on in host mode, container-shard mode and in-network mode
-alike. There is no authentication: any token, or none, is accepted.
+`verify_ssl` stays on from a shard and in-network alike. There is no authentication: any token, or none, is accepted.
 
 Happy path: the stub serves core `v1`, `apps/v1`, `batch/v1`,
 `events.k8s.io/v1` and `metrics.k8s.io/v1beta1`. A list returns two objects named
 `stub-one` and `stub-two`. It NEVER returns a Table, which is what makes the
 table-refusal recipe work.
 
-`helpers/config.ts` exports `K8S_STUB_HOST` (mode-aware, like `K8S_API_HOST`),
+`helpers/config.ts` exports `K8S_STUB_HOST` (the slirp gateway, like `K8S_API_HOST`),
 `K8S_STUB_PORT`, `K8S_STUB_CONFIG_PREFIX`, `K8S_STUB_DEFAULT_MESSAGE`,
 `K8S_STUB_CA_PEM` and the three `K8S_STUB_STAMP_*` forms.
 
@@ -668,7 +691,8 @@ the client identity are BOTH signed by the one WAVE Test CA
 verification - CA_CERT_PEM stays the single trust anchor for every verify-on
 assertion. Client material: `client.crt` + `client.key` (plain). The
 `database.crt` + `database.key` pair in the same directory is the database
-services' leaf, from its own script (see Databases above).
+services' leaf and `oracle.crt` + `oracle.key` the Oracle leaf, each from its
+own script (see Databases above).
 
 Chain PKI (TEST-ONLY, `tls-lab/certs/generate-chain-certs.sh`), separate from the
 WAVE Test CA: root `WAVE E2E Chain Root CA` (`chain-root.crt`), intermediate
@@ -720,8 +744,8 @@ and 9464 are outside the `injectHttp` fixture-rewrite range (9449-9461), so a
 chart URL hardcoded in a fixture would not be rewritten for container shards.
 
 The two helm binaries the suite runs against are pinned in their images: Helm
-4.2.4 in the E2E runner (`scripts/Containerfile.e2e`, the image
-`scripts/run-e2e-shard.sh` starts the backend in) and Helm 3.21.4 in `sshd`
+4.2.4 in the E2E runner (`scripts/images/Containerfile.e2e`, the image
+`scripts/e2e/run-e2e-shard.sh` starts the backend in) and Helm 3.21.4 in `sshd`
 (`services/sshd/Containerfile`), so the remote-execution leg proves the other
 major. Both land at `/usr/local/bin/helm`.
 
@@ -736,18 +760,16 @@ the CA (`generate-certs.sh` creates the CA only when absent).
 
 ## Reachability
 
-- **Host mode** (the configs run straight on the host, which CONTRIBUTING forbids
-  because it resets your dev backend's data): services publish on
-  `127.0.0.1`; fixtures use those directly.
-- **Container-shard mode** (CI): shards run with
-  `--network slirp4netns:allow_host_loopback=true` and reach the host-published
-  ports at the slirp gateway `10.0.2.2`. `helpers/config.ts` `SSH_TARGET_HOST`
-  resolves per mode and the `injectSsh` import option rewrites SSH fixture
-  `host` params (`127.0.0.1` -> `10.0.2.2`). `HTTP_TARGET_HOST` + the
+- Services publish on the host's `127.0.0.1`. Every Playwright run is a shard
+  container (`scripts/gate/15-playwright.sh`, `scripts/e2e/e2e-targeted-local.sh`)
+  run with `--network slirp4netns:allow_host_loopback=true`, which reaches the
+  host-published ports at the slirp gateway `10.0.2.2`. Fixtures carry the
+  `127.0.0.1` sentinel: `helpers/config.ts` `SSH_TARGET_HOST` is the gateway
+  and the `injectSsh` import option rewrites SSH fixture `host` params (`127.0.0.1` -> `10.0.2.2`). `HTTP_TARGET_HOST` + the
   `injectHttp` option do the same for URLs on the published HTTP-side ports
   (9449-9461 allowlist only - backend URLs are never rewritten). The stub's
   `/cfg/...` prefix survives that rewrite: only host and port are replaced. The
-  SSH ports (9445-9448 and 9462) are rewritten by host, not by port, so they
+  SSH ports (9445-9448, 9462 and 9465-9467) are rewritten by host, not by port, so they
   need no place in that allowlist.
 - Netcat fixtures reach `netcat-echo` and `sshd` through the same `injectSsh`
   host rewrite: their nodes carry Host `127.0.0.1`, and `NETCAT_ECHO_HOST`
@@ -756,12 +778,12 @@ the CA (`generate-certs.sh` creates the CA only when absent).
   `localhost`, which the rewrite never touches.
 - Ping fixtures stand up no service: ICMP echo has no server. They target the
   dialing side's own loopback, the host as WAVE reaches it (`PING_GATEWAY_HOST`,
-  which resolves per mode exactly as `SSH_TARGET_HOST` does), and `192.0.2.1`,
+  which equals `SSH_TARGET_HOST`), and `192.0.2.1`,
   a TEST-NET-1 address routed nowhere. The remote leg pings `netcat-target` by
   name, which only `sshd` resolves. Unprivileged ICMP needs
   `net.ipv4.ping_group_range=1000 1000` on every container WAVE runs in: the two
-  podman run sites (`scripts/ci-playwright-local.sh`,
-  `scripts/e2e-targeted-local.sh`) and the `sshd` service in `compose.yaml`.
+  podman run sites (`scripts/gate/15-playwright.sh`,
+  `scripts/e2e/e2e-targeted-local.sh`) and the `sshd` service in `compose.yaml`.
 - Database fixtures carry Host `127.0.0.1` on the direct leg and are imported
   through `injectServiceHost(fixture, SQL_TARGET_HOST)`, which rewrites every
   `host` key equal to the sentinel. The tunnel leg names the compose DNS service
@@ -770,8 +792,7 @@ the CA (`generate-certs.sh` creates the CA only when absent).
   rewrite leaves alone (`localhost`, as the Netcat tunnel nodes carry). The
   remote-host leg names the compose DNS service as the block's Host.
 - OpenSearch fixtures reach the published ports (9477 direct, 9478 gateway)
-  at `OPENSEARCH_TARGET_HOST`, which resolves per mode exactly as
-  `SQL_TARGET_HOST` does. The tunnel leg names `opensearch:9200`
+  at `OPENSEARCH_TARGET_HOST`, the slirp gateway like `SQL_TARGET_HOST`. The tunnel leg names `opensearch:9200`
   (`OPENSEARCH_SERVICE`, `OPENSEARCH_INTERNAL_PORT`) as the SSH Tunnel's far
   host and verifies the server name `opensearch`; the remote-host leg calls
   `https://opensearch:9200` from `sshd`. `OPENSEARCH_CONTAINER`
@@ -785,40 +806,57 @@ the CA (`generate-certs.sh` creates the CA only when absent).
 ## Lifecycle
 
 ```bash
-scripts/e2e-stack.sh build          # build the service images (podman build)
-scripts/e2e-stack.sh up --wait      # start all services, wait until healthy
-scripts/e2e-stack.sh up --wait sshd # start (and wait for) a subset
-scripts/e2e-stack.sh status         # compose ps
-scripts/e2e-stack.sh down           # stop + remove containers and volumes (keeps the network)
-scripts/e2e-stack.sh run            # foreground: up + block + teardown on signal (Playwright webServer)
+scripts/e2e/e2e-stack.sh build          # build the missing service images (podman build)
+scripts/e2e/e2e-stack.sh up --wait      # start all services, wait until healthy
+scripts/e2e/e2e-stack.sh up --wait sshd # start (and wait for) a subset
+scripts/e2e/e2e-stack.sh status         # compose ps
+scripts/e2e/e2e-stack.sh down           # stop + remove containers and volumes (keeps the network)
 ```
 
-- CI (`ci-playwright-local.sh`) brings the stack up before shards and tears it
-  down on exit.
-- Local targeted runs (`e2e-targeted-local.sh`) bring the stack up and down
-  around the run (`WAVE_E2E_KEEP_STACK=1` to persist it between iterations).
-- In host mode, which CONTRIBUTING forbids, the webServer block keeps the stack
-  up; an already-running stack is reused.
+- `up` first runs `scripts/lib/fetch-remote-wheels.sh`, so the wheels a Remote Execution
+  carries to its remote host are in place. When the fetch fails, nothing starts and `up`
+  exits 1.
+- Every service has a memory cap in `compose.yaml` (`mem_limit`, with an equal
+  `memswap_limit`, so no swap above it): `oracle` 3g, `mssql` 2g, `opensearch` 1536m,
+  `sshd`, `kwok` and `kwok-internal` 1g each, `mariadb` 768m, every other one 512m.
+  `mssql` also sets `MSSQL_MEMORY_LIMIT_MB`, below its cap, so SQL Server does not size
+  itself by the host.
+- Every health check has `interval: 30s`. `up --wait` does not wait for it: it runs each
+  check itself until it passes, up to 90 s per service.
+- Gate 15 (`scripts/gate/15-playwright.sh`) brings the stack up before shards and tears it
+  down on exit, when the run holds integration: `full`, `integration`, or a list with a path
+  under `integration/`.
+- Local targeted runs (`e2e-targeted-local.sh`) with an integration spec bring the services its
+  specs need up and down around the run (`WAVE_E2E_KEEP_STACK=1` to persist them between
+  iterations). `spec-services.json` holds the services of each integration folder, and
+  `scripts/e2e/e2e-spec-services.mjs` picks them; a folder that is not in it starts every service.
 
 The wrapper owns two rootless-podman 3.4.x quirks: it pre-creates the external
 network (`wave-e2e-net`) and patches its CNI conflist `cniVersion` 1.0.0 -> 0.4.0,
-and it builds images with `podman build` (compose only references them by tag).
+and it builds images with `podman build` (compose only references them by tag). Each
+image is tagged with a fingerprint of its Containerfile and the files it copies, which
+`scripts/images/image-names.sh` gives; `up` builds a missing one first, and
+`scripts/images/remove-unused-images.sh` removes the ones no tree asks for.
 
 ## Adding a service (future protocols: LDAP, ...)
 
 1. Add `services/<name>/` with a Containerfile (+ any provisioning/config/keys).
    Check in deterministic test material (keys, certs) next to it.
-2. Add the service to `compose.yaml`: `image: localhost/wave-e2e-<name>:latest`,
-   a `healthcheck`, a `container_name: wave-e2e-<name>`, and either a
+2. Add the service to `compose.yaml`: `image: ${WAVE_E2E_IMAGE_<NAME>:?start the stack with scripts/e2e/e2e-stack.sh}`
+   (`<NAME>` is the name in capitals, with `_` for `-`), a `healthcheck` with `interval: 30s`, a `mem_limit` with an equal `memswap_limit`,
+   a `container_name: wave-e2e-<name>`, and either a
    `127.0.0.1:<port>:<port>` publish (if WAVE connects to it directly) or NO
    `ports:` (if it should only be reachable inside the network).
-3. Add its build to `scripts/e2e-stack.sh` (`build_images`, `ensure_images`) and
-   its name to `ALL_SERVICES`.
-4. Add endpoint constants to `helpers/config.ts` (host + port, mode-aware like
-   `SSH_TARGET_HOST`).
-5. If shards mutate the service, isolate per-test state (unique names/paths,
+3. Add its build to `WAVE_SERVICE_BUILDS` in `scripts/images/image-names.sh` (its
+   Containerfile and build context) and its name to `ALL_SERVICES` in
+   `scripts/e2e/e2e-stack.sh`.
+4. Add endpoint constants to `helpers/config.ts` (host + port; the host is the
+   slirp gateway, like `SSH_TARGET_HOST`).
+5. Add the service to the entry of each integration folder that uses it in
+   `spec-services.json` (key `<area>/<topic>`, value the list of its compose services).
+6. If shards mutate the service, isolate per-test state (unique names/paths,
    per-shard namespaces) - the stack is shared across parallel shards.
-6. Document it in the table above.
+7. Document it in the table above and its cap under [Lifecycle](#lifecycle).
 
 Never add a new in-process fake/simulator for a protocol the stack can serve for
 real.

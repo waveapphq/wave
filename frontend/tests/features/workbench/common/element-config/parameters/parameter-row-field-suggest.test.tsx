@@ -5,6 +5,7 @@
  * REQ-3.1.1.5, REQ-3.3.2.5, REQ-3.3.2.6; FIELD-1, FIELD-2, FIELD-3, OS-13
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { useState } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
@@ -193,7 +194,7 @@ describe('ParameterRow - the OpenSearch rows that suggest names draw the one val
   it('a field row shows the busy footer while the pull runs', async () => {
     const { user, box } = renderRow('sort_by', { context: suggest({ fields: null, indexes: null, state: 'reading' }) })
     await user.click(box())
-    expect(screen.getByText('Getting fields...')).toBeInTheDocument()
+    expect(screen.getByText('Getting fields…')).toBeInTheDocument()
   })
 
   it.each([

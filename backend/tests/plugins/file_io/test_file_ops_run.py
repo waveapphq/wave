@@ -10,6 +10,7 @@ name the remote interpreter floor lacks.
 import ast
 import hashlib
 import os
+import pwd
 import re
 import sys
 from pathlib import Path
@@ -245,17 +246,19 @@ class TestRunAppliesTheDefaults:
         destination = tmp_path / "target.txt"
         destination.write_text("old", encoding="utf-8")
 
+        request = {
+            "operation": "copy",
+            "source": str(source),
+            "destination": str(destination),
+            "if_exists": "fail",
+        }
+        recorder = _Recorder()
         with pytest.raises(
             OSError, match=_exact(f"Destination exists and if_exists=fail: {destination}")
         ):
             _file_ops.run(
-                {
-                    "operation": "copy",
-                    "source": str(source),
-                    "destination": str(destination),
-                    "if_exists": "fail",
-                },
-                _Recorder(),
+                request,
+                recorder,
             )
 
     def test_move_defaults_to_replacing_the_destination(self, tmp_path: Path) -> None:
@@ -274,8 +277,10 @@ class TestRunAppliesTheDefaults:
     def test_delete_defaults_to_refusing_a_missing_path(self, tmp_path: Path) -> None:
         target = tmp_path / "absent.txt"
 
+        request = {"operation": "delete", "path": str(target)}
+        recorder = _Recorder()
         with pytest.raises(OSError, match=_exact(f"Nothing to delete: {target}")):
-            _file_ops.run({"operation": "delete", "path": str(target)}, _Recorder())
+            _file_ops.run(request, recorder)
 
     def test_delete_honors_ignore_missing(self, tmp_path: Path) -> None:
         target = tmp_path / "absent.txt"
@@ -473,8 +478,9 @@ class TestRunRefusesWaveSchemesOnTheRemoteHost:
         (tmp_path / "in.txt").write_text("payload", encoding="utf-8")
         request = _with_reference(request_shape, f"{scheme}data/orders.csv")
 
+        recorder = _Recorder()
         with pytest.raises(ValueError, match=_exact(_remote_host_refusal(scheme))):
-            _file_ops.run(request, _Recorder())
+            _file_ops.run(request, recorder)
 
         assert sorted(p.name for p in tmp_path.iterdir()) == ["in.txt"], case
 
@@ -567,6 +573,58 @@ class TestRunTakesRelativeAndParentPaths:
         assert outputs == {"content": "payload"}
 
 
+class TestRunTakesTheHomeShorthandOnTheRemoteHost:
+    """REQ-3.4.3.12: `~` and `~/x` name the SSH user's home folder; any other `~` is literal."""
+
+    @pytest.fixture
+    def ssh_home(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        home = tmp_path / "ssh-home"
+        home.mkdir()
+        start = tmp_path / "worker-start"
+        start.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.chdir(start)
+        return home
+
+    def test_a_tilde_write_lands_in_the_ssh_users_home(
+        self, tmp_path: Path, ssh_home: Path, server_home: Path
+    ) -> None:
+        _file_ops.run({"operation": "write", "path": "~/out.txt", "content": "remote"}, _Recorder())
+
+        assert (ssh_home / "out.txt").read_text(encoding="utf-8") == "remote"
+        assert not (tmp_path / "worker-start" / "~").exists()
+        assert not (server_home / "out.txt").exists()
+
+    def test_a_tilde_read_reads_from_the_ssh_users_home(self, ssh_home: Path) -> None:
+        (ssh_home / "in.txt").write_text("payload", encoding="utf-8")
+
+        outputs = _outputs(_file_ops.run({"operation": "read", "path": "~/in.txt"}, _Recorder()))
+
+        assert outputs == {"content": "payload"}
+
+    def test_a_bare_tilde_is_the_ssh_users_home(self, ssh_home: Path) -> None:
+        outputs = _outputs(_file_ops.run({"operation": "stats", "path": "~"}, _Recorder()))
+
+        assert outputs["exists"] is True
+        assert outputs["type"] == "folder"
+
+    def test_a_tilde_with_a_name_stays_literal(self, tmp_path: Path, ssh_home: Path) -> None:
+        name = f"~{pwd.getpwuid(os.getuid()).pw_name}"
+
+        _file_ops.run(
+            {"operation": "write", "path": f"{name}/out.txt", "content": "literal"}, _Recorder()
+        )
+
+        assert (tmp_path / "worker-start" / name / "out.txt").read_text(encoding="utf-8") == (
+            "literal"
+        )
+
+    def test_an_inner_tilde_stays_literal(self, tmp_path: Path, ssh_home: Path) -> None:
+        _file_ops.run({"operation": "create_folder", "path": "a/~/b"}, _Recorder())
+
+        assert (tmp_path / "worker-start" / "a" / "~" / "b").is_dir()
+
+
 class TestRunNormalizesAPathBeforeUsingIt:
     """A `..` is collapsed before the disk is touched, as on WAVE, so its folder need not exist."""
 
@@ -643,5 +701,6 @@ class TestRunNormalizesAPathBeforeUsingIt:
         assert log.entries == [("INFO", f"Wrote 1 characters to {start / 'out.txt'}")]
 
     def test_a_missing_file_is_named_by_its_normalized_path(self, start: Path) -> None:
+        recorder = _Recorder()
         with pytest.raises(FileNotFoundError, match=_exact(f"File not found: {start / 'no.txt'}")):
-            _file_ops.run({"operation": "read", "path": "made/../no.txt"}, _Recorder())
+            _file_ops.run({"operation": "read", "path": "made/../no.txt"}, recorder)

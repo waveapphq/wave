@@ -169,7 +169,6 @@ function AddCertificateSession({ open, onOpenChange, stagedIds, onAdd }: Readonl
             data={rows}
             entityName="certificates"
             enableSorting={false}
-            defaultPageSize={0}
             enableSelection
             rowSelection={selected}
             onRowSelectionChange={(updater) =>

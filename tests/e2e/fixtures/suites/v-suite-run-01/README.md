@@ -19,6 +19,6 @@ Verify the Run affordance on the suite detail page and the RunDialog it opens.
 
 - **Run button:** `[data-testid="suite-run-btn"]` visible in the header
 - **Dialog opens:** `[data-testid="run-dialog-content"]` visible after click
-- **Environment list:** seeded "Local" env visible inside `[data-testid="all-environments"]`
+- **Environment list:** the built-in "Local" env visible inside `[data-testid="all-environments"]`
 - **Tests list:** select-all row plus 3 `run-dialog-test-item` rows (one per seeded test)
 - **Cancel:** dialog closes; URL unchanged

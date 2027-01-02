@@ -5,17 +5,18 @@
  * Does NOT test: CSS styling, tooltip library behavior, keyboard navigation (library concerns).
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { useState, type ComponentProps } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within, waitFor, act } from '@testing-library/react'
+import { fireEvent, render, screen, within, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { ParameterTable as Table } from '@/features/workbench/common/element-config/parameters/parameter-table'
 import { HELD_DEFAULT_LOOK_CLASS } from '@/lib/variable-format'
 import { getInputParams } from '@/features/workbench/lib/node-parameters'
+import { leaveField } from '../../../../../utils/field-reveal'
 
-// The Map / Array / String inputs now open the shared "Edit value" sheet
-// (the array / map / text editor modals are gone). Stand-in exposing its threaded
+// The Map / Array / String inputs open the shared "Edit value" sheet. Stand-in exposing its threaded
 // props + a literal-save / template-save / close so the ParameterTable -> input
 // wiring can be asserted; the sheet's own behavior lives in its own test files.
 vi.mock('@/features/workbench/common/variables/variable-inspect-modal/value-editor-sheet', async () => {
@@ -1097,7 +1098,7 @@ describe('ParameterTable Component', () => {
       // Should NOT show ${ and } wrapper labels (clean expression editor)
       await waitFor(() => {
         const spans = urlRow.querySelectorAll('span.font-mono.shrink-0')
-        expect(spans.length).toBe(0)
+        expect(spans).toHaveLength(0)
       })
     })
 
@@ -1155,6 +1156,7 @@ describe('ParameterTable Component', () => {
       )
 
       const urlRow = screen.getByTestId('param-row-url')
+      await leaveField(user, within(urlRow).getByTestId('param-input-url'))
       await user.click(within(urlRow).getByTestId('param-expand-url'))
 
       await waitFor(() => {
@@ -1191,7 +1193,11 @@ describe('ParameterTable Component', () => {
   })
 
   describe('URL Validation', () => {
-    it('shows error for invalid URL scheme in literal mode', async () => {
+    it.each([
+      ['shows error for invalid URL scheme in literal mode', 'htps://example.com'],
+      ['shows error for URL without scheme in literal mode', 'example.com'],
+      ['shows error for URL with missing double-slash', 'http:localhost:8000/health'],
+    ])('%s', async (_title, url) => {
       const { ParameterTable } = await import(
         '@/features/workbench/common/element-config/parameters/parameter-table'
       )
@@ -1199,7 +1205,7 @@ describe('ParameterTable Component', () => {
         <ParameterTable
           mode="input"
           parameters={[mockInputParameters[0]]}
-          values={{ url: 'htps://example.com' }}
+          values={{ url }}
           onChange={vi.fn()}
           availableVariables={mockAvailableVariables}
         />
@@ -1207,49 +1213,6 @@ describe('ParameterTable Component', () => {
 
       const urlRow = screen.getByTestId('param-row-url')
 
-      await waitFor(() => {
-        const alert = within(urlRow).getByRole('alert')
-        expect(alert).toHaveTextContent('URL must start with http:// or https://')
-      })
-    })
-
-    it('shows error for URL without scheme in literal mode', async () => {
-      const { ParameterTable } = await import(
-        '@/features/workbench/common/element-config/parameters/parameter-table'
-      )
-      render(
-        <ParameterTable
-          mode="input"
-          parameters={[mockInputParameters[0]]}
-          values={{ url: 'example.com' }}
-          onChange={vi.fn()}
-          availableVariables={mockAvailableVariables}
-        />
-      )
-
-      const urlRow = screen.getByTestId('param-row-url')
-
-      await waitFor(() => {
-        const alert = within(urlRow).getByRole('alert')
-        expect(alert).toHaveTextContent('URL must start with http:// or https://')
-      })
-    })
-
-    it('shows error for URL with missing double-slash', async () => {
-      const { ParameterTable } = await import(
-        '@/features/workbench/common/element-config/parameters/parameter-table'
-      )
-      render(
-        <ParameterTable
-          mode="input"
-          parameters={[mockInputParameters[0]]}
-          values={{ url: 'http:localhost:8000/health' }}
-          onChange={vi.fn()}
-          availableVariables={mockAvailableVariables}
-        />
-      )
-
-      const urlRow = screen.getByTestId('param-row-url')
       await waitFor(() => {
         const alert = within(urlRow).getByRole('alert')
         expect(alert).toHaveTextContent('URL must start with http:// or https://')
@@ -1712,7 +1675,7 @@ describe('ParameterTable Component', () => {
   })
 
   describe('Autocomplete Behavior', () => {
-    it('shows autocomplete when typing variable placeholder', async () => {
+    it('shows autocomplete when typing a variable name', async () => {
       const user = userEvent.setup()
       const { ParameterTable } = await import(
         '@/features/workbench/common/element-config/parameters/parameter-table'
@@ -1739,7 +1702,7 @@ describe('ParameterTable Component', () => {
 
       // Focus and type to trigger autocomplete
       await user.click(input)
-      await user.type(input, '${{')
+      await user.type(input, 'e')
 
       // Autocomplete should show when matching pattern is detected
       // CodeMirror renders autocomplete at document.body level
@@ -1778,7 +1741,7 @@ describe('ParameterTable Component', () => {
 
       // Focus and type to trigger autocomplete
       await user.click(input)
-      await user.type(input, '${{')
+      await user.type(input, 'e')
 
       // Wait for autocomplete to appear
       // CodeMirror renders autocomplete at document.body level
@@ -3827,6 +3790,33 @@ describe('ParameterTable Component', () => {
       expect(typeSelect).toBeInTheDocument()
     })
 
+    it('writes a picked type beside the parameter', async () => {
+      const onChange = vi.fn()
+      const { ParameterTable } = await import(
+        '@/features/workbench/common/element-config/parameters/parameter-table'
+      )
+      render(
+        <ParameterTable
+          mode="input"
+          parameters={[{
+            name: 'collection',
+            type: 'array',
+            required: true,
+            variableRef: { types: ['array', 'map', 'table'] },
+            selectableType: { options: ['array', 'map', 'table'] },
+          }]}
+          values={{ collection: '' }}
+          onChange={onChange}
+          availableVariables={mockAvailableVariables}
+        />
+      )
+
+      fireEvent.keyDown(screen.getByTestId('type-select-collection'), { key: 'ArrowDown' })
+      fireEvent.keyDown(await screen.findByRole('option', { name: /table/i }), { key: 'Enter' })
+
+      expect(onChange).toHaveBeenCalledExactlyOnceWith('collection_type', 'table')
+    })
+
     it('does NOT pass onTypeChange when selectableType is absent', async () => {
       const { ParameterTable } = await import(
         '@/features/workbench/common/element-config/parameters/parameter-table'
@@ -3872,6 +3862,29 @@ describe('ParameterTable Component', () => {
       await user.click(screen.getByTestId('output-secret-body'))
 
       expect(onSecretFieldsChange).toHaveBeenCalledWith(['body'])
+    })
+
+    it('adds a checked output after the names already secret', async () => {
+      const user = userEvent.setup()
+      const onSecretFieldsChange = vi.fn()
+      const { ParameterTable } = await import(
+        '@/features/workbench/common/element-config/parameters/parameter-table'
+      )
+      render(
+        <ParameterTable
+          mode="output"
+          parameters={mockOutputParameters}
+          values={{}}
+          onChange={vi.fn()}
+          availableVariables={mockAvailableVariables}
+          secretFields={['statusCode']}
+          onSecretFieldsChange={onSecretFieldsChange}
+        />
+      )
+
+      await user.click(screen.getByTestId('output-secret-body'))
+
+      expect(onSecretFieldsChange).toHaveBeenCalledExactlyOnceWith(['statusCode', 'body'])
     })
 
     it('removes the output name from secretFields when its Secret checkbox is unchecked', async () => {
@@ -4580,5 +4593,35 @@ describe('ParameterTable - the unsaved-secret line names what saves it (REQ-3.1.
     expect(screen.getByTestId('param-warning-password')).toHaveTextContent(
       /^Secret value stays visible until you save the Function\.$/,
     )
+  })
+})
+
+describe('ParameterTable - an Oracle dsn Driver option lifts the Host, Port and Database marks (SQL-8, REQ-3.4.1.19)', () => {
+  const SQL_ROWS = getInputParams('sql-client')
+  const DSN = '(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=db.lab)(PORT=2484))(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))'
+
+  function renderSql(values: Record<string, unknown>) {
+    render(<Table mode="input" parameters={SQL_ROWS as never} values={values} onChange={vi.fn()} availableVariables={[]} />)
+  }
+
+  const marked = (name: string) => within(screen.getByTestId(`param-row-${name}`)).queryByText('*') !== null
+
+  it('marks Host and Database required on Oracle without a dsn', () => {
+    renderSql({ operation: 'run_sql', database_type: 'oracle' })
+
+    expect(['host', 'port', 'database', 'username'].map(marked)).toEqual([true, false, true, true])
+  })
+
+  it('drops the Host and Database marks on Oracle while Driver options holds a dsn, and keeps Username', () => {
+    renderSql({ operation: 'run_sql', database_type: 'oracle', driver_options: { dsn: DSN } })
+    expect(screen.getByTestId('param-row-host')).toBeInTheDocument()
+
+    expect(['host', 'port', 'database', 'username'].map(marked)).toEqual([false, false, false, true])
+  })
+
+  it('keeps the Host and Database marks on PostgreSQL with a dsn', () => {
+    renderSql({ operation: 'run_sql', database_type: 'postgresql', driver_options: { dsn: DSN } })
+
+    expect(['host', 'database'].map(marked)).toEqual([true, true])
   })
 })

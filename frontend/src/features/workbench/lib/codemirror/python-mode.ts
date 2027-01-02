@@ -17,7 +17,12 @@ import { foldGutter, indentOnInput, indentUnit } from '@codemirror/language'
 import { highlightSelectionMatches } from '@codemirror/search'
 
 import { invalidFunctionMark, unknownVariableMark } from './expression-decorations'
-import { buildScriptBodyExtensions } from '@/features/workbench/lib/codemirror/script-body'
+import {
+  buildScriptBodyExtensions,
+  scriptIssuesOf,
+  scriptIssuesState,
+  viewRefPlugin,
+} from '@/features/workbench/lib/codemirror/script-body'
 import {
   isScriptWarning,
   type ScriptIssue,
@@ -28,7 +33,9 @@ import {
 // ============================================
 
 export interface PythonModeOptions {
-  issues: ScriptIssue[]
+  issues: readonly ScriptIssue[]
+  /** Receives the editor view while it is mounted, null after it is destroyed. */
+  viewRef?: { current: EditorView | null }
 }
 
 // ============================================
@@ -54,7 +61,7 @@ function issueRange(doc: Text, issue: ScriptIssue): MarkedRange | null {
   return line.from < line.to ? { from: line.from, to: line.to, mark: invalidFunctionMark } : null
 }
 
-function issueDecorations(doc: Text, issues: ScriptIssue[]): DecorationSet {
+function issueDecorations(doc: Text, issues: readonly ScriptIssue[]): DecorationSet {
   const ranges: MarkedRange[] = []
   for (const issue of issues) {
     const range = issueRange(doc, issue)
@@ -69,21 +76,24 @@ function issueDecorations(doc: Text, issues: ScriptIssue[]): DecorationSet {
   return builder.finish()
 }
 
-function createIssueHighlighter(issues: ScriptIssue[]): Extension {
-  return ViewPlugin.fromClass(
-    class {
-      decorations: DecorationSet
+function createIssueHighlighter(issues: readonly ScriptIssue[]): Extension {
+  return [
+    scriptIssuesState(issues),
+    ViewPlugin.fromClass(
+      class {
+        decorations: DecorationSet
 
-      constructor(view: EditorView) {
-        this.decorations = issueDecorations(view.state.doc, issues)
-      }
+        constructor(view: EditorView) {
+          this.decorations = issueDecorations(view.state.doc, scriptIssuesOf(view.state))
+        }
 
-      update(update: ViewUpdate) {
-        this.decorations = issueDecorations(update.state.doc, issues)
-      }
-    },
-    { decorations: (plugin) => plugin.decorations }
-  )
+        update(update: ViewUpdate) {
+          this.decorations = issueDecorations(update.state.doc, scriptIssuesOf(update.state))
+        }
+      },
+      { decorations: (plugin) => plugin.decorations }
+    ),
+  ]
 }
 
 // ============================================
@@ -101,5 +111,6 @@ export function buildPythonModeExtensions(options: PythonModeOptions): Extension
     indentUnit.of('    '),
     EditorState.languageData.of(() => PYTHON_LANGUAGE_DATA),
     createIssueHighlighter(options.issues),
+    ...(options.viewRef ? [viewRefPlugin(options.viewRef)] : []),
   ]
 }

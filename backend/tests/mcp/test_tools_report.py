@@ -11,9 +11,9 @@ from unittest.mock import patch
 import pytest
 
 from tests.core.recipes.conftest import make_recipe
-from tests.mcp.conftest import (
+from tests.mcp.entity_support import make_log_workflow
+from tests.mcp.execution_support import (
     make_failed_suite_execution,
-    make_log_workflow,
     make_minimal_execution,
     make_terminal_test_execution,
 )
@@ -81,7 +81,7 @@ class TestBuildFailureReport:
         assert counts["pending"] == 0
 
     def test_unfilled_secrets_surface_as_pending_action_items(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.api.services.reports import builder
 
         created = create_test_entity(
@@ -107,7 +107,7 @@ class TestBuildFailureReport:
 
     def test_an_empty_secret_value_is_pending(self) -> None:
         """An empty secret holds nothing, so a person still owes its value (REQ-4.5.1)."""
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.api.services.reports import builder
 
         created = create_test_entity(
@@ -169,7 +169,7 @@ class TestBuildFailureReport:
         ]
 
     def test_filled_secrets_and_plain_variables_are_not_pending(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.api.services.reports import builder
 
         created = create_test_entity(
@@ -938,3 +938,23 @@ def _library_call(block_id: str, function_id: str, version: str | None) -> dict[
     if version:
         data["functionVersion"] = version
     return {"id": block_id, "type": "workflowNode", "data": data}
+
+
+async def test_a_report_job_with_no_task_left_gives_its_result() -> None:
+    from unittest.mock import patch
+
+    from wavecore.api.services.storage_paths import get_artifacts_storage_path
+    from wavecore.mcp.tools import report
+
+    get_artifacts_storage_path().mkdir(parents=True, exist_ok=True)
+    (get_artifacts_storage_path() / "report.html").write_text("<p>done</p>", encoding="utf-8")
+    done = {"status": "completed", "artifact_id": "report.html"}
+    with (
+        patch.object(
+            report.reports_service, "start_execution_report", return_value={"status": "running"}
+        ),
+        patch.object(report.jobs, "get_task", return_value=None),
+        patch.object(report.jobs, "get_job", return_value=object()),
+        patch.object(report.jobs, "job_view", return_value=done),
+    ):
+        assert await report.get_run_report("e-1", "html") == "<p>done</p>"

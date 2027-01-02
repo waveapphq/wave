@@ -6,7 +6,13 @@
  * depth. Variable and metadata edits do not change any node signature, so they
  * return null (Follow Changes must not move for them). The first snapshot
  * (empty previous) returns null so the initial mirror load never yanks the view.
+ *
+ * mirrorChangeTarget - the Block a mirrored frame changed. A watched stream (a
+ * frame with bounds) names its own target, and null means none; only a frame
+ * without bounds, such as a person's, is diffed.
  */
+
+import { allNodes } from './node-tree'
 
 interface DiffNode {
   id: string
@@ -20,15 +26,16 @@ interface DiffNode {
   height?: number
 }
 
-function collectSignatures(nodes: readonly DiffNode[], out: Map<string, string>): void {
-  for (const node of nodes) {
-    out.set(
+/** What each Block at any depth shows of itself, by its id. */
+function blockSignatures(nodes: readonly DiffNode[]): Map<string, string> {
+  const signatures = new Map<string, string>()
+  for (const node of allNodes(nodes)) {
+    signatures.set(
       node.id,
       JSON.stringify([node.position.x, node.position.y, node.data?.label, node.data?.config]),
     )
-    const nested = node.data?.localDefinition?.workflow.nodes
-    if (nested) collectSignatures(nested, out)
   }
+  return signatures
 }
 
 export function changedMirrorNode(
@@ -36,14 +43,27 @@ export function changedMirrorNode(
   next: readonly DiffNode[],
 ): string | null {
   if (prev.length === 0) return null
-  const before = new Map<string, string>()
-  collectSignatures(prev, before)
-  const after = new Map<string, string>()
-  collectSignatures(next, after)
+  const before = blockSignatures(prev)
+  const after = blockSignatures(next)
 
   let changed: string | null = null
   for (const [id, signature] of after) {
     if (before.get(id) !== signature) changed = id
   }
   return changed
+}
+
+interface MirrorFrame {
+  active_node_id?: string | null
+  final_bounds?: unknown
+}
+
+export function mirrorChangeTarget(
+  frame: MirrorFrame,
+  prev: readonly DiffNode[],
+  next: readonly DiffNode[],
+): string | null {
+  // A watched change moves every staying Block in its first step: the diff would ring one of them.
+  if (frame.final_bounds) return frame.active_node_id ?? null
+  return frame.active_node_id ?? changedMirrorNode(prev, next)
 }

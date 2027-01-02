@@ -4,9 +4,8 @@
  * Suites page with data fetching and state management.
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { SuitesPage as SuitesPageComponent } from '@/features/suites/page'
 import type { SuiteListItem } from '@/features/suites/api/types'
 import type { SuitesFilters } from '@/features/suites/components/suites-filters'
@@ -32,9 +31,19 @@ import { useEnvironments } from '@/hooks/use-environments'
 import { useSuiteRunDialog } from '@/features/suites/hooks/use-suite-run-dialog'
 import { useToast } from '@/components/ui/toast'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
-import { useDataTable } from '@/hooks/use-data-table'
+import { toFailureDetail } from '@/lib/failure-detail'
+import { useDataTable, useSeenNames } from '@/hooks/use-data-table'
+import { useMassActions, type MassCalls } from '@/hooks/use-mass-actions'
+import { useUrlListFilters, type FilterKinds } from '@/hooks/use-url-list-filters'
+import { keepIfUnchanged, useVisiblePoll } from '@/hooks/use-visible-poll'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
-import { buildFilterParams } from '@/components/shared/tables/table-utils'
+
+const FILTER_KINDS: FilterKinds<SuitesFilters> = { search: 'text', status: 'list', tags: 'list' }
+
+const MASS_CALLS: MassCalls = {
+  batchDelete: (ids) => batchDeleteSuites(ids),
+  batchDuplicate: (ids) => batchCloneSuites(ids),
+}
 
 /**
  * Suites page with data fetching and state management
@@ -42,8 +51,6 @@ import { buildFilterParams } from '@/components/shared/tables/table-utils'
 export function SuitesListContainer(): ReactNode {
   const navigate = useNavigate()
   const toastCtx = useToast()
-  const [searchParams, setSearchParams] = useSearchParams()
-
   // Shared table state: sort, pagination, columns, selection
   const {
     pageInfo,
@@ -71,24 +78,21 @@ export function SuitesListContainer(): ReactNode {
 
   // State
   const [suites, setSuites] = useState<SuiteListItem[]>([])
+  const nameOf = useSeenNames(suites)
   const [primary, setPrimary] = useState<PrimaryState>('pending')
-  const [selectionModeActive, setSelectionModeActive] = useState(false)
   const { loading, settled, startLoading, stopLoading } = useDebouncedLoading()
   const [error, setError] = useState<string | null>(null)
-  const [filters, setFilters] = useState<SuitesFilters>({
-    search: searchParams.get('search') || '',
-    status: searchParams.get('status')?.split(',').filter(Boolean) || [],
-    tags: searchParams.get('tags')?.split(',').filter(Boolean) || [],
+  const { filters, handleFilterChange } = useUrlListFilters<SuitesFilters>({
+    kinds: FILTER_KINDS,
+    pageSize: pageInfo.pageSize,
+    setPageInfo,
   })
 
   // Delete confirmation dialog state
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [suiteToDelete, setSuiteToDelete] = useState<{ id: string; name: string } | null>(null)
-  const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false)
 
-  // Run dialog state lives in the shared hook so the detail page can reuse it
-  const { environments } = useEnvironments(primary)
-  const runDialog = useSuiteRunDialog({ setError, environments })
+  const { environments, readLatest } = useEnvironments(primary)
 
   // Create modal state
   const [createModalOpen, setCreateModalOpen] = useState(false)
@@ -96,13 +100,9 @@ export function SuitesListContainer(): ReactNode {
   const [createError, setCreateError] = useState<string | null>(null)
 
   // Load data
-  const readSuites = useCallback(async () => {
-    startLoading()
-    setError(null)
-    setPrimary('pending')
-
-    try {
-      const suitesResult = await fetchSuitesList({
+  const fetchPage = useCallback(
+    () =>
+      fetchSuitesList({
         page: pageInfo.currentPage,
         per_page: pageInfo.pageSize,
         search: filters.search || undefined,
@@ -110,15 +110,30 @@ export function SuitesListContainer(): ReactNode {
         tags: filters.tags.length > 0 ? filters.tags : undefined,
         sort_by: sortColumn || undefined,
         sort_order: sortDirection || undefined,
-      })
+      }),
+    [pageInfo.currentPage, pageInfo.pageSize, filters, sortColumn, sortDirection]
+  )
 
-      const transformedSuites = suitesResult.data.map(transformApiSuiteList)
-      setSuites(transformedSuites)
-      setPageInfo((prev) => ({
-        ...prev,
-        totalItems: suitesResult.pagination.total,
-        totalPages: suitesResult.pagination.total_pages,
-      }))
+  const applyPage = useCallback(
+    (suitesResult: Awaited<ReturnType<typeof fetchSuitesList>>) => {
+      const next = suitesResult.data.map(transformApiSuiteList)
+      setSuites((prev) => keepIfUnchanged(prev, next))
+      setPageInfo((prev) =>
+        prev.totalItems === suitesResult.pagination.total && prev.totalPages === suitesResult.pagination.total_pages
+          ? prev
+          : { ...prev, totalItems: suitesResult.pagination.total, totalPages: suitesResult.pagination.total_pages }
+      )
+    },
+    [setPageInfo]
+  )
+
+  const readSuites = useCallback(async () => {
+    startLoading()
+    setError(null)
+    setPrimary('pending')
+
+    try {
+      applyPage(await fetchPage())
       setPrimary('loaded')
     } catch (err) {
       setPrimary('failed')
@@ -126,7 +141,18 @@ export function SuitesListContainer(): ReactNode {
     } finally {
       stopLoading()
     }
-  }, [pageInfo.currentPage, pageInfo.pageSize, filters, sortColumn, sortDirection, setPageInfo])
+  }, [fetchPage, applyPage, startLoading, stopLoading])
+
+  // REQ-5.2.1.35: a re-read every 5 s with no loading state; a failed one keeps the last good rows.
+  const refresh = useCallback(
+    async (signal: AbortSignal) => {
+      if (primary !== 'loaded') return
+      const suitesResult = await fetchPage()
+      if (!signal.aborted) applyPage(suitesResult)
+    },
+    [primary, fetchPage, applyPage]
+  )
+  useVisiblePoll(refresh)
 
   // Nothing that starts this read can await it, so the page's own error state
   // is where a failure is reported.
@@ -140,6 +166,9 @@ export function SuitesListContainer(): ReactNode {
     loadData()
   }, [loadData])
 
+  // Run dialog state lives in the shared hook so the detail page can reuse it
+  const runDialog = useSuiteRunDialog({ environments, readLatest, onBackToList: loadData })
+
   // Tag universe (REQ-9.5.3.2); its read starts after the suite list's
   const allTags = useSuitesTags(primary)
 
@@ -152,14 +181,6 @@ export function SuitesListContainer(): ReactNode {
     setCreateError(null)
   }, [])
 
-  const handleEditSuite = useCallback(
-    (suiteId: string) => {
-      void navigate(`/suites/${suiteId}`)
-    },
-    [navigate]
-  )
-
-  /* v8 ignore start - COV-CONTAINER-004: Create suite handler requires complex integration test setup */
   const handleCreateSubmit = useCallback(
     (data: { name: string; description: string; tags: string[] }): void => {
       setCreateLoading(true)
@@ -171,7 +192,7 @@ export function SuitesListContainer(): ReactNode {
         })
         .finally(() => setCreateLoading(false))
         .catch((err: unknown) => {
-          setCreateError(err instanceof Error ? err.message : 'Failed to create suite')
+          setCreateError(toFailureDetail(err).message)
         })
     },
     [navigate]
@@ -185,18 +206,15 @@ export function SuitesListContainer(): ReactNode {
   const handleDeleteSuite = useCallback(
     (suiteId: string) => {
       // Find suite name for the dialog
-      const suite = suites.find((s) => s.id === suiteId)
-      /* v8 ignore next - COV-BRANCH-019 */
-      setSuiteToDelete({ id: suiteId, name: suite?.name ?? suiteId })
+      const suite = suites.find((s) => s.id === suiteId)!
+      setSuiteToDelete({ id: suiteId, name: suite.name })
       setDeleteDialogOpen(true)
     },
     [suites]
-  ) /* v8 ignore stop */
+  )
 
   const confirmDeleteSuite = useCallback((): void => {
-    /* v8 ignore next - COV-BRANCH-020 */
     if (!suiteToDelete) return
-    /* v8 ignore start - COV-V8-003: V8 tracks try/catch/finally as separate branches */
     deleteSuite(suiteToDelete.id)
       // Refresh the list after deletion
       .then(loadData)
@@ -209,15 +227,13 @@ export function SuitesListContainer(): ReactNode {
           error: err,
           entityType: 'suite',
           toast: toastCtx,
-          navigate,
         })
         if (!handled) {
           console.error('Failed to delete suite:', err)
-          setError(err instanceof Error ? err.message : 'Failed to delete suite')
+          toastCtx.error(toFailureDetail(err).message, 'Delete Failed')
         }
       })
-    /* v8 ignore stop */
-  }, [suiteToDelete, loadData, toastCtx, navigate])
+  }, [suiteToDelete, loadData, toastCtx])
 
   const handleDuplicateSuite = useCallback(
     (suiteId: string): void => {
@@ -228,96 +244,34 @@ export function SuitesListContainer(): ReactNode {
         .then(loadData)
         .catch((err: unknown) => {
           console.error('Failed to duplicate suite:', err)
-          setError(err instanceof Error ? err.message : 'Failed to duplicate suite')
+          toastCtx.error(toFailureDetail(err).message, 'Duplicate Failed')
         })
     },
-    [suites, loadData]
+    [suites, loadData, toastCtx]
   )
 
   const handleRunSuite = useCallback((suiteId: string): void => {
-    const suite = suites.find((s) => s.id === suiteId)
-    /* v8 ignore next - COV-BRANCH-027 */
-    runDialog.openForSuite(suiteId, suite?.name ?? suiteId)
+    const suite = suites.find((s) => s.id === suiteId)!
+    runDialog.openForSuite(suiteId, suite.name)
   }, [suites, runDialog])
 
-  const handleBulkDelete = useCallback(() => {
-    /* v8 ignore next - COV-BRANCH-021 */
-    if (selectedIds.length === 0) return
-    setBulkDeleteDialogOpen(true)
-    /* v8 ignore next - COV-V8-003: V8 tracks useCallback dep array as branch */
-  }, [selectedIds])
-
-  const confirmBulkDelete = useCallback((): void => {
-    /* v8 ignore next - COV-BRANCH-022 */
-    if (selectedIds.length === 0) return
-    /* v8 ignore start - COV-V8-003: V8 tracks try/catch/finally as separate branches */
-    batchDeleteSuites(selectedIds)
-      .then(() => {
-        clearSelection()
-        setSelectionModeActive(false)
-        loadData()
-      })
-      .finally(() => setBulkDeleteDialogOpen(false))
-      .catch((err: unknown) => {
-        console.error('Failed to bulk delete:', err)
-        setError(err instanceof Error ? err.message : 'Failed to delete suites')
-      })
-    /* v8 ignore stop */
-  }, [selectedIds, loadData])
-
-  const handleBulkRun = useCallback(() => {
-    // Navigate to batch execution
-    const ids = selectedIds.join(',')
-    void navigate(`/executions/new?suites=${ids}`)
-  }, [selectedIds, navigate])
+  const massActions = useMassActions({
+    nouns: 'suites',
+    selectedIds,
+    nameOf,
+    clearSelection,
+    loadData,
+    calls: MASS_CALLS,
+  })
 
   const handleBulkExport = exportImport.handleBulkExport
-
-  const handleBulkDuplicate = useCallback((): void => {
-    /* v8 ignore next - COV-BRANCH-023 */
-    if (selectedIds.length === 0) return
-    /* v8 ignore start - COV-V8-003: V8 tracks try/catch as branches */
-    batchCloneSuites(selectedIds)
-      .then(() => {
-        clearSelection()
-        setSelectionModeActive(false)
-        loadData()
-      })
-      .catch((err: unknown) => {
-        console.error('Failed to bulk duplicate:', err)
-        setError(err instanceof Error ? err.message : 'Failed to duplicate suites')
-      })
-    /* v8 ignore stop */
-  }, [selectedIds, loadData])
-
-  /* v8 ignore start - COV-ROUTER-001 */
-  const handleFilterChange = useCallback(
-    (newFilters: SuitesFilters) => {
-      setFilters(newFilters)
-      const params = buildFilterParams(newFilters, pageInfo.pageSize)
-      setSearchParams(params, { replace: true })
-      setPageInfo((prev) => ({ ...prev, currentPage: 1 }))
-    },
-    [pageInfo.pageSize, setSearchParams, setPageInfo]
-  )
-  /* v8 ignore stop */
 
   const handleRetry = useCallback(() => {
     loadData()
   }, [loadData])
 
-  const handleEnterSelectionMode = useCallback(() => {
-    setSelectionModeActive(true)
-  }, [])
-
-  const handleExitSelectionMode = useCallback(() => {
-    setSelectionModeActive(false)
-    clearSelection()
-  }, [clearSelection])
-
   return (
     <>
-    {/* v8 ignore next - COV-V8-003: V8 tracks JSX as branch */}
     <SuitesPageComponent
       suites={suites}
       pageInfo={pageInfo}
@@ -334,27 +288,25 @@ export function SuitesListContainer(): ReactNode {
       onColumnVisibilityChange={onColumnVisibilityChange}
       visibleColumns={visibleColumns}
       // Selection (TanStack native)
-      enableSelection={selectionModeActive}
+      enableSelection={massActions.selectionModeActive}
       rowSelection={rowSelection}
       onRowSelectionChange={onRowSelectionChange}
       selectedIds={selectedIds}
       // Actions
       onNewSuite={handleNewSuite}
-      onEditSuite={handleEditSuite}
       onDeleteSuite={handleDeleteSuite}
       onDuplicateSuite={handleDuplicateSuite}
       onRunSuite={handleRunSuite}
-      onBulkDelete={handleBulkDelete}
-      onBulkRun={handleBulkRun}
+      onBulkDelete={massActions.openBulkDelete}
       onBulkExport={handleBulkExport}
-      onBulkDuplicate={handleBulkDuplicate}
+      onBulkDuplicate={massActions.handleBulkDuplicate}
       onExportSuite={exportImport.handleExportSuite}
       onImport={exportImport.handleImportOpen}
       onFilterChange={handleFilterChange}
       onPageChange={onPageChange}
       onPageSizeChange={onPageSizeChange}
-      onEnterSelectionMode={handleEnterSelectionMode}
-      onExitSelectionMode={handleExitSelectionMode}
+      onEnterSelectionMode={massActions.handleEnterSelectionMode}
+      onExitSelectionMode={massActions.handleExitSelectionMode}
       onColumnToggle={toggleColumn}
       onRetry={handleRetry}
     />
@@ -374,9 +326,9 @@ export function SuitesListContainer(): ReactNode {
 
     {/* Bulk delete confirmation dialog */}
     <ConfirmationDialog
-      isOpen={bulkDeleteDialogOpen}
-      onClose={() => setBulkDeleteDialogOpen(false)}
-      onConfirm={confirmBulkDelete}
+      isOpen={massActions.bulkDeleteDialogOpen}
+      onClose={massActions.closeBulkDelete}
+      onConfirm={massActions.confirmBulkDelete}
       variant="delete-multiple"
       itemCount={selectedIds.length}
       itemNames={selectedIds

@@ -15,6 +15,7 @@ import pytest
 from fastapi import WebSocket
 from fastapi.testclient import TestClient
 
+from tests.workbench_support import drop_run
 from wavecore.api.services.workbench import _common as wb_common
 from wavecore.api.services.workbench import ownership
 
@@ -233,7 +234,9 @@ class TestRunLifecycleAnnounce:
     @pytest.fixture(autouse=True)
     def _inert_engine(self) -> Any:
         wb_common._clear_sessions_sync()
-        with patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task:
+        with patch(
+            "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+        ) as mock_task:
             mock_task.return_value = Mock()
             yield mock_task
         wb_common._clear_sessions_sync()
@@ -305,6 +308,8 @@ class TestRunLifecycleAnnounce:
             "environment_id": self.ENVIRONMENT_ID,
             "environment_name": "Staging",
             "status": "running",
+            "execution_id": None,
+            "started_by": "person",
         }
 
     def test_tracked_test_run_announces(self) -> None:
@@ -317,8 +322,10 @@ class TestRunLifecycleAnnounce:
             lineage=workbench_service.RunLineage(execution_id=session_id),
         )
 
-        assert ownership.get_run_state() is not None
-        assert ownership.get_run_state()["session_id"] == session_id
+        run = ownership.get_run_state()
+        assert run is not None
+        assert run["session_id"] == session_id
+        assert run.get("execution_id") == session_id
 
     def test_suite_child_run_never_announces(self) -> None:
         from wavecore.api.services.workbench import service as workbench_service

@@ -7,6 +7,7 @@
 
 import type { VariableType, VariableRow } from '@/lib/variable-types'
 import { isTableShape, toTableRenderModel, tableDictToRowObjects } from '@/lib/variable-table-model'
+import { foldNested, nothingInside } from '@/lib/nested-walk'
 import { getDefaultValueForType } from '@/lib/variable-defaults'
 import {
   isNullValue,
@@ -806,13 +807,35 @@ export function parseTableCodeText(text: string): unknown {
 
 /** Plain JSON on one line, with `, ` between items and `: ` after keys. */
 function lineJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map((item) => lineJson(item)).join(', ')}]`
-  if (value !== null && typeof value === 'object' && !(value instanceof JsonNumberText)) {
-    const entries = Object.entries(value).filter(([, entry]) => entry !== undefined)
-    const members = entries.map(([key, entry]) => JSON.stringify(key) + ': ' + lineJson(entry))
-    return `{${members.join(', ')}}`
+  const isMap = (item: unknown): item is Record<string, unknown> =>
+    item !== null && typeof item === 'object' && !Array.isArray(item) && !(item instanceof JsonNumberText)
+  const keysOf = (item: Record<string, unknown>) => Object.keys(item).filter((key) => item[key] !== undefined)
+  return foldNested<unknown, string>(
+    value,
+    (item) => {
+      if (Array.isArray(item)) return item as unknown[]
+      return isMap(item) ? keysOf(item).map((key) => item[key]) : nothingInside()
+    },
+    (item, inner) => {
+      if (Array.isArray(item)) return `[${inner.join(', ')}]`
+      if (!isMap(item)) return plainJsonText(item) ?? 'null'
+      const pairs = keysOf(item).map((key, index) => `${JSON.stringify(key)}: ${inner[index]}`)
+      return `{${pairs.join(', ')}}`
+    },
+  )
+}
+
+/** A nested array or map pretty-printed at its depth, two spaces (REQ-3.1.3.19). */
+function prettyNestedToken(value: unknown): string {
+  let structure = value
+  if (typeof value === 'string') {
+    try {
+      structure = parseJsonExact(value)
+    } catch {
+      return value
+    }
   }
-  return plainJsonText(value) ?? 'null'
+  return (plainJsonText(structure, '  ') as string).replaceAll('\n', '\n  ')
 }
 
 /** Render one array item / map value as a Code token: a nested array / map is its
@@ -820,8 +843,8 @@ function lineJson(value: unknown): string {
  *  Code view flags the bad JSON); a scalar uses the number-or-quoted rules. */
 function renderValueToken(value: unknown, type: ValueType, layout: CodeLayout): string {
   if (type === 'array' || type === 'map') {
-    if (typeof value === 'string') return value
-    return layout === 'line' ? lineJson(value) : (plainJsonText(value) as string)
+    if (layout === 'pretty') return prettyNestedToken(value)
+    return typeof value === 'string' ? value : lineJson(value)
   }
   return NUMERIC_COLUMN.has(type) ? renderNumericToken(value) : (plainJsonText(value) as string)
 }

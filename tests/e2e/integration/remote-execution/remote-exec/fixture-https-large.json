@@ -1,0 +1,655 @@
+{
+  "name": "Remote HTTPS Large Response E2E Test",
+  "version": "1.0.0",
+  "description": "HTTP Blocks inside a Remote Execution body on the sshd host POST a body larger than one TLS record to http-target's /echo and read the echoed response back whole: in body mode and in file mode, on TLS 1.3 and on TLS 1.2; the host files are read back and removed.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "eacc2eb1-5986-58c8-bcdd-f567becd8bcf",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 40
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open the Execution Host session",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "password"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9445,
+              "username": "wave",
+              "password": "ssh_pwd",
+              "host_key_verification": "disabled",
+              "connect_timeout": 30
+            },
+            "outputBindings": {
+              "session_id": "sid",
+              "connected": "s_conn"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "0d311cd5-559d-517a-b2ad-f1f7a900cea7",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 110
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "A folder on the host for the downloads",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "d=$(mktemp -d) && printf %s \"$d\"",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "host_dir"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "6af018e3-1531-5730-9401-a6e498dc2c87",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 180
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the large HTTPS responses on the SSH host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {
+              "remote_session_id": "rsid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "42e24893-e3fa-5eb6-9c4f-c16e672bcc29",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 260
+        },
+        "data": {
+          "label": "HTTP body TLS 1.3",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "POST a large body to /echo, body mode, TLS 1.3",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "url": "https://http-target:9443/echo",
+              "body_mode": "text",
+              "body": "__PAYLOAD__",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "tls_min_version": "1.3",
+              "tls_max_version": "1.3",
+              "response_mode": "body"
+            },
+            "outputBindings": {
+              "status_code": "r_b13_status_code",
+              "body": "r_b13_body",
+              "size": "r_b13_size",
+              "sha256": "r_b13_sha256",
+              "trace": "r_b13_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "d6049b7b-e603-546c-91d8-b46a64df9bc6",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 330
+        },
+        "data": {
+          "label": "HTTP body TLS 1.2",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "POST a large body to /echo, body mode, TLS 1.2",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "url": "https://http-target:9443/echo",
+              "body_mode": "text",
+              "body": "__PAYLOAD__",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "tls_min_version": "1.2",
+              "tls_max_version": "1.2",
+              "response_mode": "body"
+            },
+            "outputBindings": {
+              "status_code": "r_b12_status_code",
+              "body": "r_b12_body",
+              "size": "r_b12_size",
+              "sha256": "r_b12_sha256",
+              "trace": "r_b12_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "155ccde1-18f0-52bf-b2e0-f83cd94745dd",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 400
+        },
+        "data": {
+          "label": "HTTP file TLS 1.3",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "POST a large body to /echo, file mode, TLS 1.3",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "file_path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "url": "https://http-target:9443/echo",
+              "body_mode": "text",
+              "body": "__PAYLOAD__",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "tls_min_version": "1.3",
+              "tls_max_version": "1.3",
+              "response_mode": "file",
+              "file_path": "host_dir.strip() + '/large-f13.json'"
+            },
+            "outputBindings": {
+              "status_code": "r_f13_status_code",
+              "body": "r_f13_body",
+              "size": "r_f13_size",
+              "sha256": "r_f13_sha256",
+              "trace": "r_f13_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "3d95eeb0-eae6-5e5b-a922-9f02cb0165a6",
+        "type": "workflowNode",
+        "position": {
+          "x": 300,
+          "y": 470
+        },
+        "data": {
+          "label": "HTTP file TLS 1.2",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "POST a large body to /echo, file mode, TLS 1.2",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "file_path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "url": "https://http-target:9443/echo",
+              "body_mode": "text",
+              "body": "__PAYLOAD__",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "tls_min_version": "1.2",
+              "tls_max_version": "1.2",
+              "response_mode": "file",
+              "file_path": "host_dir.strip() + '/large-f12.json'"
+            },
+            "outputBindings": {
+              "status_code": "r_f12_status_code",
+              "body": "r_f12_body",
+              "size": "r_f12_size",
+              "sha256": "r_f12_sha256",
+              "trace": "r_f12_trace"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "a4c52736-c01b-579b-b667-44e6cdffbd13",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 560
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "The sha256 of both files the downloads wrote on the host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id",
+            "command"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "'sha256sum ' + host_dir.strip() + '/large-f13.json ' + host_dir.strip() + '/large-f12.json'",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "host_sums"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "f45c2cae-0291-57c1-9f7b-90220554cbb4",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 630
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Remove what the run wrote on the host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id",
+            "command"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "'rm -rf ' + host_dir.strip() + '; echo cleaned'",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "cleaned"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "a52ac82c-9edf-5332-9c5e-119c9afb334b",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 700
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'https-large b13={r_b13_status_code} b12={r_b12_status_code} f13={r_f13_status_code} f12={r_f12_status_code} https-large-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-eacc2eb1-5986-58c8-bcdd-f567becd8bcf",
+        "source": "start-node",
+        "target": "eacc2eb1-5986-58c8-bcdd-f567becd8bcf",
+        "type": "default"
+      },
+      {
+        "id": "e-eacc2eb1-5986-58c8-bcdd-f567becd8bcf-0d311cd5-559d-517a-b2ad-f1f7a900cea7",
+        "source": "eacc2eb1-5986-58c8-bcdd-f567becd8bcf",
+        "target": "0d311cd5-559d-517a-b2ad-f1f7a900cea7",
+        "type": "default"
+      },
+      {
+        "id": "e-0d311cd5-559d-517a-b2ad-f1f7a900cea7-6af018e3-1531-5730-9401-a6e498dc2c87",
+        "source": "0d311cd5-559d-517a-b2ad-f1f7a900cea7",
+        "target": "6af018e3-1531-5730-9401-a6e498dc2c87",
+        "type": "default"
+      },
+      {
+        "id": "e-6af018e3-1531-5730-9401-a6e498dc2c87-42e24893-e3fa-5eb6-9c4f-c16e672bcc29-body",
+        "source": "6af018e3-1531-5730-9401-a6e498dc2c87",
+        "target": "42e24893-e3fa-5eb6-9c4f-c16e672bcc29",
+        "type": "default",
+        "sourceHandle": "body"
+      },
+      {
+        "id": "e-42e24893-e3fa-5eb6-9c4f-c16e672bcc29-d6049b7b-e603-546c-91d8-b46a64df9bc6",
+        "source": "42e24893-e3fa-5eb6-9c4f-c16e672bcc29",
+        "target": "d6049b7b-e603-546c-91d8-b46a64df9bc6",
+        "type": "default"
+      },
+      {
+        "id": "e-d6049b7b-e603-546c-91d8-b46a64df9bc6-155ccde1-18f0-52bf-b2e0-f83cd94745dd",
+        "source": "d6049b7b-e603-546c-91d8-b46a64df9bc6",
+        "target": "155ccde1-18f0-52bf-b2e0-f83cd94745dd",
+        "type": "default"
+      },
+      {
+        "id": "e-155ccde1-18f0-52bf-b2e0-f83cd94745dd-3d95eeb0-eae6-5e5b-a922-9f02cb0165a6",
+        "source": "155ccde1-18f0-52bf-b2e0-f83cd94745dd",
+        "target": "3d95eeb0-eae6-5e5b-a922-9f02cb0165a6",
+        "type": "default"
+      },
+      {
+        "id": "e-6af018e3-1531-5730-9401-a6e498dc2c87-a4c52736-c01b-579b-b667-44e6cdffbd13-then",
+        "source": "6af018e3-1531-5730-9401-a6e498dc2c87",
+        "target": "a4c52736-c01b-579b-b667-44e6cdffbd13",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "e-a4c52736-c01b-579b-b667-44e6cdffbd13-f45c2cae-0291-57c1-9f7b-90220554cbb4",
+        "source": "a4c52736-c01b-579b-b667-44e6cdffbd13",
+        "target": "f45c2cae-0291-57c1-9f7b-90220554cbb4",
+        "type": "default"
+      },
+      {
+        "id": "e-f45c2cae-0291-57c1-9f7b-90220554cbb4-a52ac82c-9edf-5332-9c5e-119c9afb334b",
+        "source": "f45c2cae-0291-57c1-9f7b-90220554cbb4",
+        "target": "a52ac82c-9edf-5332-9c5e-119c9afb334b",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "ssh_pwd": {
+      "value": "wave-secret",
+      "type": "string",
+      "scope": "test",
+      "secret": true
+    },
+    "sid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "s_conn": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "rsid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "host_dir": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "host_sums": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "cleaned": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_b13_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_b13_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_b13_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_b13_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_b13_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "r_b12_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_b12_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_b12_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_b12_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_b12_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "r_f13_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_f13_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_f13_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_f13_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_f13_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "r_f12_status_code": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_f12_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_f12_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "r_f12_sha256": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "r_f12_trace": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

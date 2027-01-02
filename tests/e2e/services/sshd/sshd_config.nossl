@@ -1,0 +1,12 @@
+# WAVE E2E real-service SSH server - python3 cannot import ssl (test-only).
+# Proves the host check refuses an interpreter without the ssl module.
+Port 22
+HostKey /etc/ssh/ssh_host_ed25519_key
+PasswordAuthentication yes
+PubkeyAuthentication yes
+AllowTcpForwarding yes
+PermitRootLogin no
+X11Forwarding no
+PrintMotd no
+ForceCommand /usr/local/bin/wave-nossl-shim
+Subsystem sftp /usr/lib/openssh/sftp-server

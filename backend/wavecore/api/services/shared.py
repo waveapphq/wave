@@ -20,12 +20,15 @@ from functools import partial
 from pathlib import Path
 from typing import Any, BinaryIO, overload
 
+import yaml
+
 from wavecore.api.exceptions import (
     ConflictException,
     InternalServerException,
     ValidationException,
     WaveException,
 )
+from wavecore.api.services.executions._storage import TERMINAL_STATUSES
 from wavecore.core.functions.declarations import declaration_numbers, value_problems
 from wavecore.core.secrets import masking_settings
 from wavecore.core.secrets.cipher import SecretDecryptionError, is_secret_envelope
@@ -46,9 +49,13 @@ from wavecore.core.secrets.sealing import (
     unseal_workflow_node_secrets,
 )
 from wavecore.core.utf8_text import load_yaml, unencodable_place
+from wavecore.core.variables.computed import declared_expression, expression_problem, secret_reads
 from wavecore.core.variables.value_checks import stored_number
 
 logger = logging.getLogger(__name__)
+
+# The last status of a Test, Suite or Regression, in the order a Status sort lists it.
+LAST_STATUSES = ("running", "passed", "failed", "stopped", "skipped", "never_run")
 
 SECRETS_MODES = ("mask", "encrypted", "plaintext")
 
@@ -56,6 +63,40 @@ SECRETS_MODES = ("mask", "encrypted", "plaintext")
 def is_name_char(char: str) -> bool:
     """True for a letter, digit or mark of any language, and for the underscore."""
     return char == "_" or unicodedata.category(char)[0] in "LMN"
+
+
+def missing_details(
+    *,
+    entity: bool = False,
+    environment: bool = False,
+    suites: Iterable[Mapping[str, Any]] = (),
+    tests: Iterable[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
+    """The error details of a refused start: everything it names that is gone (REQ-5.2.1.28)."""
+    return {
+        "missing": {
+            "entity": entity,
+            "environment": environment,
+            "suites": [*suites],
+            "tests": [*tests],
+        }
+    }
+
+
+def execution_last_run(execution: Mapping[str, Any]) -> str | None:
+    """A run's Last Run time: its end once it ended, its start before (LIST-29)."""
+    ended_at = execution.get("ended_at") if execution.get("status") in TERMINAL_STATUSES else None
+    return ended_at or execution.get("started_at")
+
+
+def last_status_sort_key(status: str | None) -> int:
+    """The key a Status sort orders rows by; any other status sorts with never_run."""
+    return LAST_STATUSES.index(status if status in LAST_STATUSES else "never_run")
+
+
+def tags_sort_key(tags: Iterable[str] | None) -> str:
+    """The key a Tags sort orders rows by: the sorted tag list, joined and lowercased."""
+    return ",".join(sorted(tags or [], key=str.lower)).lower()
 
 
 def export_file_stem(name: str, fallback: str) -> str:
@@ -112,9 +153,7 @@ def apply_secrets_mode_to_variables(variables: dict[str, Any], mode: str) -> dic
     return mask_secret_variables(variables, flag_masked=True)
 
 
-def _under_mode[
-    Document
-](
+def _under_mode[Document](
     document: Document,
     mode: str,
     *,
@@ -376,15 +415,35 @@ def check_masked_secrets(variables: Any) -> list[dict[str, str]]:
 
 
 def variable_value_errors(variables: Any) -> list[dict[str, str]]:
-    """Each variable value a save refuses by the number rule, as an import error (REQ-3.1.3.14)."""
+    """Each variable value a save refuses, as an import error: the number rule
+    (REQ-3.1.3.14) and a malformed expression (REQ-5.2.4.7)."""
     if not isinstance(variables, dict):
         return []
     return [
         {"code": code, "message": message}
         for name, var_info in variables.items()
         if isinstance(var_info, dict)
-        for code, message in value_problems(var_info, str(name), kind="variable")
+        for code, message in [
+            *value_problems(var_info, str(name), kind="variable"),
+            *expression_errors(str(name), var_info),
+        ]
     ]
+
+
+def expression_errors(name: str, declaration: Any) -> list[tuple[str, str]]:
+    """A malformed expression variable as the save states it (REQ-5.2.4.7)."""
+    source = declared_expression(declaration)
+    problem = None if source is None else expression_problem(source)
+    return [] if problem is None else [("INVALID_EXPRESSION", f"Variable '{name}': {problem}")]
+
+
+def mark_secret_reads(variables: dict[str, Any]) -> dict[str, Any]:
+    """Mark each expression variable that reads a secret with ``contains_secret`` (REQ-5.2.4.7)."""
+    reads = secret_reads(variables)
+    return {
+        name: {**var_info, "contains_secret": True} if name in reads else var_info
+        for name, var_info in variables.items()
+    }
 
 
 def member_list_error(item: Mapping[str, Any], member_kind: str) -> dict[str, str] | None:
@@ -544,7 +603,7 @@ def read_secret_variables(variables: dict[str, Any]) -> dict[str, Any]:
             result[name] = {**var_info, "value": unseal_all(var_info["value"])}
         else:
             result[name] = masked_declaration(var_info)
-    return result
+    return mark_secret_reads(result)
 
 
 # Semantic version pattern: MAJOR.MINOR.PATCH
@@ -797,11 +856,9 @@ def batch_failure(index: int, error: Exception) -> dict[str, Any]:
     return {"index": index, "error": InternalServerException.message}
 
 
-def _batch_each[
-    Done
-](ids: Sequence[Any], act: Callable[[str], Done | None], kind: str) -> tuple[
-    list[Done], list[dict[str, Any]]
-]:
+def _batch_each[Done](
+    ids: Sequence[Any], act: Callable[[str], Done | None], kind: str
+) -> tuple[list[Done], list[dict[str, Any]]]:
     """Act on each ID in turn; a malformed, missing (None) or refused one fails by its index."""
     done: list[Done] = []
     failed: list[dict[str, Any]] = []
@@ -901,6 +958,13 @@ def refuse_unencodable_file(raw: bytes | str, document: Any) -> None:
     message = unencodable_file_message(raw, document)
     if message is not None:
         raise ValidationException(message)
+
+
+def unparsable_log_text(start: str, error: yaml.YAMLError) -> str:
+    """What the log says of a file that does not parse: its line number, never its text."""
+    mark = getattr(error, "problem_mark", None)
+    line = "" if mark is None else f" (line {mark.line + 1})"
+    return f"{start}: could not parse file{line}"
 
 
 def parse_file(content: bytes, filename: str) -> dict[str, Any]:

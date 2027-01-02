@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * failure-detail - normalizing and rendering the context of a failed read.
  *

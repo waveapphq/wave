@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * usePendingCurrentEdits - the registry of open Current-edits that
  * the run-conflict guard reads.

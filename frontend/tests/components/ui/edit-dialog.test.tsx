@@ -13,6 +13,7 @@ import {
   useChildEditor,
   useChildEditorScope,
 } from '@/components/shared/child-editors/child-editor-scope'
+import { expectBusyButton, expectRestingButton } from '../../utils/busy-button'
 
 function renderDialog(props: Partial<Parameters<typeof EditDialog>[0]> = {}) {
   const defaults = {
@@ -68,6 +69,22 @@ describe('EditDialog', () => {
 
     expect(onSave).toHaveBeenCalled()
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it.each([
+    ['Save', undefined],
+    ['Add Hosts', 'Add Hosts'],
+  ])('keeps the word of its save button, %s, beside one spinner while it saves', async (word, saveLabel) => {
+    renderDialog({ saveLabel, onSave: vi.fn().mockReturnValue(new Promise(() => {})) })
+    expectRestingButton(screen.getByTestId('edit-dialog-save'), word)
+    expect(screen.getByTestId('edit-dialog-save').querySelectorAll('svg')).toHaveLength(1)
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('edit-dialog-save'))
+    })
+
+    expectBusyButton(screen.getByTestId('edit-dialog-save'), word)
+    expect(screen.getByTestId('edit-dialog-save').querySelectorAll('svg')).toHaveLength(1)
   })
 
   it('shows save error when onSave throws', async () => {
@@ -273,6 +290,33 @@ describe('EditDialog', () => {
       expect(screen.getByText('Custom error')).toBeInTheDocument()
     })
     expect(formatError).toHaveBeenCalled()
+  })
+})
+
+describe('EditDialog - a long body (NET-4, NET-8)', () => {
+  /** The nearest ancestor of an element inside the dialog that scrolls its overflow. */
+  function scrollingAncestor(element: HTMLElement, dialog: HTMLElement): HTMLElement | null {
+    let node = element.parentElement
+    while (node && node !== dialog) {
+      const scrollsByClass = ['overflow-y-auto', 'overflow-auto', 'overflow-y-scroll'].some((name) => node!.classList.contains(name))
+      const scrollsByStyle = ['auto', 'scroll'].includes(node.style.overflowY)
+      if (scrollsByClass || scrollsByStyle) return node
+      node = node.parentElement
+    }
+    return null
+  }
+
+  it('scrolls the body inside the height limit and keeps the title, Cancel and Save out of it', () => {
+    renderDialog()
+    const dialog = screen.getByRole('dialog', { name: 'Edit Item' })
+    expect(dialog).toHaveClass('max-h-[85vh]')
+
+    const body = scrollingAncestor(screen.getByTestId('edit-field'), dialog)
+
+    expect(body).not.toBeNull()
+    expect(body).not.toContainElement(screen.getByRole('heading', { name: 'Edit Item' }))
+    expect(body).not.toContainElement(screen.getByTestId('edit-dialog-cancel'))
+    expect(body).not.toContainElement(screen.getByTestId('edit-dialog-save'))
   })
 })
 

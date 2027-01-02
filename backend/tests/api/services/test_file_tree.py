@@ -754,7 +754,7 @@ class TestContentDisposition:
     def test_a_name_utf_8_cannot_write_still_gives_a_header(self) -> None:
         value = file_tree.content_disposition("attachment", "cafe\udce9.txt")
 
-        assert value == "attachment; filename=\"cafe.txt\"; filename*=UTF-8''cafe%3F.txt"
+        assert value == "attachment; filename=\"cafexe9.txt\"; filename*=UTF-8''cafe%5Cxe9.txt"
 
     def test_the_header_value_is_always_plain_ascii(self) -> None:
         value = file_tree.content_disposition("attachment", "Grüße\r\n測試\udce9.yaml")

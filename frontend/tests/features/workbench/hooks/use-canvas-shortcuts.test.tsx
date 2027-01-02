@@ -14,18 +14,18 @@
  * - Select All: Ctrl+A (Windows/Linux), Cmd+A (macOS)
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { renderHook } from '@testing-library/react'
 import { useCanvasShortcuts } from '@/features/workbench/hooks/use-canvas-shortcuts'
 
 describe('REQ-4.2.5 Canvas Keyboard Shortcuts', () => {
   describe('useCanvasShortcuts Hook', () => {
-    let copyCallback: ReturnType<typeof vi.fn>
-    let cutCallback: ReturnType<typeof vi.fn>
-    let pasteCallback: ReturnType<typeof vi.fn>
-    let duplicateCallback: ReturnType<typeof vi.fn>
-    let selectAllCallback: ReturnType<typeof vi.fn>
+    let copyCallback: Mock<() => void>
+    let cutCallback: Mock<() => void>
+    let pasteCallback: Mock<() => void>
+    let duplicateCallback: Mock<() => void>
+    let selectAllCallback: Mock<() => void>
 
     beforeEach(() => {
       copyCallback = vi.fn()
@@ -806,6 +806,44 @@ describe('REQ-4.2.5 Canvas Keyboard Shortcuts', () => {
         )
         fireEvent.keyDown(document, { key: 'Delete', ctrlKey: true })
         expect(deleteCallback).not.toHaveBeenCalled()
+      })
+    })
+
+    describe('Locked editing', () => {
+      it('no key changes the canvas, while copy and select all still work', () => {
+        const deleteCallback = vi.fn()
+        const disconnectCallback = vi.fn()
+        const { rerender } = renderHook(
+          ({ editingLocked }) =>
+            useCanvasShortcuts({
+              onCopy: copyCallback,
+              onCut: cutCallback,
+              onPaste: pasteCallback,
+              onDuplicate: duplicateCallback,
+              onSelectAll: selectAllCallback,
+              onDelete: deleteCallback,
+              onDisconnect: disconnectCallback,
+              hasSelection: true,
+              hasClipboard: true,
+              editingLocked,
+            }),
+          { initialProps: { editingLocked: true } },
+        )
+        const changes = [deleteCallback, disconnectCallback, cutCallback, pasteCallback, duplicateCallback]
+        const pressAll = () => {
+          fireEvent.keyDown(document, { key: 'Delete' })
+          fireEvent.keyDown(document, { key: 'Backspace' })
+          for (const key of ['x', 'v', 'd', 'c', 'a']) fireEvent.keyDown(document, { key, ctrlKey: true })
+        }
+
+        pressAll()
+        expect(changes.map((change) => change.mock.calls.length)).toEqual([0, 0, 0, 0, 0])
+        expect(copyCallback).toHaveBeenCalledTimes(1)
+        expect(selectAllCallback).toHaveBeenCalledTimes(1)
+
+        rerender({ editingLocked: false })
+        pressAll()
+        expect(changes.map((change) => change.mock.calls.length)).toEqual([1, 1, 1, 1, 1])
       })
     })
   })

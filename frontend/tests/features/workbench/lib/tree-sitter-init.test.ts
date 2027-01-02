@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for tree-sitter WASM initialization module.
  *
@@ -7,9 +8,11 @@
  * - Error handling when WASM fails to load
  */
 
+import '../../../utils/tree-sitter-setup'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { describe, it, expect, vi, afterEach } from 'vitest'
+import Parser from 'web-tree-sitter'
 import { fastestRunMs } from '../../../utils/fastest-run'
 
 import {
@@ -31,14 +34,42 @@ const used = process.cpuUsage(start)
 process.stdout.write(String((used.user + used.system) / 1000))
 `
 
+type LocateFile = { locateFile(name: string): string }
+
+const ok = () => Promise.resolve()
+
+/** A fresh copy of the module over a fake parser, so what it does to the parser can be counted. */
+async function loadWith(
+  init: (options?: LocateFile) => Promise<unknown>,
+  load: (path: string) => Promise<unknown>,
+  setLanguage: () => void = () => {},
+) {
+  const deleted = vi.fn()
+  class FakeParser {
+    static init = init
+    static Language = { load }
+    delete = deleted
+    setLanguage = setLanguage
+  }
+  vi.resetModules()
+  vi.doMock('web-tree-sitter', () => ({ default: FakeParser }))
+  return { deleted, mod: await import('@/features/workbench/lib/tree-sitter-init') }
+}
+
 // Use describe.sequential to prevent race conditions with parallel tests.
-// These tests reset the global parser state which can affect other test files.
+// These tests reset the parser state the other tests of this file share.
 describe.sequential('Tree-sitter Initialization', () => {
   // Tests that need a fresh parser state should call resetParser() and initializeTreeSitter()
   // within the test itself, ensuring they leave the parser initialized when done.
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    vi.doUnmock('web-tree-sitter')
+    vi.resetModules()
+    resetParser()
+    await initializeTreeSitter()
   })
 
   describe('initializeTreeSitter', () => {
@@ -57,6 +88,18 @@ describe.sequential('Tree-sitter Initialization', () => {
       expect(parser1).toBe(parser2)
     })
 
+    it('two starts at once load the parser once and give the same parser', async () => {
+      resetParser()
+      expect(getParser()).toBeNull()
+      const load = vi.spyOn(Parser.Language, 'load')
+
+      const [first, second] = await Promise.all([initializeTreeSitter(), initializeTreeSitter()])
+
+      expect(load).toHaveBeenCalledTimes(1)
+      expect(second).toBe(first)
+      expect(getParser()).toBe(first)
+    })
+
     it('does not re-load WASM on subsequent calls', async () => {
       await initializeTreeSitter()
 
@@ -64,38 +107,51 @@ describe.sequential('Tree-sitter Initialization', () => {
       expect(await fastestRunMs(() => initializeTreeSitter())).toBeLessThan(10)
     })
 
-    it('throws TreeSitterError when WASM fails to load', async () => {
-      // This test verifies that TreeSitterError is thrown when initialization fails.
-      // In Node.js test environment, web-tree-sitter uses fs.readFileSync, not fetch.
-      // We test by pointing to a non-existent WASM file path.
-      // Note: We can't easily test this without modifying the module's internal paths,
-      // so we verify the TreeSitterError class exists and can be thrown.
-      const error = new TreeSitterError('Test error: failed to load')
-      expect(error).toBeInstanceOf(TreeSitterError)
-      expect(error).toBeInstanceOf(Error)
-      expect(error.name).toBe('TreeSitterError')
-      expect(error.message).toMatch(/failed to load/i)
+    it('a grammar that fails to load leaves no parser and can be started again', async () => {
+      resetParser()
+      vi.spyOn(Parser.Language, 'load').mockRejectedValueOnce(new Error('HTTP 404'))
+      await expect(initializeTreeSitter()).rejects.toThrow(
+        new TreeSitterError('Tree-sitter failed to load: HTTP 404'),
+      )
+      expect(isInitialized()).toBe(false)
+      expect(getParser()).toBeNull()
+      await expect(initializeTreeSitter()).resolves.toHaveProperty('parse')
+      expect(isInitialized()).toBe(true)
     })
 
-    it('does not fall back to regex validation when WASM fails', async () => {
-      // Per design doc: "No fallback implementation is maintained"
-      // This test verifies the design principle that there's no fallback.
-      // When WASM fails, initialization fails - there's no regex backup.
-      // We verify this by checking that resetParser clears state properly
-      // and that getParser returns null when not initialized.
+    it('in a browser loads the runtime and the grammar from /wasm', async () => {
       resetParser()
-      try {
-        expect(isInitialized()).toBe(false)
-        expect(getParser()).toBeNull()
+      vi.stubEnv('VITEST', '')
+      vi.stubGlobal('window', { location: { protocol: 'https:' } })
+      const located: string[] = []
+      vi.spyOn(Parser, 'init').mockImplementationOnce((options) => {
+        located.push((options as unknown as LocateFile).locateFile('tree-sitter.wasm'))
+        return Promise.resolve()
+      })
+      const loadFile = Parser.Language.load.bind(Parser.Language)
+      const load = vi
+        .spyOn(Parser.Language, 'load')
+        .mockImplementationOnce(() => loadFile('./public/wasm/tree-sitter-python.wasm'))
+      await initializeTreeSitter()
+      expect(located).toEqual(['/wasm/tree-sitter.wasm'])
+      expect(load.mock.calls).toEqual([['/wasm/tree-sitter-python.wasm']])
+    })
 
-        // After successful init, we have a parser
-        await initializeTreeSitter()
-        expect(isInitialized()).toBe(true)
-        expect(getParser()).not.toBeNull()
-      } finally {
-        // Ensure parser is initialized for other tests
-        await initializeTreeSitter()
-      }
+    it.each([
+      ['Error', ok, () => Promise.reject(new Error('HTTP 404')), 'HTTP 404', 1],
+      ['plain value', ok, () => Promise.reject('offline'), 'offline', 1],
+      ['runtime', () => Promise.reject(new Error('no runtime')), ok, 'no runtime', 0],
+    ])('a failed load cleans up and says why: %s', async (_name, init, load, reason, deletes) => {
+      const { deleted, mod } = await loadWith(init, load)
+      const error: unknown = await mod.initializeTreeSitter().catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(mod.TreeSitterError)
+      expect((error as Error).message).toBe(`Tree-sitter failed to load: ${reason}`)
+      expect(mod.isInitialized()).toBe(false)
+      expect(mod.getParser()).toBeNull()
+      expect(deleted).toHaveBeenCalledTimes(deletes)
+      // The parser is let go, so a reset finds nothing left to delete.
+      mod.resetParser()
+      expect(deleted).toHaveBeenCalledTimes(deletes)
     })
   })
 
@@ -177,8 +233,14 @@ describe.sequential('Tree-sitter Initialization', () => {
       parser = await initializeTreeSitter()
     })
 
-    it('can parse a simple expression', () => {
-      const tree = parser.parse('x + y')
+    it.each([
+      ['a simple expression', 'x + y'],
+      ['a method chain', 'name.strip().upper()'],
+      ['a list comprehension', '[x * x for x in range(5)]'],
+      ['a lambda expression', 'lambda x: x * 2'],
+      ['nested comprehensions', '[y for x in matrix for y in x]'],
+    ])('can parse %s', (_name, source) => {
+      const tree = parser.parse(source)
 
       expect(tree).toBeDefined()
       expect(tree.rootNode).toBeDefined()
@@ -189,34 +251,6 @@ describe.sequential('Tree-sitter Initialization', () => {
 
       expect(tree).toBeDefined()
       expect(tree.rootNode.type).toBe('module')
-    })
-
-    it('can parse a method chain', () => {
-      const tree = parser.parse('name.strip().upper()')
-
-      expect(tree).toBeDefined()
-      expect(tree.rootNode).toBeDefined()
-    })
-
-    it('can parse a list comprehension', () => {
-      const tree = parser.parse('[x * x for x in range(5)]')
-
-      expect(tree).toBeDefined()
-      expect(tree.rootNode).toBeDefined()
-    })
-
-    it('can parse a lambda expression', () => {
-      const tree = parser.parse('lambda x: x * 2')
-
-      expect(tree).toBeDefined()
-      expect(tree.rootNode).toBeDefined()
-    })
-
-    it('can parse nested comprehensions', () => {
-      const tree = parser.parse('[y for x in matrix for y in x]')
-
-      expect(tree).toBeDefined()
-      expect(tree.rootNode).toBeDefined()
     })
 
     it('provides syntax error information for invalid input', () => {
@@ -255,7 +289,7 @@ describe.sequential('Tree-sitter Initialization', () => {
     // - Parse latency (typical expression) < 5ms
 
     it('first validation from a cold start completes within 100ms of CPU time', async () => {
-      // A fresh process, because tests/setup.ts already started the parser in this one
+      // A fresh process, because tree-sitter-setup.ts already started the parser in this one
       const { stdout } = await promisify(execFile)(process.execPath, [
         '--experimental-strip-types',
         '--no-warnings',

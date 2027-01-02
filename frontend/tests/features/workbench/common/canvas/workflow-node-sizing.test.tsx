@@ -4,8 +4,7 @@
  * Pins the canvas node body contract:
  *
  *   - default width = 160px, range [120, 320]
- *   - default height = 44px, max = 120px
- *   - NodeResizer mounted with explicit min/max bounds
+ *   - the card height follows its text; the resizer changes width only
  *   - single status chip rendered OUTSIDE the body at bottom-right
  *     (`-bottom-1.5 -right-1.5`), with mutually-exclusive states
  *     (success / failed / warning / disabled / skipped)
@@ -175,6 +174,29 @@ describe('WorkflowNode sizing + chip + chevron', () => {
       // We don't pin the exact XYFlow internal class; the data-testid we
       // attach to the wrapper is the contract.
       expect(screen.getByTestId('node-resize-wrapper')).toBeInTheDocument()
+    })
+
+    it('offers only the left and right edges, with no corner, top or bottom handle (REQ-3.1.1.1)', async () => {
+      const { WorkflowNode } = await import(
+        '@/features/workbench/common/canvas/workflow-node'
+      )
+      renderNode(
+        <WorkflowNode
+          id="node-1"
+          selected
+          data={{ label: 'Shell Script', elementType: 'shell-script' }}
+        />,
+      )
+      const controls = Array.from(
+        screen.getByTestId('workflow-node-node-1').querySelectorAll('.react-flow__resize-control'),
+      )
+      expect(controls.length).toBeGreaterThan(0)
+
+      for (const control of controls) {
+        expect(control.classList.contains('top') || control.classList.contains('bottom')).toBe(false)
+      }
+      expect(controls.some((control) => control.classList.contains('left'))).toBe(true)
+      expect(controls.some((control) => control.classList.contains('right'))).toBe(true)
     })
 
     it('omits the resize wrapper when the node is not selected', async () => {

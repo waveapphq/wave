@@ -7,6 +7,7 @@ import importlib.abc
 import logging
 import os
 import re
+import socket
 import sys
 import types
 import uuid
@@ -20,6 +21,7 @@ import apsw
 import pytest
 
 from tests.connectivity.sql.fakes import FakeConnection, Result, sqlite_file
+from tests.plugins.http import tls_material
 from tests.plugins.sql_client.conftest import (
     PASSWORD,
     LogRecorder,
@@ -577,6 +579,90 @@ class TestTlsOnSqlite:
 
         assert out["success"] is True
         assert [row.to_list() for row in out["rows"]] == [[3]]
+
+
+@pytest.fixture
+def listener() -> Any:
+    """A PostgreSQL address that takes connections but never answers; accepted() counts them."""
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(4)
+    server.setblocking(False)
+
+    def accepted() -> int:
+        count = 0
+        while True:
+            try:
+                conn, _ = server.accept()
+            except BlockingIOError:
+                return count
+            conn.close()
+            count += 1
+
+    yield server.getsockname()[1], accepted
+    server.close()
+
+
+def _pem_files(folder: Path) -> dict[str, str]:
+    """A real CA, client certificate and client key, each saved as PEM text."""
+    ca = tls_material.make_credential("WAVE Test CA", key_kind="ec256", is_ca=True)
+    client = tls_material.make_credential("wave-client", issuer=ca, key_kind="ec256")
+    texts = {"ca_cert": ca.cert_pem, "client_cert": client.cert_pem, "client_key": client.key_pem}
+    files: dict[str, str] = {}
+    for row, text in texts.items():
+        path = folder / f"{row}.pem"
+        path.write_text(text, encoding="utf-8")
+        files[row] = str(path)
+    return files
+
+
+def _binary_file(folder: Path, name: str) -> Path:
+    path = folder / name
+    # A DER certificate's first bytes: not UTF-8 and no PEM header.
+    path.write_bytes(b"\x30\x82\x01\xb8\x30\x82\x01\x5e\xa0\x03\x02\x01\x02")
+    return path
+
+
+NON_PEM_ROWS = [
+    pytest.param("ca_cert", "CA Certificate", id="ca-certificate"),
+    pytest.param("client_cert", "Client Certificate", id="client-certificate"),
+    pytest.param("client_key", "Client Key", id="client-key"),
+]
+
+
+class TestNonPemTlsFiles:
+    """REQ-4.5.16: a TLS file that is not PEM text fails as Validation before anything connects."""
+
+    @pytest.mark.parametrize(("row", "label"), NON_PEM_ROWS)
+    def test_the_block_fails_as_validation_before_connecting(
+        self, tmp_path: Path, log: LogRecorder, listener: Any, row: str, label: str
+    ) -> None:
+        port, accepted = listener
+        files = _pem_files(tmp_path)
+        binary = _binary_file(tmp_path, f"{row}.der")
+        files[row] = str(binary)
+        params = sql_params(
+            host="127.0.0.1", port=port, tls=True, on_error="record", connect_timeout=2, **files
+        )
+        message = f"{label} is not PEM text: {binary}"
+
+        out = outputs(_sql_core.run(params, log))
+
+        assert (out["success"], out["error"], out["reason"]) == (False, message, "Validation")
+        assert accepted() == 0
+        assert log.at("WARN") == [f"Run SQL failed (Validation): {message}"]
+
+    def test_under_fail_the_block_raises_the_message(
+        self, tmp_path: Path, log: LogRecorder, listener: Any
+    ) -> None:
+        port, accepted = listener
+        binary = _binary_file(tmp_path, "ca.der")
+        params = sql_params(host="127.0.0.1", port=port, tls=True, ca_cert=str(binary))
+
+        with pytest.raises(ValueError, match=exact(f"CA Certificate is not PEM text: {binary}")):
+            _sql_core.run(params, log)
+
+        assert accepted() == 0
 
 
 class TestValidationBeforeConnect:
@@ -2278,3 +2364,66 @@ class TestNullEntries:
 
         assert (out["success"], out["error"]) == (True, "")
         assert [row.to_list() for row in out["rows"]] == [[3]]
+
+
+TLS_OFF_UNDER_TLS = (
+    "PostgreSQL Driver option ssl_context 'false' turns TLS off but TLS is on: "
+    "turn TLS off with the TLS row instead"
+)
+TLS_ON_WITHOUT_TLS = (
+    "MySQL / MariaDB Driver option ssl_ca '/certs/ca.pem' uses TLS but TLS is off: "
+    "turn TLS on, so the block's certificate rows apply"
+)
+
+
+class TestTlsUndoDriverOptions:
+    """A Driver option that undoes the TLS rows fails the run before connecting (REQ-3.4.1.19)."""
+
+    @pytest.mark.parametrize(
+        ("database_type", "modules", "tls", "options", "message"),
+        [
+            pytest.param(
+                "postgresql",
+                ("pg8000", "pg8000.dbapi"),
+                True,
+                {"ssl_context": False},
+                TLS_OFF_UNDER_TLS,
+                id="tls-off-under-tls",
+            ),
+            pytest.param(
+                "mysql",
+                ("pymysql", "pymysql._auth"),
+                False,
+                {"ssl_ca": "/certs/ca.pem"},
+                TLS_ON_WITHOUT_TLS,
+                id="tls-on-without-tls",
+            ),
+        ],
+    )
+    def test_the_run_fails_with_reason_validation_and_nothing_is_dialed(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        log: LogRecorder,
+        database_type: str,
+        modules: tuple[str, ...],
+        tls: bool,
+        options: dict[str, Any],
+        message: str,
+    ) -> None:
+        drivers = [MagicMock(name=name) for name in modules]
+        for name, module in zip(modules, drivers, strict=True):
+            module.connect.side_effect = OSError("the driver was dialed")
+            module.dbapi.connect.side_effect = OSError("the driver was dialed")
+            monkeypatch.setitem(sys.modules, name, module)
+        params = sql_params(
+            database_type=database_type, tls=tls, verify_ssl=False, driver_options=options
+        )
+
+        with pytest.raises(ValueError, match=exact(message)):
+            _sql_core.run(params, log)
+        out = outputs(_sql_core.run({**params, "on_error": "record"}, log))
+
+        assert (out["success"], out["error"], out["reason"]) == (False, message, "Validation")
+        assert log.at("WARN") == [f"Run SQL failed (Validation): {message}"]
+        assert [module for module in drivers if module.connect.called] == []
+        assert [module for module in drivers if module.dbapi.connect.called] == []

@@ -32,6 +32,41 @@ describe('SettingsSectionHeader', () => {
     })
   })
 
+  describe('Subtitle and actions slot (SETTINGS-7)', () => {
+    it('shows the subtitle under the title', () => {
+      render(<SettingsSectionHeader title="Environments" subtitle="Manage environment names used across profiles" />)
+      const heading = screen.getByRole('heading', { level: 2, name: 'Environments' })
+
+      const subtitle = screen.getByText('Manage environment names used across profiles')
+      expect(subtitle).not.toBe(heading)
+      expect(heading).not.toContainElement(subtitle)
+      expect(heading.compareDocumentPosition(subtitle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('renders what the actions slot holds', async () => {
+      const user = userEvent.setup()
+      const onCreate = vi.fn()
+      render(
+        <SettingsSectionHeader
+          title="Environments"
+          actions={<button type="button" onClick={onCreate}>New Environment</button>}
+        />,
+      )
+      expect(screen.getByRole('heading', { level: 2, name: 'Environments' })).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'New Environment' }))
+
+      expect(onCreate).toHaveBeenCalledTimes(1)
+    })
+
+    it('renders the title alone without a subtitle or actions', () => {
+      const { container } = render(<SettingsSectionHeader title="About WAVE" />)
+
+      expect(container).toHaveTextContent(/^About WAVE$/)
+      expect(screen.queryAllByRole('button')).toHaveLength(0)
+    })
+  })
+
   describe('Actions render only with both handlers', () => {
     it('renders no actions with only onSave', () => {
       render(<SettingsSectionHeader title={TITLE} dirty onSave={vi.fn()} />)

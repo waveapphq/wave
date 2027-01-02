@@ -223,29 +223,3 @@ class ControlRegistry:
 
         # Fall back to deprecated if that's all we have
         return max(matching, key=_parse_semver)
-
-    def resolve_version_with_warnings(
-        self, control_id: ControlId, constraint: str
-    ) -> tuple[str, list[str]]:
-        """
-        Resolve version with deprecation warnings (REQ-3.5.0.7).
-
-        Returns tuple of (resolved_version, list_of_warnings).
-        """
-        resolved = self.resolve_version(control_id, constraint)
-        warnings: list[str] = []
-
-        if self._registry[control_id][resolved].deprecated:
-            warnings.append(f"Control '{control_id.value}' version '{resolved}' is deprecated")
-
-        return resolved, warnings
-
-    def load_core_controls(self) -> None:
-        """
-        Load all 15 core controls at version 1.0.0 (REQ-3.5.0.7).
-
-        Populates the registry with the initial version of each control.
-        """
-        for control_id in ControlId:
-            if "1.0.0" not in self._registry[control_id]:
-                self.register_core_control(control_id, "1.0.0")

@@ -812,8 +812,11 @@ def _register_secret_params(
 ) -> None:
     if registry is None or not secret_fields:
         return
+    # Imported here: the plugins package imports this module when it loads.
+    from wavecore.plugins._tls_material import names_key_file
+
     for name in secret_fields:
-        if name in resolved:
+        if name in resolved and not names_key_file(name, resolved[name]):
             registry.register_value(resolved[name], f"param:{name}")
 
 
@@ -1129,6 +1132,7 @@ def _evaluate_expression(expr_content: str, variables: MutableMapping[str, Any])
     # The 28-digit context keeps WaveDecimal arithmetic exact (REQ-3.1.3.14).
     try:
         with decimal_context():
+            # CodeQL exclusion: CQL-EVAL-001
             result = eval(expr_content, {"__builtins__": SAFE_BUILTINS}, variables)
         return result
     except NameError as e:
@@ -1147,7 +1151,7 @@ def _evaluate_expression(expr_content: str, variables: MutableMapping[str, Any])
         if _names_its_expression(e):
             raise
         raise InvalidExpressionError(
-            format_null_error(e) or f"{_failed_in(expr_content)}{e}",
+            format_null_error(e, expr_content) or f"{_failed_in(expr_content)}{e}",
             expr_content,
         ) from e
 
@@ -1206,9 +1210,8 @@ async def execute_plugin(
         # Move these to context["variables"] for persistence across plugin executions
         new_keys = set(context.keys()) - initial_keys
         for key in new_keys:
-            if key not in ["parameters", "logger", "variables"]:
-                # Plugin set a new variable at top level - move to variables dict
-                variables[key] = context[key]
+            # Plugin set a new variable at top level - move to variables dict
+            variables[key] = context[key]
 
     except Exception as e:
         result["status"] = "error"

@@ -15,6 +15,7 @@ import type {
   SortingState,
   VisibilityState,
 } from '@tanstack/react-table'
+import type { AddressPaging } from '@/hooks/use-data-table'
 import type { PageInfo } from '@/components/shared/tables/table-utils'
 
 /** Custom column metadata for WAVE table features. */
@@ -67,6 +68,8 @@ export interface DataTableProps<TData> {
   bulkActions?: ReactNode
   /** Which rows can be selected; a non-selectable row shows a disabled checkbox. Defaults to every row. */
   canSelectRow?: (row: TData) => boolean
+  /** Why a row's checkbox is disabled, shown as its tooltip. */
+  getSelectDisabledReason?: (row: TData) => string | undefined
 
   // --- Column visibility ---
   /** Controlled column visibility state. */
@@ -75,8 +78,8 @@ export interface DataTableProps<TData> {
   onColumnVisibilityChange?: OnChangeFn<VisibilityState>
 
   // --- Client-side pagination ---
-  /** Default page size for client-side pagination (when pageInfo is not provided). */
-  defaultPageSize?: number
+  /** Splits the rows into pages here, the page and size kept in the address; without it and pageInfo every row shows. */
+  paging?: AddressPaging
 
   // --- Drag and drop ---
   /** Enable drag-and-drop row reordering. */

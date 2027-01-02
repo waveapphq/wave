@@ -1,0 +1,543 @@
+{
+  "name": "V-OPENSEARCH-GET-FIELDS-SSH",
+  "version": "1.0.0",
+  "description": "Get fields through the live SSH sessions of the workbench: an OpenSearch Block on the Local Port of an SSH Tunnel Open Block, one inside a Remote Execution body that only the remote host can reach the cluster from, and one inside a Remote Execution body on a host that refuses port forwarding.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "2dc5d86c-7d9a-59fd-819f-ec7ab930efb1",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open the session the tunnel and the Remote Execution body use (secret password)",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "password"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9445,
+              "username": "wave",
+              "password": "ssh_pwd",
+              "host_key_verification": "disabled"
+            },
+            "outputBindings": {
+              "session_id": "sid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "fe5c2ce0-24a7-588a-8747-e3f666728b98",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "SSH Tunnel Open",
+          "elementType": "ssh-tunnel-open",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Forward Local Port 19574 to OpenSearch by its compose name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "local_port": 19574,
+              "remote_host": "opensearch",
+              "remote_port": 9200
+            },
+            "outputBindings": {
+              "tunnel_id": "tid",
+              "local_port": "lport"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "b4a10d46-4a15-5c92-9b37-5f7b7d11ed29",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 380
+        },
+        "data": {
+          "label": "Fields via tunnel",
+          "elementType": "opensearch",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "OpenSearch on the tunnel Local Port, verified against the far host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "https://localhost:19574",
+              "index": "wave-e2e-__TOKEN__-app-logs",
+              "from": "2026-09-25T10:00:00Z",
+              "to": "2026-09-25T10:04:59Z",
+              "query_language": "dql",
+              "query": "log.level: \"ERROR\"",
+              "mode": "search",
+              "fields": [
+                {
+                  "value": "@timestamp"
+                },
+                {
+                  "value": "log.level"
+                },
+                {
+                  "value": "message"
+                }
+              ],
+              "max_results": 100,
+              "timeout": 60,
+              "username": "wave",
+              "password": "",
+              "api_key": "",
+              "bearer_token": "",
+              "verify_ssl": true,
+              "ca_cert": "os_ca",
+              "client_cert": "",
+              "client_key": "",
+              "on_error": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "944807ec-ce66-5b2e-a15d-f681836201e1",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 520
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the body on the SSH host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {
+              "remote_session_id": "rsid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "0d8a2aa4-f77e-5c75-a495-8e618d495fca",
+        "type": "workflowNode",
+        "position": {
+          "x": 120,
+          "y": 590
+        },
+        "data": {
+          "label": "Fields from the remote host",
+          "elementType": "opensearch",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "OpenSearch by its compose name, which only the remote host resolves",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "https://opensearch:9200",
+              "index": "wave-e2e-__TOKEN__-app-logs",
+              "from": "2026-09-25T10:00:00Z",
+              "to": "2026-09-25T10:04:59Z",
+              "query_language": "dql",
+              "query": "log.level: \"ERROR\"",
+              "mode": "search",
+              "fields": [
+                {
+                  "value": "@timestamp"
+                },
+                {
+                  "value": "log.level"
+                },
+                {
+                  "value": "message"
+                }
+              ],
+              "max_results": 100,
+              "timeout": 60,
+              "username": "wave",
+              "password": "",
+              "api_key": "",
+              "bearer_token": "",
+              "verify_ssl": true,
+              "ca_cert": "os_ca",
+              "client_cert": "",
+              "client_key": "",
+              "on_error": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "cfebc096-46c8-5543-a5ff-6650053b0d48",
+        "type": "workflowNode",
+        "position": {
+          "x": 420,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open a session on the host whose SSH server refuses port forwarding",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "password"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9448,
+              "username": "wave",
+              "password": "ssh_pwd",
+              "host_key_verification": "disabled"
+            },
+            "outputBindings": {
+              "session_id": "sid_nf"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "80821139-e62c-55b5-ac01-580ce933aa44",
+        "type": "workflowNode",
+        "position": {
+          "x": 420,
+          "y": 240
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the body on the host without port forwarding",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid_nf"
+            },
+            "outputBindings": {
+              "remote_session_id": "rsid_nf"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "582747d6-8c6d-572c-a679-f1652981fa2f",
+        "type": "workflowNode",
+        "position": {
+          "x": 615,
+          "y": 310
+        },
+        "data": {
+          "label": "Fields past a host without forwarding",
+          "elementType": "opensearch",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "OpenSearch by its compose name, behind a host that refuses port forwarding",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "https://opensearch:9200",
+              "index": "wave-e2e-__TOKEN__-*",
+              "from": "2026-09-25T10:00:00Z",
+              "to": "2026-09-25T10:04:59Z",
+              "query_language": "dql",
+              "query": "log.level: \"ERROR\"",
+              "mode": "search",
+              "fields": [
+                {
+                  "value": "@timestamp"
+                },
+                {
+                  "value": "log.level"
+                },
+                {
+                  "value": "message"
+                }
+              ],
+              "max_results": 100,
+              "timeout": 60,
+              "username": "wave",
+              "password": "",
+              "api_key": "",
+              "bearer_token": "",
+              "verify_ssl": true,
+              "ca_cert": "os_ca",
+              "client_cert": "",
+              "client_key": "",
+              "on_error": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "9d78d0b2-84ac-51d8-8897-d13cf040f8ee",
+        "type": "workflowNode",
+        "position": {
+          "x": 420,
+          "y": 380
+        },
+        "data": {
+          "label": "SSH Session Close",
+          "elementType": "ssh-session-close",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Close the session; its tunnel closes with it",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "0a6de5ce-74d2-51c3-8310-b5b8aa01c56d",
+        "type": "workflowNode",
+        "position": {
+          "x": 420,
+          "y": 520
+        },
+        "data": {
+          "label": "SSH Session Close",
+          "elementType": "ssh-session-close",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Close the session without forwarding",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid_nf"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "59fb37c9-1c7b-5ed0-899b-e7cbb3461678",
+        "source": "start-node",
+        "target": "2dc5d86c-7d9a-59fd-819f-ec7ab930efb1"
+      },
+      {
+        "id": "ff951ecf-64c6-53c7-b14d-7447fc9c349b",
+        "source": "2dc5d86c-7d9a-59fd-819f-ec7ab930efb1",
+        "target": "fe5c2ce0-24a7-588a-8747-e3f666728b98"
+      },
+      {
+        "id": "d3db02f8-90cb-594f-b468-012bfb0368e0",
+        "source": "fe5c2ce0-24a7-588a-8747-e3f666728b98",
+        "target": "b4a10d46-4a15-5c92-9b37-5f7b7d11ed29"
+      },
+      {
+        "id": "6eae1252-0145-520e-b009-61ac81674b40",
+        "source": "b4a10d46-4a15-5c92-9b37-5f7b7d11ed29",
+        "target": "944807ec-ce66-5b2e-a15d-f681836201e1"
+      },
+      {
+        "id": "7ac235a3-b73e-565b-8c18-5003ab0179a7",
+        "source": "944807ec-ce66-5b2e-a15d-f681836201e1",
+        "target": "0d8a2aa4-f77e-5c75-a495-8e618d495fca",
+        "sourceHandle": "body",
+        "type": "default"
+      },
+      {
+        "id": "7cf15d76-eacd-5f8f-9def-6bdc660babf2",
+        "source": "944807ec-ce66-5b2e-a15d-f681836201e1",
+        "target": "cfebc096-46c8-5543-a5ff-6650053b0d48",
+        "sourceHandle": "then",
+        "type": "default"
+      },
+      {
+        "id": "edd76ee4-d9a0-5594-ac92-f006b2a00353",
+        "source": "cfebc096-46c8-5543-a5ff-6650053b0d48",
+        "target": "80821139-e62c-55b5-ac01-580ce933aa44"
+      },
+      {
+        "id": "f00cdde5-5d93-5ca1-a690-04c482ff42a4",
+        "source": "80821139-e62c-55b5-ac01-580ce933aa44",
+        "target": "582747d6-8c6d-572c-a679-f1652981fa2f",
+        "sourceHandle": "body",
+        "type": "default"
+      },
+      {
+        "id": "95b9c9f8-13e3-509e-9e62-e848582b2a4e",
+        "source": "80821139-e62c-55b5-ac01-580ce933aa44",
+        "target": "9d78d0b2-84ac-51d8-8897-d13cf040f8ee",
+        "sourceHandle": "then",
+        "type": "default"
+      },
+      {
+        "id": "03f00165-90bb-5137-a393-11f76bc395e6",
+        "source": "9d78d0b2-84ac-51d8-8897-d13cf040f8ee",
+        "target": "0a6de5ce-74d2-51c3-8310-b5b8aa01c56d"
+      }
+    ]
+  },
+  "variables": {
+    "ssh_pwd": {
+      "value": "wave-secret",
+      "type": "string",
+      "scope": "test",
+      "secret": true
+    },
+    "sid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "sid_nf": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "rsid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "rsid_nf": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "tid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "lport": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "os_ca": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

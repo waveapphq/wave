@@ -10,14 +10,13 @@
 import { useCallback } from 'react'
 
 import { PalettePanel } from '@/features/workbench/common/palette'
-import type { PalettePanelProps } from '@/features/workbench/common/palette/palette-types'
 import { FunctionsLibraryModal } from '@/features/functions/library/functions-library-modal'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { refocusSheet } from '@/components/shared/draggable-sheet'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
-export type LivePaletteProps = Omit<PalettePanelProps, 'disabled' | 'onOpenFunctionLibrary'>
-
-export function LivePalette(props: Readonly<LivePaletteProps>) {
+export function LivePalette() {
+  const [collapsed, setCollapsed] = useSessionLayoutState('workbench.palette.collapsed', true)
   const isLibraryOpen = useWorkflowStore((s) => s.isFunctionLibraryOpen)
   const libraryInitialSearch = useWorkflowStore(
     (s) => s.functionLibraryInitialSearch,
@@ -40,7 +39,11 @@ export function LivePalette(props: Readonly<LivePaletteProps>) {
 
   return (
     <>
-      <PalettePanel {...props} onOpenFunctionLibrary={handleOpenLibrary} />
+      <PalettePanel
+        collapsed={collapsed}
+        onCollapsedChange={setCollapsed}
+        onOpenFunctionLibrary={handleOpenLibrary}
+      />
       <FunctionsLibraryModal
         isOpen={isLibraryOpen}
         onClose={handleCloseLibrary}

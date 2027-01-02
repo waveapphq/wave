@@ -11,8 +11,11 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import type { SortingState } from '@tanstack/react-table'
 import { MemoryRouter } from 'react-router-dom'
+import { DataTable } from '@/components/shared/data-table/data-table'
+import { getFunctionsColumns } from '@/features/functions/components/functions-columns'
 import { FunctionsPage, type FunctionsPageProps, type FunctionRow } from '@/features/functions/page'
 
 const mockFunctions: FunctionRow[] = [
@@ -55,7 +58,6 @@ function renderFunctionsPage(props: Partial<FunctionsPageProps> = {}) {
     visibleColumns: ['name', 'tags', 'version', 'updated'],
     rowSelection: {},
     onRowSelectionChange: vi.fn(),
-    onViewFunction: vi.fn(),
     onExportFunction: vi.fn(),
     onDeleteFunction: vi.fn(),
     onBulkDelete: vi.fn(),
@@ -122,17 +124,44 @@ describe('FunctionsPage - columns (FNLIST)', () => {
     expect(within(rows[0]).getByTestId('function-name')).toHaveTextContent('send_email')
     expect(within(rows[0]).getByTestId('function-version')).toHaveTextContent('2.1.0')
   })
+
+  it('the name links to its Function', () => {
+    renderFunctionsPage()
+
+    expect(screen.getByRole('link', { name: 'charge_card' })).toHaveAttribute('href', '/functions/fn-2')
+  })
+
+  it('the Version column sorts by the latest version', () => {
+    const shownVersions = (sorting: SortingState) => {
+      render(
+        <MemoryRouter>
+          <DataTable
+            columns={getFunctionsColumns({ onExport: vi.fn(), onDelete: vi.fn() })}
+            data={mockFunctions}
+            getRowId={(row) => row.id}
+            sorting={sorting}
+            onSortingChange={vi.fn()}
+          />
+        </MemoryRouter>,
+      )
+      const versions = screen.getAllByTestId('function-version').map((cell) => cell.textContent)
+      cleanup()
+      return versions
+    }
+    const [first, second] = shownVersions([])
+    expect(first).toContain('2.1.0')
+
+    expect(shownVersions([{ id: 'version', desc: false }])).toEqual([second, first])
+  })
 })
 
 describe('FunctionsPage - row actions (view/export/delete only)', () => {
-  it('calls onViewFunction when the view action is used', async () => {
-    const { userEvent } = await import('@testing-library/user-event')
-    const user = userEvent.setup()
-    const onViewFunction = vi.fn()
-    renderFunctionsPage({ onViewFunction })
+  it('the name and View are links to the Function (REQ-5.2.1.5)', () => {
+    renderFunctionsPage()
     const row = screen.getAllByTestId('function-row')[0]
-    await user.click(within(row).getByTestId('action-view'))
-    expect(onViewFunction).toHaveBeenCalledWith('fn-1')
+
+    expect(within(row).getByTestId('action-view')).toHaveAttribute('href', '/functions/fn-1')
+    expect(within(row).getByTestId('function-name')).toHaveAttribute('href', '/functions/fn-1')
   })
 
   it('exposes export and delete row actions but NOT run or duplicate', async () => {

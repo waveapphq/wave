@@ -122,12 +122,10 @@ function renderSuitesPage(props: Partial<SuitesPageProps> = {}) {
     rowSelection: {},
     onRowSelectionChange: vi.fn(),
     onNewSuite: vi.fn(),
-    onEditSuite: vi.fn(),
     onDeleteSuite: vi.fn(),
     onDuplicateSuite: vi.fn(),
     onRunSuite: vi.fn(),
     onBulkDelete: vi.fn(),
-    onBulkRun: vi.fn(),
     onBulkExport: vi.fn(),
     onBulkDuplicate: vi.fn(),
     onFilterChange: vi.fn(),
@@ -148,9 +146,14 @@ function renderSuitesPage(props: Partial<SuitesPageProps> = {}) {
 
 describe('SuitesPage', () => {
   describe('Page Structure', () => {
-    it('renders page container with correct testid', () => {
+    it.each([
+      ['renders page container with correct testid', 'suites-page'],
+      ['renders filters section', 'filters-section'],
+      ['renders suites table', 'suites-table'],
+      ['renders pagination controls', 'pagination'],
+    ])('%s', (_title, testId) => {
       renderSuitesPage()
-      expect(screen.getByTestId('suites-page')).toBeInTheDocument()
+      expect(screen.getByTestId(testId)).toBeInTheDocument()
     })
 
     it('renders page title "Suites" as h1', () => {
@@ -168,21 +171,6 @@ describe('SuitesPage', () => {
       const newButton = screen.getByRole('button', { name: /New Suite/i })
       expect(newButton).toBeVisible()
       expect(newButton).toBeEnabled()
-    })
-
-    it('renders filters section', () => {
-      renderSuitesPage()
-      expect(screen.getByTestId('filters-section')).toBeInTheDocument()
-    })
-
-    it('renders suites table', () => {
-      renderSuitesPage()
-      expect(screen.getByTestId('suites-table')).toBeInTheDocument()
-    })
-
-    it('renders pagination controls', () => {
-      renderSuitesPage()
-      expect(screen.getByTestId('pagination')).toBeInTheDocument()
     })
   })
 
@@ -382,17 +370,15 @@ describe('SuitesPage', () => {
       expect(screen.queryByRole('button', { name: /Move to Suite/i })).not.toBeInTheDocument()
     })
 
-    it('calls onEditSuite when Edit is selected', async () => {
+    it('Edit is a link to the suite (REQ-5.2.1.5)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const handleEditSuite = vi.fn()
 
-      renderSuitesPage({ onEditSuite: handleEditSuite })
+      renderSuitesPage()
       const firstRow = screen.getAllByTestId('suite-row')[0]
       await user.click(within(firstRow).getByTestId('row-actions-menu'))
-      await user.click(screen.getByRole('menuitem', { name: /Edit/i }))
 
-      expect(handleEditSuite).toHaveBeenCalledWith('suite-1')
+      expect(screen.getByRole('menuitem', { name: /Edit/i })).toHaveAttribute('href', '/suites/suite-1')
     })
 
     it('calls onDeleteSuite when Delete is selected', async () => {
@@ -757,12 +743,10 @@ describe('SuitesPage', () => {
             rowSelection={{}}
             onRowSelectionChange={vi.fn()}
             onNewSuite={vi.fn()}
-            onEditSuite={vi.fn()}
             onDeleteSuite={vi.fn()}
             onDuplicateSuite={vi.fn()}
             onRunSuite={vi.fn()}
             onBulkDelete={vi.fn()}
-            onBulkRun={vi.fn()}
             onBulkExport={vi.fn()}
             onBulkDuplicate={vi.fn()}
             onFilterChange={vi.fn()}
@@ -807,17 +791,11 @@ describe('SuitesPage', () => {
   })
 
   describe('Table Sorting and Row Interaction', () => {
-    it('calls onEditSuite when row is clicked', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleEditSuite = vi.fn()
-
-      renderSuitesPage({ onEditSuite: handleEditSuite })
+    it('the name is a link to the suite (REQ-5.2.1.5)', () => {
+      renderSuitesPage()
       const firstRow = screen.getAllByTestId('suite-row')[0]
 
-      await user.click(within(firstRow).getByTestId('suite-name'))
-
-      expect(handleEditSuite).toHaveBeenCalledWith('suite-1')
+      expect(within(firstRow).getByTestId('suite-name')).toHaveAttribute('href', '/suites/suite-1')
     })
 
     it('handles column sort via SuitesTable', async () => {

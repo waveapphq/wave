@@ -19,6 +19,7 @@ from tests.api.services.workbench.parallel_harness import (  # noqa: F401
     make_node,
     make_session,
 )
+from tests.workbench_support import drop_run
 from wavecore.api.services.workbench import _common as _wb_common
 from wavecore.api.services.workbench import service as workbench_service
 from wavecore.core.plugin_registry import register_plugin
@@ -121,7 +122,9 @@ class TestTheRunRecordsTheDeclaredTypes:
                 "wavecore.api.services.workbench.service.environment_service.get_environment",
                 return_value={"id": "env-1", "name": "Dev"},
             ),
-            patch("wavecore.api.services.workbench.service.asyncio.create_task"),
+            patch(
+                "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+            ),
         ):
             run_info = workbench_service.start_workbench_run(
                 test_id=test_id,

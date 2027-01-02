@@ -60,7 +60,7 @@ export function helmPathInput(): InputParam {
     'string',
     false,
     "The helm executable to run: a name looked up on the PATH where the block runs, or a path; a relative path starts at the home folder of the account the block runs as. Empty runs 'helm' from the PATH",
-    { placeholder: 'helm' },
+    { placeholder: 'helm', allowedFormats: ['plain'] },
   )
 }
 
@@ -71,6 +71,7 @@ export function helmChartInputs(groupName: string): InputParam[] {
       placeholder: 'nginx',
       group: groupName,
       fileReference: 'file-or-folder',
+      allowedFormats: ['plain'],
     }),
     param('version', 'Version', 'string', false, 'The chart version to use. Empty takes the newest version the repository offers.', {
       placeholder: '1.2.3',

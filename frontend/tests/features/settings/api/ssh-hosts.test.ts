@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * SSH Hosts API client (REQ-4.5.14, REQ-5.2.1.42).
  *
@@ -318,6 +319,19 @@ describe('SSH Hosts API', () => {
         { rawResponse: true },
       )
       expect(result).toEqual(DETECTED)
+    })
+
+    it('passes the abort signal to the request', async () => {
+      vi.mocked(apiClient.post).mockResolvedValue(envelope({ entries: DETECTED }))
+      const controller = new AbortController()
+
+      await detectHostKeys('ci-02.lab.internal', 2222, controller.signal)
+
+      expect(apiClient.post).toHaveBeenCalledWith(
+        '/network/ssh-hosts/detect',
+        { host: 'ci-02.lab.internal', port: 2222 },
+        { rawResponse: true, signal: controller.signal },
+      )
     })
 
     it('propagates the unreachable-host error (400) unchanged', async () => {

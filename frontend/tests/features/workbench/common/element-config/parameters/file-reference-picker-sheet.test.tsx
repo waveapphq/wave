@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { focusSheet } from '@/components/shared/draggable-sheet'
@@ -35,6 +35,7 @@ interface RowMockProps {
   selected?: boolean
   muted?: boolean
   subtitle?: string
+  sizeBytes?: number
   expanded?: boolean
   onToggle?: () => void
   onSelect?: () => void
@@ -149,7 +150,7 @@ vi.mock('@/components/shared/file-row', async (importOriginal) => ({
 }))
 
 vi.mock('@/components/shared/folder-row', () => ({
-  FolderRow: ({ name, expanded, selected, onToggle, onSelect, onDoubleClick }: RowMockProps) => (
+  FolderRow: ({ name, expanded, selected, sizeBytes, onToggle, onSelect, onDoubleClick }: RowMockProps) => (
     <span data-testid={`mock-folder-${name}`}>
       <button
         type="button"
@@ -163,6 +164,7 @@ vi.mock('@/components/shared/folder-row', () => ({
         type="button"
         data-testid={`mock-folder-row-${name}`}
         data-selected={String(!!selected)}
+        data-size-bytes={sizeBytes}
         onClick={onSelect}
         onDoubleClick={onDoubleClick}
       >
@@ -476,6 +478,25 @@ describe('FileReferencePickerSheet Artifacts tab', () => {
     await user.click(screen.getByTestId('picker-tab-artifacts'))
     await user.dblClick(screen.getByTestId('mock-folder-row-reports'))
     expect(onChoose).toHaveBeenCalledWith('artifact://reports')
+  })
+
+  it('shows the total size of the files in a folder, and marks the folder as picked after a click in folder mode', async () => {
+    artifactsState.items = [
+      ...ARTIFACTS,
+      { path: 'reports/raw/trace.log', size_bytes: 800, created_at: '2026-09-01T10:02:00Z' },
+    ]
+    const user = userEvent.setup()
+    renderPicker({ mode: 'folder' })
+    await user.click(screen.getByTestId('picker-tab-artifacts'))
+    const reports = screen.getByTestId('mock-folder-row-reports')
+    const raw = screen.getByTestId('mock-folder-row-raw')
+    expect(reports).toHaveAttribute('data-size-bytes', '2000')
+    expect(raw).toHaveAttribute('data-size-bytes', '800')
+    expect(reports).toHaveAttribute('data-selected', 'false')
+
+    await user.click(reports)
+    expect(reports).toHaveAttribute('data-selected', 'true')
+    expect(raw).toHaveAttribute('data-selected', 'false')
   })
 
   it('starts with the folders open', async () => {
@@ -969,5 +990,32 @@ describe('FileReferencePickerSheet - the parent it was opened from', () => {
 
     expect(onChoose).toHaveBeenCalledExactlyOnceWith('testdata://in.csv')
     expect(onClose).not.toHaveBeenCalled()
+  })
+})
+
+describe('FileReferencePickerSheet - artifact folders kept for the browser session (REQ-5.2.1.50)', () => {
+  const folder = () => screen.getByTestId('mock-folder-toggle-reports')
+
+  it('come back closed for their own Test only', async () => {
+    const user = userEvent.setup()
+    renderPicker({ artifactsOnly: true })
+    expect(folder()).toHaveAttribute('data-expanded', 'true')
+    await user.click(folder())
+    expect(folder()).toHaveAttribute('data-expanded', 'false')
+    cleanup()
+
+    renderPicker({ artifactsOnly: true })
+    expect(folder()).toHaveAttribute('data-expanded', 'false')
+    cleanup()
+
+    renderPicker({ artifactsOnly: true, testId: 'test-2' })
+    expect(folder()).toHaveAttribute('data-expanded', 'true')
+    cleanup()
+
+    renderPicker({ artifactsOnly: true })
+    await user.click(folder())
+    cleanup()
+    renderPicker({ artifactsOnly: true })
+    expect(folder()).toHaveAttribute('data-expanded', 'true')
   })
 })

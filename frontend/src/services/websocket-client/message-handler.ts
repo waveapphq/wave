@@ -2,12 +2,12 @@
  * WebSocket Message Handler - REQ-5.2.1.4
  *
  * Handles incoming WebSocket messages: event dispatch, ping/pong,
- * acknowledgments, error messages, and subscription confirmations.
+ * error messages, and subscription confirmations.
  */
 
 import type { ClientContext } from './client-context'
-import { emitError, emitEvent, emitAcknowledgment, emitSequenceGap, sendMessage, setState, clearTimers } from './client-context'
-import type { MessageEnvelope, AcknowledgmentResponse, EventMetadata, WebSocketErrorType } from './types'
+import { emitError, emitEvent, emitSequenceGap, sendMessage, setState, clearTimers } from './client-context'
+import type { MessageEnvelope, EventMetadata, WebSocketErrorType } from './types'
 import { createWebSocketError, matchesTopic } from './utils'
 import { resetHeartbeatTimer } from './heartbeat'
 
@@ -52,10 +52,6 @@ export function handleMessage(ctx: ClientContext, data: string | ArrayBuffer): v
       handlePingMessage(ctx, envelope)
       break
 
-    case 'ack':
-      handleAckMessage(ctx, envelope)
-      break
-
     case 'error':
       handleErrorMessage(ctx, envelope)
       break
@@ -77,10 +73,10 @@ export function handleMessage(ctx: ClientContext, data: string | ArrayBuffer): v
 }
 
 /**
- * Handles an event message: sequence tracking, ack, and handler dispatch
+ * Handles an event message: sequence tracking and handler dispatch
  */
 function handleEventMessage(ctx: ClientContext, envelope: MessageEnvelope): void {
-  const { topic, payload, timestamp, sequence, ackId } = envelope
+  const { topic, payload, timestamp, sequence } = envelope
 
   if (!topic) return
 
@@ -95,15 +91,6 @@ function handleEventMessage(ctx: ClientContext, envelope: MessageEnvelope): void
       })
     }
     ctx.topicSequences.set(topic, sequence)
-  }
-
-  // Send acknowledgment if required
-  if (ackId) {
-    sendMessage(ctx, {
-      type: 'ack',
-      ackId,
-      success: true,
-    })
   }
 
   const metadata: EventMetadata = {
@@ -144,34 +131,6 @@ function handlePingMessage(ctx: ClientContext, envelope: MessageEnvelope): void 
     timestamp: Date.now(),
     pingTimestamp,
   })
-}
-
-/**
- * Handles an acknowledgment message: resolves pending promises
- */
-function handleAckMessage(ctx: ClientContext, envelope: MessageEnvelope): void {
-  const ackId = (envelope as unknown as Record<string, unknown>).ackId as string | undefined
-  const success = (envelope as unknown as Record<string, unknown>).success as boolean | undefined
-  const error = (envelope as unknown as Record<string, unknown>).error as string | undefined
-
-  if (!ackId) return
-
-  const response: AcknowledgmentResponse = {
-    ackId,
-    success: success ?? false,
-    error,
-  }
-
-  // Emit to general listeners
-  emitAcknowledgment(ctx, response)
-
-  // Resolve pending promise if any
-  const pending = ctx.pendingAcks.get(ackId)
-  if (pending) {
-    clearTimeout(pending.timeout)
-    ctx.pendingAcks.delete(ackId)
-    pending.resolve(response)
-  }
 }
 
 /**

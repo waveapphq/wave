@@ -2,6 +2,7 @@
  * ExpressionEditorModal - template mode: the full editor of a Template value's {{ }} source (VMGR-74, REQ-3.1.3.15).
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

@@ -5,33 +5,40 @@
  * viewer renders amber, and amber with no holder at all once the slot is free.
  */
 
+import { Link } from 'react-router-dom'
 import { Bot, Crosshair, Eye, EyeOff, Link2, Lock, type LucideIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
+import type { HolderKind } from '@/features/workbench/api/ownership'
+import type { WatchKind } from '@/features/workbench/hooks/use-session-ownership'
 import { cn } from '@/lib/utils'
 
 export interface MirrorBannerProps {
   holderLabel: string
   /** null once nobody holds the workbench. */
-  holderKind: 'person' | 'mcp' | null
+  holderKind: HolderKind | null
   /** True while the holder has a run in flight (mirrored or browsed past). */
   runActive?: boolean
+  /** What the assistant streams: a watched build or a watched change. */
+  watchKind?: WatchKind | null
   /** True while this watcher browses freely instead of tracking the holder. */
   browsing?: boolean
   /** Switch back to watching the holder's session; shown while browsing. */
   onWatchSession?: () => void
   onTakeOver: () => void
-  onSeeConnection?: () => void
+  /** The page of the holder's session. */
+  connectionHref: string
   /** Whether the watcher is currently following live build changes (MCP watch). */
   isFollowing?: boolean
   /** Toggle following the live build; when set, an MCP watch shows the toggle. */
   onToggleFollow?: () => void
 }
 
-function trailingPhrase(isMcp: boolean, runActive: boolean): string {
+function trailingPhrase(isMcp: boolean, runActive: boolean, watchKind: WatchKind | null): string {
   if (runActive) return 'running live'
-  return isMcp ? 'building live' : 'updates as they edit'
+  if (!isMcp) return 'updates as they edit'
+  return watchKind === 'change' ? 'changing live' : 'building live'
 }
 
 // Person: "another session on {connection}" (bare until known); assistant keeps its client name.
@@ -58,7 +65,7 @@ function bannerIcon(noHolder: boolean, isMcp: boolean): LucideIcon {
   return Eye
 }
 
-function holderKindAttribute(noHolder: boolean, holderKind: 'person' | 'mcp' | null): string {
+function holderKindAttribute(noHolder: boolean, holderKind: HolderKind | null): string {
   if (noHolder) return 'none'
   return holderKind ?? 'person'
 }
@@ -67,12 +74,14 @@ function BannerMessage({
   browsing,
   noHolder,
   runActive,
+  watchKind,
   isMcp,
   displayName,
 }: Readonly<{
   browsing: boolean
   noHolder: boolean
   runActive: boolean
+  watchKind: WatchKind | null
   isMcp: boolean
   displayName: string
 }>) {
@@ -105,19 +114,20 @@ function BannerMessage({
       You&apos;re watching <span className={nameClass}>{displayName}</span>
       <span className="text-muted-foreground">
         {' '}
-        &middot; read-only, {trailingPhrase(isMcp, runActive)}
+        &middot; read-only, {trailingPhrase(isMcp, runActive, watchKind)}
       </span>
     </span>
   )
 }
 
-/** One banner pill; a `hint` renders it inert and explains why on hover. */
+/** One banner pill, a link with `href`; a `hint` renders it inert and explains why on hover. */
 function BannerPill({
   testId,
   tone,
   icon: Icon,
   label,
   hint,
+  href,
   onClick,
 }: Readonly<{
   testId: string
@@ -125,8 +135,15 @@ function BannerPill({
   icon: LucideIcon
   label: string
   hint?: string
+  href?: string
   onClick?: () => void
 }>) {
+  const face = (
+    <>
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+      {label}
+    </>
+  )
   if (hint) {
     return (
       <ConditionalTooltip content={hint} disabled>
@@ -138,8 +155,7 @@ function BannerPill({
           className={cn('rounded-full opacity-50 cursor-not-allowed', tone)}
           onClick={(event) => event.preventDefault()}
         >
-          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-          {label}
+          {face}
         </Button>
       </ConditionalTooltip>
     )
@@ -151,9 +167,9 @@ function BannerPill({
       size="sm"
       className={cn('rounded-full', tone)}
       onClick={onClick}
+      asChild={href !== undefined}
     >
-      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-      {label}
+      {href === undefined ? face : <Link to={href}>{face}</Link>}
     </Button>
   )
 }
@@ -208,10 +224,11 @@ export function MirrorBanner({
   holderLabel,
   holderKind,
   runActive = false,
+  watchKind = null,
   browsing = false,
   onWatchSession,
   onTakeOver,
-  onSeeConnection,
+  connectionHref,
   isFollowing = false,
   onToggleFollow,
 }: Readonly<MirrorBannerProps>) {
@@ -237,6 +254,7 @@ export function MirrorBanner({
           browsing={browsing}
           noHolder={noHolder}
           runActive={runActive}
+          watchKind={watchKind}
           isMcp={isMcp}
           displayName={holderDisplayName(isMcp, holderLabel)}
         />
@@ -257,7 +275,7 @@ export function MirrorBanner({
           icon={Link2}
           label="See Connection"
           hint={noHolder ? 'No active session to show' : undefined}
-          onClick={onSeeConnection}
+          href={connectionHref}
         />
         <BannerPill
           testId="mirror-take-over-button"

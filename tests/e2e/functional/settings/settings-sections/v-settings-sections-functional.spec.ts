@@ -1,0 +1,314 @@
+/** V-SETTINGS-SECTIONS-FUNCTIONAL: Settings section read failures, the Data folder row and Secret Masking (LIST-5, LIST-20, WSRV-2, WSRV-10, SECREV-6, NET-1, NET-11, SETTINGS-18, REQ-3.7.2.6, REQ-4.7.13, REQ-4.7.16). */
+
+import { test, expect, type Locator, type Page } from '../../../helpers/playwright-fixtures'
+import { BACKEND_URL } from '../../../helpers/config'
+import {
+  generalButton,
+  generalHeading,
+  generalPath,
+  openGeneralPage,
+  settingSelect,
+  settingSwitch,
+  settingsPage,
+  type GeneralPage,
+} from '../../../helpers/general-settings'
+import { apiPathMatcher, countApiFetches, failApiRoute } from '../../../helpers/api-route'
+
+const LOG_LEVEL_ROUTE = apiPathMatcher('/settings/log-level')
+const MASKING_ROUTE = apiPathMatcher('/settings/secret-masking')
+const SERVER_STATUS_ROUTE = apiPathMatcher('/server/status')
+
+const LOG_LEVEL_REASON = 'Log level store unreadable: settings-sections E2E 4f1c'
+const MASKING_REASON = 'Secret masking store unreadable: settings-sections E2E 8b2e'
+const SERVER_REASON = 'Server status unreadable: settings-sections E2E 3d7a'
+
+const MASKING_LABELS = {
+  run_output: 'Reveal secrets in run output',
+  test_variables: 'Reveal test variables',
+  shared_variables: 'Reveal global, regression, and suite variables',
+  credential_inputs: 'Unmask plugin credential input fields',
+} as const
+
+type MaskingFlags = Record<keyof typeof MASKING_LABELS, boolean>
+
+interface ServerStatusBody {
+  backend: { port: number }
+  data_folder: string
+}
+
+async function readMaskingFlags(page: Page): Promise<MaskingFlags> {
+  const response = await page.request.get(`${BACKEND_URL}/settings/secret-masking`)
+  expect(response.status(), 'GET /settings/secret-masking').toBe(200)
+  const body = (await response.json()) as MaskingFlags
+  return {
+    run_output: body.run_output,
+    test_variables: body.test_variables,
+    shared_variables: body.shared_variables,
+    credential_inputs: body.credential_inputs,
+  }
+}
+
+async function writeMaskingFlags(page: Page, flags: MaskingFlags): Promise<void> {
+  const response = await page.request.put(`${BACKEND_URL}/settings/secret-masking`, { data: flags })
+  expect(response.status(), 'PUT /settings/secret-masking').toBe(200)
+}
+
+async function readServerStatus(page: Page): Promise<ServerStatusBody> {
+  const response = await page.request.get(`${BACKEND_URL}/server/status`)
+  expect(response.status(), 'GET /server/status').toBe(200)
+  return (await response.json()) as ServerStatusBody
+}
+
+/** The shared section error: alert icon, exactly `message`, and a Try Again button. */
+async function expectSectionError(card: Locator, message: string): Promise<void> {
+  await expect(card).toBeVisible()
+  await expect(card).toHaveAttribute('role', 'alert')
+  await expect(card.locator('svg.text-error'), 'the alert icon').toBeVisible()
+  await expect(card.locator('p'), 'the card states exactly the API reason').toHaveText(message, {
+    useInnerText: true,
+  })
+  await expect(card.getByRole('button')).toHaveCount(1)
+  await expect(card.getByRole('button', { name: 'Try Again', exact: true })).toBeVisible()
+}
+
+function isRead(matcher: (url: URL) => boolean) {
+  return (response: { url(): string; request(): { method(): string } }) =>
+    response.request().method() === 'GET' && matcher(new URL(response.url()))
+}
+
+function isMaskingWrite(response: { url(): string; request(): { method(): string } }): boolean {
+  return response.request().method() === 'PUT' && MASKING_ROUTE(new URL(response.url()))
+}
+
+/** A failed first read leaves the page's heading alone, with the section error right under it. */
+async function expectErrorAlone(page: Page, name: GeneralPage): Promise<void> {
+  const heading = generalHeading(page, name)
+  const headingLine = heading.locator('xpath=..')
+  await expect(headingLine.getByRole('button'), 'no Cancel and no Save').toHaveCount(0)
+  await expect(
+    headingLine.locator('xpath=following-sibling::*[@role="alert"]'),
+    'the section error sits under the heading line',
+  ).toHaveCount(1)
+  await expect(settingsPage(page).getByRole('combobox')).toHaveCount(0)
+  await expect(settingsPage(page).getByRole('switch')).toHaveCount(0)
+}
+
+/** A loaded page has Cancel and Save disabled on its heading line. */
+async function expectLoadedPage(page: Page, name: GeneralPage): Promise<void> {
+  await expect(generalButton(page, name, 'Cancel')).toBeDisabled()
+  await expect(generalButton(page, name, 'Save')).toBeDisabled()
+}
+
+test.describe('V-SETTINGS-SECTIONS-FUNCTIONAL: section errors, Data folder, Secret Masking', () => {
+  let originalMasking: MaskingFlags | undefined
+
+  test.beforeEach(async ({ page }) => {
+    originalMasking = await readMaskingFlags(page)
+  })
+
+  test.afterEach(async ({ page }) => {
+    if (originalMasking) await writeMaskingFlags(page, originalMasking)
+  })
+
+  test('Log Level: a failed read shows one page error with the reason and Try Again loads the real level', async ({
+    page,
+  }) => {
+    const levelResponse = await page.request.get(`${BACKEND_URL}/settings/log-level`)
+    expect(levelResponse.status()).toBe(200)
+    const levels = (await levelResponse.json()) as { level: string; run_level: string }
+
+    await failApiRoute(page, LOG_LEVEL_ROUTE, { detail: LOG_LEVEL_REASON })
+    await page.goto(generalPath('Logging'))
+    await expect(generalHeading(page, 'Logging')).toBeVisible()
+
+    const card = settingsPage(page).getByRole('alert')
+
+    await test.step('1. one section error for the whole page states exactly the API reason', async () => {
+      await expect(card).toHaveCount(1)
+      await expectSectionError(card, LOG_LEVEL_REASON)
+      await expectErrorAlone(page, 'Logging')
+    })
+
+    await test.step('1. route removed, Try Again shows the real level and drops the error', async () => {
+      await page.unroute(LOG_LEVEL_ROUTE)
+      await Promise.all([
+        page.waitForResponse((r) => isRead(LOG_LEVEL_ROUTE)(r) && r.status() === 200),
+        card.getByRole('button', { name: 'Try Again', exact: true }).click(),
+      ])
+      await expect(settingSelect(page, 'WAVE Log Level')).toHaveText(levels.level)
+      await expect(settingSelect(page, 'Run Log Level')).toHaveText(levels.run_level)
+      await expect(card).toHaveCount(0)
+      await expectLoadedPage(page, 'Logging')
+    })
+  })
+
+  test('Secret Masking: a failed read shows one page error with the reason and Try Again loads the real flags', async ({
+    page,
+  }) => {
+    await failApiRoute(page, MASKING_ROUTE, { detail: MASKING_REASON })
+    await page.goto(generalPath('Secret Masking'))
+    await expect(generalHeading(page, 'Secret Masking')).toBeVisible()
+
+    const card = settingsPage(page).getByRole('alert')
+
+    await test.step('2. one section error for the whole page states exactly the API reason', async () => {
+      await expect(card).toHaveCount(1)
+      await expectSectionError(card, MASKING_REASON)
+      await expectErrorAlone(page, 'Secret Masking')
+    })
+
+    await test.step('2. route removed, Try Again shows the stored flags and drops the error', async () => {
+      await page.unroute(MASKING_ROUTE)
+      await Promise.all([
+        page.waitForResponse((r) => isRead(MASKING_ROUTE)(r) && r.status() === 200),
+        card.getByRole('button', { name: 'Try Again', exact: true }).click(),
+      ])
+      await expect(card).toHaveCount(0)
+      const flags = await readMaskingFlags(page)
+      await expect(settingsPage(page).getByRole('switch')).toHaveCount(4)
+      for (const [flag, label] of Object.entries(MASKING_LABELS)) {
+        await expect(settingSwitch(page, label), `${flag} shows the stored flag`).toBeChecked({
+          checked: flags[flag as keyof MaskingFlags],
+        })
+      }
+      await expectLoadedPage(page, 'Secret Masking')
+    })
+  })
+
+  test('WAVE Server: a failed read shows the reason and Try Again loads the real server facts', async ({
+    page,
+  }) => {
+    const status = await readServerStatus(page)
+
+    await failApiRoute(page, SERVER_STATUS_ROUTE, { detail: SERVER_REASON })
+    await page.goto('/settings/server')
+    await page.waitForSelector('[data-testid="wave-server-tab"]', { state: 'visible' })
+
+    const card = page.locator('[data-testid="wave-server-error"]')
+    const backendCard = page.locator('[data-testid="server-card-backend"]')
+
+    await test.step('3. the section error states exactly the API reason', async () => {
+      await expectSectionError(card, SERVER_REASON)
+      await expect(backendCard).toHaveCount(0)
+    })
+
+    await test.step('3. a failed status poll keeps the error', async () => {
+      const poll = await page.waitForResponse(isRead(SERVER_STATUS_ROUTE), { timeout: 15_000 })
+      expect(poll.status()).toBe(500)
+      await expectSectionError(card, SERVER_REASON)
+    })
+
+    // The next poll is about five seconds away, so Try Again is the read that recovers the section.
+    await test.step('3. route removed, Try Again shows the real cards and drops the error', async () => {
+      await page.unroute(SERVER_STATUS_ROUTE)
+      await Promise.all([
+        page.waitForResponse((r) => isRead(SERVER_STATUS_ROUTE)(r) && r.status() === 200),
+        card.getByRole('button', { name: 'Try Again', exact: true }).click(),
+      ])
+      await expect(card).toHaveCount(0)
+      await expect(page.locator('[data-testid="server-card-frontend"]')).toBeVisible()
+      await expect(backendCard).toContainText('Backend Server')
+      await expect(
+        backendCard.getByText(String(status.backend.port), { exact: true }),
+        'the Port fact shows the real backend port',
+      ).toBeVisible()
+      await expect(
+        backendCard
+          .locator('[data-testid="server-data-folder"]')
+          .getByText(status.data_folder, { exact: true }),
+      ).toBeVisible()
+    })
+  })
+
+  test('Data folder: the Backend Server card shows the real data folder and copies it', async ({
+    page,
+  }) => {
+    const { data_folder: dataFolder } = await readServerStatus(page)
+    expect(dataFolder, 'GET /server/status names an absolute data folder').toMatch(/^\//)
+
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.goto('/settings/server')
+    const backendCard = page.locator('[data-testid="server-card-backend"]')
+    await expect(backendCard).toBeVisible()
+
+    const row = backendCard.locator('[data-testid="server-data-folder"]')
+    const value = row.getByText(dataFolder, { exact: true })
+
+    await test.step('4. lock icon, label and exactly the real path in mono', async () => {
+      await expect(page.locator('[data-testid="server-data-folder"]')).toHaveCount(1)
+      await expect(row).toContainText('Data folder')
+      await expect(row.locator('svg.lucide-lock')).toBeVisible()
+      await expect(value).toBeVisible()
+      const fontFamily = await value.evaluate((el) => getComputedStyle(el).fontFamily)
+      expect(fontFamily, 'the path is set in the monospace font').toMatch(/mono/i)
+    })
+
+    await test.step('4. the copy button copies exactly that path', async () => {
+      await page.evaluate(() => navigator.clipboard.writeText(''))
+      const copy = row.getByRole('button', { name: 'Copy Data folder', exact: true })
+      await copy.click()
+      await expect(copy).toHaveAttribute('data-copied', 'true')
+      const copied = await page.evaluate(() => navigator.clipboard.readText())
+      expect(copied).toBe(dataFolder)
+    })
+  })
+
+  test('Secret Masking: a reveal switch is staged, Save stores it, and it survives a reload', async ({
+    page,
+  }) => {
+    await writeMaskingFlags(page, { ...originalMasking!, test_variables: false })
+    await openGeneralPage(page, 'Secret Masking')
+
+    const toggle = settingSwitch(page, MASKING_LABELS.test_variables)
+    const cancel = generalButton(page, 'Secret Masking', 'Cancel')
+    const save = generalButton(page, 'Secret Masking', 'Save')
+    const maskingWrites = countApiFetches(page, MASKING_ROUTE, 'PUT')
+
+    await expect(toggle).toHaveAttribute('data-state', 'unchecked')
+    await expect(cancel).toBeDisabled()
+    await expect(save).toBeDisabled()
+
+    await test.step('5. switching on is staged: nothing is sent and nothing is stored', async () => {
+      await toggle.click()
+      await expect(toggle).toHaveAttribute('data-state', 'checked')
+      await expect(cancel).toBeEnabled()
+      await expect(save).toBeEnabled()
+      expect((await readMaskingFlags(page)).test_variables).toBe(false)
+      expect(maskingWrites(), 'no PUT /settings/secret-masking before Save').toBe(0)
+    })
+
+    await test.step('5. Save sends the staged flag alone and the API stores it', async () => {
+      const [write] = await Promise.all([page.waitForResponse(isMaskingWrite), save.click()])
+      expect(write.status(), 'PUT /settings/secret-masking').toBe(200)
+      expect(write.request().postDataJSON()).toEqual({ test_variables: true })
+      await expect(save).toBeDisabled()
+      await expect(cancel).toBeDisabled()
+      await expect(toggle).toHaveAttribute('data-state', 'checked')
+      expect((await readMaskingFlags(page)).test_variables).toBe(true)
+      expect(maskingWrites(), 'the click sent nothing; Save sent one PUT').toBe(1)
+    })
+
+    await test.step('5. the stored state survives a reload', async () => {
+      await page.reload()
+      await expect(generalHeading(page, 'Secret Masking')).toBeVisible()
+      await expect(toggle).toHaveAttribute('data-state', 'checked')
+      await expect(settingsPage(page).getByText('Revealing', { exact: true })).toBeVisible()
+      await expect(save).toBeDisabled()
+    })
+
+    await test.step('5. switching off is staged, and Save stores false', async () => {
+      await toggle.click()
+      await expect(toggle).toHaveAttribute('data-state', 'unchecked')
+      await expect(save).toBeEnabled()
+      expect((await readMaskingFlags(page)).test_variables).toBe(true)
+      expect(maskingWrites(), 'no PUT /settings/secret-masking before the second Save').toBe(1)
+
+      const [write] = await Promise.all([page.waitForResponse(isMaskingWrite), save.click()])
+      expect(write.status(), 'PUT /settings/secret-masking').toBe(200)
+      expect(write.request().postDataJSON()).toEqual({ test_variables: false })
+      await expect(save).toBeDisabled()
+      await expect(toggle).toHaveAttribute('data-state', 'unchecked')
+      expect((await readMaskingFlags(page)).test_variables).toBe(false)
+    })
+  })
+})

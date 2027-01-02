@@ -16,6 +16,7 @@ import { Timestamp } from '@/components/shared/timestamp/timestamp'
 import { formatTimestamp, type TimezoneMode } from '@/lib/timestamp-format'
 import { useTimezoneStore } from '@/stores/timezone-store'
 import type { SupportInfo, SystemInfo } from '@/features/settings/api/system-info'
+import { SettingsSectionHeader } from '@/features/settings/components/settings-section-header'
 
 // ============================================================================
 // Types
@@ -153,7 +154,7 @@ export function AboutTab({
 
   return (
     <div data-testid="about-tab" className={cn('space-y-6', className)}>
-      <h2 className="text-lg font-semibold">About WAVE</h2>
+      <SettingsSectionHeader title="About WAVE" />
 
       {/* Version Section */}
       <div data-testid="version-section" className="grid gap-3">

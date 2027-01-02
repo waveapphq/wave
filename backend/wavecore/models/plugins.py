@@ -1,8 +1,4 @@
-"""
-WAVE Plugin Models
-
-Plugin metadata, parameters, output fields, and plugin/block plugin models.
-"""
+"""WAVE plugin models: metadata, parameters, output fields and block plugins."""
 
 import re
 from collections.abc import Mapping, Sequence
@@ -37,6 +33,14 @@ class ValidationRule(BaseModel):
     message: str | None = None
 
 
+class WaivedWhen(BaseModel):
+    """Lifts the required rule while a map row holds a non-blank key and its condition matches."""
+
+    field: str
+    key: str
+    when: RequiredWhen
+
+
 class PluginParameter(BaseModel):
     """Plugin parameter definition (REQ-3.4.2.2)."""
 
@@ -46,13 +50,13 @@ class PluginParameter(BaseModel):
     required_when: RequiredWhen | None = None
     # Required only while EVERY condition matches.
     required_when_all: list[RequiredWhen] | None = None
+    waived_when: WaivedWhen | None = None
     default: Any | None = None
     description: str | None = None
     validation: ValidationRule | None = None
     enum_values: list[str | int | float] | None = None
     trim: bool = False
     variable_ref: bool = False
-    # Declared only; each plugin's own validate() owns the refusal and its wording.
     minimum: float | None = None
     maximum: float | None = None
     # Null marks (REQ-3.4.2.2): the whole value, a {{ }} piece printing null.
@@ -128,11 +132,7 @@ class BlockMetadata(BaseModel):
 
 
 class Plugin(BaseModel):
-    """
-    Plugin model (REQ-6.2.1).
-
-    Represents a reusable executor providing specific functionality.
-    """
+    """Plugin model (REQ-6.2.1): a reusable executor."""
 
     id: str
     version: str
@@ -189,11 +189,7 @@ class Plugin(BaseModel):
 
 
 class BlockPlugin(BaseModel):
-    """
-    Plugin reference within a block.
-
-    Represents a plugin instance that is part of a block's composition.
-    """
+    """A plugin instance that is part of a block's composition."""
 
     plugin_id: str
     plugin_version: str
@@ -239,12 +235,25 @@ def is_conditionally_required(
     return _field_text(field, values, by_name) in get_param_attr(required_when, "values", [])
 
 
-def is_param_required(
+def is_param_waived(
     param: Any,
     values: Mapping[str, Any],
     param_schema: Sequence[Any],
 ) -> bool:
-    """Whether a parameter is required outright or by its conditional form in force."""
+    """Whether the parameter's waived_when key is set and its condition matches."""
+    waiver = get_param_attr(param, "waived_when")
+    if waiver is None:
+        return False
+    holder = values.get(str(get_param_attr(waiver, "field", "")))
+    if not isinstance(holder, Mapping):
+        return False
+    entry = holder.get(get_param_attr(waiver, "key"))
+    if entry is None or not str(entry).strip():
+        return False
+    return is_conditionally_required(get_param_attr(waiver, "when"), values, param_schema)
+
+
+def _required_by_rule(param: Any, values: Mapping[str, Any], param_schema: Sequence[Any]) -> bool:
     if get_param_attr(param, "required", False):
         return True
     required_when = get_param_attr(param, "required_when")
@@ -257,6 +266,17 @@ def is_param_required(
             for condition in required_when_all
         )
     return False
+
+
+def is_param_required(
+    param: Any,
+    values: Mapping[str, Any],
+    param_schema: Sequence[Any],
+) -> bool:
+    """Whether a parameter is required outright or by its conditional form in force."""
+    return _required_by_rule(param, values, param_schema) and not is_param_waived(
+        param, values, param_schema
+    )
 
 
 def resolve_output_type(

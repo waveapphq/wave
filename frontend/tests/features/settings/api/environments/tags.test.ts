@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Environments Tags and Names API Client Tests
  *

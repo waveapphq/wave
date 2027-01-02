@@ -2,7 +2,7 @@
 
 Verify the variable window's value field for each type, kind and state
 (VMGR-110, VMGR-111).
-Spec: `tests/e2e/visual/canvas/v-vmgr-window-02.spec.ts`.
+Spec: `tests/e2e/visual/variables/v-vmgr-window-02.spec.ts`.
 
 ## Prerequisites
 

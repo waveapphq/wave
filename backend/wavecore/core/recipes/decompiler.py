@@ -1,15 +1,7 @@
-"""Canvas -> recipe readback: invert the compiler, flag inexpressible wiring and settings.
-
-Reconstructs a recipe from an emitted test_data by walking the graph the same
-way the layout engine does (construct handles, then-egress, ingress rejoins),
-inverting each ``_emit_*`` shape. Secret values are never surfaced. A near-tree
-predicate flags graphs a recipe cannot express (orphans, cycles, cross-branch
-edges, unstructured joins), and the walk reports each stored setting no recipe
-form carries, so the amend loop refuses them.
-"""
+"""Canvas -> recipe readback: invert the compiler, flag inexpressible wiring and settings."""
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 from wavecore.api.services.block_schema import block_schema
@@ -22,6 +14,7 @@ from wavecore.core.layout.engine import (
     _is_section_handle,
     _section_sort_key,
 )
+from wavecore.core.nested_walk import Step, find_cycle, map_nested, run_walk
 from wavecore.core.recipes.model import CONDITION_MARKERS, CONTROL_STEP_KEYWORDS, readback_keys
 from wavecore.core.recipes.typed_elements import readback_element_types
 from wavecore.core.recipes.validator import (
@@ -29,6 +22,7 @@ from wavecore.core.recipes.validator import (
     is_template_value,
     load_block_catalog,
     remote_execution_entry,
+    step_outputs,
     value_form,
 )
 from wavecore.core.secrets.cipher import is_secret_envelope
@@ -82,23 +76,15 @@ def _identity(data: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _is_form_shaped(value: Any) -> bool:
-    """A map whose only key is `expr`, `template` or `literal`: plain data a compile would read
-    as that form."""
+    """A map whose only key is `expr`, `template` or `literal`."""
     return isinstance(value, dict) and value_form(value)[0] != "plain"
 
 
 def _plain_readback(value: Any, *, template_place: bool) -> Any:
-    """Plain stored data in the shortest form that compiles back to itself: text holding
-    `{{ }}` in a template place and data shaped like a form as `{literal: ...}`."""
+    """Plain stored data in the shortest form that compiles back to itself."""
     if template_place and is_template_value(value):
         return {"literal": value}
-    if _is_form_shaped(value):
-        return {"literal": value}
-    if isinstance(value, dict):
-        return {key: _plain_readback(item, template_place=False) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_plain_readback(item, template_place=False) for item in value]
-    return value
+    return map_nested(value, lambda item: {"literal": item} if _is_form_shaped(item) else item)
 
 
 def _readback_value(value: Any, kind: str, *, template_place: bool) -> Any:
@@ -112,17 +98,18 @@ def _readback_value(value: Any, kind: str, *, template_place: bool) -> Any:
 
 def _address(value: Any, path: str) -> bool:
     """Whether a dotted place below a stored value names something the value holds."""
-    if isinstance(value, dict):
-        if path in value:
-            return True
+    while not (isinstance(value, dict) and path in value):
         head, dot, rest = path.partition(".")
-        return bool(dot) and head in value and _address(value[head], rest)
-    if isinstance(value, list):
-        head, dot, rest = path.partition(".")
-        if not head.isdigit() or int(head) >= len(value):
+        if isinstance(value, dict) and dot and head in value:
+            value = value[head]
+        elif isinstance(value, list) and head.isdigit() and int(head) < len(value):
+            if not dot:
+                return True
+            value = value[int(head)]
+        else:
             return False
-        return not dot or _address(value[int(head)], rest)
-    return False
+        path = rest
+    return True
 
 
 class _Flags:
@@ -135,9 +122,12 @@ class _Flags:
         }
         self.placed: set[tuple[str, str]] = set()
 
+    def sources(self) -> set[str]:
+        """Every Expression and Template place, read or not."""
+        return {place for places in self.marks.values() for place in places}
+
     def kind(self, place: str, *, template: bool = True) -> str:
-        """The mode the Block holds at ``place``; reading it consumes the mark. Where a
-        template has no recipe form, a template mark stays unread."""
+        """The mode the Block holds at ``place``; reading it consumes the mark."""
         for kind, places in self.marks.items():
             if place in places and (template or kind == "expr"):
                 self.placed.add((kind, place))
@@ -166,6 +156,13 @@ class _Flags:
 
 
 _STORED_KIND_KEYS = {"isExpression": "expr", "isTemplate": "template"}
+
+
+def _bound_field_name(field: Any) -> Any:
+    """A recipe binds a field by name; the Block's binding dialog stores it as {name, type}."""
+    if isinstance(field, dict) and "name" in field:
+        return field["name"]
+    return field
 
 
 def _readback_declaration(item: dict[str, Any], kind: DeclarationKind) -> dict[str, Any]:
@@ -211,23 +208,18 @@ def _declared_secret_outputs(data: dict[str, Any]) -> set[str] | None:
 
 
 def _block_secret_outputs(
-    entry: BlockEntry | None, values: dict[str, Any], stored: Any
+    entry: BlockEntry | None, values: dict[str, Any], stored: Any, flags: _Flags
 ) -> list[str] | None:
     """A block's stored Secret outputs, None when absent or equal to its schema's (K8SCON-4)."""
     if entry is None or not isinstance(stored, list):
         return None
-    known = set(entry.outputs)
-    for param in entry.output_name_params:
-        declared = values.get(param)
-        if isinstance(declared, list):
-            known.update(name for name in declared if isinstance(name, str))
+    known = step_outputs(entry, values, flags.sources()).outputs
     marked = [name for name in stored if name in known]
     return None if set(marked) == set(entry.secret_outputs) else marked
 
 
 def _secret_setter_row(place: str, value: Any, flags: _Flags) -> Any:
-    """A secret Setter row reads back without its value; an expression or a template names
-    its inputs, so it reads back as written."""
+    """A secret Setter row reads back without its value."""
     kind = flags.kind(place)
     flags.consume_under(place)
     if kind == "plain" or is_secret_envelope(value):
@@ -303,14 +295,12 @@ class _Walker:
         # Each enclosing loop's node id and its label, else its block name.
         self.loop_stack: list[tuple[str, str]] = []
 
-    # ------------------------------------------------------------------
     # Graph walk
-    # ------------------------------------------------------------------
 
     def flow(self) -> list[dict[str, Any]]:
         starts = [str(e["target"]) for e in self.edges if str(e["source"]) == START_NODE_ID]
         head = starts[0] if starts else None
-        steps, _exit = self._walk(head)
+        steps, _exit = run_walk(self._walk, head)
         return steps
 
     def side_notes(self) -> list[dict[str, Any]]:
@@ -357,7 +347,7 @@ class _Walker:
             return bool(section)
         return False
 
-    def _walk(self, head: str | None) -> tuple[list[dict[str, Any]], str | None]:
+    def _walk(self, head: str | None) -> Step[tuple[list[dict[str, Any]], str | None]]:
         steps: list[dict[str, Any]] = []
         current = head
         while current is not None and current in self.by_id and current not in self.visited:
@@ -367,7 +357,7 @@ class _Walker:
             section, then_edge, plain = self._classify(current)
             if self._is_construct(elem, section):
                 egress = then_edge if then_edge is not None else self._plain_egress(elem, plain)
-                step, current = self._construct(node, elem, section, egress)
+                step, current = yield from self._construct(node, elem, section, egress)
                 steps.append(step)
                 continue
             steps.append(self._leaf(node, elem))
@@ -385,24 +375,25 @@ class _Walker:
         elem: str,
         section: list[dict[str, Any]],
         then_edge: dict[str, Any] | None,
-    ) -> tuple[dict[str, Any], str | None]:
+    ) -> Step[tuple[dict[str, Any], str | None]]:
         if elem in _THEN_EGRESS:
-            return self._then_construct(node, elem, section, then_edge)
-        return self._rejoin_construct(node, elem, section)
+            return (yield from self._then_construct(node, elem, section, then_edge))
+        return (yield from self._rejoin_construct(node, elem, section))
 
-    def _walk_section(self, edge: dict[str, Any]) -> tuple[list[dict[str, Any]], str | None]:
+    def _walk_section(self, edge: dict[str, Any]) -> Step[tuple[list[dict[str, Any]], str | None]]:
         target = str(edge["target"])
         if target in self.rejoins:
             return [], target
-        return self._walk(target)
+        section: tuple[list[dict[str, Any]], str | None] = yield (target,)
+        return section
 
     def _rejoin_construct(
         self, node: dict[str, Any], elem: str, section: list[dict[str, Any]]
-    ) -> tuple[dict[str, Any], str | None]:
+    ) -> Step[tuple[dict[str, Any], str | None]]:
         branch_steps: dict[str, list[dict[str, Any]]] = {}
         exit_target: str | None = None
         for edge in section:
-            sub, sub_exit = self._walk_section(edge)
+            sub, sub_exit = yield from self._walk_section(edge)
             branch_steps[str(edge["sourceHandle"])] = sub
             if sub_exit is not None:
                 exit_target = sub_exit
@@ -414,7 +405,7 @@ class _Walker:
         elem: str,
         section: list[dict[str, Any]],
         then_edge: dict[str, Any] | None,
-    ) -> tuple[dict[str, Any], str | None]:
+    ) -> Step[tuple[dict[str, Any], str | None]]:
         loop = elem in _LOOP_ELEMENTS
         if loop:
             data = node.get("data") or {}
@@ -422,16 +413,14 @@ class _Walker:
             self.loop_stack.append((str(node.get("id") or ""), name))
         section_steps: dict[str, list[dict[str, Any]]] = {}
         for edge in section:
-            sub, _sub_exit = self._walk_section(edge)
+            sub, _sub_exit = yield from self._walk_section(edge)
             section_steps[str(edge["sourceHandle"])] = sub
         if loop:
             self.loop_stack.pop()
         exit_target = str(then_edge["target"]) if then_edge is not None else None
         return self._build_then_step(elem, node, section_steps), exit_target
 
-    # ------------------------------------------------------------------
     # Field-loss report
-    # ------------------------------------------------------------------
 
     def _lose(self, node: dict[str, Any], what: str) -> None:
         self.losses.append({"what": what, "where": str(node.get("id") or "")})
@@ -443,8 +432,7 @@ class _Walker:
     def _control_settings(
         self, node: dict[str, Any], elem: str, values: dict[str, Any], flags: _Flags
     ) -> dict[str, Any]:
-        """A control's own settings in their recipe form; a stored value its field list does
-        not declare has no recipe place and is reported (REQ-5.2.7.6)."""
+        """A control's own settings in their recipe form (REQ-5.2.7.6)."""
         entry = self.catalog.get(elem)
         declared = set(entry.parameters) if entry is not None else set(values)
         settings: dict[str, Any] = {}
@@ -463,9 +451,7 @@ class _Walker:
         settings = self._control_settings(node, elem, values, flags)
         return dict(readback_keys(CONTROL_STEP_KEYWORDS[elem], settings))
 
-    # ------------------------------------------------------------------
     # Leaf steps
-    # ------------------------------------------------------------------
 
     def _values(self, data: dict[str, Any]) -> dict[str, Any]:
         """A Block's values, digit text in each number place read back as that number."""
@@ -518,8 +504,7 @@ class _Walker:
         data: dict[str, Any],
         config: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """A step or construct mapping with the Block's own label, description and disabled
-        mark when it has them, and its capture when ``config`` is given."""
+        """A step or construct mapping with the Block's own label."""
         result = dict(step)
         label = self._custom_label(data)
         if label is not None:
@@ -555,7 +540,7 @@ class _Walker:
         capture = dict(config.get("outputBindings") or {})
         if capture:
             step["capture"] = capture
-        marked = _block_secret_outputs(entry, values, config.get("outputSecretFields"))
+        marked = _block_secret_outputs(entry, values, config.get("outputSecretFields"), flags)
         if marked is not None:
             step["secret_outputs"] = marked
         return self._with_bindings_and_types(step, data, config)
@@ -573,8 +558,7 @@ class _Walker:
         return step
 
     def _setter_row(self, row: str, value: Any, flags: _Flags) -> Any:
-        """One Setter row in the value forms it compiles from: the row's own mode, else each
-        first-level entry's (REQ-3.4.1.14)."""
+        """One Setter row in the value forms it compiles from (REQ-3.4.1.14)."""
         place = f"{_SETTER_PLACE}.{row}"
         kind = flags.kind(place)
         if kind != "plain" or not isinstance(value, dict | list):
@@ -617,8 +601,7 @@ class _Walker:
         return self._with_identity(step, data)
 
     def _jump_target(self, node: dict[str, Any], elem: str, values: dict[str, Any]) -> Any:
-        """A Break / Continue target: `{}` for the innermost loop, else the enclosing loop's
-        label or block name (REQ-3.5.1.2, REQ-3.5.1.3)."""
+        """A Break / Continue target (REQ-3.5.1.2, REQ-3.5.1.3)."""
         target = str(values.get("target_loop") or "")
         ids = [node_id for node_id, _name in self.loop_stack]
         if target not in ids:
@@ -753,9 +736,7 @@ class _Walker:
             _inexpressible_items(inner_walker.nodes, inner_walker.edges, inner_walker.visited)
         )
 
-    # ------------------------------------------------------------------
     # Construct step builders
-    # ------------------------------------------------------------------
 
     def _build_rejoin_step(
         self, elem: str, node: dict[str, Any], branch_steps: dict[str, list[dict[str, Any]]]
@@ -977,13 +958,10 @@ class _Walker:
         result["body"] = body
         return result
 
-    # ------------------------------------------------------------------
     # Value inversion
-    # ------------------------------------------------------------------
 
     def _setting_entries(self, name: str, value: Any, flags: _Flags) -> Any:
-        """A plain setting whose first-level entries and row fields may each hold an
-        expression; any other string inside it is plain text."""
+        """A plain setting whose first-level entries and row fields may each hold an expression."""
         if not isinstance(value, dict | list):
             return _plain_readback(value, template_place=True)
         if isinstance(value, dict):
@@ -1025,15 +1003,18 @@ class _Walker:
         return result
 
     def _decompile_profiles(self, bindings: list[Any]) -> list[dict[str, Any]]:
+        from wavecore.api.services.profiles.service import bound_profile_name
+
         result: list[dict[str, Any]] = []
         for binding in bindings:
             if not isinstance(binding, dict):
                 continue
-            entry: dict[str, Any] = {"profile": binding.get("profileName")}
+            name = bound_profile_name(binding.get("profileId"), binding.get("profileName"))
+            entry: dict[str, Any] = {"profile": name}
             if binding.get("alias") is not None:
                 entry["alias"] = binding["alias"]
             if binding.get("fields") is not None:
-                entry["fields"] = list(binding["fields"])
+                entry["fields"] = [_bound_field_name(field) for field in binding["fields"]]
             result.append(entry)
         return result
 
@@ -1055,7 +1036,9 @@ class _Walker:
             condition["value_type"] = item["value_type"]
         return condition
 
-    def _decompile_condition(self, node: dict[str, Any], item: Any, place: str, index: int) -> Any:
+    def _decompile_condition(
+        self, node: dict[str, Any], item: Any, place: str, index: int
+    ) -> Step[Any]:
         """One condition item of the list at ``place``."""
         item_type = item.get("type") if isinstance(item, dict) else None
         if item_type == "expression":
@@ -1066,8 +1049,7 @@ class _Walker:
         if item_type == "literal":
             return self._decompile_comparison(item)
         if item_type == "group":
-            items = item.get("items") or []
-            return {"group": self._decompile_conditions(node, items, f"{place}.{index}.items")}
+            return {"group": (yield node, item.get("items") or [], f"{place}.{index}.items")}
         self._lose_item(node, str(item_type), place)
         return item
 
@@ -1080,8 +1062,12 @@ class _Walker:
     def _decompile_conditions(
         self, node: dict[str, Any], items: list[Any], place: str
     ) -> list[Any]:
-        """A stored condition list in its recipe form: `and` left out, `or` written, groups
-        as `{group: [...]}`; a list the run would not read whole is reported."""
+        """A stored condition list in its recipe form."""
+        return run_walk(self._conditions_step, node, items, place)
+
+    def _conditions_step(
+        self, node: dict[str, Any], items: list[Any], place: str
+    ) -> Step[list[Any]]:
         written: list[Any] = []
         joined = True
         for index, item in enumerate(items):
@@ -1095,7 +1081,7 @@ class _Walker:
                 continue
             if not joined:
                 self._lose_joins(node, place)
-            written.append(self._decompile_condition(node, item, place, index))
+            written.append((yield from self._decompile_condition(node, item, place, index)))
             joined = False
         return written
 
@@ -1109,39 +1095,20 @@ class _Walker:
             self._lose(node, what)
 
 
-# ---------------------------------------------------------------------------
 # Inexpressibility predicate (near-tree)
-# ---------------------------------------------------------------------------
-
-
-def _cycle_from(
-    node_id: str,
-    by_id: dict[str, Any],
-    outgoing: dict[str, list[dict[str, Any]]],
-    color: dict[str, int],
-) -> str | None:
-    color[node_id] = 1
-    for edge in outgoing.get(node_id, []):
-        target = str(edge["target"])
-        if target not in by_id or color[target] == 2:
-            continue
-        if color[target] == 1:
-            return target
-        cycle = _cycle_from(target, by_id, outgoing, color)
-        if cycle is not None:
-            return cycle
-    color[node_id] = 2
-    return None
 
 
 def _find_cycle(by_id: dict[str, Any], outgoing: dict[str, list[dict[str, Any]]]) -> str | None:
-    color: dict[str, int] = dict.fromkeys(by_id, 0)
+    visited: set[str] = set()
+
+    def _targets(node_id: str) -> Iterator[str]:
+        targets = (str(edge["target"]) for edge in outgoing.get(node_id, []))
+        return (target for target in targets if target in by_id)
+
     for node_id in by_id:
-        if color[node_id] != 0:
-            continue
-        cycle = _cycle_from(node_id, by_id, outgoing, color)
+        cycle = find_cycle(node_id, _targets, visited, set(), [])
         if cycle is not None:
-            return cycle
+            return cycle[0]
     return None
 
 
@@ -1231,9 +1198,7 @@ def _inexpressible_items(
     return items
 
 
-# ---------------------------------------------------------------------------
 # Public entry
-# ---------------------------------------------------------------------------
 
 
 def _decompile_variables(variables: dict[str, Any]) -> dict[str, Any]:
@@ -1288,8 +1253,7 @@ def decompile_test_data(test_data: dict[str, Any]) -> dict[str, Any]:
     recipe: dict[str, Any] = {"test": {"name": str(test_data.get("name") or "Untitled Test")}}
     version = test_data.get("version")
     if version:
-        # Amendment compares this against the stored test so a readback that has
-        # been superseded cannot silently overwrite the newer content.
+        # Amend compares this with the stored test so a stale readback cannot overwrite it.
         recipe["test"]["version"] = str(version)
     description = test_data.get("description")
     if description:

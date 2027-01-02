@@ -10,13 +10,16 @@ the client certificate pair. Each case handshakes with a loopback TLS server.
 
 import asyncio
 import contextvars
+import importlib
 import inspect
 import os
+import pwd
 import re
 import shutil
 import socket
 import ssl
 import stat
+import sys
 import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -27,7 +30,15 @@ from typing import Any
 import certifi
 import OpenSSL.crypto
 import pytest
+from cryptography.hazmat.primitives import serialization
 
+from tests.plugins.home_support import (
+    NO_HOME_KINDS,
+    home_is,
+    no_home_message,
+    own_user_name,
+    take_home_away,
+)
 from tests.plugins.http import tls_material
 from wavecore.connectivity.tls_context import build_context, load_material
 
@@ -314,12 +325,12 @@ class TestServerVerification:
         self,
         pki: _Pki,
         serve: Callable[..., _TlsServer],
-        tmp_path: Path,
+        server_home: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        monkeypatch.setenv("HOME", str(tmp_path))
-        (tmp_path / "certs").mkdir()
-        shutil.copy(pki.ca_path, tmp_path / "certs" / "ca.pem")
+        home_is(monkeypatch, server_home)
+        (server_home / "certs").mkdir()
+        shutil.copy(pki.ca_path, server_home / "certs" / "ca.pem")
         server = serve()
         context = build_context(_rows(ca_cert="~/certs/ca.pem"), _SERVER_NAME)
 
@@ -358,11 +369,13 @@ class TestServerVerification:
         assert raised.value.verify_message == "unable to get local issuer certificate"
 
     def test_a_missing_ca_file_raises_the_open_error(self) -> None:
+        rows = _rows(ca_cert="/nonexistent/ca.pem")
+
         with pytest.raises(
             FileNotFoundError,
             match=r"^\[Errno 2\] No such file or directory: '/nonexistent/ca\.pem'$",
         ):
-            build_context(_rows(ca_cert="/nonexistent/ca.pem"), _SERVER_NAME)
+            build_context(rows, _SERVER_NAME)
 
 
 class TestVerificationOff:
@@ -384,6 +397,46 @@ class TestVerificationOff:
         data, _name = _handshake(context, server.port)
 
         assert data == b"ok"
+
+
+class TestADriverThatSwitchesTheNameCheckOff:
+    """oracledb thin under ssl_server_dn_match False turns check_hostname off and sends no name."""
+
+    def test_verify_on_still_checks_the_server_name_wave_set(
+        self, pki: _Pki, serve: Callable[..., _TlsServer]
+    ) -> None:
+        server = serve()
+        context = build_context(_rows(ca_cert=pki.ca_pem), _SERVER_NAME)
+        context.check_hostname = False
+
+        assert _handshake(context, server.port, server_hostname=None) == (b"ok", _SERVER_NAME)
+        assert context.check_hostname is True
+        assert context.verify_mode == ssl.CERT_REQUIRED
+
+    def test_verify_on_refuses_a_name_the_certificate_does_not_list(
+        self, pki: _Pki, serve: Callable[..., _TlsServer]
+    ) -> None:
+        server = serve()
+        context = build_context(_rows(ca_cert=pki.ca_pem), "other.internal")
+        context.check_hostname = False
+
+        with pytest.raises(ssl.SSLCertVerificationError) as raised:
+            _handshake(context, server.port, server_hostname=None)
+
+        assert raised.value.verify_message == (
+            "Hostname mismatch, certificate is not valid for 'other.internal'."
+        )
+
+    def test_verify_off_checks_nothing(self, serve: Callable[..., _TlsServer]) -> None:
+        server = serve()
+        context = build_context(_rows(verify_ssl=False), "other.internal")
+        context.check_hostname = False
+
+        data, _name = _handshake(context, server.port, server_hostname=None)
+
+        assert data == b"ok"
+        assert context.check_hostname is False
+        assert context.verify_mode == ssl.CERT_NONE
 
 
 class TestClientIdentity:
@@ -623,6 +676,7 @@ class TestBlankCaTrust:
         absent = tmp_path / "absent.crt"
         monkeypatch.setattr(trust, "HOST_STORE_PATHS", (str(absent),))
         use_spec("host")
+        rows = _rows()
 
         with pytest.raises(
             ValueError,
@@ -631,7 +685,7 @@ class TestBlankCaTrust:
                 rf"{re.escape(str(absent))}$"
             ),
         ):
-            build_context(_rows(), _SERVER_NAME)
+            build_context(rows, _SERVER_NAME)
 
     def test_one_line_per_run_however_many_connections(
         self, pki: _Pki, use_spec: Callable[..., Any], run_lines: Lines
@@ -796,6 +850,107 @@ class TestEnvironmentNeverChangesTrust:
         assert calls == []
 
 
+def _account_home_is(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
+    """This account's entry names `folder` as its home, where `~<name>` would expand to."""
+    real = pwd.getpwnam
+
+    def lookup(name: str) -> pwd.struct_passwd:
+        entry = real(name)
+        return pwd.struct_passwd((*entry[:5], str(folder), entry[6]))
+
+    monkeypatch.setattr(pwd, "getpwnam", lookup)
+
+
+class TestCertificatePathsOnTheWaveHost:
+    """REQ-3.4.3.12: a CA or client path resolves from the WAVE account's home folder."""
+
+    def test_a_tilde_with_a_name_is_a_literal_folder_under_home(
+        self, pki: _Pki, server_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        home_is(monkeypatch, server_home)
+        name = f"~{own_user_name()}"
+        (server_home / name).mkdir()
+        shutil.copy(pki.ca_path, server_home / name / "ca.pem")
+        account_home = tmp_path / "account-home"
+        account_home.mkdir()
+        (account_home / "ca.pem").write_text("the account's own file", encoding="utf-8")
+        _account_home_is(monkeypatch, account_home)
+        assert os.path.expanduser(f"{name}/ca.pem") == str(account_home / "ca.pem")
+        handed: list[str] = []
+
+        load_material(
+            _rows(ca_cert=f"{name}/ca.pem"),
+            lambda path: handed.append(Path(path).read_text(encoding="utf-8")),
+            _identity_unused,
+        )
+
+        assert handed == [pki.ca_pem]
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    @pytest.mark.parametrize("path", ["certs/ca.pem", "~/certs/ca.pem"])
+    def test_a_ca_path_with_no_home_folder_fails_by_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, path: str
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        take_home_away(monkeypatch, tmp_path, kind)
+        rows = _rows(ca_cert=path)
+
+        with pytest.raises(Exception, match=_exact(no_home_message(path))):
+            load_material(rows, _refuse_trust, _identity_unused)
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    def test_a_client_path_with_no_home_folder_fails_by_name(
+        self, pki: _Pki, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+        take_home_away(monkeypatch, tmp_path, kind)
+        rows = _rows(
+            verify_ssl=False, client_cert="certs/client.pem", client_key=pki.client_key_pem
+        )
+
+        with pytest.raises(Exception, match=_exact(no_home_message("certs/client.pem"))):
+            load_material(rows, _refuse_trust, _identity_unused)
+
+
+class TestCertificatePathsOnARemoteHost:
+    """REQ-3.4.3.12: with no WAVE path resolver, a CA path starts at the SSH user's home folder."""
+
+    @pytest.mark.parametrize("path", ["certs/ca.pem", "~/certs/ca.pem"])
+    def test_a_relative_or_tilde_ca_path_starts_at_the_ssh_users_home(
+        self,
+        pki: _Pki,
+        server_home: Path,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        path: str,
+    ) -> None:
+        (server_home / "certs").mkdir()
+        (server_home / "certs" / "ca.pem").write_text("the WAVE account's file", encoding="utf-8")
+        ssh_home = home_is(monkeypatch, tmp_path / "ssh-home")
+        (ssh_home / "certs").mkdir(parents=True)
+        shutil.copy(pki.ca_path, ssh_home / "certs" / "ca.pem")
+        monkeypatch.setitem(sys.modules, "wavecore.plugins._file_paths", None)
+        with pytest.raises(ImportError):
+            importlib.import_module("wavecore.plugins._file_paths")
+        handed: list[str] = []
+
+        load_material(
+            _rows(ca_cert=path),
+            lambda trusted: handed.append(Path(trusted).read_text(encoding="utf-8")),
+            _identity_unused,
+        )
+
+        assert handed == [pki.ca_pem]
+
+
+def _refuse_trust(_path: str) -> None:
+    raise AssertionError("a trust file was handed over")
+
+
+def _exact(message: str) -> str:
+    return f"^{re.escape(message)}$"
+
+
 class TestLoadMaterial:
     """The hand-off every TLS library shares: the trust as one PEM file, then the client pair."""
 
@@ -842,5 +997,69 @@ class TestLoadMaterial:
         handed: list[str] = []
 
         load_material(_rows(verify_ssl=False), handed.append, _identity_unused)
+
+        assert handed == []
+
+
+def _der_file(folder: Path, name: str, data: bytes) -> Path:
+    """A certificate or key saved as DER bytes, the binary form a PEM reader cannot take."""
+    path = folder / name
+    path.write_bytes(data)
+    return path
+
+
+class TestNonPemFiles:
+    """REQ-4.5.16: a TLS file that is not PEM text is refused by its row label, before any use."""
+
+    @pytest.fixture
+    def der(self, tmp_path: Path) -> dict[str, Path]:
+        credential = tls_material.make_credential(_CLIENT_NAME, key_kind="ec256")
+        key_der = credential.key.private_bytes(
+            serialization.Encoding.DER,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+        return {
+            "cert": _der_file(tmp_path, "client.der", credential.der),
+            "key": _der_file(tmp_path, "client-key.der", key_der),
+        }
+
+    def test_a_der_ca_certificate_is_refused_by_its_label(self, der: dict[str, Path]) -> None:
+        path = der["cert"]
+        assert b"-----BEGIN" not in path.read_bytes()
+        rows = _rows(ca_cert=str(path))
+
+        with pytest.raises(ValueError, match=_exact(f"CA Certificate is not PEM text: {path}")):
+            build_context(rows, _SERVER_NAME)
+
+    def test_a_der_client_certificate_is_refused_by_its_label(
+        self, der: dict[str, Path], pki: _Pki
+    ) -> None:
+        path = der["cert"]
+        rows = _rows(
+            ca_cert=str(pki.ca_path), client_cert=str(path), client_key=str(pki.client_key)
+        )
+
+        with pytest.raises(ValueError, match=_exact(f"Client Certificate is not PEM text: {path}")):
+            build_context(rows, _SERVER_NAME)
+
+    def test_a_der_client_key_is_refused_by_its_label(
+        self, der: dict[str, Path], pki: _Pki
+    ) -> None:
+        path = der["key"]
+        rows = _rows(
+            ca_cert=str(pki.ca_path), client_cert=str(pki.client_cert), client_key=str(path)
+        )
+
+        with pytest.raises(ValueError, match=_exact(f"Client Key is not PEM text: {path}")):
+            build_context(rows, _SERVER_NAME)
+
+    def test_load_material_refuses_before_handing_anything_over(self, der: dict[str, Path]) -> None:
+        handed: list[str] = []
+        path = der["cert"]
+        rows = _rows(ca_cert=str(path))
+
+        with pytest.raises(ValueError, match=_exact(f"CA Certificate is not PEM text: {path}")):
+            load_material(rows, handed.append, _identity_unused)
 
         assert handed == []

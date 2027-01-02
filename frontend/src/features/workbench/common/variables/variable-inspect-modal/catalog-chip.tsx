@@ -8,11 +8,12 @@
  * REQ-3.3.2.6: OpenSearch query editor
  */
 
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useCallback, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Check, CircleAlert, Database, Loader2, RefreshCw, Square } from 'lucide-react'
 
 import { Button, type ButtonProps } from '@/components/ui/button'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
+import { useOverflow } from '@/hooks/use-overflow'
 import { pluralize } from '@/lib/pluralize'
 import { cn } from '@/lib/utils'
 import { CatalogPopover, type CatalogItem, type CatalogPopoverNouns } from './catalog-popover'
@@ -34,11 +35,11 @@ export interface CatalogChipNouns {
 
 export const SQL_CATALOG_NOUNS: CatalogChipNouns = {
   idle: 'Get Tables',
-  connecting: 'Connecting...',
-  reading: 'Getting tables...',
+  connecting: 'Connecting…',
+  reading: 'Getting tables…',
   done: (count) => `Got ${pluralize(count, 'table')}`,
   settled: (count) => `Tables · ${count}`,
-  failed: 'Could not get tables',
+  failed: 'Could not get tables. Try again',
   stopLabel: 'Stop getting tables',
   refreshLabel: 'Refresh tables',
   popover: {
@@ -52,10 +53,10 @@ export const SQL_CATALOG_NOUNS: CatalogChipNouns = {
 
 export const OPENSEARCH_CATALOG_NOUNS: CatalogChipNouns = {
   idle: 'Get fields',
-  reading: 'Getting fields...',
+  reading: 'Getting fields…',
   done: (count) => `Got ${pluralize(count, 'field')}`,
   settled: (count) => `Fields · ${count}`,
-  failed: 'Could not get fields',
+  failed: 'Could not get fields. Try again',
   stopLabel: 'Stop getting fields',
   refreshLabel: 'Refresh fields',
   popover: {
@@ -122,14 +123,7 @@ type LabelRef = (node: HTMLSpanElement | null) => void
 /** Whether the label is cut short; the tooltip then carries it whole. */
 function useLabelClipped(label: string): [LabelRef, boolean] {
   const [node, setNode] = useState<HTMLSpanElement | null>(null)
-  const [clipped, setClipped] = useState(false)
-  useLayoutEffect(() => {
-    if (!node) return
-    const observer = new ResizeObserver(() => setClipped(node.scrollWidth > node.clientWidth))
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [node, label])
-  return [setNode, clipped]
+  return [setNode, useOverflow(node, label)]
 }
 
 /** The label is the button's own child, so nothing between them keeps it from shrinking. */
@@ -405,19 +399,19 @@ export function CatalogChip({
   // One live region stays mounted through every state, so each change is announced.
   return (
     <div
-      data-testid="get-tables-chip"
+      data-testid="catalog-chip"
       data-state={shown}
       className={cn('inline-flex min-w-0 items-center gap-1', busy && BUSY_CLASSES)}
     >
       {busy ? (
         <Loader2
-          data-testid="get-tables-spinner"
+          data-testid="catalog-chip-spinner"
           aria-hidden="true"
           className="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none text-muted-foreground"
         />
       ) : null}
       <span
-        data-testid="get-tables-status"
+        data-testid="catalog-chip-status"
         aria-live="polite"
         className={busy ? LABEL_CLASSES : 'sr-only'}
       >

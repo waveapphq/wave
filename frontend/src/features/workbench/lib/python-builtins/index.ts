@@ -28,6 +28,7 @@ import { SET_METHODS } from './set-methods'
 import { TABLE_METHODS } from './table-methods'
 import { TABLE_FILTER_METHODS } from './table-filter-methods'
 import { TABLE_TYPE_BUILTINS } from './table-types'
+import { SANDBOX_HELPER_BUILTINS } from './sandbox-helpers'
 import {
   EXPRESSION_SAFE_NAMES,
   FIELD_BLOCKED_CONSTRUCTORS,
@@ -127,7 +128,7 @@ export const PYTHON_KEYWORD_SET: Set<string> = new Set(PYTHON_KEYWORDS)
 export const PYTHON_BUILTIN_NAMES = new Set(PYTHON_BUILTINS.map((b) => b.name))
 
 /** The builtins an expression may call: exactly the sandbox's names (EXPRESSION_SAFE_NAMES). */
-export const ALLOWED_BUILTINS = [...PYTHON_BUILTINS, ...TABLE_TYPE_BUILTINS].filter((b) =>
+export const ALLOWED_BUILTINS = [...PYTHON_BUILTINS, ...TABLE_TYPE_BUILTINS, ...SANDBOX_HELPER_BUILTINS].filter((b) =>
   EXPRESSION_SAFE_NAMES.has(b.name),
 )
 
@@ -166,7 +167,6 @@ export function getMethodByName(methodName: string, typeName?: string): PythonMe
  */
 export function getMethodReturnType(methodName: string, calledOnType: string): PythonType | undefined {
   const method = getMethodByName(methodName, calledOnType)
-  /* v8 ignore next - COV-DEF-052 */
   if (!method) return undefined
   // If explicit return type, use it; otherwise default to the first appliesTo type
   return method.returns ?? method.appliesTo[0]
@@ -204,15 +204,7 @@ export function validateMethodArgCount(
   const { min, max } = bounds
 
   // Unlimited args (-1)
-  if (max === -1) {
-    if (argCount >= min) {
-      return { valid: true }
-    /* v8 ignore start - COV-DEF-097: Currently no methods have minArgs > 0 with maxArgs = -1,
-       so this else branch is unreachable with real data. Kept for completeness/future methods. */
-    }
-    return { valid: false, expected: expectedArgCount(min, max) }
-  }
-  /* v8 ignore stop */
+  if (max === -1) return { valid: true }
 
   // Exact match required
   if (min === max) {

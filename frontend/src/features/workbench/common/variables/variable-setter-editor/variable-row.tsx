@@ -14,12 +14,14 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { Command, CommandList, CommandEmpty, CommandItem } from '@/components/ui/command'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
 import { NameField } from '@/components/shared/fields/name-field'
+import { useShownError } from '@/components/shared/fields/field-reveal'
 import { counterState, MAX_VARIABLE_NAME_LENGTH } from '@/lib/field-constraints'
 import { setterRowModes } from '@/features/workbench/lib/node-parameters/field-modes'
 import { FieldCellView, useFieldCell } from '@/features/workbench/common/element-config/parameters/field-cell'
 import type { Parameter } from '@/features/workbench/common/element-config/parameters/parameter-table-types'
 import type { SecretSaveTarget } from '@/features/workbench/common/variables/variable-inspect-modal/secret-visibility-notice'
 import type { AvailableVariable, VariableRow as VariableRowType } from './types'
+import { VALUE_REQUIRED_MESSAGE } from './validation'
 import { VariableTypeSelector } from '../variable-type-selector'
 
 export interface VariableRowProps {
@@ -108,12 +110,16 @@ export function VariableRowComponent({
     modes: setterRowModes(row, (patch) => onRowModes(index, patch)),
     availableVariables,
     fieldError: valueMessage ?? undefined,
+    fieldErrorWaitsForLeave: valueMessage === VALUE_REQUIRED_MESSAGE,
     onValidationChange: reportCell,
     toggleTestId: `varset-expression-toggle-${index}`,
     secretSaveTarget,
     accessibleName: row.name.trim() === '' ? ROW_WORD : undefined,
   })
-  const hasNameProblem = nameProblem !== null
+  // An empty name waits until it is left or Save; a wrong one shows on the keystroke (VARSET-8, FIELDERR-3).
+  const name = useShownError(nameProblem, row.name.trim() === '')
+  const shownNameProblem = name.shown
+  const hasNameProblem = shownNameProblem !== null
   const linesUnderName =
     Number(counterState(row.name.length, MAX_VARIABLE_NAME_LENGTH) !== 'hidden') + Number(hasNameProblem)
   const linesUnderRow = Math.max(linesUnderName, Number(cell.hasMessage))
@@ -122,11 +128,7 @@ export function VariableRowComponent({
     <div className={cn('flex items-center gap-2', ROW_GROWTH_CLASSES[linesUnderRow])}>
       {/* Name field with autocomplete - VARSET-3; the column keeps the box's height, its counter and message sit below it */}
       <div className="h-9 w-[189px] shrink-0">
-        <Popover
-          open={isAutocompleteOpen}
-          /* v8 ignore next - COV-RADIX-012 */
-          onOpenChange={(open) => { if (open) onOpenAutocomplete(index) }}
-        >
+        <Popover open={isAutocompleteOpen}>
           <PopoverAnchor asChild>
             <NameField
               ref={nameInputRef}
@@ -134,7 +136,10 @@ export function VariableRowComponent({
               value={row.name}
               onChange={(value) => onNameChange(index, value)}
               onFocus={() => onOpenAutocomplete(index)}
-              onBlur={() => onNameBlur(index)}
+              onBlur={() => {
+                name.onLeave()
+                onNameBlur(index)
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') onOpenAutocomplete(null)
                 if (e.key === ' ' && e.ctrlKey) {
@@ -192,7 +197,7 @@ export function VariableRowComponent({
             data-testid={`varset-name-error-${index}`}
             className="mt-1 truncate text-xs text-destructive"
           >
-            {nameProblem}
+            {shownNameProblem}
           </p>
         )}
       </div>
@@ -226,11 +231,11 @@ export function VariableRowComponent({
       {/* Delete button - disabled on sole empty row (VARSET-10 empty state) */}
       <Button
         variant="ghost"
-        size="sm"
+        size="icon-sm"
         onClick={() => onDelete(index)}
         disabled={totalRows === 1 && !row.name && holdsNothing(row.value)}
         data-testid={`varset-delete-${index}`}
-        className="h-8 w-8 shrink-0 p-0 text-muted-foreground hover:text-destructive"
+        className="shrink-0 text-muted-foreground hover:text-destructive"
         aria-label={`Delete ${ROW_WORD}`}
       >
         <Trash2 className="h-3.5 w-3.5" />

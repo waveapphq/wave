@@ -15,7 +15,8 @@
  */
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
 // Type definitions for execution state
 type ExecutionStatus =
@@ -26,6 +27,12 @@ type ExecutionStatus =
   | 'warning'
   | 'skipped'
   | 'stopped'
+
+afterEach(async () => {
+  cleanup()
+  const { useExecutionStore } = await import('../../../../src/features/workbench/stores/execution-store')
+  useExecutionStore.setState(useExecutionStore.getInitialState(), true)
+})
 
 describe('Execution Store', () => {
   beforeEach(() => {
@@ -482,7 +489,7 @@ describe('Execution Store', () => {
       expect(useExecutionStore.getState().executions).toEqual({})
     })
 
-    it('sets execution status to success', async () => {
+    it.each(['success', 'failed', 'stopped'] as const)('sets execution status to %s', async (status) => {
       const { useExecutionStore } = await import('../../../../src/features/workbench/stores/execution-store')
       useExecutionStore.setState({
         executions: {},
@@ -493,41 +500,9 @@ describe('Execution Store', () => {
 
       const executionId = useExecutionStore.getState().startExecution('test-1')
 
-      useExecutionStore.getState().completeExecution(executionId, 'success')
+      useExecutionStore.getState().completeExecution(executionId, status)
 
-      expect(useExecutionStore.getState().getExecution(executionId)?.status).toBe('success')
-    })
-
-    it('sets execution status to failed', async () => {
-      const { useExecutionStore } = await import('../../../../src/features/workbench/stores/execution-store')
-      useExecutionStore.setState({
-        executions: {},
-        activeExecutionId: null,
-        isConnected: true,
-        lastEventTime: null,
-      })
-
-      const executionId = useExecutionStore.getState().startExecution('test-1')
-
-      useExecutionStore.getState().completeExecution(executionId, 'failed')
-
-      expect(useExecutionStore.getState().getExecution(executionId)?.status).toBe('failed')
-    })
-
-    it('sets execution status to stopped', async () => {
-      const { useExecutionStore } = await import('../../../../src/features/workbench/stores/execution-store')
-      useExecutionStore.setState({
-        executions: {},
-        activeExecutionId: null,
-        isConnected: true,
-        lastEventTime: null,
-      })
-
-      const executionId = useExecutionStore.getState().startExecution('test-1')
-
-      useExecutionStore.getState().completeExecution(executionId, 'stopped')
-
-      expect(useExecutionStore.getState().getExecution(executionId)?.status).toBe('stopped')
+      expect(useExecutionStore.getState().getExecution(executionId)?.status).toBe(status)
     })
 
     it('sets end time', async () => {
@@ -702,6 +677,24 @@ describe('Execution Store', () => {
       expect(execution?.testId).toBe('test-1')
       expect(execution?.status).toBe('running')
     })
+
+    it.each(['execution_updated', 'block_started', 'block_completed', 'execution_completed'] as const)(
+      'changes no execution on %s of one the store does not hold',
+      async (type) => {
+        const { useExecutionStore } = await import('../../../../src/features/workbench/stores/execution-store')
+        const known = useExecutionStore.getState().startExecution('test-1')
+        const before = useExecutionStore.getState().executions
+
+        useExecutionStore.getState().handleWebSocketEvent({
+          type,
+          executionId: 'exec-unknown',
+          data: { status: 'failed', blockId: 'block-1', endTime: 5 },
+        })
+
+        expect(useExecutionStore.getState().executions).toEqual(before)
+        expect(Object.keys(useExecutionStore.getState().executions)).toEqual([known])
+      },
+    )
 
     it('handles execution_updated event', async () => {
       const { useExecutionStore } = await import('../../../../src/features/workbench/stores/execution-store')
@@ -1673,6 +1666,42 @@ describe('useBlockExecutionStatus', () => {
       isConnected: false,
       lastEventTime: null,
     })
+    useWorkflowStore.getState().reset()
+    useWorkflowStore.getState().setEditingTest('test-1', 'Checkout')
+  })
+
+  describe('a run and the canvas it belongs to (CANVAS-67)', () => {
+    async function paintRunOf(testId: string) {
+      const store = await import('../../../../src/features/workbench/stores/execution-store')
+      const { startExecution, updateBlockExecution } = store.useExecutionStore.getState()
+      act(() => {
+        const executionId = startExecution(testId)
+        updateBlockExecution(executionId, 'block-1', { status: 'running' })
+        updateBlockExecution(executionId, 'block-1', { status: 'skipped' })
+      })
+      const { result } = renderHook(() => ({
+        status: store.useBlockExecutionStatus('block-1'),
+        resultSkipped: store.useBlockResultSkipped('block-1'),
+      }))
+      return result
+    }
+
+    it('shows the states of the open Test and none once another one is open', async () => {
+      const result = await paintRunOf('test-1')
+      expect(result.current).toEqual({ status: 'skipped', resultSkipped: true })
+
+      act(() => useWorkflowStore.getState().setEditingTest('test-2', 'Login'))
+
+      expect(result.current).toEqual({ status: undefined, resultSkipped: false })
+    })
+
+    it('shows the states of a Function run on its own while that Function is open', async () => {
+      useWorkflowStore.getState().setEditingTest(null, null)
+      useWorkflowStore.setState({ functionViewMode: { functionId: 'fn-1', version: '1.0.0', name: 'Check' } as never })
+      expect((await paintRunOf('fn-1')).current).toEqual({ status: 'skipped', resultSkipped: true })
+
+      expect((await paintRunOf('fn-2')).current).toEqual({ status: undefined, resultSkipped: false })
+    })
   })
 
   it('returns undefined when no active execution', async () => {
@@ -1845,6 +1874,20 @@ describe('useBlockExecutionStatus', () => {
       const { useExecutionStore } = await import('../../../../src/features/workbench/stores/execution-store')
       useExecutionStore.setState({ executions: {}, activeExecutionId: null })
       expect(() => useExecutionStore.getState().stopRunningBlocks('missing')).not.toThrow()
+    })
+  })
+
+  describe('dropRunningBlocks', () => {
+    it('changes nothing for an execution the store does not hold', async () => {
+      const { useExecutionStore } = await import('../../../../src/features/workbench/stores/execution-store')
+      const id = useExecutionStore.getState().startExecution('test-1')
+      useExecutionStore.getState().updateBlockExecution(id, 'live', { status: 'running' })
+      const before = useExecutionStore.getState().executions
+
+      useExecutionStore.getState().dropRunningBlocks('missing')
+
+      expect(useExecutionStore.getState().executions).toBe(before)
+      expect(useExecutionStore.getState().getBlockExecution(id, 'live')?.status).toBe('running')
     })
   })
 })

@@ -65,6 +65,7 @@ def start_catalog(body: CatalogBody, response: Response) -> dict[str, Any]:
         profile_bindings=body.profile_bindings,
         environment_id=body.environment_id,
         element_types=body.element_types,
+        block_id=body.block_id,
     )
     response.status_code = 200 if result["cached"] else 202
     return envelope(result)

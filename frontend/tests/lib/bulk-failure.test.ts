@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * bulkFailureMessage - how a settled batch of writes is reported.
  *

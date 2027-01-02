@@ -129,14 +129,10 @@ test.describe('V-LIST-04: List Error State', () => {
     const initialCallCount = apiCallCount
     await tryAgainButton.click()
 
-    // Wait a moment for the retry to be triggered
-    await page.waitForTimeout(500)
-
     // Verify retry was attempted (API was called again)
-    expect(
-      apiCallCount,
-      'Clicking Try Again should trigger API retry'
-    ).toBeGreaterThan(initialCallCount)
+    await expect
+      .poll(() => apiCallCount, { message: 'Clicking Try Again should trigger API retry' })
+      .toBeGreaterThan(initialCallCount)
   })
 
   test('V-LIST-04-S4: page layout structure maintained during error', async ({
@@ -262,19 +258,8 @@ test.describe('V-LIST-04: List Error State', () => {
     await page.goto('/tests')
     await page.waitForSelector('[data-testid="tests-page"]', { state: 'visible' })
 
-    // Per wireframe: Columns button may be visible but disabled
     const columnsButton = page.getByRole('button', { name: /Columns/i })
-
-    if (await columnsButton.isVisible()) {
-      // If visible, it should be disabled
-      const isDisabled =
-        (await columnsButton.getAttribute('disabled')) !== null ||
-        (await columnsButton.getAttribute('aria-disabled')) === 'true'
-
-      expect(
-        isDisabled,
-        'Columns button should be disabled during error'
-      ).toBeTruthy()
-    }
+    await expect(columnsButton).toBeVisible()
+    await expect(columnsButton, 'Columns button should be disabled during error').toBeDisabled()
   })
 })

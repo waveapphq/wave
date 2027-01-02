@@ -5,6 +5,7 @@
  * REQ-3.1.1.5, REQ-3.1.3.18, REQ-3.1.3.19, REQ-3.1.3.21; FIELD-1, FIELD-5, FIELD-7, FIELD-14, FIELDERR-1, FIELDERR-3
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { useState } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -27,6 +28,7 @@ import type { FieldModes } from '@/features/workbench/lib/node-parameters/field-
 import type { Parameter } from '@/features/workbench/common/element-config/parameters/parameter-table-types'
 import type { ElementTypes } from '@/lib/variable-validation'
 import { ChildEditorParent } from '../../../../../utils/child-editor-parent'
+import { leaveField } from '../../../../../utils/field-reveal'
 
 type CellProps = Parameters<typeof useFieldCell>[0]
 
@@ -421,6 +423,7 @@ describe('The field cell switch warning (FIELD-7)', () => {
     expect(screen.getByTestId('param-input-count')).toHaveValue('')
     expect(drawnNull(host)).toHaveLength(0)
     expect(screen.getByTestId('param-null-count')).toHaveAttribute('aria-pressed', 'false')
+    await leaveField(user, screen.getByTestId('param-input-count'))
     expect(screen.getByTestId('param-error-count')).toHaveTextContent(exactly('Count is required'))
   })
 
@@ -616,15 +619,16 @@ describe('The field cell required rule on a field that takes null (FIELD-5, REQ-
     ['a field required in count mode', COUNT_IN_COUNT_MODE, { allValues: { mode: 'count' } }],
   ] as const)(
     'shows an empty box and the required message for a required field that takes null and is not set: %s',
-    (_case, parameter, extra) => {
+    async (_case, parameter, extra) => {
       const onValidationChange = vi.fn()
-      const { host } = renderCell({ parameter, initial: undefined, extra: { ...extra, onValidationChange } })
+      const { user, host } = renderCell({ parameter, initial: undefined, extra: { ...extra, onValidationChange } })
       const box = screen.getByTestId('param-input-count')
       expect(box).toHaveValue('')
       expect(drawnNull(host)).toHaveLength(0)
       const nullButton = screen.getByTestId('param-null-count')
       expect(nullButton).toHaveAccessibleName('Set Count to null')
       expect(nullButton).toHaveAttribute('aria-pressed', 'false')
+      await leaveField(user, box)
       const error = screen.getByTestId('param-error-count')
       expect(error).toHaveAttribute('role', 'alert')
       expect(error).toHaveTextContent(exactly('Count is required'))
@@ -747,11 +751,34 @@ describe('The field cell messages (FIELDERR-1, FIELDERR-3)', () => {
       extra: { onValidationChange },
     })
     const note = await screen.findByTestId('param-warning-assert-value-0')
-    expect(note).toHaveTextContent(exactly("Identifier 'missing_var' is not defined"))
+    expect(note).toHaveTextContent(exactly("Variable 'missing_var' is not defined"))
     expect(note).not.toHaveAttribute('role', 'alert')
     expect(screen.queryByTestId('param-error-assert-value-0')).not.toBeInTheDocument()
     expect(onValidationChange).not.toHaveBeenCalledWith('assert-value-0', expect.any(String))
     expect(record('assert-value-0').hasMessage).toBe(true)
+  })
+
+  it.each([
+    ['an operator type mark on a Map', 'config + 1', 'amber'],
+    ['a blocked function', "eval('code')", 'red'],
+    ['a mutable data builder', 'len(dict(config))', 'red'],
+    ['an unknown function', 'frobnicate(attempt)', 'red'],
+  ] as const)('underlines %s (%s) %s in the expression field', async (_what, value, color) => {
+    const [underline, other] =
+      color === 'amber' ? ['cm-unknown-variable', 'cm-invalid-function'] : ['cm-invalid-function', 'cm-unknown-variable']
+    renderCell({
+      parameter: COMPARE_TEXT,
+      initial: value,
+      modes: { expression: true },
+      extra: { availableVariables: [...VARIABLES, { name: 'config', type: 'map' }] },
+    })
+    const box = screen.getByTestId('param-input-assert-value-0')
+    expect(editorText(box)).toBe(value)
+
+    await waitFor(() => {
+      expect(box.querySelector(`.${underline}`)).not.toBeNull()
+    })
+    expect(box.querySelector(`.${other}`)).toBeNull()
   })
 
   it('checks a declared minimum with no allValues from the host', () => {

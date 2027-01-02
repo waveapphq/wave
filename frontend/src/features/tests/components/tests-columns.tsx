@@ -5,7 +5,6 @@
  * has entity-specific multi-suite popover behavior and stays inline.
  */
 
-import { useNavigate } from 'react-router-dom'
 import type { ColumnDef } from '@tanstack/react-table'
 import { DataTableColumnHeader } from '@/components/shared/data-table/data-table-column-header'
 import { RelativeTimeCell } from '@/components/shared/data-table/cell-renderers'
@@ -35,8 +34,6 @@ export interface TestsColumnCallbacks {
 }
 
 function SuiteCell({ test }: Readonly<{ test: Test }>) {
-  const navigate = useNavigate()
-
   if (test.suiteCount === 0) {
     return <span data-testid="test-suite" className="text-muted">-</span>
   }
@@ -55,8 +52,7 @@ function SuiteCell({ test }: Readonly<{ test: Test }>) {
         value={suiteName}
         testId="test-suite"
         className="max-w-[clamp(8rem,18vw,22rem)]"
-        /* v8 ignore next - COV-V8-003: navigate fires only on click of a row with a suite */
-        onClick={suiteId ? () => { void navigate(`/suites/${suiteId}`) } : undefined}
+        href={suiteId ? `/suites/${suiteId}` : undefined}
         ariaLabel={`Open suite ${suiteName}`}
       />
     )
@@ -73,12 +69,10 @@ function SuiteCell({ test }: Readonly<{ test: Test }>) {
       label="Suites"
       entities={test.suiteIds.map((id, idx) => ({
         id,
-        /* v8 ignore next - COV-V8-003: defensive fallback for length mismatch */
         name: test.suiteNames[idx] ?? id,
         href: `/suites/${id}`,
         icon: <BreadcrumbSegmentIcon type="suite" iconClassName="h-3.5 w-3.5" />,
       }))}
-      onNavigate={(href) => { void navigate(href) }}
     />
   )
 }

@@ -12,6 +12,9 @@
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { generateUniqueId } from '@/lib/utils'
+import { onCanvasClosed } from '@/features/workbench/lib/clear-session'
+import { openEntityId, shownBlocks } from '@/features/workbench/lib/workbench-place'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useHistoricalBlockStatuses } from '@/features/workbench/common/canvas/historical-block-states-context'
 
 type ExecutionStatus =
@@ -87,6 +90,8 @@ interface ExecutionState {
   /** Mark every still-running block in an execution as stopped (on a user Stop,
    *  the engine is canceled so those blocks never get a terminal WS event). */
   stopRunningBlocks: (executionId: string) => void
+  /** Forget every Block that was running when its run ended unseen: how it went is unknown. */
+  dropRunningBlocks: (executionId: string) => void
   setActiveExecution: (executionId: string | null) => void
   setConnected: (connected: boolean) => void
   handleWebSocketEvent: (event: ExecutionEvent) => void
@@ -371,6 +376,17 @@ export const useExecutionStore = create<ExecutionState>()(
       })
     },
 
+    dropRunningBlocks: (executionId) => {
+      set((state) => {
+        const execution = state.executions[executionId]
+        if (!execution) return state
+        const known = Object.entries(execution.blocks).filter(([, block]) => block.status !== 'running')
+        return {
+          executions: { ...state.executions, [executionId]: { ...execution, blocks: Object.fromEntries(known) } },
+        }
+      })
+    },
+
     clearExecution: (executionId) => {
       set((state) => {
         const { [executionId]: _removed, ...remaining } = state.executions
@@ -420,6 +436,15 @@ export const useExecutionStore = create<ExecutionState>()(
   }))
 )
 
+// The runs of a closed canvas are gone, also for a later visit to the same Test (REQ-5.2.1.23).
+onCanvasClosed(() => useExecutionStore.getState().clearAllExecutions())
+
+/** Selects from the Block states the canvas shows. */
+export function useShownBlocks<T>(select: (blocks: Record<string, BlockExecution> | null) => T): T {
+  const openId = useWorkflowStore(openEntityId)
+  return useExecutionStore((state) => select(shownBlocks(state, openId)))
+}
+
 /** Per-node selector: returns primitive string, so Zustand only re-renders when the value changes.
  *
  * Prefers a `HistoricalBlockStatesContext` value when the node is rendered
@@ -429,10 +454,7 @@ export const useExecutionStore = create<ExecutionState>()(
  */
 export function useBlockExecutionStatus(blockId: string): ExecutionStatus | undefined {
   const historical = useHistoricalBlockStatuses()
-  const liveStatus = useExecutionStore((state) => {
-    if (!state.activeExecutionId) return undefined
-    return state.executions[state.activeExecutionId]?.blocks[blockId]?.status
-  })
+  const liveStatus = useShownBlocks((blocks) => blocks?.[blockId]?.status)
   if (historical) return historical[blockId]
   return liveStatus
 }
@@ -440,10 +462,7 @@ export function useBlockExecutionStatus(blockId: string): ExecutionStatus | unde
 /** True when a live block executed and then reported 'skipped' (intentional
  *  skip). Live-only: historical snapshots do not record the transition. */
 export function useBlockResultSkipped(blockId: string): boolean {
-  return useExecutionStore((state) => {
-    if (!state.activeExecutionId) return false
-    return !!state.executions[state.activeExecutionId]?.blocks[blockId]?.resultSkipped
-  })
+  return useShownBlocks((blocks) => !!blocks?.[blockId]?.resultSkipped)
 }
 
 // Export types

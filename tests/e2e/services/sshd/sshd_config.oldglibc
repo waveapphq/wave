@@ -1,0 +1,12 @@
+# WAVE E2E real-service SSH server - the interpreter probe reports glibc 2.17 (test-only).
+# Proves a SQL build that needs a newer glibc fails before it is sent.
+Port 22
+HostKey /etc/ssh/ssh_host_ed25519_key
+PasswordAuthentication yes
+PubkeyAuthentication yes
+AllowTcpForwarding yes
+PermitRootLogin no
+X11Forwarding no
+PrintMotd no
+ForceCommand /usr/local/bin/wave-oldglibc-shim
+Subsystem sftp /usr/lib/openssh/sftp-server

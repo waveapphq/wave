@@ -7,10 +7,12 @@ sessions only - tracked sessions are rejected). Paths are validated for
 containment within the session's directory.
 """
 
+import os
 import re
 import uuid
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -118,6 +120,114 @@ class TestListSessionArtifacts:
 
         assert response.status_code == 200
         assert response.json() == {"items": []}
+
+
+_LATIN1 = b"\x63af\xe9.txt"
+_LATIN1_SHOWN = "\x63af\\xe9.txt"
+_UTF8_NAME = "\x63afé.txt"
+_INNER_SHOWN = "\x63af\\xe9/inner.txt"
+
+
+def _write_raw(folder: Path, raw_name: bytes, body: bytes) -> None:
+    """Write a file under the exact bytes of its name."""
+    Path(os.fsdecode(os.fsencode(folder) + b"/" + raw_name)).write_bytes(body)
+
+
+def _seed_names(folder: Path) -> None:
+    """A Latin-1 name and its UTF-8 twin at the top, and a Latin-1 folder holding a file."""
+    _write_raw(folder, _LATIN1, b"latin body")
+    (folder / _UTF8_NAME).write_bytes(b"utf8 body")
+    raw_dir = os.fsencode(folder) + b"/\x63af\xe9"
+    os.mkdir(raw_dir)
+    _write_raw(Path(os.fsdecode(raw_dir)), b"inner.txt", b"inner")
+    assert sorted(os.listdir(os.fsencode(folder))) == sorted(
+        [_LATIN1, _UTF8_NAME.encode(), b"\x63af\xe9"]
+    )
+
+
+class TestNamesThatAreNotUTF8:
+    """REQ-4.6.9: the listing shows a name byte that is not UTF-8 as \\xNN and loads."""
+
+    def test_the_session_listing_shows_the_byte_as_xnn(self, client: TestClient) -> None:
+        _session_id, session_dir = _prime_active_session()
+        _seed_names(session_dir)
+
+        response = client.get("/workbench/session/artifacts")
+
+        assert response.status_code == 200
+        items = response.json()["items"]
+        assert {item["path"] for item in items} == {
+            _LATIN1_SHOWN,
+            _UTF8_NAME,
+            "\x63af\\xe9/inner.txt",
+        }
+        sizes = {item["path"]: item["size_bytes"] for item in items}
+        assert sizes[_LATIN1_SHOWN] == len(b"latin body")
+        assert sizes[_UTF8_NAME] == len(b"utf8 body")
+
+    def test_a_tracked_run_listing_shows_the_byte_as_xnn(self, client: TestClient) -> None:
+        _session_id, execution_dir = _prime_tracked_session(execution_id=str(uuid.uuid4()))
+        _seed_names(execution_dir)
+
+        response = client.get("/workbench/session/artifacts")
+
+        assert response.status_code == 200
+        assert {item["path"] for item in response.json()["items"]} == {
+            _LATIN1_SHOWN,
+            _UTF8_NAME,
+            "\x63af\\xe9/inner.txt",
+        }
+
+    @pytest.mark.parametrize("disposition", ["inline", "attachment"])
+    def test_a_listed_xnn_path_opens_that_file(self, client: TestClient, disposition: str) -> None:
+        _session_id, session_dir = _prime_active_session()
+        _seed_names(session_dir)
+        listed = [
+            item["path"] for item in client.get("/workbench/session/artifacts").json()["items"]
+        ]
+        assert _LATIN1_SHOWN in listed
+        assert _INNER_SHOWN in listed
+
+        top = client.get(
+            f"/workbench/session/artifacts/content/{quote(_LATIN1_SHOWN)}",
+            params={"disposition": disposition},
+        )
+
+        assert top.status_code == 200
+        assert top.content == b"latin body"
+        inner = client.get(
+            f"/workbench/session/artifacts/content/{quote(_INNER_SHOWN)}",
+            params={"disposition": disposition},
+        )
+        assert inner.status_code == 200
+        assert inner.content == b"inner"
+        twin = client.get(
+            f"/workbench/session/artifacts/content/{quote(_UTF8_NAME)}",
+            params={"disposition": disposition},
+        )
+        assert twin.status_code == 200
+        assert twin.content == b"utf8 body"
+
+    @pytest.mark.parametrize("disposition", ["inline", "attachment"])
+    def test_a_listed_xnn_path_is_saved_under_its_listed_name(
+        self, client: TestClient, disposition: str
+    ) -> None:
+        _session_id, session_dir = _prime_active_session()
+        _seed_names(session_dir)
+        listed = [
+            item["path"] for item in client.get("/workbench/session/artifacts").json()["items"]
+        ]
+        assert _LATIN1_SHOWN in listed
+
+        response = client.get(
+            f"/workbench/session/artifacts/content/{quote(_LATIN1_SHOWN)}",
+            params={"disposition": disposition},
+        )
+
+        assert response.status_code == 200
+        assert response.headers["content-disposition"] == (
+            f"{disposition}; filename=\"\x63afxe9.txt\"; filename*=UTF-8''\x63af%5Cxe9.txt"
+        )
 
 
 class TestSessionArtifactContent:

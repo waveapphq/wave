@@ -32,7 +32,7 @@ Verify the console panel renders correctly with proper structure, collapse/expan
 
 ### Header Elements
 - "Console" title with emerald Activity icon
-- Level dropdown with "Level:" label
+- Show dropdown with "Show:" label
 - Settings button (gear icon)
 - Clear button (trash icon)
 - Copy button (copy icon)
@@ -46,4 +46,4 @@ Verify the console panel renders correctly with proper structure, collapse/expan
 ### Resize Functionality
 - Drag handle appears when expanded
 - Dragging up increases panel height
-- Panel respects min/max height constraints (100-600px)
+- Panel respects min/max height constraints (100px to 60% of the window height)

@@ -134,7 +134,13 @@ variables:
   a block setting or profile field as `NO_VALUE_SECRET` ("Secret field '<field>'
   holds no value").
 
-**Choosing one.** If the value is already a file on the WAVE server, reference it.
+The mask `********` that a read shows for a secret is not a value. Given as the
+value of a secret variable, a Function's secret local or output default, a
+block's secret setting or a secret `set:` row, it keeps the value the test already
+stores there; where the test stores none, the save refuses it
+(`MASKED_SECRET_VALUE`).
+
+**Choosing one.** If the value is already a file on the WAVE host, reference it.
 Otherwise, if it must never appear in the conversation - a private key, a
 production credential - declare it empty and let a person enter it in the UI.
 Provide a value inline only when it is a throwaway a transcript may safely carry.
@@ -159,17 +165,26 @@ A block setting that names a file takes one of three forms:
   outputs; missing folders are created. A block can read an artifact only after
   an earlier block in the same run wrote it.
 - a plain path, absolute or relative - resolved where the block runs: on the
-  WAVE server (a relative path starts at the home folder of the user the WAVE
-  server runs as, and on Shell Script and Shell Exec a relative path other than
-  Working Directory starts at the Working Directory), or on the remote host for a
-  remotable block (`get_block` shows `remotable: true`) inside
-  a Remote Execution body (a relative path starts at the SSH user's home folder).
-  `..` is followed in every form.
+  WAVE host (a relative path starts at the home folder of the user the WAVE
+  server runs as, and on Shell Script, Shell Exec and Python a relative Script
+  File, Shell or Interpreter starts at the Working Directory), or on the remote
+  host for a remotable block (`get_block` shows `remotable: true`) inside a
+  Remote Execution body (a relative path starts at the SSH user's home folder).
+  A path that is `~` or starts with `~/` means that home folder wherever the
+  block runs. `..` is followed in every form.
 
-For the Python block's Script File, the Netcat block's payload File, and the
-SQL block's SQL File and Load table Table, a `testdata://` or `artifact://` file
-is read on WAVE and sent along, so it works inside a Remote Execution body;
-every other remotable block, and the SQL block's SQLite File, still fails at run
+The CA Certificate, Client Certificate and Client Key of the SQL, HTTP and
+OpenSearch blocks (`ca_cert`, `client_cert`, `client_key`) take the same three
+forms, or the PEM text itself.
+
+For the Python block's Script File, the Netcat block's payload File, the SQL
+block's SQL File and Load table Table, and the HTTP block's File body
+(`file_source`) and multipart file parts (a `parts` entry
+`{kind: file, name: <field>, source: <file>}`, beside text parts
+`{kind: text, name: <field>, value: <text>}`), a `testdata://` or `artifact://`
+file is read on WAVE and sent along, so it works inside a Remote Execution body;
+every other remotable block, the SQL block's SQLite File and the three
+certificate and key settings still fail at run
 time with `testdata:// paths are not available on the remote host` (or
 `artifact://`). A block that is not remotable (Shell Script, Shell Exec, Excel,
 SFTP) runs on WAVE even inside a body, so both schemes work for it.
@@ -257,8 +272,13 @@ then capture it like any output. The value is read as the target variable's
 type, so declare the target with its type; an undeclared target is auto-declared
 `string`. Shell Script reads back text; a Python export keeps the script
 variable's own value, so a table stays a table and a decimal keeps its exact
-digits, and a Python `None` export becomes null. See `09-shell-blocks` and
-`10-python`.
+digits, and a Python `None` export becomes null. The JSON Parser and the XML
+Parser declare outputs through `queries` while `output_mode` is `individual`:
+each query name is an output, typed by its `query_output_types` entry, or
+string when that entry is unset or the query is an expression, and `results` is
+not an output then. Capture a query only into the variable of the same name, as
+`<query>: <query>`. In `combined` mode, capture `results`. See
+`09-shell-blocks`, `10-python` and `13-json-parser-individual`.
 
 A block step marks outputs Secret with `secret_outputs: [session]` beside its
 `capture`, as the Secret column of the block's outputs table does: the variable a
@@ -311,10 +331,11 @@ and reads `verify_ssl`, `ca_cert`, `client_cert` and `client_key`;
 `driver_options` hands extra settings to the driver. `timeout` bounds the whole
 block and `connect_timeout` the connection. A `database` profile holds `host`,
 `port`, `database`, `username`, `password`, `verify_ssl`, `ca_cert`,
-`client_cert`, `client_key` and `driver_options`: bind it and set each row from
-its fields (`host: {expr: "db.host"}`). `password` and `client_key` are secret
-settings, so a readback leaves out a literal one, like every literal secret:
-re-provide it when you amend. See `11-sql`.
+`client_cert`, `client_key` and `driver_options`, plus any extra fields you
+add: bind it and set each row from its fields (`host: {expr: "db.host"}`).
+`password` and `client_key` are secret settings, so a readback leaves out a
+literal one, like every literal secret: re-provide it when you amend. See
+`11-sql`.
 
 The OpenSearch block (`opensearch`) reads a cluster and never writes. `mode` is
 `search` (the default) or `aggregate`. It connects with `url` (required) and at
@@ -347,8 +368,9 @@ and an optional `name` for its column). The outputs are the same two.
 `timeout` bounds the whole block (default 300), `connect_timeout` the
 connection (default 30), and `on_error` works as on every block. An
 `opensearch` profile holds `url`, `username`, `password`, `api_key`,
-`bearer_token`, `verify_ssl`, `ca_cert`, `client_cert` and `client_key`: bind it
-and set each row from its fields (`url: {expr: "os.url"}`). See `12-opensearch`.
+`bearer_token`, `verify_ssl`, `ca_cert`, `client_cert` and `client_key`, plus
+any extra fields you add: bind it and set each row from its fields
+(`url: {expr: "os.url"}`). See `12-opensearch`.
 
 #### CSV and Excel filters and sorts
 
@@ -535,7 +557,7 @@ a block setting.
     timeout: 30000               # REQUIRED; milliseconds bounding the whole wait
     interval: 1000               # optional; milliseconds between checks, default 1000
     message: "pod never reached Running"   # optional; logged when the wait gives up
-    fail_current_scope: true     # optional; default false, see 'Rules worth knowing'
+    fail_current_scope: false    # optional; default true, see 'Rules worth knowing'
     retry:                       # optional; its presence selects Retry mode
       - block: http-client
         settings: {url: "http://api.local/pods/web-1", method: GET}
@@ -741,10 +763,10 @@ publishing.
   `on_pass`/`on_fail` the flow continues down `on_fail`, which is where cleanup
   goes, and the function or test it runs in ends failed; a `try` does not catch
   that.
-- A `wait_until` that gives up logs a warning, paints the block amber, and the
-  flow continues past it. Set `fail_current_scope: true` to make giving up fail
-  the block instead: the flow stops there, a surrounding `try` catches it,
-  otherwise the function or test it runs in ends failed. Its `retry` steps run
+- A `wait_until` that gives up fails the block: the flow stops there, a
+  surrounding `try` catches it, otherwise the function or test it runs in ends
+  failed. Set `fail_current_scope: false` to make giving up only log a warning
+  and paint the block amber, so the flow continues past it. Its `retry` steps run
   between checks, so they are what makes the condition become true; omit `retry`
   when something else in the run will satisfy it.
 - A key the format does not define is rejected rather than ignored, so a typo
@@ -767,18 +789,42 @@ move. Secret values are never included in a readback - re-provide them (inline,
 `value_from_file`, or declare-empty) in the amended recipe. A secret setting written
 as an expression names a variable, not a value, so it reads back as written.
 Every step and construct may carry `key: <name>`, a name of your own for it: an
-amendment keeps a Block's place on the canvas when its step keeps the same `key`.
+amendment recognizes the step's Block by that `key`, wherever the step goes.
 A step with no `key` is recognized by what it is - its block, name and settings,
 in the same section of the same construct - so adding, removing or moving other
-steps never costs it its place. A block you add or move is placed in the flow, and
-when it, or a block that grew, needs the room, the blocks below it move down just
-enough to make room, so no two blocks overlap.
+steps never costs it its place. A section is recognized by what it is too - a
+switch case by its value, a parallel branch by its name or its blocks - so adding
+or removing one in the middle leaves the others' blocks recognized. After the
+change the test reads in flow order, as a fresh build does: a block you add or move
+goes under the block before it, in that block's column, and a new branch gets its
+own column. When there is no room, the blocks below or beside it move, keeping
+their order, and the others stay, a place a person dragged a block to included.
+When you remove a block, the blocks below it move up to close the gap, unless a
+person left it. No two blocks overlap.
+
+Change a test in one of two modes, as when you create one, and let the person choose:
+- `amend_test_from_recipe` - fast. Replaces the test in one step; a workbench tab that
+  has it open re-reads it.
+- `amend_test_live_from_recipe` - watched change. Holds the workbench session and plays
+  the change on the live canvas: first the blocks that stay move to their places and
+  removed blocks go, then each added or changed block takes its turn, then the test is
+  saved once and the session goes back to the person. Offer this when the person wants
+  to watch the change happen.
+
+Both modes take the same recipe, save the same test and answer the same way; a block
+the amendment recognizes keeps its id. A person with unsaved work in the workbench
+refuses either one (`SESSION_HELD`), and so does a run in progress in the workbench;
+nothing is written. The finding's `problem` says which one it is. For a run its `fix`
+reads: Wait for it to end or ask the person to stop it, then retry. If someone takes
+the session over during a watched change, the answer carries `released` and nothing is
+saved: the half-done change stays in their tab as unsaved work.
 
 A secret `set:` row holding a plain value reads back as `null` under
 `secret_rows`: give its value again, or keep `null` for a person to fill in. One
 written `{expr: ...}` or as a template reads back as written. A block's reveal
-choices for its secret fields are not part of a recipe; an amend sets them back
-to the system setting.
+choices for its run output and its secret fields are not part of a recipe; an
+amend keeps them on every block it recognizes, and a block it adds starts on the
+system setting.
 
 A readback carries `test.version`. Because an amendment applies the whole recipe,
 one built on a readback that has since been superseded - by a person editing in

@@ -19,7 +19,7 @@ from wavecore.plugins._ssh_forward import (
     tunnel_failed,
     validate_target,
 )
-from wavecore.plugins._ssh_session import require_session, session_id_param
+from wavecore.plugins._ssh_session import require_handle, require_session, session_id_param
 from wavecore.plugins.base import PluginBase
 
 
@@ -104,8 +104,7 @@ class SSHTunnelOpenPlugin(PluginBase):
 
     async def validate(self, params: dict[str, Any]) -> None:
         """Validate required params, port ranges and Validate Target."""
-        if not params.get("session_id"):
-            raise ValueError("Missing required parameter: session_id")
+        require_handle(params.get("session_id"))
         if not params.get("remote_host"):
             raise ValueError("Missing required parameter: remote_host")
         if "remote_port" not in params:

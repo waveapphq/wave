@@ -85,7 +85,7 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       vi.advanceTimersByTime(500)
 
       // Should only have ONE history entry for all the typing
-      expect(useWorkflowStore.getState().history.length).toBe(1)
+      expect(useWorkflowStore.getState().history).toHaveLength(1)
       expect(useWorkflowStore.getState().nodes[0].data.label).toBe('chart')
     })
 
@@ -113,7 +113,7 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       vi.advanceTimersByTime(500) // Wait for debounce
 
       // Should have TWO history entries
-      expect(useWorkflowStore.getState().history.length).toBe(2)
+      expect(useWorkflowStore.getState().history).toHaveLength(2)
     })
 
     it('text input debounce uses 500ms interval per design', async () => {
@@ -134,11 +134,11 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
 
       // At 499ms, history should not be pushed yet
       vi.advanceTimersByTime(499)
-      expect(useWorkflowStore.getState().history.length).toBe(0)
+      expect(useWorkflowStore.getState().history).toHaveLength(0)
 
       // At 500ms, history should be pushed
       vi.advanceTimersByTime(1)
-      expect(useWorkflowStore.getState().history.length).toBe(1)
+      expect(useWorkflowStore.getState().history).toHaveLength(1)
     })
 
     it('updateNodeWithGrouping does nothing for non-existent node', async () => {
@@ -191,7 +191,7 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       useWorkflowStore.getState().commitHistory('Manual push during drag')
 
       // No history should be added during drag
-      expect(useWorkflowStore.getState().history.length).toBe(0)
+      expect(useWorkflowStore.getState().history).toHaveLength(0)
     })
   })
 
@@ -226,7 +226,7 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       useWorkflowStore.getState().endDragOperation()
 
       // Should only have ONE history entry for entire drag
-      expect(useWorkflowStore.getState().history.length).toBe(1)
+      expect(useWorkflowStore.getState().history).toHaveLength(1)
       expect(useWorkflowStore.getState().nodes[0].position).toEqual({ x: 50, y: 50 })
     })
 
@@ -251,12 +251,12 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       useWorkflowStore.getState().updateNode('node-1', { position: { x: 200, y: 200 } })
 
       // History should still be empty during drag
-      expect(useWorkflowStore.getState().history.length).toBe(0)
+      expect(useWorkflowStore.getState().history).toHaveLength(0)
 
       useWorkflowStore.getState().endDragOperation()
 
       // Now history should have one entry
-      expect(useWorkflowStore.getState().history.length).toBe(1)
+      expect(useWorkflowStore.getState().history).toHaveLength(1)
     })
 
     it('undoing drag reverts to position before drag started', async () => {
@@ -295,6 +295,122 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
     })
   })
 
+  describe('Resize Operation Grouping (REQ-3.1.1.1)', () => {
+    const block = (width: number): NodeType => ({
+      id: 'block-1', type: 'workflowNode', position: { x: 0, y: 0 }, width, data: { label: 'Log' },
+    })
+    const note = (width: number, height: number): NodeType => ({
+      id: 'note-1', type: 'noteNode', position: { x: 0, y: 200 }, width, height, data: { label: 'Note' },
+    })
+
+    async function seedCanvas(nodes: NodeType[]) {
+      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
+      useWorkflowStore.setState({
+        nodes,
+        edges: [],
+        history: [makeBaselineEntry(nodes)],
+        historyIndex: 0,
+        isDirty: false,
+      })
+      return useWorkflowStore
+    }
+
+    /** What React Flow writes on each pointer move of a resize drag. */
+    function resizeTo(store: Awaited<ReturnType<typeof seedCanvas>>, next: NodeType) {
+      store.getState().setNodes(store.getState().nodes.map((n) => (n.id === next.id ? next : n)))
+    }
+
+    it('commits one Resize block entry per Block resize drag and marks the test changed', async () => {
+      const store = await seedCanvas([block(160)])
+
+      expect(store.getState().startResizeOperation).toBeTypeOf('function')
+      store.getState().startResizeOperation('block-1')
+      resizeTo(store, block(200))
+      resizeTo(store, block(260))
+      expect(store.getState().history).toHaveLength(1)
+      store.getState().endResizeOperation()
+
+      const { history, historyIndex, isDirty, nodes } = store.getState()
+      expect(history).toHaveLength(2)
+      expect(historyIndex).toBe(1)
+      expect(history[1].operationDescription).toBe('Resize block')
+      expect(nodes[0].width).toBe(260)
+      expect(isDirty).toBe(true)
+    })
+
+    it('undoes a Block resize in one step and redoes it, saying what was undone and redone', async () => {
+      const store = await seedCanvas([block(160)])
+      expect(store.getState().startResizeOperation).toBeTypeOf('function')
+      store.getState().startResizeOperation('block-1')
+      resizeTo(store, block(200))
+      resizeTo(store, block(260))
+      store.getState().endResizeOperation()
+      expect(store.getState().history[1]?.operationDescription).toBe('Resize block')
+
+      store.getState().undo()
+      expect(store.getState().nodes[0].width).toBe(160)
+      expect(store.getState().lastAnnouncement).toBe('Undone: Resize block')
+
+      store.getState().redo()
+      expect(store.getState().nodes[0].width).toBe(260)
+      expect(store.getState().lastAnnouncement).toBe('Redone: Resize block')
+    })
+
+    it('commits one Resize note entry per Note resize drag, undone and redone in one step', async () => {
+      const store = await seedCanvas([note(200, 120)])
+
+      expect(store.getState().startResizeOperation).toBeTypeOf('function')
+      store.getState().startResizeOperation('note-1')
+      resizeTo(store, note(240, 150))
+      resizeTo(store, note(280, 180))
+      store.getState().endResizeOperation()
+
+      expect(store.getState().history).toHaveLength(2)
+      expect(store.getState().history[1].operationDescription).toBe('Resize note')
+      store.getState().undo()
+      expect(store.getState().nodes[0]).toMatchObject({ width: 200, height: 120 })
+      expect(store.getState().lastAnnouncement).toBe('Undone: Resize note')
+      store.getState().redo()
+      expect(store.getState().nodes[0]).toMatchObject({ width: 280, height: 180 })
+      expect(store.getState().lastAnnouncement).toBe('Redone: Resize note')
+    })
+
+    it.each([
+      ['on its own', false],
+      ['right after a Resize block step', true],
+    ])('commits a real move drag as Move block %s', async (_when, resizedFirst) => {
+      const store = await seedCanvas([block(160)])
+      if (resizedFirst) {
+        store.getState().startResizeOperation('block-1')
+        resizeTo(store, block(260))
+        store.getState().endResizeOperation()
+      }
+      const before = store.getState().history.length
+
+      store.getState().startDragOperation()
+      const moved = store.getState().nodes[0]
+      resizeTo(store, { ...moved, position: { x: 80, y: 40 } })
+      resizeTo(store, { ...moved, position: { x: 120, y: 60 } })
+      store.getState().endDragOperation()
+
+      const { history } = store.getState()
+      expect(history).toHaveLength(before + 1)
+      expect(history.at(-1)?.operationDescription).toBe('Move block')
+      expect(store.getState().nodes[0].position).toEqual({ x: 120, y: 60 })
+    })
+
+    it('adds no entry for a release with no size change', async () => {
+      const store = await seedCanvas([block(160)])
+
+      expect(store.getState().startResizeOperation).toBeTypeOf('function')
+      store.getState().startResizeOperation('block-1')
+      store.getState().endResizeOperation()
+
+      expect(store.getState().history).toHaveLength(1)
+      expect(store.getState().historyIndex).toBe(0)
+    })
+  })
+
   describe('Batch Selection Grouping', () => {
     /**
      * Per design: "Batch selections: Multi-select followed by action is single operation"
@@ -320,8 +436,8 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       useWorkflowStore.getState().deleteSelected()
 
       // Should only have ONE history entry for batch delete
-      expect(useWorkflowStore.getState().history.length).toBe(1)
-      expect(useWorkflowStore.getState().nodes.length).toBe(0)
+      expect(useWorkflowStore.getState().history).toHaveLength(1)
+      expect(useWorkflowStore.getState().nodes).toHaveLength(0)
     })
 
     it('undoing batch deletion restores all nodes at once', async () => {
@@ -345,13 +461,13 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       })
 
       useWorkflowStore.getState().deleteSelected()
-      expect(useWorkflowStore.getState().nodes.length).toBe(0)
+      expect(useWorkflowStore.getState().nodes).toHaveLength(0)
       expect(useWorkflowStore.getState().historyIndex).toBe(1)
 
       // Undo should restore all nodes
       useWorkflowStore.getState().undo()
       expect(useWorkflowStore.getState().historyIndex).toBe(0)
-      expect(useWorkflowStore.getState().nodes.length).toBe(3)
+      expect(useWorkflowStore.getState().nodes).toHaveLength(3)
     })
 
     it('groups multi-node move into single history entry', async () => {
@@ -374,7 +490,7 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       useWorkflowStore.getState().moveSelectedNodes({ x: 50, y: 50 })
 
       // Should only have ONE history entry
-      expect(useWorkflowStore.getState().history.length).toBe(1)
+      expect(useWorkflowStore.getState().history).toHaveLength(1)
     })
 
     it('moveSelectedNodes only moves selected nodes, unselected remain in place', async () => {
@@ -427,8 +543,8 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       useWorkflowStore.getState().duplicate()
 
       // Should only have ONE history entry
-      expect(useWorkflowStore.getState().history.length).toBe(1)
-      expect(useWorkflowStore.getState().nodes.length).toBe(4)
+      expect(useWorkflowStore.getState().history).toHaveLength(1)
+      expect(useWorkflowStore.getState().nodes).toHaveLength(4)
     })
   })
 
@@ -470,9 +586,9 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       })
 
       // Should only have ONE history entry for entire transaction
-      expect(useWorkflowStore.getState().history.length).toBe(1)
-      expect(useWorkflowStore.getState().nodes.length).toBe(2)
-      expect(useWorkflowStore.getState().edges.length).toBe(1)
+      expect(useWorkflowStore.getState().history).toHaveLength(1)
+      expect(useWorkflowStore.getState().nodes).toHaveLength(2)
+      expect(useWorkflowStore.getState().edges).toHaveLength(1)
     })
 
     it('undoing transaction reverts all operations', async () => {
@@ -508,16 +624,16 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
         })
       })
 
-      expect(useWorkflowStore.getState().nodes.length).toBe(2)
-      expect(useWorkflowStore.getState().edges.length).toBe(1)
+      expect(useWorkflowStore.getState().nodes).toHaveLength(2)
+      expect(useWorkflowStore.getState().edges).toHaveLength(1)
       expect(useWorkflowStore.getState().historyIndex).toBe(1)
 
       // Undo should revert everything to the baseline
       useWorkflowStore.getState().undo()
 
       expect(useWorkflowStore.getState().historyIndex).toBe(0)
-      expect(useWorkflowStore.getState().nodes.length).toBe(0)
-      expect(useWorkflowStore.getState().edges.length).toBe(0)
+      expect(useWorkflowStore.getState().nodes).toHaveLength(0)
+      expect(useWorkflowStore.getState().edges).toHaveLength(0)
     })
 
     it('nested transactions are flattened', async () => {
@@ -552,7 +668,7 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       })
 
       // Should still only have ONE history entry
-      expect(useWorkflowStore.getState().history.length).toBe(1)
+      expect(useWorkflowStore.getState().history).toHaveLength(1)
     })
   })
 
@@ -615,7 +731,7 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
 
       // Should revert to original position and not create history
       expect(useWorkflowStore.getState().nodes[0].position).toEqual({ x: 0, y: 0 })
-      expect(useWorkflowStore.getState().history.length).toBe(0)
+      expect(useWorkflowStore.getState().history).toHaveLength(0)
     })
 
     it('cancelDragOperation does nothing when not dragging', async () => {
@@ -664,7 +780,7 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       useWorkflowStore.getState().endDragOperation()
 
       // State should remain unchanged (no history added)
-      expect(useWorkflowStore.getState().history.length).toBe(0)
+      expect(useWorkflowStore.getState().history).toHaveLength(0)
       expect(useWorkflowStore.getState().isDragging).toBe(false)
     })
 
@@ -686,8 +802,8 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       useWorkflowStore.getState().deleteSelected()
 
       // Nothing should be deleted, no history added
-      expect(useWorkflowStore.getState().nodes.length).toBe(1)
-      expect(useWorkflowStore.getState().history.length).toBe(0)
+      expect(useWorkflowStore.getState().nodes).toHaveLength(1)
+      expect(useWorkflowStore.getState().history).toHaveLength(0)
     })
 
     it('moveSelectedNodes does nothing when no nodes are selected', async () => {
@@ -709,7 +825,7 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
 
       // Nothing should move, no history added
       expect(useWorkflowStore.getState().nodes[0].position).toEqual({ x: 0, y: 0 })
-      expect(useWorkflowStore.getState().history.length).toBe(0)
+      expect(useWorkflowStore.getState().history).toHaveLength(0)
     })
 
     it('transaction error rolls back all changes', async () => {
@@ -739,8 +855,8 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       }
 
       // Should roll back to empty state
-      expect(useWorkflowStore.getState().nodes.length).toBe(0)
-      expect(useWorkflowStore.getState().history.length).toBe(0)
+      expect(useWorkflowStore.getState().nodes).toHaveLength(0)
+      expect(useWorkflowStore.getState().history).toHaveLength(0)
     })
 
     it('transaction error with null transactionStartState falls back to empty arrays', async () => {
@@ -809,7 +925,7 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       useWorkflowStore.getState().endDragOperation()
 
       // History should still be at max (50), oldest entry removed
-      expect(useWorkflowStore.getState().history.length).toBe(50)
+      expect(useWorkflowStore.getState().history).toHaveLength(50)
     })
 
     it('endDragOperation removes oldest entries when exceeding max depth', async () => {
@@ -854,7 +970,7 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
 
       // First entry should be removed (oldest)
       expect(useWorkflowStore.getState().history[0].nodes[0]?.id).not.toBe('first')
-      expect(useWorkflowStore.getState().history.length).toBe(50)
+      expect(useWorkflowStore.getState().history).toHaveLength(50)
     })
 
     it('transaction respects max history length', async () => {
@@ -889,7 +1005,7 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
       })
 
       // History should still be at max (50), oldest entry removed
-      expect(useWorkflowStore.getState().history.length).toBe(50)
+      expect(useWorkflowStore.getState().history).toHaveLength(50)
     })
 
     it('transaction removes oldest entries when exceeding max depth', async () => {
@@ -937,7 +1053,7 @@ describe('REQ-5.2.1.24 Operation Grouping', () => {
 
       // First entry should be removed (oldest)
       expect(useWorkflowStore.getState().history[0].nodes[0]?.id).not.toBe('first')
-      expect(useWorkflowStore.getState().history.length).toBe(50)
+      expect(useWorkflowStore.getState().history).toHaveLength(50)
     })
   })
 })

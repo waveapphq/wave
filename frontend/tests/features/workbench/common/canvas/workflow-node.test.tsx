@@ -76,121 +76,41 @@ describe('WorkflowNode - WAVE Business Logic', () => {
   })
 
   describe('Icon Mapping (WAVE Registry)', () => {
-    it('maps "shell-script" elementType to the file terminal icon', async () => {
+    it.each([
+      ['maps "shell-script" elementType to the file terminal icon', 'Shell Script', 'shell-script', 'file-terminal'],
+      ['maps "http-client" elementType to globe icon', 'HTTP', 'http-client', 'globe'],
+      ['maps "python" elementType to file-code-2 icon', 'Python', 'python', 'file-code-2'],
+      ['maps "log" elementType to scroll-text icon', 'Log', 'log', 'scroll-text'],
+      ['maps "sql" elementType to database icon', 'SQL', 'sql', 'database'],
+      ['uses fallback box icon for unknown elementType', 'Custom', 'unknown-xyz', 'box'],
+    ])('%s', async (_title, label, elementType, iconName) => {
       const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
-          data={{ label: 'Shell Script', elementType: 'shell-script' }}
+          data={{ label, elementType }}
         />
       )
 
       const icon = screen.getByTestId('workflow-node-icon')
-      expect(icon).toHaveAttribute('data-icon', 'file-terminal')
+      expect(icon).toHaveAttribute('data-icon', iconName)
     })
 
-    it('maps "http-client" elementType to globe icon', async () => {
+    it.each([
+      ['maps "if-else" control elementType to git-fork icon', 'If/Else', 'if-else', 'git-fork'],
+      ['maps "loop" control elementType to repeat icon', 'Loop', 'loop', 'repeat'],
+      ['maps "parallel" control elementType to split icon', 'Parallel', 'parallel', 'split'],
+    ])('%s', async (_title, label, elementType, iconName) => {
       const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
-          data={{ label: 'HTTP', elementType: 'http-client' }}
+          data={{ label, elementType, nodeType: 'control' }}
         />
       )
 
       const icon = screen.getByTestId('workflow-node-icon')
-      expect(icon).toHaveAttribute('data-icon', 'globe')
-    })
-
-    it('maps "python" elementType to file-code-2 icon', async () => {
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
-      renderWithReactFlow(
-        <WorkflowNode
-          id="node-1"
-          data={{ label: 'Python', elementType: 'python' }}
-        />
-      )
-
-      const icon = screen.getByTestId('workflow-node-icon')
-      expect(icon).toHaveAttribute('data-icon', 'file-code-2')
-    })
-
-    it('maps "if-else" control elementType to git-fork icon', async () => {
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
-      renderWithReactFlow(
-        <WorkflowNode
-          id="node-1"
-          data={{ label: 'If/Else', elementType: 'if-else', nodeType: 'control' }}
-        />
-      )
-
-      const icon = screen.getByTestId('workflow-node-icon')
-      expect(icon).toHaveAttribute('data-icon', 'git-fork')
-    })
-
-    it('maps "loop" control elementType to repeat icon', async () => {
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
-      renderWithReactFlow(
-        <WorkflowNode
-          id="node-1"
-          data={{ label: 'Loop', elementType: 'loop', nodeType: 'control' }}
-        />
-      )
-
-      const icon = screen.getByTestId('workflow-node-icon')
-      expect(icon).toHaveAttribute('data-icon', 'repeat')
-    })
-
-    it('maps "parallel" control elementType to split icon', async () => {
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
-      renderWithReactFlow(
-        <WorkflowNode
-          id="node-1"
-          data={{ label: 'Parallel', elementType: 'parallel', nodeType: 'control' }}
-        />
-      )
-
-      const icon = screen.getByTestId('workflow-node-icon')
-      expect(icon).toHaveAttribute('data-icon', 'split')
-    })
-
-    it('maps "log" elementType to scroll-text icon', async () => {
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
-      renderWithReactFlow(
-        <WorkflowNode
-          id="node-1"
-          data={{ label: 'Log', elementType: 'log' }}
-        />
-      )
-
-      const icon = screen.getByTestId('workflow-node-icon')
-      expect(icon).toHaveAttribute('data-icon', 'scroll-text')
-    })
-
-    it('maps "sql" elementType to database icon', async () => {
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
-      renderWithReactFlow(
-        <WorkflowNode
-          id="node-1"
-          data={{ label: 'SQL', elementType: 'sql' }}
-        />
-      )
-
-      const icon = screen.getByTestId('workflow-node-icon')
-      expect(icon).toHaveAttribute('data-icon', 'database')
-    })
-
-    it('uses fallback box icon for unknown elementType', async () => {
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
-      renderWithReactFlow(
-        <WorkflowNode
-          id="node-1"
-          data={{ label: 'Custom', elementType: 'unknown-xyz' }}
-        />
-      )
-
-      const icon = screen.getByTestId('workflow-node-icon')
-      expect(icon).toHaveAttribute('data-icon', 'box')
+      expect(icon).toHaveAttribute('data-icon', iconName)
     })
   })
 
@@ -366,41 +286,6 @@ describe('WorkflowNode - WAVE Business Logic', () => {
     })
   })
 
-  describe('Context Menu Actions', () => {
-    it('handles context menu actions via callback', async () => {
-      const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
-
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
-      const { default: userEvent } = await import('@testing-library/user-event')
-
-      renderWithReactFlow(
-        <WorkflowNode
-          id="node-1"
-          data={{ label: 'Shell Script', elementType: 'shell-script' }}
-          selected={true}
-        />
-      )
-
-      // The action row should be visible when selected
-      // Find and click the toggle breakpoint button (one of the context menu actions)
-      const toggleBreakpointBtn = screen.queryByTestId('action-toggle-breakpoint')
-      if (toggleBreakpointBtn) {
-        const user = userEvent.setup()
-        await user.click(toggleBreakpointBtn)
-
-        // Context menu action should log to console
-        expect(consoleSpy).toHaveBeenCalledWith(
-          'Context menu action:',
-          expect.any(String),
-          'for node:',
-          'node-1'
-        )
-      }
-
-      consoleSpy.mockRestore()
-    })
-  })
-
   // ===========================================================================
   // Connection Handles (Pill Shape + Chevron) (REQ-3.1.1.2)
   // ===========================================================================
@@ -479,7 +364,7 @@ describe('WorkflowNode - WAVE Business Logic', () => {
   // Validation errors show through NodeValidationAlert; see node-validation-alert.test.tsx.
 
   describe('WorkflowNode - build-active mirror ring/border', () => {
-    it('marks the node as build-active (data-mirror-active="true") and applies the violet border when mirrorActiveNodeId matches', async () => {
+    it('marks the node as build-active (data-mirror-active="true") and draws the violet ring when mirrorActiveNodeId matches', async () => {
       mockWorkflowStore.mirrorActiveNodeId = 'node-1'
       const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
       renderWithReactFlow(
@@ -488,7 +373,8 @@ describe('WorkflowNode - WAVE Business Logic', () => {
 
       const node = screen.getByTestId('workflow-node-node-1')
       expect(node).toHaveAttribute('data-mirror-active', 'true')
-      expect(node.className).toMatch(/border-violet-500/)
+      expect(screen.getByTestId('node-run-ring-node-1').className).toMatch(/border-violet-500/)
+      expect(node.className).not.toMatch(/border-violet-500/)
     })
 
     it('does NOT mark as build-active when mirrorActiveNodeId is a different id', async () => {

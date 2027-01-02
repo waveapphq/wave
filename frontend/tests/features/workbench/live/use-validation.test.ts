@@ -94,7 +94,7 @@ function setupStore(overrides: Partial<typeof storeFns> = {}) {
     return (selector as (s: typeof state) => unknown)(state)
   })
   // The deleted-Test check reads the open Test outside React, as the save does.
-  vi.mocked(useWorkflowStore).getState = (() => state) as unknown as typeof useWorkflowStore.getState
+  ;(useWorkflowStore as unknown as { getState: () => typeof state }).getState = () => state
   return state
 }
 
@@ -223,7 +223,7 @@ describe('useValidation', () => {
   // -------------------------------------------------------------------------
   describe('handleValidationClose', () => {
     it('in load mode (non-fatal) just closes the dialog and keeps the test loaded with regular alerts', () => {
-      // Per user spec: Cancel on a non-fatal Load validation dialog keeps the
+      // Cancel on a non-fatal Load validation dialog keeps the
       // test on canvas. Per-node alerts come from `computeNodeIssues`
       // (regular, not pulsing). No navigation, no reset, no pulse.
       const state = setupStore()
@@ -371,7 +371,10 @@ describe('useValidation', () => {
       })
 
       expect(mockToastError).toHaveBeenCalledWith('Failed to delete test.', 'Delete Failed')
-      expect(consoleSpy).toHaveBeenCalled()
+      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
+        'Failed to delete test:',
+        expect.objectContaining({ message: 'Network error' })
+      )
 
       // Should NOT navigate on error
       expect(mockNavigate).not.toHaveBeenCalled()
@@ -526,7 +529,10 @@ describe('useValidation', () => {
         'Fix Failed',
       )
       expect(result.current.isFixingTest).toBe(false)
-      expect(consoleSpy).toHaveBeenCalled()
+      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
+        'Failed to fix test:',
+        expect.objectContaining({ message: 'Server error' })
+      )
 
       consoleSpy.mockRestore()
     })
@@ -556,7 +562,7 @@ describe('useValidation', () => {
       expect(state.reset).not.toHaveBeenCalled()
     })
 
-    it('raises the Test not found dialog in place of the load dialog when the open Test is gone', async () => {
+    it('raises the window of a deleted Test in place of the load dialog when the open Test is gone', async () => {
       const state = setupStore({ editingTestId: 'test-99', editingTestName: 'Payment smoke' })
       mockFixTest.mockRejectedValue(
         Object.assign(new Error("Test with ID 'test-99' not found"), { status: 404, code: 'NOT_FOUND' }),
@@ -605,6 +611,10 @@ describe('useValidation', () => {
         'Fix Failed',
       )
       expect(result.current.showValidationErrorDialog).toBe(true)
+      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
+        'Failed to fix test:',
+        expect.objectContaining({ message: 'Internal server error' })
+      )
       consoleSpy.mockRestore()
     })
 
@@ -621,6 +631,10 @@ describe('useValidation', () => {
       expect(mockToastError).toHaveBeenCalledWith(
         'Failed to apply automatic fixes. Please try again.',
         'Fix Failed',
+      )
+      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
+        'Failed to fix test:',
+        expect.objectContaining({ message: 'Test has 1 validation error(s)' })
       )
       consoleSpy.mockRestore()
     })

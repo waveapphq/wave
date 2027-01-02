@@ -5,7 +5,7 @@
  *
  * Running state:
  *   - Stop (split: Immediate | With Finalization) + confirmation dialog
- *   - View Running -> navigates to /workbench
+ *   - View Running -> /workbench, follows the run (a running Test shows no Report)
  *   - Export       -> opens the shared export dialog (mounted by the page)
  *
  * Terminal state:
@@ -14,20 +14,25 @@
  *               suites structure the entity currently has, and pre-checks
  *               exactly the tests from the original execution's
  *               `selected_tests`. User can customize before confirming.
+ *               An Environment that was deleted since is not picked.
  *   - Export
  *   - Delete -> confirmation dialog; on confirm calls deleteExecution
  */
 
-import { useState, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { Download, Eye, FileBarChart, Square, RotateCw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useToast } from '@/components/ui/toast'
 import { SplitButton } from '@/components/shared/split-button'
-import { RunDialog } from '@/components/shared/dialogs/run-dialog'
+import { RunDialog, type StartFailure } from '@/components/shared/dialogs/run-dialog'
+import { RunWindowGoneDialog, useRunWindowGone } from '@/components/shared/dialogs/no-longer-available-dialog'
 import { useEnvironments } from '@/hooks/use-environments'
 import { useFailureToast } from '@/hooks/use-failure-toast'
+import { useReplaceFilesGuard } from '@/features/workbench/hooks/use-replace-files-guard'
+import { ReplaceFilesDialog } from '@/features/workbench/common/canvas/dialogs/replace-files-dialog'
+import { useEnvironmentSelect } from '@/hooks/use-environment-select'
 import {
+  checkExecution,
   startExecution,
   stopExecution,
   deleteExecution,
@@ -81,20 +86,18 @@ export function ExecutionToolbar({
   // badges, and pre-populates from the original execution.
   const [testRerunOpen, setTestRerunOpen] = useState(false)
   // Renders only under a loaded execution, so the surface's primary is settled.
-  const { environments: fetchedEnvironments } = useEnvironments()
-  const [selectedEnvId, setSelectedEnvId] = useState<string>(execution.environment_id)
-  const environments = useMemo(
-    () => fetchedEnvironments.length > 0
-      ? fetchedEnvironments.map((e) => ({ id: e.id, name: e.name }))
-      : [{ id: execution.environment_id, name: execution.environment_id }],
-    [fetchedEnvironments, execution.environment_id]
-  )
+  const { environments, readLatest } = useEnvironments()
 
-  // This toolbar has no page-level error region, so the Re-run dialog's
-  // failures are reported where the user is looking.
-  const { error: toastError } = useToast()
-  const suiteRunDialog = useSuiteRunDialog({ setError: toastError, environments })
-  const regressionRunDialog = useRegressionRunDialog({ setError: toastError, environments })
+  const suiteRunDialog = useSuiteRunDialog({ environments, readLatest })
+  const regressionRunDialog = useRegressionRunDialog({ environments, readLatest })
+  const testRerunEnv = useEnvironmentSelect(environments)
+  const testRerunGone = useRunWindowGone({
+    entityType: 'test',
+    ...testRerunEnv,
+    readLatest,
+    closeRunWindow: () => setTestRerunOpen(false),
+  })
+  const [testRerunStarting, setTestRerunStarting] = useState(false)
 
   const handleOpenStop = (mode: StopMode) => {
     setStopMode(mode)
@@ -105,7 +108,6 @@ export function ExecutionToolbar({
   // has nowhere to show but a toast.
   const stopFailure = useFailureToast('Stop Failed')
   const deleteFailure = useFailureToast('Delete Failed')
-  const rerunFailure = useFailureToast('Re-run Failed')
 
   const handleConfirmStop = (mode: StopMode) => {
     setStopDialogOpen(false)
@@ -129,14 +131,13 @@ export function ExecutionToolbar({
       .catch(deleteFailure.report)
   }
 
-  const handleOpenRerun = async () => {
-    /* v8 ignore start - COV-V8-003: V8 loses coverage inside async event handler branches */
+  const handleOpenRerun = () => {
     if (execution.entity_type === 'suite') {
       const seedIds = Array.isArray(execution.selected_tests)
         ? (execution.selected_tests as string[])
         : null
       suiteRunDialog.openForSuite(execution.entity_id, execution.name, seedIds)
-      suiteRunDialog.selectEnvironment(execution.environment_id)
+      suiteRunDialog.presetEnvironment(execution.environment_id)
     } else if (execution.entity_type === 'regression') {
       const seedPairs = Array.isArray(execution.selected_tests)
         ? (execution.selected_tests as Array<{ suite_id: string; test_id: string }>).map((p) => ({
@@ -149,26 +150,35 @@ export function ExecutionToolbar({
         execution.name,
         seedPairs,
       )
-      regressionRunDialog.selectEnvironment(execution.environment_id)
+      regressionRunDialog.presetEnvironment(execution.environment_id)
     } else {
-      setSelectedEnvId(execution.environment_id)
+      testRerunEnv.presetEnvironment(execution.environment_id)
       setTestRerunOpen(true)
     }
-    /* v8 ignore stop */
   }
 
-  const handleTestRerun = () => {
-    setTestRerunOpen(false)
-    startExecution({
-      type: execution.entity_type,
-      id: execution.entity_id,
-      environmentId: selectedEnvId,
-    })
-      .then(() => {
-        // Test runs stream live on the Workbench canvas.
-        void navigate('/workbench')
-      })
-      .catch(rerunFailure.report)
+  const { requestStart, dialog: filesDialog } = useReplaceFilesGuard()
+  const handleTestRerun = (): Promise<StartFailure> => {
+    // Run stays disabled until an Environment is picked.
+    const environmentId = testRerunEnv.selectedEnvironmentId!
+    const request = { type: execution.entity_type, id: execution.entity_id, environmentId }
+    // REQ-5.2.7.10: a refused start keeps the window open as the user left it, and the window says why.
+    const refused = (err: unknown): StartFailure => testRerunGone.onRefused(err, execution.name)
+    const start = (): Promise<StartFailure> => {
+      setTestRerunStarting(true)
+      return startExecution(request)
+        .then((started) => {
+          // REQ-5.2.1.28: the started run's Environment goes to the top of Recent.
+          testRerunEnv.recordRecent(environmentId)
+          setTestRerunOpen(false)
+          // Test runs stream live on the Workbench canvas.
+          void navigate('/workbench', { state: { followRun: started.id } })
+          return undefined
+        })
+        .catch(refused)
+        .finally(() => setTestRerunStarting(false))
+    }
+    return requestStart(start, () => checkExecution(request), refused)
   }
 
   const terminal = isTerminalStatus(execution.status)
@@ -195,22 +205,22 @@ export function ExecutionToolbar({
               },
             ]}
           />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => { void navigate('/workbench') }}
-          >
-            <Eye className="mr-1.5 h-4 w-4" />
-            View Running
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/workbench" state={{ followRun: execution.id }}>
+              <Eye className="mr-1.5 h-4 w-4" />
+              View Running
+            </Link>
           </Button>
-          <ConditionalTooltip content="Available when the execution finishes" disabled>
-            <span className="inline-flex">
-              <Button variant="outline" size="sm" data-testid="report-button" disabled>
-                <FileBarChart className="mr-1.5 h-4 w-4" />
-                Report
-              </Button>
-            </span>
-          </ConditionalTooltip>
+          {execution.entity_type !== 'test' && (
+            <ConditionalTooltip content="Available when the execution finishes" disabled>
+              <span className="inline-flex">
+                <Button variant="outline" size="sm" data-testid="report-button" disabled>
+                  <FileBarChart className="mr-1.5 h-4 w-4" />
+                  Report
+                </Button>
+              </span>
+            </ConditionalTooltip>
+          )}
           <Button variant="outline" size="sm" onClick={handleExport}>
             <Download className="mr-1.5 h-4 w-4" />
             Export
@@ -223,7 +233,7 @@ export function ExecutionToolbar({
           <Button
             variant="default"
             size="sm"
-            onClick={() => { handleOpenRerun().catch(rerunFailure.report) }}
+            onClick={handleOpenRerun}
           >
             <RotateCw className="mr-1.5 h-4 w-4" />
             Re-run
@@ -232,10 +242,12 @@ export function ExecutionToolbar({
             variant="outline"
             size="sm"
             data-testid="report-button"
-            onClick={() => { void navigate(`/reports/${execution.id}`) }}
+            asChild
           >
-            <FileBarChart className="mr-1.5 h-4 w-4" />
-            Report
+            <Link to={`/reports/${execution.id}`}>
+              <FileBarChart className="mr-1.5 h-4 w-4" />
+              Report
+            </Link>
           </Button>
           <Button variant="outline" size="sm" onClick={handleExport}>
             <Download className="mr-1.5 h-4 w-4" />
@@ -266,19 +278,24 @@ export function ExecutionToolbar({
         onConfirm={handleDelete}
       />
 
+      <ReplaceFilesDialog {...filesDialog} />
+      <RunWindowGoneDialog {...testRerunGone.dialog} />
+
       {testRerunOpen && execution.entity_type === 'test' && (
         <RunDialog
           open={testRerunOpen}
           onOpenChange={setTestRerunOpen}
+          onOpened={readLatest}
           entityType="test"
           entityName={execution.name}
           entityId={execution.entity_id}
           environments={environments}
-          recentEnvironments={[]}
-          selectedEnvironmentId={selectedEnvId}
-          onEnvironmentSelect={(id) => setSelectedEnvId(id)}
+          recentEnvironments={testRerunEnv.recentEnvironments}
+          selectedEnvironmentId={testRerunEnv.selectedEnvironmentId}
+          onEnvironmentSelect={testRerunEnv.selectEnvironment}
           onRun={handleTestRerun}
           onCancel={() => setTestRerunOpen(false)}
+          isRunning={testRerunStarting}
         />
       )}
 

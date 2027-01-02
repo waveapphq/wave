@@ -8,9 +8,10 @@
  * Extracted from canvas.tsx for modularity.
  */
 
-import { useMemo } from 'react'
+import { useDeferredValue, useMemo } from 'react'
 import type { Edge } from '@xyflow/react'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { openEntityId, shownBlocks } from '@/features/workbench/lib/workbench-place'
 import { useExecutionStore } from '@/features/workbench/stores/execution-store'
 import {
   useHistoricalBlockStatuses,
@@ -80,22 +81,18 @@ function computeGeneralExecutionStyle(
   passThroughNodes: Set<string>
 ): EdgeStyle | undefined {
   // Only applies to edges without sourceHandle and without prior styling
-  /* v8 ignore next - COV-BRANCH-184 */
   if (edge.sourceHandle) return undefined
 
   const sourceStatus = (edge.source === 'start-node' || passThroughNodes.has(edge.source))
     ? 'success'
     : blockStates[edge.source]?.status
-  /* v8 ignore next 3 - COV-BRANCH-138 */
   const targetStatus = passThroughNodes.has(edge.target)
     ? 'success'
     : blockStates[edge.target]?.status
 
-  /* v8 ignore next 2 - COV-BRANCH-139 */
   if (sourceStatus && targetStatus) return TRAVERSED_STYLE
   if (sourceStatus || targetStatus) return DIMMED_STYLE
 
-  /* v8 ignore next 2 - COV-BRANCH-167 */
   return undefined
 }
 
@@ -131,10 +128,8 @@ function computeRelocationOverlay(
   isSnappedToHandle: boolean,
   isOverDeleteX: boolean
 ): Partial<Edge> {
-  /* v8 ignore next - COV-BRANCH-185 */
   if (relocatingEdgeId !== edgeId && replacementEdgeId !== edgeId) return {}
 
-  /* v8 ignore next 2 - COV-BRANCH-186 */
   const isHighlighted = isSnappedToHandle || replacementEdgeId === edgeId || isOverDeleteX
   const accentColor = isHighlighted ? '#EF4444' : '#71717A'
 
@@ -164,11 +159,12 @@ function computeReachabilityDimming(
   reachable: Set<string>,
   hasExecutionStyle: boolean,
   relocatingEdgeId: string | null,
+  replacementEdgeId: string | null,
   selectedEdgeIdSet: Set<string>
 ): Partial<Edge> {
-  /* v8 ignore next 4 - COV-BRANCH-140 */
   if (hasExecutionStyle) return {}
-  if (relocatingEdgeId === edge.id) return {}
+  // The dragged edge and the one its drop would replace keep their drag look.
+  if (relocatingEdgeId === edge.id || replacementEdgeId === edge.id) return {}
   if (selectedEdgeIdSet.has(edge.id)) return {}
   if (reachable.has(edge.source)) return {}
 
@@ -181,7 +177,6 @@ function computeReachabilityDimming(
 function buildPassThroughNodes(nodes: ReturnType<typeof useWorkflowStore.getState>['nodes']): Set<string> {
   const result = new Set<string>()
   for (const node of nodes) {
-    /* v8 ignore next 3 - COV-BRANCH-179 */
     if ((node.data as Record<string, unknown>)?.elementType === 'note') {
       result.add(node.id)
     }
@@ -236,7 +231,7 @@ function styleEdge({
     // Selection overlay
     ...computeSelectionOverlay(edge.id, selectedEdgeIdSet, relocatingEdgeId),
     // Reachability dimming (lowest priority)
-    ...computeReachabilityDimming(edge, reachable, !!executionStyle, relocatingEdgeId, selectedEdgeIdSet),
+    ...computeReachabilityDimming(edge, reachable, !!executionStyle, relocatingEdgeId, replacementEdgeId, selectedEdgeIdSet),
   }
 }
 
@@ -265,10 +260,10 @@ export function useCanvasEdges({
   // insulated from the singleton store used by the live workbench.
   const historical = useHistoricalBlockStatuses()
   const historicalLanes = useHistoricalLanes()
-  const liveBlockStates = useExecutionStore((state) => {
-    if (!state.activeExecutionId) return null
-    return state.executions[state.activeExecutionId]?.blocks ?? null
-  })
+  const openId = useWorkflowStore(openEntityId)
+  const latestBlockStates = useExecutionStore((state) => shownBlocks(state, openId))
+  // Edges restyle at a quiet moment, so a burst of block events never delays the verdict (REQ-3.2.2.15).
+  const liveBlockStates = useDeferredValue(latestBlockStates)
   const blockStates: BlockStates | null = useMemo(() => {
     if (historical) {
       const out: BlockStates = {}

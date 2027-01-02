@@ -9,7 +9,12 @@ import yaml
 
 from wavecore.api.exceptions import ConflictException, PreconditionRequiredException
 from wavecore.api.services.executions import service as execution_service
-from wavecore.api.services.shared import stored_variable_values
+from wavecore.api.services.shared import (
+    execution_last_run,
+    last_status_sort_key,
+    stored_variable_values,
+    tags_sort_key,
+)
 from wavecore.api.services.storage_paths import entity_dir, get_suites_storage_path, is_entity_id
 from wavecore.core.secrets.sealing import seal_variables
 
@@ -134,8 +139,7 @@ def _batch_suite_execution_info() -> dict[str, tuple[str, str | None]]:
         eid = execution.get("entity_id", "")
         if eid and eid not in info:
             status: str = execution.get("status", "never_run")
-            last_run: str | None = execution.get("completed_at") or execution.get("started_at")
-            info[eid] = (status, last_run)
+            info[eid] = (status, execution_last_run(execution))
     return info
 
 
@@ -177,7 +181,7 @@ def _add_computed_fields(
         execs = exec_result.get("executions", [])
         if execs:
             status = execs[0].get("status", "never_run")
-            last_run = execs[0].get("completed_at") or execs[0].get("started_at")
+            last_run = execution_last_run(execs[0])
         else:
             status, last_run = "never_run", None
     result["status"] = status
@@ -222,11 +226,9 @@ def _filter_suites(
 _SUITE_SORT_KEY_MAP: dict[str, Any] = {
     "name": lambda s: s.get("name", "").lower(),
     "testsCount": lambda s: s.get("tests_count", 0),
-    "status": lambda s: {"passed": 0, "failed": 1, "never_run": 2}.get(
-        s.get("status", "never_run"), 2
-    ),
+    "status": lambda s: last_status_sort_key(s.get("status")),
     "lastRun": lambda s: s.get("last_run") or "",
-    "tags": lambda s: ",".join(sorted(s.get("tags", []))).lower(),
+    "tags": lambda s: tags_sort_key(s.get("tags")),
     "createdAt": lambda s: s.get("created_at") or "",
     "updatedAt": lambda s: s.get("updated_at") or "",
 }

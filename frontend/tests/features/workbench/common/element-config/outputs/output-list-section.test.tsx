@@ -652,3 +652,56 @@ describe('OutputListSection name errors (SHRUN-6, VARSET-8)', () => {
     expect(nameErrorRow(1)).toBeNull()
   })
 })
+
+describe('OutputListSection a wrong name shows on the keystroke (REQ-3.4.2.2)', () => {
+  async function addAndType(user: ReturnType<typeof userEvent.setup>, index: number, text: string) {
+    await user.click(screen.getByTestId('output-list-add'))
+    await waitFor(() => expect(nameField(index)).toHaveFocus())
+    expect(nameErrorRow(index)).toBeNull()
+    await user.keyboard(text)
+  }
+
+  it('shows the name rule while the author types a wrong name, before the field is left', async () => {
+    const user = userEvent.setup()
+    renderSection()
+
+    await addAndType(user, 0, '1abc')
+
+    expect(nameField(0)).toHaveFocus()
+    expect(screen.getByRole('alert')).toHaveTextContent(new RegExp(`^${RULE}$`))
+    expect(nameField(0)).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('says a block output already has the name as it is typed', async () => {
+    const user = userEvent.setup()
+    renderSection()
+
+    await addAndType(user, 0, 'reason')
+
+    expect(nameField(0)).toHaveFocus()
+    expect(screen.getByRole('alert')).toHaveTextContent(/^A block output already has this name$/)
+  })
+
+  it('says another export has the name as it is typed', async () => {
+    const user = userEvent.setup()
+    renderSection({ initialRows: [row({ name: 'COUNT', binding: 'count' })] })
+
+    await addAndType(user, 1, 'COUNT')
+
+    expect(nameField(1)).toHaveFocus()
+    expect(nameErrorRow(1)).not.toBeNull()
+    expect(within(nameErrorRow(1)!).getByRole('alert')).toHaveTextContent(
+      /^Another variable export has this name$/,
+    )
+  })
+
+  it('keeps a just-added name quiet while it is empty and focused', async () => {
+    const user = userEvent.setup()
+    renderSection()
+
+    await user.click(screen.getByTestId('output-list-add'))
+
+    await waitFor(() => expect(nameField(0)).toHaveFocus())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})

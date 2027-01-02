@@ -23,12 +23,13 @@ import userEvent from '@testing-library/user-event'
 // Mock the APIs
 vi.mock('@/features/tests/api/crud', () => ({
   fetchTest: vi.fn(),
-  fetchTestsTags: vi.fn().mockReturnValue(new Promise(() => {})),
+  fetchTestsTags: vi.fn(() => new Promise(() => {})),
 }))
 
 import { fetchTest, fetchTestsTags } from '@/features/tests/api/crud'
 import { TestFormDialog, type TestFormDialogProps, type WorkflowData } from '@/features/workbench/common/test-form'
 import { expectRequiredMark, labelOf } from '../../../../utils/required-mark'
+import { expectBusyButton } from '../../../../utils/busy-button'
 
 const mockFetchTest = fetchTest as ReturnType<typeof vi.fn>
 const mockFetchTestsTags = fetchTestsTags as ReturnType<typeof vi.fn>
@@ -82,7 +83,6 @@ describe('TestFormDialog', () => {
       id: 'test-123',
       name: 'My Test',
       description: 'A test description',
-      tags: ['tag1', 'tag2'],
       metadata: {
         tags: ['tag1', 'tag2'],
       },
@@ -610,6 +610,10 @@ describe('TestFormDialog', () => {
       await waitFor(() => {
         expect(screen.queryByTestId('description-skeleton')).not.toBeInTheDocument()
       })
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+        'Failed to fetch test details:',
+        expect.objectContaining({ message: 'Network error' })
+      )
       consoleError.mockRestore()
     })
 
@@ -618,7 +622,6 @@ describe('TestFormDialog', () => {
         id: 'test-123',
         name: 'Test',
         description: null,
-        tags: ['tag1'],
         metadata: {
           tags: ['tag1'],
         },
@@ -637,12 +640,28 @@ describe('TestFormDialog', () => {
       expect(screen.getByLabelText(/description/i)).toHaveValue('')
     })
 
+    it('opens with no tags when the Test holds none', async () => {
+      mockFetchTest.mockResolvedValueOnce({
+        id: 'test-123',
+        name: 'Test',
+        description: 'No tags here',
+        metadata: {},
+      })
+      render(<TestFormDialog {...editMetadataProps} />)
+
+      await waitFor(() => {
+        expect(screen.getByLabelText(/description/i)).toHaveValue('No tags here')
+      })
+
+      expect(screen.queryByTestId('tags-skeleton')).not.toBeInTheDocument()
+      expect(screen.queryByText('tag1')).not.toBeInTheDocument()
+    })
+
     it('handles missing optional values from fetch', async () => {
       mockFetchTest.mockResolvedValueOnce({
         id: 'test-123',
         name: 'Test',
         description: '',
-        tags: [],
         metadata: {
           suite_id: null,
           tags: [],
@@ -678,7 +697,7 @@ describe('TestFormDialog', () => {
       await user.click(screen.getByRole('button', { name: /create test/i }))
 
       await waitFor(() => {
-        expect(screen.getByRole('button', { name: /creating/i })).toBeDisabled()
+        expect(screen.getByRole('button', { name: 'Create Test' })).toBeDisabled()
       })
     })
 
@@ -709,19 +728,6 @@ describe('TestFormDialog', () => {
       })
     })
 
-    it('shows spinner in Submit button during save', async () => {
-      const user = userEvent.setup()
-      const onSave = vi.fn().mockImplementation(() => new Promise(() => {}))
-      render(<TestFormDialog {...createProps} onSave={onSave} />)
-
-      await user.type(screen.getByLabelText(/test name/i), 'Test')
-      await user.click(screen.getByRole('button', { name: /create test/i }))
-
-      await waitFor(() => {
-        expect(screen.getByTestId('save-spinner')).toBeInTheDocument()
-      })
-    })
-
     it('prevents double-click submission', async () => {
       const user = userEvent.setup()
       const onSave = vi.fn().mockImplementation(() => new Promise((resolve) => setTimeout(resolve, 100)))
@@ -737,7 +743,7 @@ describe('TestFormDialog', () => {
       expect(onSave).toHaveBeenCalledTimes(1)
     })
 
-    it('shows "Saving…" in edit mode', async () => {
+    it('keeps the word Save beside its spinner in edit mode', async () => {
       const user = userEvent.setup()
       const onSave = vi.fn().mockImplementation(() => new Promise(() => {}))
       render(<TestFormDialog {...editProps} onSave={onSave} />)
@@ -745,11 +751,12 @@ describe('TestFormDialog', () => {
       await user.click(screen.getByRole('button', { name: /^save$/i }))
 
       await waitFor(() => {
-        expect(screen.getByText('Saving…')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
       })
+      expectBusyButton(screen.getByRole('button', { name: 'Save' }), 'Save')
     })
 
-    it('shows "Creating…" in create mode', async () => {
+    it('keeps the word Create Test beside its spinner in create mode', async () => {
       const user = userEvent.setup()
       const onSave = vi.fn().mockImplementation(() => new Promise(() => {}))
       render(<TestFormDialog {...createProps} onSave={onSave} />)
@@ -758,8 +765,9 @@ describe('TestFormDialog', () => {
       await user.click(screen.getByRole('button', { name: /create test/i }))
 
       await waitFor(() => {
-        expect(screen.getByText('Creating…')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
       })
+      expectBusyButton(screen.getByRole('button', { name: 'Create Test' }), 'Create Test')
     })
   })
 
@@ -808,7 +816,7 @@ describe('TestFormDialog', () => {
       await user.click(screen.getByRole('button', { name: /create test/i }))
 
       await waitFor(() => {
-        expect(screen.getByText('Creating…')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Create Test' })).toBeDisabled()
       })
 
       onClose.mockClear()
@@ -979,6 +987,10 @@ describe('TestFormDialog', () => {
       await user.click(screen.getByRole('button', { name: /^save$/i }))
 
       expect(onSave).not.toHaveBeenCalled()
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+        'Failed to fetch test details:',
+        expect.objectContaining({ message: 'Network error' })
+      )
       consoleError.mockRestore()
     })
 
@@ -994,6 +1006,10 @@ describe('TestFormDialog', () => {
           'Could not load test details and tags. Close and reopen this dialog to try again.'
         )
       })
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+        'Failed to fetch test details:',
+        expect.objectContaining({ message: 'Network error' })
+      )
       consoleError.mockRestore()
     })
 
@@ -1055,5 +1071,23 @@ describe('TestFormDialog', () => {
       await user.click(screen.getByRole('button', { name: /create test/i }))
       expect(onSave).toHaveBeenCalled()
     })
+  })
+})
+
+describe('TestFormDialog - tags the person adds', () => {
+  it('saves a tag picked in the dialog', async () => {
+    const user = userEvent.setup()
+    mockFetchTestsTags.mockResolvedValue(['smoke'])
+    const onSave = vi.fn()
+    render(<TestFormDialog {...createProps} onSave={onSave} />)
+    await user.type(screen.getByLabelText(/test name/i), 'Login')
+
+    await user.click(screen.getByTestId('tags-trigger'))
+    await user.click(await screen.findByText('smoke'))
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: /create test/i }))
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0][0]).toEqual(expect.objectContaining({ name: 'Login', tags: ['smoke'] }))
   })
 })

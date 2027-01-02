@@ -14,8 +14,11 @@ import type {
   ValidationError,
   ValidationDialogMode,
 } from '@/features/workbench/common/canvas/dialogs/validation-error-dialog'
-import { buildVariablesPayload, handleSaveError, resyncSealedNodeSecrets, sanitizeEdgesForSave, sanitizeNodesForSave } from './save-utils'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { buildVariablesPayload, handleSaveError, resyncSealedNodeSecrets, sanitizeEdgesForSave, sanitizeNodesForSave, saveOpenTest } from './save-utils'
+import { clearTestDraft, noteSavedVersion, savedVersionOf } from '@/features/workbench/hooks/use-draft-persistence'
+import { alreadyReported } from '@/lib/already-reported'
+import { getSessionId } from '@/lib/session-identity'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 export interface TestSaveResult {
   // Dialog state
@@ -66,8 +69,6 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
   } = params
   const toast = useToast()
 
-  const nodes = useWorkflowStore((state) => state.nodes)
-  const edges = useWorkflowStore((state) => state.edges)
   const setNodeTree = useWorkflowStore((state) => state.setNodeTree)
   const reset = useWorkflowStore((state) => state.reset)
   const markSaved = useWorkflowStore((state) => state.markSaved)
@@ -87,26 +88,12 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
   const saveAndCloseModeRef = useRef(false)
 
   // Handle Save button click
-  /* v8 ignore start - COV-CONTAINER-002 */
   const handleSaveClick = useCallback(
     async function handleSave() {
-      if (editingTestId) {
+      if (editingTestId && editingTestName) {
         setIsDirectSaving(true)
-        // Undo/redo refuse while the save request is pending.
-        useWorkflowStore.getState().setSaveInFlight(true)
         try {
-          const { updateTest } = await import('@/features/tests/api/crud')
-          const workflow = { nodes: sanitizeNodesForSave(nodes), edges: sanitizeEdgesForSave(edges) }
-          const variablesForBackend = buildVariablesPayload(workflowVariables)
-          await updateTest(editingTestId, {
-            name: editingTestName ?? 'Untitled',
-            workflow,
-            variables: variablesForBackend,
-          })
-          // Reflect the just-sealed credential values before marking the saved
-          // baseline, so credential fields mask write-only without a reload.
-          await resyncSealedNodeSecrets(editingTestId, useWorkflowStore.getState().nodes, setNodeTree)
-          markSaved()
+          await saveOpenTest(editingTestId, editingTestName)
           setPulseValidationNodeIds([])
           clearDraft()
         } catch (err: unknown) {
@@ -118,18 +105,15 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
           })
         } finally {
           setIsDirectSaving(false)
-          useWorkflowStore.getState().setSaveInFlight(false)
         }
       } else {
         setShowSaveDialog(true)
       }
     },
-    [editingTestId, editingTestName, nodes, edges, setNodeTree, workflowVariables, markSaved, clearDraft, toast, setPulseValidationNodeIds, setValidationErrors, setValidationFatal, setValidationMode, setShowValidationErrorDialog]
+    [editingTestId, editingTestName, clearDraft, toast, setPulseValidationNodeIds, setValidationErrors, setValidationFatal, setValidationMode, setShowValidationErrorDialog]
   )
-  /* v8 ignore stop */
 
   // Handle Save from dialog
-  /* v8 ignore start - COV-CONTAINER-002 */
   const handleSave = useCallback(
     async function saveTest(payload: TestFormPayload) {
       setIsSaving(true)
@@ -145,13 +129,15 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
 
         let createdTestId: string | null = null
         if (payload.testId) {
-          await updateTest(payload.testId, {
+          const saved = await updateTest(payload.testId, {
             name: payload.name,
             description: payload.description || undefined,
             tags: payload.tags,
             workflow,
             variables: variablesForBackend,
-          })
+          }, getSessionId())
+          noteSavedVersion(payload.testId, savedVersionOf(saved))
+          clearTestDraft(payload.testId)
         } else {
           const createdTest = await createTest({
             name: payload.name,
@@ -159,7 +145,7 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
             tags: payload.tags,
             workflow,
             variables: variablesForBackend,
-          })
+          }, getSessionId())
           createdTestId = createdTest.id
         }
 
@@ -190,7 +176,7 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
           } else {
             clearEditingTest()
             reset()
-            requestFitView({ padding: 0.2, duration: 0 })
+            requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
           }
         }
       } finally {
@@ -200,17 +186,14 @@ export function useTestSave(params: UseTestSaveParams): TestSaveResult {
     },
     [clearDraft, reset, resetWorkbenchRun, markSaved, pendingEditTestId, loadTest, clearEditingTest, setEditingTest, setNodeTree, workflowVariables, requestFitView, setPulseValidationNodeIds]
   )
-  /* v8 ignore stop */
 
   // Close save dialog (Cancel)
-  /* v8 ignore start - COV-CONTAINER-002 */
   const handleCloseSaveDialog = useCallback(function closeSaveDialog() {
     setShowSaveDialog(false)
     saveAndCloseModeRef.current = false
     setIsNewTestMode(false)
     setPendingEditTestId(null)
   }, [setPendingEditTestId])
-  /* v8 ignore stop */
 
   // Handle Edit button click
   const handleEditClick = useCallback(function openEditMetadataDialog() {

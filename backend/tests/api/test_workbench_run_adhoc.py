@@ -41,6 +41,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.workbench_support import drop_run
 from wavecore.api.exceptions import NotFoundException, ValidationException
 from wavecore.api.services.workbench import _common as _wb_common
 
@@ -191,21 +192,24 @@ class TestWorkbenchRunAdhocEndpointPayload:
             assert response.status_code == 200
             from wavecore.api.services.workbench import service as workbench_service
 
-            mock_run.assert_called_once_with(
-                test_id=test_id,
-                environment_id=environment_id,
-                session_id=None,
-                skipped_node_ids=None,
-                debug=workbench_service.DebugRunOptions(
+            mock_run.assert_called_once()
+            sent = mock_run.call_args.kwargs
+            expected = {
+                "test_id": test_id,
+                "environment_id": environment_id,
+                "session_id": None,
+                "skipped_node_ids": None,
+                "debug": workbench_service.DebugRunOptions(
                     breakpoints=[],
                     options={"pause_on_first_block": True, "pause_on_errors": False},
                 ),
-                target=workbench_service.RunTarget(start_node_id="node-mid"),
-                scope=workbench_service.ScopedRunOptions(mode="test", function_node_id=None),
-                workflow=None,
-                variables=None,
-                function_variables=[],
-            )
+                "target": workbench_service.RunTarget(start_node_id="node-mid"),
+                "scope": workbench_service.ScopedRunOptions(mode="test", function_node_id=None),
+                "workflow": None,
+                "variables": None,
+                "function_variables": [],
+            }
+            assert {**sent, **expected} == sent
 
     def test_run_with_function_path_forwards_the_path_of_the_drilled_canvas(
         self, client: TestClient, test_id: str, environment_id: str
@@ -701,7 +705,9 @@ class TestStartWorkbenchRunForwardsAdhocFieldsToEngine:
                 "wavecore.api.services.workbench.service._execute_workflow",
                 new_callable=AsyncMock,
             ) as mock_execute,
-            patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task,
+            patch(
+                "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+            ) as mock_task,
         ):
             mock_get_test.return_value = test_record
             mock_get_env.return_value = environment
@@ -743,7 +749,9 @@ class TestStartWorkbenchRunForwardsAdhocFieldsToEngine:
                 "wavecore.api.services.workbench.service._execute_workflow",
                 new_callable=AsyncMock,
             ) as mock_execute,
-            patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task,
+            patch(
+                "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+            ) as mock_task,
         ):
             mock_get_test.return_value = test_record
             mock_get_env.return_value = environment
@@ -782,7 +790,9 @@ class TestStartWorkbenchRunForwardsAdhocFieldsToEngine:
                 "wavecore.api.services.workbench.service._execute_workflow",
                 new_callable=AsyncMock,
             ) as mock_execute,
-            patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task,
+            patch(
+                "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+            ) as mock_task,
         ):
             mock_get_test.return_value = test_record
             mock_get_env.return_value = environment
@@ -942,7 +952,9 @@ class TestAdHocInheritsPreviousSessionState:
     @pytest.fixture(autouse=True)
     def setup_teardown(self) -> Any:
         _wb_common._clear_sessions_sync()
-        with patch("wavecore.api.services.workbench.service.asyncio.create_task") as mock_task:
+        with patch(
+            "wavecore.api.services.workbench.service.asyncio.create_task", side_effect=drop_run
+        ) as mock_task:
             mock_task.return_value = Mock()
             yield mock_task
         _wb_common._clear_sessions_sync()

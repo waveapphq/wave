@@ -8,11 +8,10 @@
  * Thin wrapper around EntityFilterWrapper.
  */
 
-/* v8 ignore next - COV-V8-006: V8 coverage merge non-deterministically drops this import across forks pool */
 import { useMemo } from 'react'
 import { type Column, type FilterField } from '@/components/shared/filters/entity-filters'
 import { EntityFilterWrapper } from '@/components/shared/filters/entity-filter-wrapper'
-import { buildStatusField } from '@/components/shared/filters/filter-field-builders'
+import { LAST_STATUS_OPTIONS, buildStatusField } from '@/components/shared/filters/filter-field-builders'
 
 export type { Column } from '@/components/shared/filters/entity-filters'
 
@@ -32,14 +31,6 @@ export interface RegressionsFiltersProps {
   actions?: React.ReactNode
 }
 
-const STATUS_OPTIONS = [
-  { value: 'passed', label: 'Passed' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'running', label: 'Running' },
-  { value: 'stopped', label: 'Stopped' },
-  { value: 'never_run', label: 'Never Run' },
-]
-
 const DEFAULT_FILTERS: RegressionsFilters = { search: '', status: [], tags: [] }
 
 export function RegressionsFilters({
@@ -52,7 +43,7 @@ export function RegressionsFilters({
   actions,
 }: Readonly<RegressionsFiltersProps>) {
   const fields = useMemo((): FilterField[] => [
-    buildStatusField(STATUS_OPTIONS, filters.status),
+    buildStatusField(LAST_STATUS_OPTIONS, filters.status),
   ], [filters.status])
 
   return (

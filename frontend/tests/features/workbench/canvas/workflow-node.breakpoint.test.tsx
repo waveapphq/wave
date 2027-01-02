@@ -198,7 +198,7 @@ describe('WorkflowNode - paused amber border', () => {
     expect(node).not.toHaveAttribute('data-paused', 'true')
   })
 
-  it('applies an amber border tailwind class when paused', async () => {
+  it('draws a 3 px amber ring outside the card when paused (CANVAS-81)', async () => {
     mockWorkflowStore.pausedNodeId = 'node-1'
     const { WorkflowNode } = await import(
       '@/features/workbench/common/canvas/workflow-node'
@@ -211,8 +211,10 @@ describe('WorkflowNode - paused amber border', () => {
       />
     )
 
-    const node = screen.getByTestId('workflow-node-node-1')
-    expect(node.className).toMatch(/border-amber-500/)
+    const ring = screen.getByTestId('node-run-ring-node-1')
+    expect(ring.className).toMatch(/border-amber-500/)
+    expect(ring.className).toMatch(/border-\[3px\]/)
+    expect(screen.getByTestId('workflow-node-node-1').className).not.toMatch(/border-amber-500/)
   })
 })
 

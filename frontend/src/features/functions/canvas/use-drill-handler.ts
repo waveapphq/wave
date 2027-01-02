@@ -40,12 +40,7 @@ function loadedBodies(nodes: NodeType[], segments: DrillSegment[]): (SharedFunct
   })
 }
 
-/**
- * Drill the canvas to a node at arbitrary depth: reset to root, push each
- * ancestor Function in order (a Shared one on its body), select the leaf, and
- * fit the view. Shared by validation-navigation and the debug-drill sync so the
- * operation has one home.
- */
+/** Drill to a node at any depth and select the leaf; the drill brings back the scope's view. */
 export function drillToPath(segments: DrillSegment[], leafNodeId?: string): void {
   const store = useWorkflowStore.getState()
   const needsLoaded = segments.some((segment) => segment.shared && !segment.body)
@@ -62,7 +57,33 @@ export function drillToPath(segments: DrillSegment[], leafNodeId?: string): void
   if (leafNodeId) {
     store.setSelectedNodes([leafNodeId])
   }
-  store.requestFitView({ duration: 0 })
+}
+
+/** Opens these Functions from `base` down, keeping the levels already open, in one step. */
+export function openScope(segments: DrillSegment[], base: number): void {
+  const store = useWorkflowStore.getState()
+  const open = store.drillPath.slice(base)
+  const differs = segments.findIndex((segment, depth) => open[depth]?.nodeId !== segment.nodeId)
+  const kept = differs === -1 ? segments.length : differs
+  store.popDrillTo(base + kept)
+  for (const segment of segments.slice(kept)) {
+    if (segment.shared && segment.body) store.pushSharedDrill(segment.nodeId, segment.body)
+    else store.pushDrill(segment.nodeId)
+  }
+}
+
+let followedScope: string | null = null
+
+/** Notes the Functions a debug pause opened by itself, so entering them is no step of the person. */
+export function noteFollowedScope(segments: DrillSegment[]): void {
+  followedScope = segments.map((segment) => segment.nodeId).join('/')
+}
+
+/** True once for the scope a debug pause opened. */
+export function takeFollowedScope(functions: string[]): boolean {
+  const followed = followedScope === functions.join('/')
+  followedScope = null
+  return followed
 }
 
 export function useDrillHandler(): DrillHandler {

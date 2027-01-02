@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The one rule for whether a switch into or out of {x}, or a type change, loses a value,
  * shared by the Block row and every list and map entry (FIELD-7).

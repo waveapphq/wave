@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Function API client tests.
  *
@@ -41,7 +42,6 @@ import {
   validateBumps,
   addFunctionVersion,
   runFunctionStandalone,
-  sweepFunctionRun,
   FunctionsApiError,
 } from '@/features/functions/api/functions-api'
 import type {
@@ -658,6 +658,103 @@ describe('FunctionsApiError', () => {
 })
 
 
+describe('FunctionsApiError - a refusal that lists Blocks (REQ-3.1.2.4)', () => {
+  const DETAILS = [
+    {
+      code: 'REQUIRED_PARAM_MISSING',
+      message: "Required parameter 'url' is missing",
+      node_id: 'http-1',
+      node_label: 'HTTP Call',
+      fix_action: null,
+      function_id: 'fn-1',
+      function_version: '1.0.0',
+    },
+  ]
+  const refusal = (details: unknown, message = 'Function has 1 validation error(s)'): MockResponseInit => ({
+    status: 422,
+    json: {
+      success: false,
+      error: { message, code: 'VALIDATION_ERROR', details },
+    },
+  })
+
+  // The library routes send the rows in `details`; the canvas publish route nests them in `details.errors`.
+  it.each([
+    [
+      'publishLocalFunction',
+      () => publishLocalFunction('test-1', 'fn-local', { name: 'Greet', description: '', tags: [], changelog: 'c' }),
+      { errors: DETAILS },
+    ],
+    [
+      'createFunction',
+      () => createFunction({ name: 'Greet', description: '', tags: [], inputs: [], outputs: [] } as unknown as CreateFunctionPayload),
+      DETAILS,
+    ],
+    [
+      'addFunctionVersion',
+      () =>
+        addFunctionVersion('fn-1', {
+          sourceVersion: '1.0.0',
+          targetVersion: '1.0.1',
+          draftDefinition: { name: 'greet', inputs: [], outputs: [] },
+          changelog: 'c',
+        }),
+      DETAILS,
+    ],
+  ])('%s keeps the status and every Block row of a 422', async (_name, call, sent) => {
+    ;(global.fetch as unknown as Mock).mockResolvedValue(mockFetchResponse(refusal(sent)))
+    await expect(call()).rejects.toBeInstanceOf(FunctionsApiError)
+    await expect(call()).rejects.toMatchObject({
+      status: 422,
+      message: 'Function has 1 validation error(s)',
+      details: DETAILS,
+    })
+  })
+
+  it('carries no Block rows for a refusal with one message', async () => {
+    ;(global.fetch as unknown as Mock).mockResolvedValue(
+      mockFetchResponse(errorEnvelope(400, 'Changelog is required')),
+    )
+    const refused = (await publishLocalFunction('t', 'n', { name: 'X', description: '', tags: [] }).catch(
+      (err: unknown) => err,
+    )) as FunctionsApiError & { details?: unknown }
+    expect(refused?.status).toBe(400)
+    expect(refused?.message).toBe('Changelog is required')
+    expect(refused?.details ?? []).toEqual([])
+  })
+
+  it('reads the Block rows a refusal nests under details.errors', async () => {
+    ;(global.fetch as unknown as Mock).mockResolvedValue(mockFetchResponse(refusal({ errors: DETAILS })))
+    const refused = (await createFunction({
+      name: 'Greet',
+      description: '',
+      tags: [],
+      inputs: [],
+      outputs: [],
+    } as unknown as CreateFunctionPayload).catch((err: unknown) => err)) as FunctionsApiError
+    expect(refused).toBeInstanceOf(FunctionsApiError)
+    expect(refused.status).toBe(422)
+    expect(refused.details).toEqual(DETAILS)
+  })
+
+  it('a one-message refusal nested under details.errors carries rows with no Block', async () => {
+    const message = "Function body is invalid: node 'x' has no type"
+    ;(global.fetch as unknown as Mock).mockResolvedValue(mockFetchResponse(refusal({ errors: [{ message }] }, message)))
+    const refused = (await publishLocalFunction('test-1', 'fn-local', {
+      name: 'Greet',
+      description: '',
+      tags: [],
+      changelog: 'c',
+    }).catch((err: unknown) => err)) as FunctionsApiError
+    expect(refused).toBeInstanceOf(FunctionsApiError)
+    expect(refused.status).toBe(422)
+    expect(refused.message).toBe(message)
+    expect(refused.details).toEqual([{ message }])
+    expect(refused.details?.some((row) => 'node_id' in row)).toBe(false)
+  })
+})
+
+
 describe('listFunctionTags', () => {
   it('returns the deduped tag list from /functions/tags', async () => {
     ;(global.fetch as unknown as Mock).mockResolvedValue(
@@ -666,6 +763,14 @@ describe('listFunctionTags', () => {
     const result = await listFunctionTags()
     expect(result).toEqual(['demo', 'mail', 'payment'])
     expect(getCall().url).toContain('/functions/tags')
+  })
+
+  it('reads /functions/tags past the browser cache, so a tag published a moment ago is listed', async () => {
+    ;(global.fetch as unknown as Mock).mockResolvedValue(mockFetchResponse(envelope(['fresh'])))
+    expect(await listFunctionTags()).toEqual(['fresh'])
+    const { url, init } = getCall()
+    expect(url).toMatch(/\/functions\/tags$/)
+    expect(init.cache).toBe('no-store')
   })
 })
 
@@ -1023,6 +1128,20 @@ describe('runFunctionStandalone', () => {
     expect(body.debug).toEqual({ breakpoints: [] })
   })
 
+  it('keeps what the refusal names as gone', async () => {
+    const details = { missing: { entity: false, environment: true, suites: [], tests: [] } }
+    const message = "Environment with ID 'env-1' not found"
+    ;(global.fetch as unknown as Mock).mockResolvedValue(
+      mockFetchResponse({ status: 404, json: { success: false, error: { code: 'NOT_FOUND', message, details } } }),
+    )
+
+    await expect(runFunctionStandalone('fn-1', { version: '1.0.0', environmentId: 'env-1' })).rejects.toMatchObject({
+      message,
+      status: 404,
+      details,
+    })
+  })
+
   it('throws FunctionsApiError on a backend error', async () => {
     ;(global.fetch as unknown as Mock).mockResolvedValue(
       mockFetchResponse(errorEnvelope(404, "Function 'fn-1' version '9.9.9' not found", 'NOT_FOUND')),
@@ -1088,12 +1207,30 @@ describe('runFunctionStandalone - the Current values of a run alone (FNCFG-8, RE
   })
 })
 
-describe('sweepFunctionRun', () => {
-  it('sends DELETE for the view-session', async () => {
-    ;(global.fetch as unknown as Mock).mockResolvedValue(mockFetchResponse(envelope({})))
-    await sweepFunctionRun('s-1')
-    const { url, init } = getCall()
-    expect(url).toContain('/functions/view-session/s-1')
-    expect(init.method).toBe('DELETE')
+describe('runFunctionStandalone - what the open canvas sets (REQ-3.2.1.2)', () => {
+  it('sends the options, the level and the reset choices', async () => {
+    ;(global.fetch as unknown as Mock).mockResolvedValue(
+      mockFetchResponse(
+        envelope({ session_id: 's-6', status: 'running', websocket_topic: 'workbench:s-6', warnings: [] }),
+      ),
+    )
+    const reset = { console_logs: true, variable_values: true, input_values: false, files: false }
+    const debug = { breakpoints: [], options: { pause_on_errors: true, pause_on_first_block: false } }
+    const payload = { version: '1.0.0', environmentId: 'env-1', sessionId: 's-6', debug, logLevel: 'DEBUG' as const, reset }
+    await runFunctionStandalone('fn-1', payload)
+    expect(JSON.parse(getCall().init.body as string)).toMatchObject({ debug, log_level: 'DEBUG', reset })
+  })
+
+  it('sends debugs_run for a Debug and leaves it out for a Run', async () => {
+    ;(global.fetch as unknown as Mock).mockResolvedValue(
+      mockFetchResponse(
+        envelope({ session_id: 's-7', status: 'running', websocket_topic: 'workbench:s-7', warnings: [] }),
+      ),
+    )
+    const payload = { version: '1.0.0', environmentId: 'env-1', sessionId: 's-7' }
+    await runFunctionStandalone('fn-1', { ...payload, debugsRun: true })
+    await runFunctionStandalone('fn-1', payload)
+    expect(JSON.parse(getCall(0).init.body as string)).toHaveProperty('debugs_run', true)
+    expect(JSON.parse(getCall(1).init.body as string)).not.toHaveProperty('debugs_run')
   })
 })

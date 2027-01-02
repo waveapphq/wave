@@ -360,5 +360,5 @@ class TestDecimalContext:
         assert result == Decimal("0.3333333333333333333333333333")
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     pytest.main([__file__, "-v"])

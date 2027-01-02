@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * A List or Map entry opened in its own editor: its JSON text read as typed items,
  * and the items written back as the JSON the entry holds (no new storage shape).

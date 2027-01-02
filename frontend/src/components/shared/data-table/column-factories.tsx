@@ -7,7 +7,7 @@
  * decoration via explicit options.
  *
  * The factories enforce a single canonical style per column category:
- *   - Name: bold (font-medium), sticky-left. Clickable is opt-in via onClick.
+ *   - Name: bold (font-medium), sticky-left. A link with href, a button with onClick.
  *   - Status: StatusBadgeCell - colored dot (pulsing for 'running') + label.
  *   - Tags: pill badges on secondary background.
  *   - Duration: pre-formatted tabular-nums text.
@@ -16,7 +16,7 @@
  */
 
 import { type ReactNode } from 'react'
-import type { ColumnDef, Row } from '@tanstack/react-table'
+import type { ColumnDef, Row, Table } from '@tanstack/react-table'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { DataTableColumnHeader } from '@/components/shared/data-table/data-table-column-header'
 import { StatusBadgeCell } from '@/components/shared/data-table/cell-renderers'
@@ -31,6 +31,8 @@ export interface NameColumnOptions<T> {
   accessor: (row: T) => string
   testId: string
   onClick?: (row: T) => void
+  /** The page the name opens; the name is then a link. */
+  href?: (row: T) => string
   id?: string
   label?: string
   /** Optional secondary line rendered under the name, bounded + truncated with its own hover popover. */
@@ -39,7 +41,7 @@ export interface NameColumnOptions<T> {
 }
 
 export function nameColumn<T>(opts: NameColumnOptions<T>): ColumnDef<T, unknown> {
-  const { accessor, testId, onClick, id = 'name', label = 'Name', description, descriptionTestId } = opts
+  const { accessor, testId, onClick, href, id = 'name', label = 'Name', description, descriptionTestId } = opts
   return {
     id,
     accessorFn: (row) => accessor(row),
@@ -50,6 +52,7 @@ export function nameColumn<T>(opts: NameColumnOptions<T>): ColumnDef<T, unknown>
           value={accessor(row.original)}
           testId={testId}
           onClick={onClick ? () => onClick(row.original) : undefined}
+          href={href?.(row.original)}
         />
       )
       const desc = description?.(row.original)
@@ -87,6 +90,8 @@ export interface ExpandableNameColumnOptions<T> {
   isExpandable: (row: T) => boolean
   childIndent?: boolean
   childDecoration?: (row: T) => ReactNode
+  /** Drawn over the chevrons, before the name of the header. */
+  headerLeading?: ReactNode | ((table: Table<T>) => ReactNode)
   id?: string
   label?: string
 }
@@ -100,13 +105,19 @@ export function expandableNameColumn<T>(
     isExpandable,
     childIndent = false,
     childDecoration,
+    headerLeading,
     id = 'name',
     label = 'Name',
   } = opts
   return {
     id,
     accessorFn: (row) => accessor(row),
-    header: ({ column }) => <DataTableColumnHeader column={column} label={label} />,
+    header: ({ column, table }) => (
+      <span className="inline-flex items-center align-top">
+        {typeof headerLeading === 'function' ? headerLeading(table) : headerLeading}
+        <DataTableColumnHeader column={column} label={label} />
+      </span>
+    ),
     cell: ({ row }: { row: Row<T> }) => {
       const value = accessor(row.original)
       if (isExpandable(row.original)) {
@@ -120,11 +131,12 @@ export function expandableNameColumn<T>(
             ariaExpanded={isExpanded}
             ariaLabel={`${isExpanded ? 'Collapse' : 'Expand'} ${value}`}
             leading={<Icon className="h-4 w-4 text-muted-foreground shrink-0" />}
+            className="gap-5"
           />
         )
       }
       return (
-        <div className={childIndent ? 'flex items-center gap-2 pl-8 min-w-0 w-full' : 'flex items-center gap-2 min-w-0 w-full'}>
+        <div className={childIndent ? 'flex items-center gap-2 pl-11 min-w-0 w-full' : 'flex items-center gap-2 min-w-0 w-full'}>
           <div className="min-w-0 flex-1">
             <TruncatedName value={value} testId={testId} />
           </div>

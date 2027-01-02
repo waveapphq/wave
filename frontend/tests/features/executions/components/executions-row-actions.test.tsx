@@ -15,10 +15,11 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ExecutionsRowActions, type ExecutionsRowActionsProps } from '@/features/executions/components/executions-row-actions'
 import type { Execution } from '@/features/executions/api/types'
+import { renderInRouter as render } from '../../../utils/render-in-router'
 
 // ============================================================================
 // Mock Data
@@ -32,7 +33,6 @@ function createExecution(overrides: Partial<Execution> = {}): Execution {
     status: 'passed',
     triggeredBy: 'John Doe',
     startedAt: '2025-01-15T10:30:00Z',
-    completedAt: '2025-01-15T10:32:34Z',
     duration: 154,
     durationFormatted: '2m 34s',
     entityId: 'test-123',
@@ -43,7 +43,6 @@ function createExecution(overrides: Partial<Execution> = {}): Execution {
 function renderRowActions(props: Partial<ExecutionsRowActionsProps> = {}) {
   const defaultProps: ExecutionsRowActionsProps = {
     execution: createExecution(),
-    onView: vi.fn(),
     onRerun: vi.fn(),
     onStop: vi.fn(),
     onDelete: vi.fn(),
@@ -64,14 +63,22 @@ describe('ExecutionsRowActions', () => {
       expect(screen.getByTestId('row-action-view')).toBeInTheDocument()
     })
 
-    it('calls onView(execution.id) when clicked', async () => {
-      const user = userEvent.setup()
-      const onView = vi.fn()
-      renderRowActions({ onView })
+    it.each([
+      ['test', 'passed', '/executions/history/exec-1'],
+      ['suite', 'passed', '/executions/exec-1'],
+      ['regression', 'passed', '/executions/exec-1'],
+      ['suite', 'running', '/executions/exec-1'],
+    ] as const)('View of a %s run that is %s is a link to its page (REQ-5.2.1.5)', (type, status, href) => {
+      renderRowActions({ execution: createExecution({ type, status }) })
 
-      await user.click(screen.getByTestId('row-action-view'))
-      expect(onView).toHaveBeenCalledWith('exec-1')
+      expect(screen.getByRole('link', { name: /^View / })).toHaveAttribute('href', href)
     })
+  })
+
+  it.each(['running', 'paused'])('View of a %s Test run opens its live page (REQ-5.2.1.40)', (status) => {
+    renderRowActions({ execution: createExecution({ type: 'test', status: status as Execution['status'] }) })
+
+    expect(screen.getByRole('link', { name: /^View / })).toHaveAttribute('href', '/executions/exec-1')
   })
 
   describe('Export action', () => {
@@ -109,18 +116,12 @@ describe('ExecutionsRowActions', () => {
       expect(screen.getByTestId('row-action-stop')).toBeInTheDocument()
     })
 
-    it('does NOT render for passed status', () => {
-      renderRowActions({ execution: createExecution({ status: 'passed' }) })
-      expect(screen.queryByTestId('row-action-stop')).not.toBeInTheDocument()
-    })
-
-    it('does NOT render for failed status', () => {
-      renderRowActions({ execution: createExecution({ status: 'failed' }) })
-      expect(screen.queryByTestId('row-action-stop')).not.toBeInTheDocument()
-    })
-
-    it('does NOT render for stopped status', () => {
-      renderRowActions({ execution: createExecution({ status: 'stopped' }) })
+    it.each([
+      ['does NOT render for passed status', 'passed'],
+      ['does NOT render for failed status', 'failed'],
+      ['does NOT render for stopped status', 'stopped'],
+    ] as const)('%s', (_title, status) => {
+      renderRowActions({ execution: createExecution({ status }) })
       expect(screen.queryByTestId('row-action-stop')).not.toBeInTheDocument()
     })
 
@@ -169,18 +170,12 @@ describe('ExecutionsRowActions', () => {
   })
 
   describe('Delete button', () => {
-    it('renders ONLY for terminal status passed', () => {
-      renderRowActions({ execution: createExecution({ status: 'passed' }) })
-      expect(screen.getByTestId('row-action-delete')).toBeInTheDocument()
-    })
-
-    it('renders for terminal status failed', () => {
-      renderRowActions({ execution: createExecution({ status: 'failed' }) })
-      expect(screen.getByTestId('row-action-delete')).toBeInTheDocument()
-    })
-
-    it('renders for terminal status stopped', () => {
-      renderRowActions({ execution: createExecution({ status: 'stopped' }) })
+    it.each([
+      ['renders ONLY for terminal status passed', 'passed'],
+      ['renders for terminal status failed', 'failed'],
+      ['renders for terminal status stopped', 'stopped'],
+    ] as const)('%s', (_title, status) => {
+      renderRowActions({ execution: createExecution({ status }) })
       expect(screen.getByTestId('row-action-delete')).toBeInTheDocument()
     })
 

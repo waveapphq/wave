@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from tests import cache_support
 from tests.api.services._pull_threads import pull_threads_ended
 from wavecore.api.exceptions import NotFoundException, UnprocessableEntityException
 from wavecore.api.routes.sql_tools import CatalogBody
@@ -41,6 +42,7 @@ REQUEST_FIELDS: dict[str, Any] = {
     "profile_bindings": [],
     "environment_id": None,
     "test_id": None,
+    "block_id": None,
     "refresh": False,
 }
 METADATA: dict[str, Any] = {
@@ -193,7 +195,8 @@ class TestJobStates:
         started = begin(pulls())
 
         assert started == {"job_id": started["job_id"], "cached": False}
-        assert isinstance(started["job_id"], str) and started["job_id"]
+        assert isinstance(started["job_id"], str)
+        assert started["job_id"]
 
     def test_the_job_steps_through_connecting_and_reading_to_done(
         self, pulls: Callable[..., SteppedPull]
@@ -557,7 +560,7 @@ class TestCatalogRequestBody:
     def test_every_field_has_its_default(self) -> None:
         assert catalog_jobs.CatalogRequestBody().model_dump() == REQUEST_FIELDS
 
-    def test_the_seven_resolution_fields_are_the_whole_model(self) -> None:
+    def test_the_eight_resolution_fields_are_the_whole_model(self) -> None:
         assert set(catalog_jobs.CatalogRequestBody.model_fields) == set(REQUEST_FIELDS)
 
     def test_the_sql_route_body_adds_only_its_connection(self) -> None:
@@ -579,9 +582,7 @@ class TestStartingVariables:
     def test_an_environment_reached_through_another_folder_is_refused(
         self, seed_test_environment: str
     ) -> None:
-        from wavecore.api.services.environments import service as environment_service
-
-        environment_service._clear_in_memory_cache()
+        cache_support.clear_environment_cache()
         crafted = f"../api_environments/{seed_test_environment}"
 
         with pytest.raises(

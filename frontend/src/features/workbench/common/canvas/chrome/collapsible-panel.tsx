@@ -6,7 +6,7 @@
  * container (ResizablePanelGroup). This component fills its parent via h-full.
  */
 
-import { useState, useCallback, type ReactNode } from 'react'
+import { useCallback, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, ChevronUp, ChevronDown, PanelLeftClose, PanelRightClose } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -25,10 +25,8 @@ interface CollapsiblePanelProps {
   orientation: PanelOrientation
   /** Panel position relative to content */
   position: PanelPosition
-  /** Initial collapsed state */
-  defaultCollapsed?: boolean
-  /** Controlled collapsed state */
-  collapsed?: boolean
+  /** Collapsed state, held by the caller */
+  collapsed: boolean
   /** Callback when collapse state changes */
   onCollapsedChange?: (collapsed: boolean) => void
   /** Panel content (shown when expanded) */
@@ -43,31 +41,21 @@ export function CollapsiblePanel({
   icon,
   orientation,
   position,
-  defaultCollapsed = true,
-  collapsed: controlledCollapsed,
+  collapsed: isCollapsed,
   onCollapsedChange,
   children,
   className,
 }: Readonly<CollapsiblePanelProps>) {
-  const [internalCollapsed, setInternalCollapsed] = useState(defaultCollapsed)
-  const isCollapsed = controlledCollapsed ?? internalCollapsed
-
   const toggleCollapsed = useCallback(() => {
-    const newValue = !isCollapsed
-    setInternalCollapsed(newValue)
-    onCollapsedChange?.(newValue)
+    onCollapsedChange?.(!isCollapsed)
   }, [isCollapsed, onCollapsedChange])
 
   const isVertical = orientation === 'vertical'
 
   // Determine chevron icon based on position and state
-  /* v8 ignore start - COV-BRANCH-043 */
   const getChevronIcon = () => {
     if (position === 'left') {
       return isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />
-    }
-    if (position === 'right') {
-      return isCollapsed ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />
     }
     // bottom
     return isCollapsed ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />
@@ -75,22 +63,11 @@ export function CollapsiblePanel({
 
   // Get panel toggle icon (matches palette style - PanelLeftClose/PanelRightClose)
   const getPanelToggleIcon = () => {
-    if (position === 'left') {
-      // Left panel: expand shows right arrow, collapse shows left arrow
-      return isCollapsed
-        ? <PanelRightClose className="h-4 w-4" />
-        : <PanelLeftClose className="h-4 w-4 text-muted-foreground" />
-    }
-    if (position === 'right') {
-      // Right panel: expand shows left arrow (flipped from palette), collapse shows right arrow
-      return isCollapsed
-        ? <PanelLeftClose className="h-4 w-4" />
-        : <PanelRightClose className="h-4 w-4 text-muted-foreground" />
-    }
-    // bottom - use chevrons
-    return getChevronIcon()
+    // Right panel: expand shows left arrow (flipped from palette), collapse shows right arrow
+    return isCollapsed
+      ? <PanelLeftClose className="h-4 w-4" />
+      : <PanelRightClose className="h-4 w-4 text-muted-foreground" />
   }
-  /* v8 ignore stop */
 
   return (
     <div
@@ -113,9 +90,8 @@ export function CollapsiblePanel({
         >
           <Button
             variant="ghost"
-            size="sm"
+            size="icon-xs"
             onClick={toggleCollapsed}
-            className="h-7 w-7 p-0"
             aria-expanded={!isCollapsed}
             aria-label={isCollapsed ? `Expand ${title}` : `Collapse ${title}`}
           >

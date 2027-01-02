@@ -1,7 +1,4 @@
-"""The one save-time field check every Block shares: plugin, control and Function Block.
-
-REQ-3.1.1.5, REQ-3.1.2.4, REQ-3.1.2.11, REQ-3.4.2.2, REQ-3.5.0.3.
-"""
+"""Save-time field check (REQ-3.1.1.5, REQ-3.1.2.4, REQ-3.1.2.11, REQ-3.4.2.2, REQ-3.5.0.3)."""
 
 from __future__ import annotations
 
@@ -33,7 +30,11 @@ from wavecore.core.variables.value_checks import (
     number_value_problem,
     typed_value_numbers,
 )
-from wavecore.models.plugins import get_param_attr, is_param_required
+from wavecore.models.plugins import (
+    get_param_attr,
+    is_conditionally_required,
+    is_param_required,
+)
 
 
 @dataclass(frozen=True)
@@ -125,8 +126,7 @@ def _is_skipped(field: Any, value: Any) -> bool:
 
 
 def _null_findings(field: Any, name: str, block_id: str) -> list[FieldFinding]:
-    """A null on a setting with a default, which the run refuses naming it (REQ-3.1.3.21); a
-    Required one with no default is missing, and a secret holding null is owed."""
+    """A null with a default is refused (REQ-3.1.3.21); without one, missing, or owed if secret."""
     if (
         get_param_attr(field, "default") is None
         or get_param_attr(field, "secret", False)
@@ -276,6 +276,81 @@ def _element_type_map(element_types: Any) -> Mapping[str, Any]:
     return element_types if isinstance(element_types, Mapping) else {}
 
 
+MULTIPART_PART_FIX = "Write each part as {kind: text, name, value} or {kind: file, name, source}"
+_PART_KEYS = {"text": ("kind", "name", "value"), "file": ("kind", "name", "source")}
+
+
+def _is_missing(part: Mapping[str, Any], key: str) -> bool:
+    """An absent or empty name or file source counts as missing."""
+    return part.get(key) in (None, "")
+
+
+def multipart_part_problem(index: int, part: Any, *, literal_value: bool = True) -> str | None:
+    """The parts editor's message for one multipart part, counted from 0 (REQ-5.2.7.3).
+
+    ``literal_value`` holds a text value to a string or null, as a save does; a run reads
+    the value an expression resolved to, which may be any type.
+    """
+    problem = _part_problem(part, literal_value)
+    return None if problem is None else f"Part #{index}: {problem}"
+
+
+def _part_problem(part: Any, literal_value: bool) -> str | None:
+    """What is wrong with one part's shape, kind or keys, without the part label."""
+    if not isinstance(part, Mapping):
+        return "must be an object"
+    kind = part.get("kind")
+    if kind not in _PART_KEYS:
+        return 'kind must be "text" or "file"'
+    unknown = next((key for key in part if key not in _PART_KEYS[kind]), None)
+    if unknown is not None:
+        return f'unknown key "{unknown}"'
+    string_keys = ("name", "source") if kind == "file" else ("name",)
+    not_string = next(
+        (
+            key
+            for key in string_keys
+            if part.get(key) is not None and not isinstance(part[key], str)
+        ),
+        None,
+    )
+    if not_string is not None:
+        return f'"{not_string}" must be a string'
+    if kind == "text":
+        return _text_part_problem(part, literal_value)
+    if _is_missing(part, "name") or _is_missing(part, "source"):
+        return 'file parts need "name" and "source"'
+    return None
+
+
+def _text_part_problem(part: Mapping[str, Any], literal_value: bool) -> str | None:
+    """What is wrong with a text part's value or missing keys, without the part label."""
+    value = part.get("value")
+    if literal_value and not (value is None or isinstance(value, str)):
+        return '"value" must be a quoted string or a {{ expression }}'
+    if _is_missing(part, "name") or "value" not in part:
+        return 'text parts need "name" and "value"'
+    return None
+
+
+def _multipart_part_findings(
+    field: Any, name: str, value: Any, sources: Collection[str]
+) -> list[FieldFinding]:
+    """One finding per bad part of a multipart parts setting, at the part it names."""
+    if not get_param_attr(field, "multipart_parts", False) or not isinstance(value, list):
+        return []
+    findings: list[FieldFinding] = []
+    for index, part in enumerate(value):
+        problem = None if f"{name}.{index}" in sources else multipart_part_problem(index, part)
+        if problem is not None:
+            findings.append(
+                FieldFinding(
+                    "INVALID_MULTIPART_PART", problem, MULTIPART_PART_FIX, f"{name}[{index}]"
+                )
+            )
+    return findings
+
+
 def check_field_value(
     field: Any,
     name: str,
@@ -305,6 +380,7 @@ def check_field_value(
     if not_allowed is not None:
         findings.append(not_allowed)
     findings.extend(_bound_findings(field, name, value, declared, block_id))
+    findings.extend(_multipart_part_findings(field, name, value, entry_sources))
     if not findings:
         entry = _entry_finding(
             name,
@@ -351,8 +427,7 @@ def _required_finding(
 
 
 def _entry_slots(name: str, value: Any) -> Iterator[tuple[str, Any, str]]:
-    """Each map value or list row of a field, and each entry of a list or map a map value holds:
-    its flag key, its text and how it is named."""
+    """Each map value or list row of a field, nested ones included: its flag key, text and name."""
     if isinstance(value, dict):
         for key, entry in value.items():
             yield f"{name}.{key}", entry, f"'{key}' in '{name}'"
@@ -425,8 +500,7 @@ def _is_literal(
 
 
 def name_rule_refusal(rule: Mapping[str, Any], item: Any) -> str | None:
-    """The rule's message for a name, or None: the pattern in full as ASCII, the prefixes, then
-    the reserved names."""
+    """The rule's message for a name, or None: full ASCII pattern, prefixes, then reserved names."""
     if not (isinstance(item, str) and re.fullmatch(rule["pattern"], item, re.ASCII)):
         message = rule["message"]
     else:
@@ -438,8 +512,7 @@ def name_rule_refusal(rule: Mapping[str, Any], item: Any) -> str | None:
 
 
 def name_rule_refusals(rule: Mapping[str, Any], items: Iterable[Any]) -> Iterator[str]:
-    """Each refusal of the rule over the names in order, once each; a rule with a repeated
-    message also refuses a name listed again."""
+    """Each refusal of the rule over the names, once each; some rules also refuse a repeat."""
     seen: set[str] = set()
     reported: set[str] = set()
     for item in items:
@@ -476,8 +549,7 @@ def _place_value(
 
 
 def _element_kind(field: Any, value: Any) -> str | None:
-    """The shape element types describe at a place: the literal's own, else the setting's single
-    declared array or map type."""
+    """The shape types at a place: the literal's own, else the setting's one array or map type."""
     if isinstance(value, list):
         return "array"
     if isinstance(value, dict):
@@ -514,6 +586,66 @@ def _element_type_findings(
                 f"Invalid element types for setting '{place}' of block '{block_id}': {problem}"
             )
             yield FieldFinding("INVALID_ELEMENT_TYPES", message, None, place)
+
+
+def _ceiling_finding(
+    field: Any,
+    fields_by_name: Mapping[str, Any],
+    values: Mapping[str, Any],
+    *,
+    block_id: str,
+    sources: Collection[str],
+    flagged: Collection[str],
+) -> FieldFinding | None:
+    """A number above the value of the setting its ``maximum_field`` names (REQ-3.4.2.2)."""
+    name = str(get_param_attr(field, "name", ""))
+    other = get_param_attr(field, "maximum_field")
+    cap_field = fields_by_name.get(str(other))
+    if cap_field is None or values.get(name) is None or {name, other} & {*sources, *flagged}:
+        return None
+    shown_when = get_param_attr(field, "show_when")
+    if shown_when is not None and (
+        get_param_attr(shown_when, "field") in sources
+        or not is_conditionally_required(shown_when, values, list(fields_by_name.values()))
+    ):
+        return None
+    cap_value = values.get(other)
+    if cap_value is None:
+        cap_value = get_param_attr(cap_field, "default")
+    cap = None if cap_value is None else _exact_number(cap_value, _declared_types(cap_field))
+    value = values[name]
+    exact = _exact_number(value, _declared_types(field))
+    if cap is None or exact is None or exact <= cap:
+        return None
+    limit = plain_number_text(cap)
+    shown = value if isinstance(value, str) else plain_number_text(value)
+    return FieldFinding(
+        "SETTING_ABOVE_MAXIMUM",
+        f"Setting '{name}' of block '{block_id}' must be at most the value of setting "
+        f"'{other}' ({limit}), got {shown}",
+        f"Provide a value of at most {limit}",
+        name,
+    )
+
+
+def _ceiling_findings(
+    fields: Sequence[Any],
+    values: Mapping[str, Any],
+    *,
+    block_id: str,
+    sources: Collection[str],
+    flagged: Collection[str],
+) -> Iterator[FieldFinding]:
+    """Each ceiling breach; a field or cap with its own finding shows only that finding."""
+    fields_by_name = {str(get_param_attr(field, "name", "")): field for field in fields}
+    for field in fields:
+        if get_param_attr(field, "maximum_field") is None:
+            continue
+        found = _ceiling_finding(
+            field, fields_by_name, values, block_id=block_id, sources=sources, flagged=flagged
+        )
+        if found is not None:
+            yield found
 
 
 def check_block_fields(
@@ -559,6 +691,15 @@ def check_block_fields(
                 )
             )
             findings.extend(_name_findings(field, name, values[name]))
+    findings.extend(
+        _ceiling_findings(
+            fields,
+            values,
+            block_id=block_id,
+            sources=sources,
+            flagged={finding.field for finding in findings},
+        )
+    )
     findings.extend(unknown_field_findings(fields, values, block_id=block_id))
     for name in declared_names:
         findings.extend(_blank_entry_findings(name, values.get(name), expression_fields))

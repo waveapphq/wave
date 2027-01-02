@@ -114,7 +114,7 @@ def make_published_function_payload(
     name: str = "Greet User",
     description: str = "",
     tags: list[str] | None = None,
-    changelog: str = "",
+    changelog: str = "Initial release",
     details: str = "",
 ) -> dict[str, Any]:
     """Build the publish-dialog payload accepted by `publish_local_function`."""

@@ -2412,3 +2412,138 @@ class TestListSuiteDocuments:
             for suite_id in (first["id"], second["id"])
         }
         assert [row["version"] for row in by_id[second["id"]][1]] == ["1.0.0", "1.1.0"]
+
+
+class TestSuiteStorageGuards:
+    """The other side of each guard in the Suite storage and versions."""
+
+    @staticmethod
+    def _stored(**fields: Any) -> dict[str, Any]:
+        from wavecore.api.services.suites import _storage
+
+        suite = {"id": str(uuid.uuid4()), "name": "Stored", "version": "1.0.0", **fields}
+        _storage._save_suite(suite)
+        return suite
+
+    @pytest.fixture(autouse=True)
+    def _empty_storage(self) -> None:
+        clear_suite_storage()
+
+    def test_deleting_the_files_of_an_unknown_suite_changes_nothing(self) -> None:
+        from wavecore.api.services.suites import _storage
+
+        kept = self._stored()
+
+        _storage._delete_suite_files(str(uuid.uuid4()))
+
+        assert load_suite_file(kept["id"])["name"] == "Stored"
+
+    def test_a_listing_passes_over_files_and_empty_folders(self) -> None:
+        from wavecore.api.services.storage_paths import get_suites_storage_path
+        from wavecore.api.services.suites import _storage
+
+        kept = self._stored()
+        (get_suites_storage_path() / "note.txt").write_text("text", encoding="utf-8")
+        (get_suites_storage_path() / str(uuid.uuid4())).mkdir()
+
+        assert [s["id"] for s in _storage._list_all_suites()] == [kept["id"]]
+
+    def test_a_listing_with_no_folder_is_empty(self) -> None:
+        from wavecore.api.services.storage_paths import get_suites_storage_path
+        from wavecore.api.services.suites import _storage
+
+        folder = get_suites_storage_path()
+        if folder.exists():
+            folder.rmdir()
+
+        with patch.object(_storage, "_ensure_storage_dir"):
+            assert _storage._list_all_suites() == []
+
+    def test_the_first_run_of_a_suite_gives_its_status(self) -> None:
+        from wavecore.api.services.suites import _storage
+
+        runs = [
+            {"entity_id": "s-1", "status": "passed", "started_at": "new"},
+            {"entity_id": "s-1", "status": "failed", "started_at": "old"},
+            {"status": "failed"},
+        ]
+        with patch.object(
+            _storage.execution_service, "list_executions", return_value={"executions": runs}
+        ):
+            assert _storage._batch_suite_execution_info() == {"s-1": ("passed", "new")}
+
+    def test_an_update_with_the_current_etag_is_taken(self) -> None:
+        from wavecore.api.exceptions import WaveException
+        from wavecore.api.services.suites import _storage
+
+        stored = self._stored()
+
+        etag = _storage._generate_etag(stored)
+
+        assert _storage._validate_suite_update(stored, stored["id"], {}, etag=etag) is None
+        with pytest.raises(
+            WaveException, match="^Precondition failed: resource has been modified$"
+        ):
+            _storage._validate_suite_update(stored, stored["id"], {}, etag="older")
+
+    def test_a_version_update_without_a_description_keeps_it(self) -> None:
+        from wavecore.api.services.suites import _storage, version_service
+
+        stored = self._stored(description="kept", variables={})
+        _storage._save_versions(stored["id"], [{"version": "1.0.0"}])
+
+        version_service.update_suite_version(stored["id"], "1.0.0", {})
+
+        assert load_suite_file(stored["id"])["description"] == "kept"
+
+    def test_an_unknown_test_is_left_out_of_the_suites_tests(self) -> None:
+        from wavecore.api.services.suites import service
+        from wavecore.api.services.tests import service as test_service
+
+        stored = self._stored(tests=["t-1", "t-2"])
+        with patch.object(
+            test_service, "get_test", side_effect=[None, {"id": "t-2", "name": "Two"}]
+        ):
+            found = service.get_suite_tests(stored["id"])
+
+        assert found is not None
+        assert [test["id"] for test in found] == ["t-2"]
+
+    def test_only_a_test_of_a_conflicting_suite_is_named_in_the_refusal(self) -> None:
+        from wavecore.api.exceptions import ConflictException
+        from wavecore.api.services.relations import service as relation_service
+        from wavecore.api.services.suites import service, variable_validation
+
+        collision = {
+            "variable": "x",
+            "other_suite_id": "s-2",
+            "other_suite": "Two",
+            "this_type": "integer",
+            "other_type": "string",
+        }
+        suites_of = {"t-1": [], "t-2": [{"id": "s-3"}], "t-3": [{"id": "s-3"}, {"id": "s-2"}]}
+        with (
+            patch.object(
+                variable_validation,
+                "check_variable_collisions_for_tests",
+                return_value=[collision],
+            ),
+            patch.object(
+                relation_service, "get_suites_for_test", side_effect=suites_of.__getitem__
+            ),
+            pytest.raises(ConflictException) as refused,
+        ):
+            service._check_test_membership_collisions(
+                "s-1", {"x": {"type": "integer"}}, list(suites_of)
+            )
+
+        assert refused.value.details is not None
+        assert refused.value.details["conflicting_test_ids"] == ["t-3"]
+
+
+def test_only_the_variables_given_have_a_proposed_type() -> None:
+    from wavecore.api.services.suites import variable_validation
+
+    proposed = {"a": {"type": "integer"}}
+
+    assert variable_validation._build_proposed_type_map(["a", "gone"], proposed) == {"a": "integer"}

@@ -121,3 +121,20 @@ class TestProfileFailureInASubFlowWalker:
             plain.block_states,
             plain.ran_after,
         )
+
+
+def test_a_missing_profile_outside_a_session_logs_nothing() -> None:
+    from wavecore.api.services.profiles import service as profile_service
+    from wavecore.api.services.workbench import plugins
+
+    variables: dict[str, Any] = {}
+    with (
+        patch.object(profile_service, "get_profile_config_for_execution", return_value=None),
+        patch.object(plugins, "_add_execution_log") as log,
+    ):
+        plugins._inject_one_profile_binding(
+            {"profileId": "p-1", "alias": "db"}, variables, "e-1", None, None
+        )
+
+    log.assert_not_called()
+    assert variables == {}

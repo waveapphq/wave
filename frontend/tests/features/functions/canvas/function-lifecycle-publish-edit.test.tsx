@@ -13,6 +13,7 @@
  * No Test save is performed; other unsaved canvas edits are untouched.
  */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

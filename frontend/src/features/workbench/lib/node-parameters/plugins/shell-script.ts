@@ -23,7 +23,7 @@ export const groups: Record<string, GroupMeta> = localProcessGroups(
 
 export const inputs: InputParam[] = [
   // --- Script ---
-  param('script_type', 'Script Type', 'string', false, 'Source runs the script typed here. File runs a script file from Test Data, Artifacts or the WAVE server.', {
+  param('script_type', 'Script Type', 'string', false, 'Source runs the script typed here. File runs a script file from Test Data, Artifacts or the WAVE host.', {
     enumValues: ['source', 'file'],
     enumLabels: { source: 'Source', file: 'File' },
     defaultValue: 'source',
@@ -41,12 +41,13 @@ export const inputs: InputParam[] = [
     retainOnHide: true,
     group: 'Script',
   }),
-  param('script_file', 'Script File', 'string', false, 'The script file to run: testdata://, artifact:// or an absolute or relative path on the WAVE server. It runs under the shell named above, whatever its first line says.', {
+  param('script_file', 'Script File', 'string', false, 'The script file to run: testdata://, artifact:// or an absolute or relative path on the WAVE host. It runs under the shell named above, whatever its first line says.', {
     showWhen: FILE,
     requiredWhen: FILE,
     retainOnHide: true,
     fileReference: 'file',
-    placeholder: 'testdata://…, artifact://…, or /abs/path',
+    placeholder: 'testdata://…, artifact://…, or a path',
+    allowedFormats: ['plain'],
     group: 'Script',
   }),
   param('arguments', 'Arguments', 'array', false, 'Passed to the script as $1, $2 and on, in row order. An empty row is passed as an empty argument.', {

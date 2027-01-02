@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Declared element types of array / map values (REQ-3.1.3.19): the sidecar guard,
  * the per-element type resolution the editors seed from, and the Code view that

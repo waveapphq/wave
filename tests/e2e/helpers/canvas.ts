@@ -91,24 +91,45 @@ async function dropOutcome(page: Page): Promise<'dropped' | 'lost' | 'unknown'> 
   }
 }
 
-/**
- * Drag a palette item onto the canvas and wait for the new node to appear.
- *
- * Playwright's `dragTo({ force: true })` dispatches the synthetic HTML5 DnD
- * sequence (dragstart → dragover → drop) in quick succession. Under CPU load
- * the React scheduler can re-render the palette item between dragstart and
- * drop - the drag source becomes detached and React Flow never receives a
- * valid drop. A single arbitrary `waitForTimeout(200)` is not enough when
- * many container shards run in parallel.
- *
- * This helper retries the whole palette-fill → drag → node-appears cycle up
- * to 3 times. Each attempt re-fills the search input so a transient re-render
- * doesn't leave a stale locator, waits one animation frame for React to
- * commit, then verifies the new node appeared before returning.
- *
- * Any test that drops a palette item onto the canvas should use this helper
- * instead of calling `paletteItem.dragTo(canvas, ...)` directly.
- */
+/** Keep a drag on its target with four small moves, ending on it, so the canvas redraws before the release. */
+async function restDragAt(page: Page, target: { x: number; y: number }): Promise<void> {
+  for (const offset of [1, 0, 1, 0]) {
+    // The canvas reads the drag at most every 32 ms, so each move waits that out and then one full frame.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const start = performance.now()
+          const tick = () => {
+            if (performance.now() - start > 40) requestAnimationFrame(() => resolve())
+            else requestAnimationFrame(tick)
+          }
+          requestAnimationFrame(tick)
+        })
+    )
+    await page.mouse.move(target.x + offset, target.y)
+  }
+}
+
+/** Drag a source to a point of the canvas once: five pointer steps, a rest on the target, the release. */
+async function dragOnceTo(
+  page: Page,
+  source: Locator,
+  canvas: Locator,
+  targetPosition: { x: number; y: number }
+): Promise<void> {
+  await source.hover({ force: true })
+  const origin = await canvas.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return { x: r.x + el.clientLeft, y: r.y + el.clientTop }
+  })
+  const target = { x: origin.x + targetPosition.x, y: origin.y + targetPosition.y }
+  await page.mouse.down()
+  await page.mouse.move(target.x, target.y, { steps: 5 })
+  await restDragAt(page, target)
+  await page.mouse.up()
+}
+
+/** Drag a palette item onto the canvas in five pointer steps, rest on the target and wait for the new Block; one attempt. */
 export async function dragPaletteItemToCanvas(
   page: Page,
   spec: PaletteDragSpec,
@@ -134,58 +155,28 @@ export async function dragPaletteItemToCanvas(
   )
   const nodesBefore = await createdNodes.count()
 
-  let lastError: unknown
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await expandPalette(page)
-    const searchInput = page.locator('[data-testid="palette-search-input"]')
-    // Playwright's `fill()` already clears the input before typing, so we
-    // deliberately do NOT call `fill('')` first - every extra fill is an
-    // extra React commit on the filtered palette, which widens the exact
-    // race window this helper was built to close.
-    await searchInput.fill(searchTerm)
+  await expandPalette(page)
+  // `fill()` clears the input itself; an extra `fill('')` would re-render the filtered palette once more.
+  await page.locator('[data-testid="palette-search-input"]').fill(searchTerm)
 
-    const paletteItem = page.locator(`[data-testid="${paletteTestId}"]`)
-    await expect(paletteItem).toBeVisible({ timeout: 5000 })
-    // Two animation frames after visibility: frame 1 lets React commit the
-    // filter result; frame 2 gives the commit a chance to paint before we
-    // start the drag. A single frame is not always enough under container-shard parallelism.
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-        )
-    )
-    try {
-      // A filter re-render can detach the item after it showed; that counts as a missed attempt.
-      await paletteItem.waitFor({ state: 'attached', timeout: 1000 })
-      await armDropProbe(page)
-      await paletteItem.dragTo(canvas, { targetPosition, force: true })
-      // A drop the canvas accepted but never received cannot add a node, so skip the node wait and retry.
-      if ((await dropOutcome(page)) === 'lost') {
-        throw new Error('dragPaletteItemToCanvas: the canvas accepted the drag but no drop reached the page')
-      }
-      await expect(createdNodes).toHaveCount(nodesBefore + 1, { timeout: 3000 })
-      return
-    } catch (e) {
-      lastError = e
-      // Drop missed (palette re-rendered mid-drag). Let React settle then
-      // retry - on the next pass `fill(searchTerm)` no-ops the value but
-      // still re-focuses the input, which is enough to reset drag state.
-      await page.waitForTimeout(500)
-    }
+  const paletteItem = page.locator(`[data-testid="${paletteTestId}"]`)
+  await expect(paletteItem).toBeVisible({ timeout: 5000 })
+  // Frame 1 lets React commit the filter result; frame 2 lets that commit paint before the drag.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  )
+  await armDropProbe(page)
+  await dragOnceTo(page, paletteItem, canvas, targetPosition)
+  if ((await dropOutcome(page)) === 'lost') {
+    throw new Error('dragPaletteItemToCanvas: the canvas accepted the drag but no drop reached the page')
   }
-  throw lastError instanceof Error
-    ? lastError
-    : new Error('dragPaletteItemToCanvas: node did not appear after 3 attempts')
+  await expect(createdNodes, 'the drop adds one Block').toHaveCount(nodesBefore + 1)
 }
 
-/**
- * Drag a non-palette-search source (e.g. the "New Function" handle, the
- * Functions Library card) onto the canvas with the same retry / animation
- * frame discipline as `dragPaletteItemToCanvas`. Use when the drag source
- * is NOT a palette filter result (those still use
- * `dragPaletteItemToCanvas`).
- */
+/** Drag a source that is not a palette filter result (the New Function handle, a library card) in five pointer steps and rest on the target; one attempt. */
 export async function dragSourceToCanvas(
   page: Page,
   source: Locator,
@@ -197,28 +188,16 @@ export async function dragSourceToCanvas(
   )
   const before = await createdNodes.count()
 
-  let lastError: unknown
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await source.scrollIntoViewIfNeeded().catch(() => {})
-    await source.waitFor({ state: 'attached', timeout: 5_000 })
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        ),
-    )
-    try {
-      await source.dragTo(canvas, { targetPosition, force: true })
-      await expect(createdNodes).toHaveCount(before + 1, { timeout: 3_000 })
-      return
-    } catch (e) {
-      lastError = e
-      await page.waitForTimeout(500)
-    }
-  }
-  throw lastError instanceof Error
-    ? lastError
-    : new Error('dragSourceToCanvas: node did not appear after 3 attempts')
+  await source.scrollIntoViewIfNeeded().catch(() => {})
+  await source.waitFor({ state: 'attached', timeout: 5_000 })
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  )
+  await dragOnceTo(page, source, canvas, targetPosition)
+  await expect(createdNodes, 'the drop adds one Block').toHaveCount(before + 1)
 }
 
 const CANVAS_SELECTOR = '[data-testid="workflow-canvas"]'
@@ -331,6 +310,77 @@ export async function waitForCanvasBoxStable(page: Page, timeout = 1500): Promis
   await settleCanvasGeometry(page, 'box', timeout)
 }
 
+/** Fit the canvas when the point `gap` px below the target's bottom middle, `dx` px aside, is off the visible canvas. */
+export async function bringDropPointIntoView(page: Page, target: Locator, gap: number, dx = 0): Promise<void> {
+  const isOnCanvas = async (): Promise<boolean> => {
+    const box = await target.boundingBox()
+    const canvas = await page.locator(CANVAS_SELECTOR).boundingBox()
+    if (!box || !canvas) throw new Error('the drop target and the canvas must have boxes')
+    const x = box.x + box.width / 2 + dx
+    const y = box.y + box.height + gap
+    return x > canvas.x && x < canvas.x + canvas.width && y > canvas.y && y < canvas.y + canvas.height
+  }
+  if (await isOnCanvas()) return
+  await page.locator('.react-flow__controls-fitview').click()
+  await waitForViewportSettled(page)
+  await expect.poll(isOnCanvas, { message: 'the drop point is on the visible canvas' }).toBe(true)
+}
+
+/** Flow px below a dot where a new Block's center goes: its top clears the dot, and the dot is still near enough to link. */
+const DROP_CENTER_GAP = 72
+
+/** Bring the drop point below `dot` into view and return its distance in screen px; a dropped Block has its center at the pointer. */
+export async function dropGap(page: Page, dot: Locator): Promise<number> {
+  const gap = async () => Math.round(DROP_CENTER_GAP * (await readViewport(page)).zoom)
+  await bringDropPointIntoView(page, dot, await gap())
+  return gap()
+}
+
+/** The canvas point `gap` flow px below the target's bottom middle and `dx` flow px aside, with the canvas's size and zoom. */
+export async function measurePointBelow(
+  page: Page,
+  target: Locator,
+  gap: number,
+  dx: number,
+): Promise<{ x: number; y: number; width: number; height: number; zoom: number }> {
+  const { zoom } = await readViewport(page)
+  const box = await target.boundingBox()
+  const canvas = await page.locator(CANVAS_SELECTOR).boundingBox()
+  if (!box || !canvas) throw new Error('the drop target and the canvas must have boxes')
+  return {
+    x: box.x + box.width / 2 + dx * zoom - canvas.x,
+    y: box.y + box.height + gap * zoom - canvas.y,
+    width: canvas.width,
+    height: canvas.height,
+    zoom,
+  }
+}
+
+/** Bring the point `gap` flow px below the target, `dx` flow px aside, into view and return it from the canvas's top left. */
+export async function pointBelow(
+  page: Page,
+  target: Locator,
+  gap = DROP_CENTER_GAP,
+  dx = 0,
+): Promise<{ x: number; y: number }> {
+  let at = await measurePointBelow(page, target, gap, dx)
+  const isOnCanvas = () => at.x > 0 && at.x < at.width && at.y > 0 && at.y < at.height
+  if (!isOnCanvas()) {
+    await page.locator('.react-flow__controls-fitview').click()
+    await waitForViewportSettled(page)
+    await expect
+      .poll(
+        async () => {
+          at = await measurePointBelow(page, target, gap, dx)
+          return isOnCanvas()
+        },
+        { message: 'the drop point is on the visible canvas' },
+      )
+      .toBe(true)
+  }
+  return { x: at.x, y: at.y }
+}
+
 /**
  * Wait for canvas page to finish loading.
  * This helper waits for the canvas layout to be visible and ready for interaction.
@@ -357,7 +407,7 @@ export async function waitForCanvasLoad(page: Page): Promise<void> {
  * Intercept session recovery to prevent stale cross-worker sessions from
  * triggering a failed test load. Under parallel load, another worker may
  * create a backend workbench session whose test is later deleted; without
- * this interception, session recovery shows a "Test not found" modal that
+ * this interception, session recovery shows the "No Longer Available" window that
  * blocks all canvas interaction. Call before any navigation to /workbench.
  */
 export async function stubSessionRecovery(page: Page): Promise<void> {
@@ -420,20 +470,6 @@ export async function waitForSidebarReady(page: Page): Promise<void> {
 }
 
 /**
- * Wait for sidebar to be in collapsed state (56px width per SHELL-6).
- * @deprecated Use waitForSidebarReady instead - sidebar collapse depends on viewport, not route
- */
-export async function waitForSidebarCollapsed(page: Page): Promise<void> {
-  // Wait for sidebar to be visible
-  const sidebar = page.locator('[data-testid="sidebar"]')
-  await expect(sidebar).toBeVisible()
-
-  // Note: Sidebar collapse is based on viewport width threshold (1200px),
-  // not on canvas route detection. On desktop viewport (1280px),
-  // sidebar will be expanded by default.
-}
-
-/**
  * Wait for canvas toolbar to be visible and ready.
  */
 export async function waitForCanvasToolbar(page: Page): Promise<void> {
@@ -458,19 +494,11 @@ export async function waitForCanvasEmptyState(page: Page): Promise<void> {
   await expect(page.locator('[data-testid="onboarding-placeholder"]')).toBeVisible()
 }
 
-/**
- * Wait for canvas to be fully ready (overlay dismissed, canvas visible).
- * On pages with a loading overlay, waits for the overlay to dismiss
- * (pointer-events-none). On placeholder pages without an overlay,
- * returns immediately since the canvas is ready by default.
- */
+/** Wait for the canvas loading overlay to mount and to become transparent and non-interactive. */
 export async function waitForCanvasReady(page: Page): Promise<void> {
   const overlay = page.locator('[data-testid="canvas-loading-overlay"]')
-  const overlayCount = await overlay.count()
-  if (overlayCount > 0) {
-    // Real canvas with overlay - wait for it to become transparent and non-interactive
-    await expect(overlay).toHaveClass(/pointer-events-none/, { timeout: 30000 })
-  }
+  await expect(overlay).toBeAttached({ timeout: 30000 })
+  await expect(overlay).toHaveClass(/pointer-events-none/, { timeout: 30000 })
 }
 
 /** Open a workflow node's kebab menu, retrying the trigger click until the Radix menu appears. */
@@ -486,8 +514,7 @@ export async function openNodeKebab(page: Page, nodeId: string): Promise<Locator
   return menu
 }
 
-/** Open a node's kebab and click a menu item, retrying the whole open+click so an
- *  edit-mode re-render that closes the menu mid-flow doesn't flake the click. */
+/** Click an item of a node's kebab menu, retrying if a re-render closes it, and wait for the menu to go. */
 export async function clickNodeKebabItem(
   page: Page,
   nodeId: string,
@@ -501,6 +528,8 @@ export async function clickNodeKebabItem(
     await kebab.click()
     await item.click({ timeout: 2000 })
   }).toPass({ timeout: 15000 })
+  // The menu holds the page's clicks until it has faded out.
+  await expect(page.locator('[role="menu"]')).toHaveCount(0)
 }
 
 /** Open a node's kebab and assert a menu item is present, retrying the open so a
@@ -518,4 +547,66 @@ export async function expectNodeKebabItem(
     await kebab.click()
     await expect(item).toBeVisible({ timeout: 2000 })
   }).toPass({ timeout: 15000 })
+}
+
+/** The canvas viewport: pan in screen px and zoom, read from React Flow's transform. */
+export interface CanvasViewport {
+  x: number
+  y: number
+  zoom: number
+}
+
+/** Read the canvas viewport once. */
+export async function readViewport(page: Page): Promise<CanvasViewport> {
+  const transform = await page.locator(VIEWPORT_SELECTOR).evaluate((el) => (el as HTMLElement).style.transform)
+  const translate = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(transform)
+  const scale = /scale\(([\d.]+)\)/.exec(transform)
+  return {
+    x: Number(translate?.[1] ?? 0),
+    y: Number(translate?.[2] ?? 0),
+    zoom: Number(scale?.[1] ?? 1),
+  }
+}
+
+/** Zoom the canvas to `zoom` with the wheel over its center, settling after each turn. */
+export async function zoomCanvasTo(page: Page, zoom: number): Promise<void> {
+  const canvas = await page.locator(CANVAS_SELECTOR).boundingBox()
+  expect(canvas, 'the canvas has a box').toBeTruthy()
+  await page.mouse.move(canvas!.x + canvas!.width / 2, canvas!.y + canvas!.height / 2)
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const current = (await readViewport(page)).zoom
+    if (Math.abs(current - zoom) / zoom < 0.005) return
+    // d3-zoom scales by 2^(-deltaY * 0.002) per pixel-mode wheel event.
+    await page.mouse.wheel(0, -Math.log2(zoom / current) / 0.002)
+    await waitForViewportSettled(page)
+  }
+  await expect.poll(async () => (await readViewport(page)).zoom, { message: `the canvas zooms to ${zoom}` }).toBeCloseTo(zoom, 2)
+}
+
+/** A point of the canvas, given from its top left, in page px. */
+export async function canvasPagePoint(page: Page, position: { x: number; y: number }): Promise<{ x: number; y: number }> {
+  const origin = await page.locator(CANVAS_SELECTOR).evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return { x: r.x + el.clientLeft, y: r.y + el.clientTop }
+  })
+  return { x: origin.x + position.x, y: origin.y + position.y }
+}
+
+/** Press on `source` and drag it to a page point, keeping the button down so the drag stays in progress. */
+export async function holdDragAt(page: Page, source: Locator, point: { x: number; y: number }): Promise<void> {
+  await source.hover({ force: true })
+  await page.mouse.down()
+  await page.mouse.move(point.x, point.y, { steps: 5 })
+  await restDragAt(page, point)
+}
+
+/** Move a held drag to a page point and rest there. */
+export async function moveHeldDrag(page: Page, point: { x: number; y: number }): Promise<void> {
+  await page.mouse.move(point.x, point.y, { steps: 5 })
+  await restDragAt(page, point)
+}
+
+/** Release a held drag where the pointer rests. */
+export async function releaseHeldDrag(page: Page): Promise<void> {
+  await page.mouse.up()
 }

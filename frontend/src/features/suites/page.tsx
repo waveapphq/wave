@@ -21,7 +21,6 @@
  * - LIST-7: Status badges (Passed=green, Failed=red, Never Run=gray)
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useMemo } from 'react'
 import type { ColumnDef, OnChangeFn, RowSelectionState, SortingState, VisibilityState } from '@tanstack/react-table'
 import { FolderOpen } from 'lucide-react'
@@ -67,13 +66,11 @@ export interface SuitesPageProps {
   selectedIds: string[]
   // Actions
   onNewSuite: () => void
-  onEditSuite: (suiteId: string) => void
   onDeleteSuite: (suiteId: string) => void
   onDuplicateSuite: (suiteId: string) => void
   onRunSuite: (suiteId: string) => void
   // Bulk actions
   onBulkDelete: () => void
-  onBulkRun: () => void
   onBulkExport: () => void
   onBulkDuplicate: () => void
   onExportSuite?: (suiteId: string) => void
@@ -113,12 +110,10 @@ export function SuitesPage({
   onRowSelectionChange,
   selectedIds,
   onNewSuite,
-  onEditSuite,
   onDeleteSuite,
   onDuplicateSuite,
   onRunSuite,
   onBulkDelete,
-  onBulkRun,
   onBulkExport,
   onBulkDuplicate,
   onExportSuite,
@@ -141,23 +136,19 @@ export function SuitesPage({
   const columns: ColumnDef<SuiteListItem, unknown>[] = useMemo(
     () =>
       getSuitesColumns({
-        onRowClick: onEditSuite,
         onRunSuite,
-        onEditSuite,
         onDeleteSuite,
         onDuplicateSuite,
         onExportSuite,
       }),
-    [onEditSuite, onRunSuite, onDeleteSuite, onDuplicateSuite, onExportSuite],
+    [onRunSuite, onDeleteSuite, onDuplicateSuite, onExportSuite],
   )
 
   // Check if any filters are active
-  /* v8 ignore start - COV-BRANCH-095: V8 branch tracking inconsistency with || chain */
   const hasActiveFilters =
     filters.search !== '' ||
     filters.status.length > 0 ||
     filters.tags.length > 0
-  /* v8 ignore stop */
 
   // Handle clear filters
   function handleClearFilters() {
@@ -200,7 +191,6 @@ export function SuitesPage({
               selectedCount={selectedIds.length}
               totalCount={suites.length}
               selectionModeActive={enableSelection}
-              onRun={onBulkRun}
               onExport={onBulkExport}
               onDuplicate={onBulkDuplicate}
               onDelete={onBulkDelete}

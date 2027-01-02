@@ -472,8 +472,7 @@ def literal_row_numbers(
         written = typed_value_numbers(given, declared, element_types.get(place), form)
         rows[name] = _entries_kept(place, written, given, sources)
     for row, _place, _in_filter in iter_condition_items(values):
-        if isinstance(row, dict):
-            _store_compare_to(row, form)
+        _store_compare_to(cast(dict[str, Any], row), form)
     for column, _at in _index_columns(values):
         if "value" in column:
             column["value"] = form(column["value"], ("integer",))

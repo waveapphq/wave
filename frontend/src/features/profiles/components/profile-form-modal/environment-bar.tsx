@@ -63,7 +63,6 @@ export function EnvironmentBar({
     <div className="flex items-center gap-3">
       <div className="flex items-center gap-2">
         <span className="text-sm font-medium">Environment:</span>
-        {/* v8 ignore next 3 - COV-BRANCH-193 */}
         <Popover open={envSelectOpen} onOpenChange={(open) => {
           setEnvSelectOpen(open)
           if (!open) setEnvSearch('')
@@ -83,7 +82,6 @@ export function EnvironmentBar({
                 {selectedEnv && !environmentHasValues(selectedEnv.id) && parametersCount > 0 && (
                   <span className="h-1.5 w-1.5 rounded-full bg-warning flex-shrink-0" />
                 )}
-                {/* v8 ignore next - COV-BRANCH-194 */}
                 {selectedEnv?.name ?? 'Select…'}
               </span>
               <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
@@ -108,7 +106,10 @@ export function EnvironmentBar({
                       <button
                         type="button"
                         key={env.id}
-                        onClick={() => onEnvironmentSelect(env.id)}
+                        onClick={() => {
+                          onEnvironmentSelect(env.id)
+                          setEnvSearch('')
+                        }}
                         className="relative flex w-full cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm text-left outline-none hover:bg-accent hover:text-accent-foreground"
                       >
                         <CheckIcon

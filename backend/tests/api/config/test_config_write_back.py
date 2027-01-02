@@ -366,6 +366,7 @@ class TestSavedKeysOnly:
         ("key", "value", "line"),
         [
             ("logging.level", "DEBUG", "  level: INFO"),
+            ("logging.run_level", "WARN", "  run_level: INFO"),
             ("secret_masking.credential_inputs", True, "  credential_inputs: false"),
             (_LOCK, True, "    lock_trusted_hosts: false"),
             (
@@ -385,6 +386,13 @@ class TestSavedKeysOnly:
             ),
             ("backup.schedule.last_run", "2026-10-04T10:00:00+00:00", "    last_run: null"),
             ("backup.schedule.last_run_status", "success", "    last_run_status: null"),
+            (
+                "workbench.runtime_options.pause_on_errors",
+                True,
+                "    pause_on_errors: false",
+            ),
+            ("workbench.console.system_logs", False, "    system_logs: true"),
+            ("workbench.console.text_size", 14, "    text_size: 12"),
         ],
     )
     def test_saving_a_key_changes_only_its_own_line(
@@ -673,13 +681,19 @@ class TestSavedEntityTypes:
 class TestMissingSections:
     @pytest.mark.parametrize(
         ("section", "key"),
-        [("backup", "backup.schedule.enabled"), ("secret_masking", _FLAG)],
-        ids=["last-section", "middle-section"],
+        [
+            ("workbench", "workbench.runtime_options.pause_on_errors"),
+            ("backup", "backup.schedule.enabled"),
+            ("secret_masking", _FLAG),
+        ],
+        ids=["workbench", "backup", "secret-masking"],
     )
     def test_missing_section_is_appended_at_the_end_of_the_file(
         self, section: str, key: str, example_config: Path, load_config: Callable[..., Any]
     ) -> None:
-        before = _without_section(example_config.read_text(encoding="utf-8"), section)
+        example = example_config.read_text(encoding="utf-8")
+        assert f"{section}:" in example.splitlines()
+        before = _without_section(example, section)
         load_config(before)
 
         get_config().save({key: True})
@@ -959,10 +973,11 @@ class TestRefusals:
         before = _state(read_only_config)
         moves = _watch_replace(monkeypatch)
 
+        config = get_config()
         with pytest.raises(
             ConfigWriteError, match=_refusal(f"{_named(read_only_config)} is read-only")
         ):
-            get_config().save({_FLAG: True})
+            config.save({_FLAG: True})
 
         assert moves == []
         assert _state(read_only_config) == before
@@ -971,8 +986,9 @@ class TestRefusals:
     def test_refusal_is_an_internal_server_error_carrying_the_message(
         self, read_only_config: Path
     ) -> None:
+        config = get_config()
         with pytest.raises(ConfigWriteError) as caught:
-            get_config().save({_FLAG: True})
+            config.save({_FLAG: True})
 
         error = caught.value
         assert isinstance(error, InternalServerException)
@@ -986,10 +1002,11 @@ class TestRefusals:
         config_file.write_text("logging: [unclosed\n", encoding="utf-8")
         before = _state(config_file)
 
+        config = get_config()
         with pytest.raises(
             ConfigWriteError, match=_refusal(f"{_named(config_file)} cannot be read: .+")
         ) as caught:
-            get_config().save({_FLAG: True})
+            config.save({_FLAG: True})
 
         assert "\n" not in caught.value.message
         assert _state(config_file) == before
@@ -1006,10 +1023,11 @@ class TestRefusals:
         config_file.write_bytes(content)
         before = _state(config_file)
 
+        config = get_config()
         with pytest.raises(
             ConfigWriteError, match=_refusal(f"{_named(config_file)} cannot be read: .+")
         ) as caught:
-            get_config().save({_FLAG: True})
+            config.save({_FLAG: True})
 
         assert "\n" not in caught.value.message
         assert _state(config_file) == before
@@ -1021,8 +1039,9 @@ class TestRefusals:
         config_file.write_bytes(b"mcp:\n  port: 1\n  port: 2\n")
         before = _state(config_file)
 
+        config = get_config()
         with pytest.raises(ConfigWriteError) as caught:
-            get_config().save({_FLAG: True})
+            config.save({_FLAG: True})
 
         assert caught.value.message == (
             f"Settings cannot be saved: the config file {config_file} cannot be read: "
@@ -1034,11 +1053,12 @@ class TestRefusals:
     def test_file_deleted_after_loading_is_refused_as_unreadable(self, config_file: Path) -> None:
         config_file.unlink()
 
+        config = get_config()
         with pytest.raises(
             ConfigWriteError,
             match=_refusal(f"{_named(config_file)} cannot be read: No such file or directory"),
         ):
-            get_config().save({_FLAG: True})
+            config.save({_FLAG: True})
 
         assert list(config_file.parent.iterdir()) == []
         assert get_config().get(_FLAG) is False
@@ -1047,10 +1067,11 @@ class TestRefusals:
         config_file.chmod(0o200)
 
         try:
+            config = get_config()
             with pytest.raises(
                 ConfigWriteError, match=_refusal(f"{_named(config_file)} cannot be read: .+")
             ):
-                get_config().save({_FLAG: True})
+                config.save({_FLAG: True})
         finally:
             config_file.chmod(0o600)
 
@@ -1065,11 +1086,12 @@ class TestRefusals:
         config_file.write_text(text, encoding="utf-8")
         before = _state(config_file)
 
+        config = get_config()
         with pytest.raises(
             ConfigWriteError,
             match=_refusal(f"{_named(config_file)} does not hold a YAML mapping"),
         ):
-            get_config().save({_FLAG: True})
+            config.save({_FLAG: True})
 
         assert _state(config_file) == before
         assert get_config().get(_FLAG) is False
@@ -1089,11 +1111,12 @@ class TestRefusals:
         config_file.write_text(text, encoding="utf-8")
         before = _state(config_file)
 
+        config = get_config()
         with pytest.raises(
             ConfigWriteError,
             match=_refusal(f"{re.escape(prefix)} in {_named(config_file)} is not a section"),
         ):
-            get_config().save({_FLAG: True, _LOCK: True})
+            config.save({_FLAG: True, _LOCK: True})
 
         assert _state(config_file) == before
         assert get_config().get(_FLAG) is False
@@ -1111,11 +1134,12 @@ class TestRefusals:
 
         monkeypatch.setattr(os, "replace", refuse)
 
+        config = get_config()
         with pytest.raises(
             ConfigWriteError,
             match=_refusal(f"{_named(config_file)} cannot be written: No space left on device"),
         ):
-            get_config().save({_FLAG: True})
+            config.save({_FLAG: True})
 
         assert len(temp_files) == 1
         assert not temp_files[0].exists()
@@ -1129,11 +1153,12 @@ class TestRefusals:
         folder.chmod(0o500)
 
         try:
+            config = get_config()
             with pytest.raises(
                 ConfigWriteError,
                 match=_refusal(f"{_named(config_file)} cannot be written: Permission denied"),
             ):
-                get_config().save({_FLAG: True})
+                config.save({_FLAG: True})
         finally:
             folder.chmod(0o700)
 
@@ -1149,6 +1174,16 @@ class TestSettingTheNextStartWouldRefuse:
                 "logging.level",
                 "LOUD",
                 "logging.level must be one of DEBUG, INFO, WARN, ERROR, FATAL",
+            ),
+            (
+                "logging.run_level",
+                "LOUD",
+                "logging.run_level must be one of DEBUG, INFO, WARN, ERROR, FATAL",
+            ),
+            (
+                "workbench.console.text_size",
+                19,
+                "workbench.console.text_size must be a whole number from 10 to 18",
             ),
             ("mcp.enabled", "yes", "mcp.enabled must be true or false"),
             ("mcp.port", "+8765", "mcp.port must be a whole number from 1024 to 65535"),
@@ -1180,6 +1215,8 @@ class TestSettingTheNextStartWouldRefuse:
         ],
         ids=[
             "unknown-level",
+            "unknown-run-level",
+            "text-size-out-of-range",
             "switch-as-text",
             "port-as-text-with-a-plus",
             "username-as-number",
@@ -1201,19 +1238,22 @@ class TestSettingTheNextStartWouldRefuse:
     ) -> None:
         before = _state(config_file)
 
+        config = get_config()
         with pytest.raises(ValidationException, match=f"^{re.escape(problem)}$"):
-            get_config().save({key: value})
+            config.save({key: value})
 
         assert _state(config_file) == before
+        content = _nest(key, value)
         with pytest.raises(
             ConfigValidationError,
             match=f"^Config file {re.escape(str(config_file))}: {re.escape(problem)}$",
         ):
-            load_config(_nest(key, value))
+            load_config(content)
 
     def test_refusal_is_a_validation_error_carrying_the_rule(self) -> None:
+        config = get_config()
         with pytest.raises(ValidationException) as caught:
-            get_config().save({"mcp.enabled": "yes"})
+            config.save({"mcp.enabled": "yes"})
 
         error = caught.value
         assert (error.status_code, error.error_code) == (400, "VALIDATION_ERROR")
@@ -1224,8 +1264,9 @@ class TestSettingTheNextStartWouldRefuse:
     ) -> None:
         before = _state(config_file)
 
+        config = get_config()
         with pytest.raises(ValidationException, match="^mcp.enabled must be true or false$"):
-            get_config().save({_FLAG: True, "mcp.enabled": "yes"})
+            config.save({_FLAG: True, "mcp.enabled": "yes"})
 
         assert _state(config_file) == before
 
@@ -1234,8 +1275,9 @@ class TestSettingTheNextStartWouldRefuse:
     ) -> None:
         before = _state(config_file)
 
+        config = get_config()
         with pytest.raises(ValidationException, match=f"^{_ACTION_PROBLEM}$"):
-            get_config().save({_LOCK: True, _ACTION: "accept-new"})
+            config.save({_LOCK: True, _ACTION: "accept-new"})
 
         assert _state(config_file) == before
 
@@ -1245,8 +1287,9 @@ class TestSettingTheNextStartWouldRefuse:
         get_config().save({_LOCK: True, _ACTION: "strict"})
         before = _state(config_file)
 
+        config = get_config()
         with pytest.raises(ValidationException, match=f"^{_ACTION_PROBLEM}$"):
-            get_config().save({_ACTION: "accept-new"})
+            config.save({_ACTION: "accept-new"})
 
         assert _state(config_file) == before
 
@@ -1416,10 +1459,11 @@ class TestSaveChanged:
     def test_read_only_file_is_refused_as_a_save_is(self, read_only_config: Path) -> None:
         before = _state(read_only_config)
 
+        config = get_config()
         with pytest.raises(
             ConfigWriteError, match=_refusal(f"{_named(read_only_config)} is read-only")
         ):
-            get_config().save_changed("mcp", {"enabled": True, "port": 8765})
+            config.save_changed("mcp", {"enabled": True, "port": 8765})
 
         assert _state(read_only_config) == before
         assert get_config().get("mcp.enabled") is False
@@ -1429,10 +1473,11 @@ class TestSaveChanged:
     ) -> None:
         before = _state(config_file)
 
+        config = get_config()
         with pytest.raises(
             ValidationException, match="^mcp\\.port must be a whole number from 1024 to 65535$"
         ):
-            get_config().save_changed("mcp", {"enabled": True, "port": "8765.0"})
+            config.save_changed("mcp", {"enabled": True, "port": "8765.0"})
 
         assert _state(config_file) == before
 
@@ -1454,8 +1499,9 @@ class TestSaveChanged:
         assert _state(config_file) == before
 
     def test_text_that_is_not_digits_is_compared_as_it_is(self) -> None:
+        config = get_config()
         with pytest.raises(ValidationException, match="^mcp\\.port must be a whole number"):
-            get_config().save_changed("mcp", {"port": "port"})
+            config.save_changed("mcp", {"port": "port"})
 
 
 class TestFileIdentity:
@@ -1506,11 +1552,12 @@ class TestFileIdentity:
     ) -> None:
         linked_target.write_text("- a\n", encoding="utf-8")
 
+        config = get_config()
         with pytest.raises(
             ConfigWriteError,
             match=_refusal(f"{_named(config_file)} does not hold a YAML mapping"),
         ):
-            get_config().save({_FLAG: True})
+            config.save({_FLAG: True})
 
         assert config_file.is_symlink()
         assert linked_target.read_text(encoding="utf-8") == "- a\n"
@@ -1646,8 +1693,9 @@ class TestRefusedSaveKeepsTheFileValuesToItself:
     def test_refusal_does_not_carry_the_values_of_a_duplicated_key(self, config_file: Path) -> None:
         config_file.write_text(_TWICE, encoding="utf-8")
 
+        config = get_config()
         with pytest.raises(ConfigWriteError) as caught:
-            get_config().save({_FLAG: True})
+            config.save({_FLAG: True})
 
         trace = "".join(traceback.format_exception(caught.value))
         assert "found duplicate key" in trace
@@ -1660,7 +1708,7 @@ class TestRefusedSaveKeepsTheFileValuesToItself:
         config_file.write_text(_TWICE, encoding="utf-8")
 
         with caplog.at_level("DEBUG"):
-            response = client.put("/admin/secret-masking", json={"run_output": True})
+            response = client.put("/settings/secret-masking", json={"run_output": True})
 
         assert response.status_code == 500
         assert "found duplicate key" in response.json()["error"]["message"]
@@ -1675,7 +1723,7 @@ class TestRefusedSaveOnARoute:
     ) -> None:
         before = _state(read_only_config)
 
-        response = client.put("/admin/secret-masking", json={"run_output": True})
+        response = client.put("/settings/secret-masking", json={"run_output": True})
 
         assert response.status_code == 500
         error = response.json()["error"]
@@ -1685,4 +1733,4 @@ class TestRefusedSaveOnARoute:
         )
         assert _state(read_only_config) == before
         assert get_config().get(_FLAG) is False
-        assert client.get("/admin/secret-masking").json()["run_output"] is False
+        assert client.get("/settings/secret-masking").json()["run_output"] is False

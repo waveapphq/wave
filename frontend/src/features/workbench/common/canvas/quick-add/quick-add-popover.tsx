@@ -287,7 +287,6 @@ export function QuickAddPopover({
   useEffect(() => {
     if (!open) return
     const sheet = bodyRef.current?.parentElement
-    /* v8 ignore next - COV-V8-003: ref attachment race */
     if (!sheet) return
     const keepCaret = (event: Event) => {
       const input = inputRef.current
@@ -418,8 +417,7 @@ export function QuickAddPopover({
           <SheetTitle className="text-base font-semibold">Quick Insert</SheetTitle>
           <Button
             variant="ghost"
-            size="icon"
-            className="h-7 w-7"
+            size="icon-xs"
             aria-label="Close"
             onPointerDown={(event) => {
               event.preventDefault()

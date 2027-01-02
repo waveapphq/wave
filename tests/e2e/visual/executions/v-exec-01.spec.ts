@@ -68,7 +68,7 @@ test.describe('V-EXEC-01: Suite Execution Detail', () => {
       'Stop not visible in terminal state',
     ).toHaveCount(0)
     await expect(
-      page.getByRole('button', { name: /view running/i }),
+      page.getByRole('link', { name: /view running/i }),
       'View Running not visible in terminal state',
     ).toHaveCount(0)
   })

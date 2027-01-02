@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "wavecore"
-version = "1.0.0-alpha61"
+version = "1.0.0-alpha62"
 description = "Workflow Automation and Validation Engine - Backend"
 readme = "README.md"
 license = "MIT"
@@ -12,22 +12,22 @@ fastapi = "^0.141.1"
 uvicorn = {extras = ["standard"], version = "^0.32.0"}
 pydantic = "^2.10.0"
 pyyaml = "^6.0.2"
-python-multipart = "^0.0.12"
+python-multipart = "^0.0.31"
 websockets = "^14.1"
 aiofiles = "^24.1.0"
 packaging = "^24.0"
-lxml = "^6.0.2"
-asyncssh = {version = "^2.21.1", extras = ["bcrypt"]}
+lxml = "^6.1.0"
+asyncssh = {version = "^2.24.0", extras = ["bcrypt"]}
 httpx = "^0.28.0"
 psutil = "^7.1.3"
 email-validator = "^2.3.0"
 croniter = "^6.0.0"
 jsonpath-ng = "^1.8.0"
-cryptography = "^46.0.3"
-mcp = ">=2,<3"
+cryptography = "^50.0.0"
+mcp = ">=2.4.1,<3"
 tlslite-ng = "0.8.2"
 ecdsa = "^0.19.2"
-certifi = "^2026.6.17"
+certifi = "^2026.10.18"
 six = "^1.17.0"
 openpyxl = "^3.1.5"
 jedi = "^0.20.0"
@@ -36,7 +36,7 @@ pymysql = "==1.2.3"
 python-tds = "==1.17.1"
 oracledb = "==26.0.1"
 apsw = "==3.53.4.0"
-pyopenssl = "==26.2.0"
+pyopenssl = "==26.5.1"
 sqlglot = "==30.19.0"
 asn1crypto = "==1.5.1"
 ruamel-yaml = "^0.18"
@@ -47,11 +47,11 @@ regex = "^2026.9.29"
 wave-new-secret-key = "wavecore.core.secrets.key_provider:print_new_secret_key"
 
 [tool.poetry.group.dev.dependencies]
-pytest = "^8.3.4"
+pytest = "^9.0.3"
 pytest-cov = "^6.0.0"
-pytest-asyncio = "^0.24.0"
+pytest-asyncio = "^1.5.0"
 mypy = "^1.13.0"
-black = "^24.10.0"
+black = "^26.10.1"
 ruff = "^0.8.2"
 types-pyyaml = "^6.0.12.20250915"
 lxml-stubs = "^0.5.1"
@@ -76,21 +76,12 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 # Seconds per test, setup and teardown included: a hang fails by name instead of stalling the run
 timeout = 60
-# Coverage disabled by default due to pytest-cov memory issues with large async test suites
-addopts = [
-    "-v",
-    # Disable cache to avoid MemoryError when serializing 2000+ test node IDs
-    "-p", "no:cacheprovider"
-]
-# Filter known benign warnings from Python 3.12 asyncio subprocess cleanup
-filterwarnings = [
-    "ignore:Exception ignored in.*BaseSubprocessTransport:pytest.PytestUnraisableExceptionWarning"
-]
 
 [tool.coverage.run]
 data_file = ".coverage/.coverage"
 parallel = true
 source = ["wavecore"]
+branch = true
 
 [tool.black]
 line-length = 100

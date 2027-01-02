@@ -86,7 +86,6 @@ interface ActionsProps {
 
 function renderActions(initialProps: ActionsProps = {}) {
   const loadData = vi.fn().mockResolvedValue(undefined)
-  const setError = vi.fn()
   const view = renderHook(
     (props: ActionsProps) =>
       useProfilesActions(
@@ -94,11 +93,10 @@ function renderActions(initialProps: ActionsProps = {}) {
         props.environments ?? ENVIRONMENTS,
         props.environmentsFailed ?? false,
         loadData,
-        setError,
       ),
     { initialProps },
   )
-  return { ...view, loadData, setError }
+  return { ...view, loadData }
 }
 
 describe('useProfilesActions - handleModalSubmit description', () => {
@@ -189,6 +187,18 @@ describe('useProfilesActions - handleEditProfile types an unprovided field by it
     expect(editingParameter(result, 'host')).toMatchObject({ type: 'string', values: { 'env-1': 'db.local' } })
   })
 
+  it('shows the reason when a profile cannot be read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    fetchProfile.mockRejectedValue(new Error('Profile read failed'))
+    const { result } = renderActions()
+
+    await act(async () => {
+      await result.current.handleEditProfile('profile-1')
+    })
+
+    expect(toastError).toHaveBeenCalledWith('Profile read failed', 'Profile Not Opened')
+  })
+
   it('still opens when the schema cannot be read', async () => {
     fetchProfileTypeSchema.mockRejectedValue(new Error('schema unavailable'))
     const { result } = renderActions()
@@ -207,6 +217,97 @@ describe('useProfilesActions - handleEditProfile types an unprovided field by it
     })
     expect(fetchProfileTypeSchema).not.toHaveBeenCalled()
     expect(result.current.modalOpen).toBe(true)
+  })
+})
+
+describe('useProfilesActions - handleEditProfile takes each secret flag from the schema or the stored value', () => {
+  const MASK = '********'
+  const SSH_FIELDS = [
+    { name: 'host', type: 'string', required: true, secret: false },
+    { name: 'port', type: 'integer', required: false, secret: false, minimum: 1, maximum: 65535 },
+    { name: 'username', type: 'string', required: true, secret: false },
+    { name: 'password', type: 'string', required: false, secret: true },
+    { name: 'private_key', type: 'string', required: false, secret: true },
+    { name: 'passphrase', type: 'string', required: false, secret: true },
+  ]
+
+  function editingParameter(result: { current: ReturnType<typeof useProfilesActions> }, name: string) {
+    return result.current.editingProfile?.parameters.find((p) => p.name === name)
+  }
+
+  async function openEdit(environmentValues: Record<string, Record<string, unknown>>) {
+    fetchProfile.mockResolvedValue(makeApiProfile({ type: 'ssh', environmentValues }))
+    fetchProfileTypeSchema.mockResolvedValue({ type: 'ssh', fields: SSH_FIELDS })
+    const view = renderActions()
+    await act(async () => {
+      await view.result.current.handleEditProfile('profile-1')
+    })
+    expect(fetchProfileTypeSchema).toHaveBeenCalledWith('ssh')
+    expect(view.result.current.modalOpen).toBe(true)
+    return view
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    updateProfile.mockResolvedValue(undefined)
+  })
+
+  it('reads a declared secret stored as a masked raw value as secret', async () => {
+    const { result } = await openEdit({ 'env-1': { host: 'jump.lab', passphrase: MASK } })
+    expect(editingParameter(result, 'host')).toMatchObject({ secret: false, values: { 'env-1': 'jump.lab' } })
+
+    expect(editingParameter(result, 'passphrase')).toMatchObject({ secret: true })
+  })
+
+  it('reads a declared secret as secret even when its stored wrapper says it is not', async () => {
+    const { result } = await openEdit({
+      'env-1': { password: { type: 'string', secret: false, value: MASK } },
+    })
+    expect(editingParameter(result, 'password')).toBeDefined()
+
+    expect(editingParameter(result, 'password')).toMatchObject({ secret: true })
+  })
+
+  it('reads an extra raw value that the server returns unmasked as not secret, whatever its name', async () => {
+    const { result } = await openEdit({ 'env-1': { host: 'jump.lab', api_key: 'plain-text' } })
+    expect(editingParameter(result, 'api_key')).toMatchObject({ values: { 'env-1': 'plain-text' } })
+
+    expect(editingParameter(result, 'api_key')).toMatchObject({ secret: false })
+  })
+
+  it('reads an extra raw value that the server returns masked as secret, whatever its name', async () => {
+    const { result } = await openEdit({ 'env-1': { host: 'jump.lab', note: MASK } })
+    expect(editingParameter(result, 'note')).toBeDefined()
+
+    expect(editingParameter(result, 'note')).toMatchObject({ secret: true })
+  })
+
+  it('reads an extra value by the secret flag of its stored wrapper', async () => {
+    const { result } = await openEdit({
+      'env-1': {
+        vault_token: { type: 'string', secret: false, value: 'tok' },
+        region: { type: 'string', secret: true, value: MASK },
+      },
+    })
+
+    expect(editingParameter(result, 'vault_token')).toMatchObject({ secret: false })
+    expect(editingParameter(result, 'region')).toMatchObject({ secret: true })
+  })
+
+  it('saves a converted profile as custom with each declared secret still secret', async () => {
+    const { result } = await openEdit({ 'env-1': { host: 'jump.lab', passphrase: MASK } })
+    const parameters = result.current.editingProfile!.parameters
+    expect(editingParameter(result, 'passphrase')).toMatchObject({ secret: true })
+
+    await act(async () => {
+      result.current.handleModalSubmit(makeFormData({ type: 'custom', parameters }))
+    })
+
+    expect(updateProfile).toHaveBeenCalledTimes(1)
+    const [, request] = updateProfile.mock.calls[0]
+    expect(request.type).toBe('custom')
+    expect(request.environment_values['env-1'].passphrase).toMatchObject({ type: 'string', secret: true })
+    expect(request.environment_values['env-1'].host).toMatchObject({ type: 'string', secret: false, value: 'jump.lab' })
   })
 })
 
@@ -339,5 +440,50 @@ describe('useProfilesActions - environments that failed to load', () => {
       ENVIRONMENTS_UNAVAILABLE_TOAST,
       'Profile Not Duplicated',
     )
+  })
+})
+
+describe('useProfilesActions - handleConfirmDelete', () => {
+  it('a second confirm with no profile queued deletes nothing', async () => {
+    vi.clearAllMocks()
+    deleteProfile.mockResolvedValue(undefined)
+    const { result } = renderActions({ profiles: [makeApiProfile()] })
+    act(() => result.current.handleDeleteProfile('profile-1'))
+    await act(async () => result.current.handleConfirmDelete())
+    expect(deleteProfile).toHaveBeenCalledExactlyOnceWith('profile-1')
+
+    await act(async () => result.current.handleConfirmDelete())
+
+    expect(deleteProfile).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useProfilesActions - the delete dialog', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('stays closed for an id that is not in the list', () => {
+    const { result } = renderActions({ profiles: [makeApiProfile()] })
+
+    act(() => result.current.handleDeleteProfile('profile-gone'))
+    expect(result.current.deleteDialogOpen).toBe(false)
+
+    act(() => result.current.handleDeleteProfile('profile-1'))
+    expect(result.current.deleteDialogOpen).toBe(true)
+  })
+
+  it('cannot be closed while the delete runs', async () => {
+    let finish!: () => void
+    deleteProfile.mockReturnValue(new Promise<void>((resolve) => { finish = resolve }))
+    const { result } = renderActions({ profiles: [makeApiProfile()] })
+    act(() => result.current.handleDeleteProfile('profile-1'))
+    act(() => result.current.handleConfirmDelete())
+
+    act(() => result.current.handleCloseDeleteDialog())
+    expect(result.current.deleteDialogOpen).toBe(true)
+
+    await act(async () => finish())
+    expect(result.current.deleteDialogOpen).toBe(false)
   })
 })

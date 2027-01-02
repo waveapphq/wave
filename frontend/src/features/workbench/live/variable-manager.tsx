@@ -33,7 +33,6 @@ export function LiveVariableManager({
       collapsed={collapsed}
       onCollapsedChange={onCollapsedChange}
       className={
-        /* v8 ignore next - COV-BRANCH-176 */
         collapsed ? 'w-16' : undefined
       }
     >

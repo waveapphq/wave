@@ -42,9 +42,7 @@ const DEFAULT_FROM_TIME = '00:00'
 const DEFAULT_TO_TIME = '23:59'
 
 function getPresetLabel(preset: DateRangePreset): string {
-  const found = PRESET_OPTIONS.find((o) => o.value === preset)
-  /* v8 ignore next - COV-UNREACH-019 */
-  return found ? found.label : 'Date'
+  return PRESET_OPTIONS.find((o) => o.value === preset)!.label
 }
 
 function isDefaultFromTime(date: Date): boolean {
@@ -208,10 +206,8 @@ export function DateRangePicker({
     }
   }, [])
 
-  /* v8 ignore next 2 - COV-BRANCH-201 */
   const customFrom =
     range?.from ? combineDateAndTime(range.from, fromTime, 'start') : null
-  /* v8 ignore next 2 - COV-BRANCH-201 */
   const customTo =
     range?.to ? combineDateAndTime(range.to, toTime, 'end') : null
   const endBeforeStart =
@@ -220,9 +216,7 @@ export function DateRangePicker({
     new Date(customFrom).getTime() >= new Date(customTo).getTime()
 
   const handleApply = () => {
-    /* v8 ignore next - COV-BRANCH-202 */
-    if (!customFrom || !customTo || endBeforeStart) return
-    onChange({ kind: 'custom', from: customFrom, to: customTo })
+    onChange({ kind: 'custom', from: customFrom!, to: customTo! })
     setOpen(false)
   }
 
@@ -368,10 +362,7 @@ interface TimeFieldProps {
 }
 
 function TimeField({ id, label, value, disabled, onChange }: Readonly<TimeFieldProps>) {
-  const [hh, mm] = value.split(':')
-  /* v8 ignore next 2 - COV-DEF-109 */
-  const hours = hh ?? '00'
-  const minutes = mm ?? '00'
+  const [hours, minutes] = value.split(':')
 
   return (
     <div className="flex flex-col gap-1">

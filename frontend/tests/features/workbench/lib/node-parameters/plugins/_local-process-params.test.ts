@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The rows Shell Script and Shell Exec share (SHRUN-5, SHRUN-10, SHRUN-12, SHRUN-13,
  * SHRUN-14, SHRUN-18, REQ-3.4.1.1, REQ-3.4.1.18, REQ-3.4.2.2). Every text names the
@@ -197,13 +198,13 @@ describe('localProcessExecutionInputs', () => {
 
   it('says where the script starts and where an empty one starts', () => {
     expect(row(scriptRows, 'working_dir').description).toBe(
-      'Where the script starts: testdata://, artifact:// or an absolute or relative path on the WAVE server. The folder must exist. Empty starts in the system temp folder of the machine the script runs on.',
+      'Where the script starts: testdata://, artifact:// or an absolute or relative path on the WAVE host. The folder must exist. Empty starts in the system temp folder of the machine the script runs on.',
     )
   })
 
   it('says where the command starts and where an empty one starts', () => {
     expect(row(commandRows, 'working_dir').description).toBe(
-      'Where the command starts: testdata://, artifact:// or an absolute or relative path on the WAVE server. The folder must exist. Empty starts in the system temp folder of the machine the command runs on.',
+      'Where the command starts: testdata://, artifact:// or an absolute or relative path on the WAVE host. The folder must exist. Empty starts in the system temp folder of the machine the command runs on.',
     )
   })
 

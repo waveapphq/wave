@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for the frontend expression cycle detector.
  *
@@ -247,6 +248,14 @@ describe('detectExpressionCycle', () => {
         expr('b', '1 + 2'), // b is computed but references no other computed var
       ])
       expect(result).toBeNull()
+    })
+
+    it('follows a very long chain of expressions to its end', () => {
+      const chain = Array.from({ length: 6_000 }, (_, i) => expr(`v${i}`, `v${i + 1} + 1`))
+      expect(detectExpressionCycle([...chain, expr('v6000', '1 + 2')])).toBeNull()
+      expect(detectExpressionCycle([...chain, expr('v6000', 'v5999 + 1')])).toBe(
+        "Circular reference detected for variable 'v5999': v5999 -> v6000 -> v5999",
+      )
     })
   })
 })

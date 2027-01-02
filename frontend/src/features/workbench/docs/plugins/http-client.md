@@ -37,6 +37,7 @@ The HTTP Client plugin sends HTTP/HTTPS requests to remote endpoints and capture
 - SSL verification can be disabled for self-signed certificates
 - Follows redirects by default with configurable hop limit
 - Proxy has two choices. WAVE setting, the default, follows Settings > Network > Proxy. Off connects directly, whatever that setting says. On a remote host the block uses that host's own proxy settings, and the Proxy row is disabled and says so
+- Inside a Remote Execution body the block runs on the remote host and honors every setting as on WAVE: Max Size, retries, Max Redirects, every Body Mode, file download and the Size, SHA-256 and Trace outputs. A `testdata://` or `artifact://` file in a File body or a multipart file part is read on WAVE and sent with the request; a plain path is read on the remote host. A File response is written on the remote host, and an empty File Path names the file in the SSH user's home folder
 - A file sent with its content type on Auto gets the type from the file's extension in WAVE's own file-type table, so the same file is sent with the same type from every WAVE host. An extension the table does not know is sent as application/octet-stream. A content type you choose yourself always overrides it
 
 **Parameters:**
@@ -52,7 +53,9 @@ The HTTP Client plugin sends HTTP/HTTPS requests to remote endpoints and capture
 - **Retryable Codes**: HTTP status codes that trigger retry (default: 502, 503, 504)
 - **File Path**: Where the download is saved when Response is File: artifact:// or an absolute or relative path where the block runs; empty keeps the automatic name and location
 - **Verify Server Certificate**: Verify the server certificate against CA Certificate when it is set, otherwise against the certificates WAVE trusts (Settings > Network > Certificates) (default: true)
-- **CA Certificate**: Custom CA certificate (file path, variable reference, or PEM string); when set, it is the only certificate this block trusts
+- **CA Certificate**: Custom CA certificate (file path, `testdata://` or `artifact://` file, variable reference, or PEM string); a relative path starts at the home folder of the account the block runs as. When set, it is the only certificate this block trusts
+- **Client Certificate**: Client certificate for mutual TLS (file path, `testdata://` or `artifact://` file, variable reference, or PEM string); a relative path starts at the home folder of the account the block runs as
+- **Client Key**: Private key for the client certificate (file path, `testdata://` or `artifact://` file, or PEM string); a relative path starts at the home folder of the account the block runs as
 - **Allow Redirects**: Follow HTTP 3xx redirects (default: true)
 - **Max Redirects**: Maximum redirect hops (default: 10)
 - **Proxy**: WAVE setting follows Settings > Network > Proxy; Off connects directly (default: WAVE setting)

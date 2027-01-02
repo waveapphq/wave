@@ -61,6 +61,31 @@ function pemFile(name = 'root-ca.pem') {
   return new File(['-----BEGIN CERTIFICATE-----'], name, { type: 'application/x-pem-file' })
 }
 
+describe('FileDropZone - its name and description (NET-8)', () => {
+  it.each(['default', 'compact'] as const)(
+    'keeps "Click or drop file here" in its name and describes the chosen file (%s layout)',
+    (layout) => {
+      const { zone } = renderZone({ layout, selectedName: 'corp-root.crt' })
+      expect(within(zone).getByText('corp-root.crt')).toBeInTheDocument()
+
+      expect(zone).toHaveAccessibleName(/Click or drop file here/)
+      expect(zone).toHaveAccessibleDescription('corp-root.crt')
+    },
+  )
+
+  it('keeps its name when a file is chosen after the zone is shown', () => {
+    const props = { accept: ACCEPT, acceptLabel: ACCEPT_LABEL, onFile: vi.fn(), 'data-testid': 'cert-drop-zone' }
+    const { rerender } = render(<FileDropZone {...props} />)
+    const zone = screen.getByTestId('cert-drop-zone')
+    expect(zone).toHaveAccessibleName(/Click or drop file here/)
+
+    rerender(<FileDropZone {...props} selectedName="lab-root.pem" />)
+
+    expect(zone).toHaveAccessibleName(/Click or drop file here/)
+    expect(zone).toHaveAccessibleDescription('lab-root.pem')
+  })
+})
+
 describe('FileDropZone - structure', () => {
   it('renders the zone as a button named by its prompt and accepted types', () => {
     const { zone } = renderZone()

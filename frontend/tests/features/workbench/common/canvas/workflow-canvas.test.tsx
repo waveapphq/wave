@@ -14,13 +14,20 @@
  * - Edge rendering (React Flow)
  */
 
+import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, act, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import '@/features/workbench/common/canvas/workflow-canvas/canvas'
+
+// Set once the mocked React Flow loads, which only the canvas module imports.
+const canvasLoad = vi.hoisted(() => ({ done: false }))
 
 // Mock @xyflow/react
 const mockScreenToFlowPosition = vi.fn((pos: { x: number; y: number }) => pos)
 const mockFitView = vi.fn()
+// React Flow's measured nodes, read by Quick Insert to find the egress handle.
+const mockNodeLookup = new Map<string, unknown>()
 
 // Canvas nodes report a failed Function-body read through the toast; these
 // specs render nodes without the app shell that provides one.
@@ -31,8 +38,10 @@ vi.mock('@/components/ui/toast', async (importOriginal) => {
   return { ...actual, useToast: () => use(actual.ToastContext) ?? fallback }
 })
 
-vi.mock('@xyflow/react', () => ({
-  ReactFlow: ({ children, nodes, onNodesChange, onEdgesChange, onConnect, onViewportChange, onPaneClick, onPaneContextMenu, onEdgeContextMenu, onEdgeClick, onNodeDragStart, onNodeDragStop, onNodeDoubleClick, nodeDragThreshold, style }: {
+vi.mock('@xyflow/react', () => {
+  canvasLoad.done = true
+  return {
+  ReactFlow: ({ children, nodes, onNodesChange, onEdgesChange, onConnect, onConnectStart, onSelectionChange, connectionLineStyle, onViewportChange, onPaneClick, onPaneContextMenu, onEdgeContextMenu, onEdgeClick, onNodeDragStart, onNodeDragStop, onNodeDoubleClick, nodeDragThreshold, minZoom, style }: {
     children?: ReactNode
     nodes?: Array<{ id: string }>
     edges?: unknown[]
@@ -40,6 +49,8 @@ vi.mock('@xyflow/react', () => ({
     onNodesChange?: (changes: unknown[]) => void
     onEdgesChange?: (changes: unknown[]) => void
     onConnect?: (connection: unknown) => void
+    onConnectStart?: (event: MouseEvent, params: unknown) => void
+    onSelectionChange?: (selection: { nodes: Array<{ id: string }> }) => void
     onViewportChange?: (viewport: { x: number; y: number; zoom: number }) => void
     onPaneClick?: (event: React.MouseEvent) => void
     onPaneContextMenu?: (event: MouseEvent | React.MouseEvent) => void
@@ -56,12 +67,15 @@ vi.mock('@xyflow/react', () => ({
     defaultEdgeOptions?: unknown
     selectNodesOnDrag?: boolean
     nodeDragThreshold?: number
+    minZoom?: number
   }) => {
     // Store callbacks for test access
     (globalThis as Record<string, unknown>).__reactFlowCallbacks = {
       onNodesChange,
       onEdgesChange,
       onConnect,
+      onConnectStart,
+      onSelectionChange,
       onViewportChange,
       onPaneClick,
       onPaneContextMenu,
@@ -74,11 +88,16 @@ vi.mock('@xyflow/react', () => ({
     // Store nodes for test access (to call onboarding callbacks)
     ;(globalThis as Record<string, unknown>).__reactFlowNodes = nodes
     ;(globalThis as Record<string, unknown>).__reactFlowNodeDragThreshold = nodeDragThreshold
+    ;(globalThis as Record<string, unknown>).__reactFlowMinZoom = minZoom
+    ;(globalThis as Record<string, unknown>).__reactFlowConnectionLineStyle = connectionLineStyle
     return <div data-testid="react-flow-mock" style={style}>{children}</div>
   },
   ReactFlowProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
   Background: () => <div data-testid="background-mock" />,
-  Controls: () => <div data-testid="controls-mock" />,
+  Controls: ({ fitViewOptions }: { fitViewOptions?: { padding?: number } }) => {
+    ;(globalThis as Record<string, unknown>).__controlsFitViewOptions = fitViewOptions
+    return <div data-testid="controls-mock" />
+  },
   BackgroundVariant: { Dots: 'dots', Lines: 'lines', Cross: 'cross' },
   SelectionMode: { Partial: 'partial', Full: 'full' },
   useReactFlow: () => ({
@@ -87,7 +106,7 @@ vi.mock('@xyflow/react', () => ({
     fitView: mockFitView,
   }),
   useStoreApi: () => ({
-    getState: () => ({ nodeLookup: new Map() }),
+    getState: () => ({ nodeLookup: mockNodeLookup }),
   }),
   useInternalNode: (id: string) => id ? ({
     id,
@@ -104,7 +123,10 @@ vi.mock('@xyflow/react', () => ({
   applyEdgeChanges: vi.fn((_changes: unknown[], edges: unknown[]) => edges),
   useUpdateNodeInternals: () => vi.fn(),
   NodeResizer: () => null,
-}))
+  }
+})
+
+const canvasLoadedBeforeTests = canvasLoad.done
 
 // Mock workflow store
 const mockWorkflowStore = {
@@ -118,10 +140,12 @@ const mockWorkflowStore = {
   setNodes: vi.fn(),
   setEdges: vi.fn(),
   setViewport: vi.fn(),
+  setDraggingEdge: vi.fn(),
   fitView: vi.fn(),
   fitViewRequested: false,
   fitViewOptions: null as { padding?: number } | null,
   acknowledgeFitView: vi.fn(),
+  mirrorGlide: null as { moves: Map<string, unknown>; startedAt: number | null; frame: number } | null,
   clearSelection: vi.fn(),
   selectedNodeIds: [] as string[],
   selectedEdgeIds: [] as string[],
@@ -159,9 +183,7 @@ const mockWorkflowStore = {
   unskipAll: vi.fn(),
   enableAll: vi.fn(),
   clearBreakpoints: vi.fn(),
-  setDebugOptions: vi.fn(),
   breakpoints: new Set<string>(),
-  debugOptions: { pauseOnFirstBlock: false, pauseOnErrors: false },
   clipboard: null as { nodes: unknown[]; edges: unknown[] } | null,
   skippedNodeIds: [] as string[],
   selectNode: vi.fn(),
@@ -212,6 +234,12 @@ vi.mock('@/features/functions/api/functions-api', () => ({
   getFunctionVersion: vi.fn(async () => ({
     definition: { workflow: { nodes: [], edges: [] }, inputs: [], outputs: [] },
   })),
+}))
+
+// The bound profiles' current names are read by id; never resolve, so the stored names show.
+vi.mock('@/features/profiles/api/crud', () => ({
+  fetchProfile: vi.fn(() => new Promise(() => {})),
+  fetchProfiles: vi.fn(() => new Promise(() => {})),
 }))
 
 vi.mock('@/design-system/theme-provider', () => ({
@@ -277,6 +305,12 @@ function changeConfigDescription() {
   fireEvent.change(screen.getByTestId('element-description-input'), { target: { value: 'changed' } })
 }
 
+describe('WorkflowCanvas - module load', () => {
+  it('the canvas module is loaded before the first test', () => {
+    expect(canvasLoadedBeforeTests).toBe(true)
+  })
+})
+
 describe('WorkflowCanvas - Drop Handling', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -296,7 +330,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
 
   describe('Palette Block Drop (application/wave-block)', () => {
     it('parses application/wave-block data and calls addNode', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -322,7 +356,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
     })
 
     it('creates node with unique ID', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -344,7 +378,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
     })
 
     it('ignores non-wave-block data types', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -365,7 +399,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
     })
 
     it('ignores malformed JSON in wave-block data', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -388,10 +422,13 @@ describe('WorkflowCanvas - Drop Handling', () => {
   })
 
   describe('Drop Position Calculation', () => {
+    // The Block's center lands at the pointer; a new Shell Script Block measures 240 by 73.
+    const centeredAt = (x: number, y: number) => ({ x: x - 240 / 2, y: y - 73 / 2 })
+
     it('uses client coordinates directly at zoom=1, pan=(0,0)', async () => {
       mockWorkflowStore.viewport = { x: 0, y: 0, zoom: 1 }
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -402,7 +439,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
 
       expect(mockWorkflowStore.addNode).toHaveBeenCalledWith(
         expect.objectContaining({
-          position: { x: 300, y: 400 },
+          position: centeredAt(300, 400),
         })
       )
     })
@@ -410,7 +447,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
     it('adjusts position for pan offset', async () => {
       mockWorkflowStore.viewport = { x: 100, y: 50, zoom: 1 }
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -419,10 +456,10 @@ describe('WorkflowCanvas - Drop Handling', () => {
         { x: 300, y: 400 }
       ))
 
-      // Position = (clientX - panX, clientY - panY)
+      // Center = (clientX - panX, clientY - panY)
       expect(mockWorkflowStore.addNode).toHaveBeenCalledWith(
         expect.objectContaining({
-          position: { x: 200, y: 350 },
+          position: centeredAt(200, 350),
         })
       )
     })
@@ -430,7 +467,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
     it('adjusts position for zoom level', async () => {
       mockWorkflowStore.viewport = { x: 0, y: 0, zoom: 2 }
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -439,10 +476,10 @@ describe('WorkflowCanvas - Drop Handling', () => {
         { x: 400, y: 200 }
       ))
 
-      // Position = clientX / zoom, clientY / zoom
+      // Center = clientX / zoom, clientY / zoom
       expect(mockWorkflowStore.addNode).toHaveBeenCalledWith(
         expect.objectContaining({
-          position: { x: 200, y: 100 },
+          position: centeredAt(200, 100),
         })
       )
     })
@@ -450,7 +487,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
     it('adjusts position for both pan and zoom', async () => {
       mockWorkflowStore.viewport = { x: 100, y: 100, zoom: 2 }
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -459,10 +496,10 @@ describe('WorkflowCanvas - Drop Handling', () => {
         { x: 400, y: 400 }
       ))
 
-      // Position = (clientX - panX) / zoom = (400 - 100) / 2 = 150
+      // Center = (clientX - panX) / zoom = (400 - 100) / 2 = 150
       expect(mockWorkflowStore.addNode).toHaveBeenCalledWith(
         expect.objectContaining({
-          position: { x: 150, y: 150 },
+          position: centeredAt(150, 150),
         })
       )
     })
@@ -474,7 +511,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
       mockWorkflowStore.nodes = []
       mockWorkflowStore.edges = []
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -503,7 +540,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
         { id: 'edge-start', source: 'start-node', target: 'node-1' },
       ]
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -525,7 +562,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
       mockWorkflowStore.nodes = []
       mockWorkflowStore.edges = []
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -550,7 +587,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
         { id: 'edge-start', source: 'start-node', target: 'node-1' },
       ]
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -571,7 +608,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
 
   describe('Drag Over Handling', () => {
     it('allows drop by preventing default and setting dropEffect', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -591,7 +628,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
 
   describe('Node Data Structure', () => {
     it('maps "type: plugin" to "nodeType: plugin"', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -610,7 +647,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
     })
 
     it('maps "type: control" to "nodeType: control"', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -629,7 +666,7 @@ describe('WorkflowCanvas - Drop Handling', () => {
     })
 
     it('does not stamp the palette category onto the dropped block', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const canvas = screen.getByTestId('workflow-canvas')
@@ -659,7 +696,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
 
   describe('onNodesChange', () => {
     it('applies node position changes to user nodes', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -675,7 +712,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
     })
 
     it('filters out changes to start node', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -694,7 +731,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
     it('filters out changes to onboarding node', async () => {
       mockWorkflowStore.nodes = [] // Empty canvas shows onboarding node
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -710,7 +747,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
     })
 
     it('handles changes without id property', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -732,7 +769,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
         { id: 'edge-1', source: 'node-1', target: 'node-2' },
       ]
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -750,7 +787,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
     it('filters out changes to ghost edge', async () => {
       mockWorkflowStore.nodes = [] // Empty canvas has ghost edge
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -766,7 +803,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
     })
 
     it('handles changes without id property', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -789,7 +826,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
     // and composes onNodeDragStop = handleNodeDragStop (proximity auto-
     // connect) followed by endDragOperation.
     it('onNodeDragStart calls startDragOperation', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -805,7 +842,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
     })
 
     it('onNodeDragStop calls endDragOperation after proximity handler runs', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -823,7 +860,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
 
   describe('onConnect', () => {
     it('creates edge for valid new connection', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -846,7 +883,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
     })
 
     it('rejects self-loop connection', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -866,7 +903,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
         { id: 'edge-1', source: 'node-1', target: 'node-2' },
       ]
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -882,7 +919,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
     })
 
     it('ignores connection with missing source', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -898,7 +935,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
     })
 
     it('ignores connection with missing target', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -914,7 +951,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
     })
 
     it('handles null sourceHandle and targetHandle', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -941,7 +978,7 @@ describe('WorkflowCanvas - React Flow Callbacks', () => {
 
   describe('onViewportChange', () => {
     it('updates viewport in store', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -966,7 +1003,7 @@ describe('WorkflowCanvas - Canvas States', () => {
     ]
     mockWorkflowStore.edges = []
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     // Canvas renders without throwing
@@ -981,7 +1018,7 @@ describe('WorkflowCanvas - Canvas States', () => {
       { id: 'edge-1', source: 'start-node', target: 'node-1' },
     ]
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     expect(screen.getByTestId('workflow-canvas')).toBeInTheDocument()
@@ -991,7 +1028,7 @@ describe('WorkflowCanvas - Canvas States', () => {
     mockWorkflowStore.nodes = []
     mockWorkflowStore.edges = []
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const nodes = (globalThis as Record<string, unknown>).__reactFlowNodes as Array<{
@@ -1000,6 +1037,45 @@ describe('WorkflowCanvas - Canvas States', () => {
 
     const onboardingNode = nodes?.find((n) => n.id === 'onboarding-placeholder')
     expect(onboardingNode).toBeDefined()
+  })
+
+  it('names the glide of a watched change while its Blocks wait for the framing, then while they move', async () => {
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    mockWorkflowStore.mirrorGlide = { moves: new Map(), startedAt: null, frame: 1 }
+    const { rerender } = render(<WorkflowCanvas />)
+
+    expect(screen.getByTestId('workflow-canvas')).toHaveAttribute('data-mirror-glide', 'framing')
+    mockWorkflowStore.mirrorGlide = { moves: new Map(), startedAt: 16, frame: 2 }
+    rerender(<WorkflowCanvas />)
+    expect(screen.getByTestId('workflow-canvas')).toHaveAttribute('data-mirror-glide', 'moving')
+    mockWorkflowStore.mirrorGlide = null
+    rerender(<WorkflowCanvas />)
+    expect(screen.getByTestId('workflow-canvas')).not.toHaveAttribute('data-mirror-glide')
+  })
+})
+
+describe('WorkflowCanvas - zoom floor and Fit View framing', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockWorkflowStore.nodes = []
+    mockWorkflowStore.edges = []
+  })
+
+  it('lets Zoom Out go down to 25 percent', async () => {
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+    expect(screen.getByTestId('react-flow-mock')).toBeInTheDocument()
+
+    expect((globalThis as Record<string, unknown>).__reactFlowMinZoom).toBe(0.25)
+  })
+
+  it('frames the zoom controls Fit View with the one canvas fit padding', async () => {
+    const { CANVAS_FIT_PADDING } = await import('@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+    expect(screen.getByTestId('controls-mock')).toBeInTheDocument()
+
+    expect((globalThis as Record<string, unknown>).__controlsFitViewOptions).toMatchObject({ padding: CANVAS_FIT_PADDING })
   })
 })
 
@@ -1018,7 +1094,7 @@ describe('WorkflowCanvas - Theme Variants', () => {
 
     // Re-import to get fresh module with dark theme
     vi.resetModules()
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     expect(screen.getByTestId('workflow-canvas')).toBeInTheDocument()
@@ -1034,7 +1110,7 @@ describe('WorkflowCanvas - Theme Variants', () => {
 
     // Re-import to get fresh module with throwing theme hook
     vi.resetModules()
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     // Should render without crashing, using light theme fallback
@@ -1042,7 +1118,7 @@ describe('WorkflowCanvas - Theme Variants', () => {
   })
 
   it('applies className when provided', async () => {
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas className="custom-class" />)
 
     expect(screen.getByTestId('workflow-canvas')).toHaveClass('custom-class')
@@ -1393,7 +1469,7 @@ describe('WorkflowCanvas - Selection Behavior', () => {
 
   describe('Pane Click Selection', () => {
     it('clears selection on left-click (button 0)', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       // Get the stored onPaneClick callback from the mock
@@ -1411,7 +1487,7 @@ describe('WorkflowCanvas - Selection Behavior', () => {
     })
 
     it('does not clear selection on right-click (button 2)', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       // Get the stored onPaneClick callback from the mock
@@ -1432,7 +1508,7 @@ describe('WorkflowCanvas - Selection Behavior', () => {
     })
 
     it('does not clear selection on Shift+left-click (no-op for chain select)', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -1453,7 +1529,7 @@ describe('WorkflowCanvas - Selection Behavior', () => {
 
   describe('Chain Select via native pointerup', () => {
     it('calls chainSelect on Shift+pointerup over a node element', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       const { container } = render(<WorkflowCanvas />)
 
       // Create a fake node element with data-id inside the wrapper
@@ -1488,7 +1564,7 @@ describe('WorkflowCanvas - Selection Behavior', () => {
     })
 
     it('does not call chainSelect on pointerup without Shift', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       const { container } = render(<WorkflowCanvas />)
 
       const wrapper = container.querySelector('[data-testid="workflow-canvas"]')!
@@ -1515,7 +1591,7 @@ describe('WorkflowCanvas - Selection Behavior', () => {
     })
 
     it('does not call chainSelect on Shift+pointerup over non-node element', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       const { container } = render(<WorkflowCanvas />)
 
       const wrapper = container.querySelector('[data-testid="workflow-canvas"]')!
@@ -1537,7 +1613,7 @@ describe('WorkflowCanvas - Selection Behavior', () => {
     })
 
     it('skips start-node on Shift+pointerup', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       const { container } = render(<WorkflowCanvas />)
 
       const wrapper = container.querySelector('[data-testid="workflow-canvas"]')!
@@ -1565,7 +1641,7 @@ describe('WorkflowCanvas - Selection Behavior', () => {
 
   describe('Pane Context Menu', () => {
     it('stores flow position on pane right-click', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -1585,11 +1661,28 @@ describe('WorkflowCanvas - Selection Behavior', () => {
       expect(preventDefault).toHaveBeenCalled()
       expect(mockScreenToFlowPosition).toHaveBeenCalledWith({ x: 400, y: 500 })
     })
+
+    it('closes the canvas menu on a click outside it', async () => {
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+      render(<WorkflowCanvas />)
+      const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
+        onPaneContextMenu: (event: MouseEvent | React.MouseEvent) => void
+      }
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+      act(() => {
+        callbacks.onPaneContextMenu({ preventDefault: vi.fn(), clientX: 400, clientY: 500 } as unknown as MouseEvent)
+      })
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+
+      fireEvent.mouseDown(document.body)
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
   })
 
   describe('Edge Context Menu', () => {
     it('stores edge ID on edge right-click', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -1606,6 +1699,47 @@ describe('WorkflowCanvas - Selection Behavior', () => {
       })
 
       expect(preventDefault).toHaveBeenCalled()
+    })
+
+    function rightClickEdge() {
+      const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
+        onEdgeContextMenu: (event: React.MouseEvent, edge: { id: string }) => void
+      }
+      const preventDefault = vi.fn()
+      act(() => {
+        callbacks.onEdgeContextMenu(
+          { preventDefault, clientX: 200, clientY: 300 } as unknown as React.MouseEvent,
+          { id: 'edge-1' }
+        )
+      })
+      return preventDefault
+    }
+
+    it('opens the edge menu when idle', async () => {
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+      render(<WorkflowCanvas />)
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+      expect(rightClickEdge()).toHaveBeenCalled()
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+    })
+
+    it('closes the edge menu on a click outside it', async () => {
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+      render(<WorkflowCanvas />)
+      rightClickEdge()
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+
+      fireEvent.mouseDown(document.body)
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
+
+    it.each(['running', 'paused'])('opens no edge menu during a run: %s', async (executionStatus) => {
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+      render(<WorkflowCanvas executionStatus={executionStatus} />)
+
+      expect(rightClickEdge()).toHaveBeenCalled()
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     })
   })
 })
@@ -1635,7 +1769,7 @@ describe('WorkflowCanvas - Config Modal Integration', () => {
       // Set openConfigNodeIds to a node that doesn't exist in nodes
       mockWorkflowStore.openConfigNodeIds = ['non-existent-node']
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       await act(async () => {
@@ -1662,7 +1796,7 @@ describe('WorkflowCanvas - Config Modal Integration', () => {
       ]
       mockWorkflowStore.openConfigNodeIds = ['minimal-node']
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       await act(async () => {
@@ -1686,7 +1820,7 @@ describe('WorkflowCanvas - Config Modal Integration', () => {
       ]
       mockWorkflowStore.openConfigNodeIds = ['unknown-node']
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       await act(async () => {
@@ -1700,7 +1834,7 @@ describe('WorkflowCanvas - Config Modal Integration', () => {
 
   describe('Config Modal Rendering', () => {
     it('renders config modal when openConfigNodeIds is set', async () => {
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       // The modal should be rendered when openConfigNodeIds is set
@@ -1714,88 +1848,51 @@ describe('WorkflowCanvas - Config Modal Integration', () => {
       expect(screen.getByRole('heading', { name: /edit config/i })).toBeInTheDocument()
     })
 
-    it('uses controlVersions for controls with metadata (Delay control)', async () => {
+    it.each([
       // Use a real control type that has metadata in CONTROL_METADATA
       // This tests the controlVersions.map() branch (line 150)
-      mockWorkflowStore.nodes = [
-        {
-          id: 'delay-node',
-          position: { x: 100, y: 100 },
-          data: {
-            label: 'Delay',
-            elementType: 'delay', // This exists in CONTROL_METADATA with versions
-            version: '1.0.0',
-            displayName: '',
-            config: { values: {}, outputBindings: {} },
-          },
-        },
-      ]
-      mockWorkflowStore.openConfigNodeIds = ['delay-node']
-
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
-      render(<WorkflowCanvas />)
-
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 0))
-      })
-
-      // Modal should render with Delay control
-      expect(screen.getByRole('heading', { name: /edit config/i })).toBeInTheDocument()
-    })
-
-    it('matches version prefix (e.g., "1.0" matches "1.0.0")', async () => {
+      [
+        'uses controlVersions for controls with metadata (Delay control)',
+        'delay-node',
+        '1.0.0', // This exists in CONTROL_METADATA with versions
+      ],
       // Test the version normalization: stored "1.0" matches metadata "1.0.0"
       // This tests line 134's startsWith branch
-      mockWorkflowStore.nodes = [
-        {
-          id: 'delay-prefix-node',
-          position: { x: 100, y: 100 },
-          data: {
-            label: 'Delay',
-            elementType: 'delay',
-            version: '1.0', // Short version - should match 1.0.0 via startsWith
-            displayName: '',
-            config: { values: {}, outputBindings: {} },
-          },
-        },
-      ]
-      mockWorkflowStore.openConfigNodeIds = ['delay-prefix-node']
-
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
-      render(<WorkflowCanvas />)
-
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 0))
-      })
-
-      expect(screen.getByRole('heading', { name: /edit config/i })).toBeInTheDocument()
-    })
-
-    it('falls back to first version when no version matches', async () => {
+      [
+        'matches version prefix (e.g., "1.0" matches "1.0.0")',
+        'delay-prefix-node',
+        '1.0', // Short version - should match 1.0.0 via startsWith
+      ],
       // Test line 136 fallback: when stored version doesn't match any metadata version
+      [
+        'falls back to first version when no version matches',
+        'delay-invalid-version-node',
+        '99.99.99', // Non-existent version
+      ],
+    ])('%s', async (_title, nodeId, version) => {
       mockWorkflowStore.nodes = [
         {
-          id: 'delay-invalid-version-node',
+          id: nodeId,
           position: { x: 100, y: 100 },
           data: {
             label: 'Delay',
             elementType: 'delay',
-            version: '99.99.99', // Non-existent version
+            version,
             displayName: '',
             config: { values: {}, outputBindings: {} },
           },
         },
       ]
-      mockWorkflowStore.openConfigNodeIds = ['delay-invalid-version-node']
+      mockWorkflowStore.openConfigNodeIds = [nodeId]
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       await act(async () => {
         await new Promise((r) => setTimeout(r, 0))
       })
 
-      // Modal should still render (using first available version)
+      // Modal should render (using the first available version when none matches)
       expect(screen.getByRole('heading', { name: /edit config/i })).toBeInTheDocument()
     })
 
@@ -1818,7 +1915,7 @@ describe('WorkflowCanvas - Config Modal Integration', () => {
         },
       ]
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       await act(async () => {
@@ -1854,7 +1951,7 @@ describe('WorkflowCanvas - Config Modal Integration', () => {
         },
       ]
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       await act(async () => {
@@ -1892,7 +1989,7 @@ describe('WorkflowCanvas - Config Modal Integration', () => {
         },
       ]
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       await act(async () => {
@@ -1934,7 +2031,7 @@ describe('WorkflowCanvas - Config Modal Integration', () => {
         },
       ]
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       await act(async () => {
@@ -1970,7 +2067,7 @@ describe('WorkflowCanvas - Config Modal Integration', () => {
       ]
       mockWorkflowStore.openConfigNodeIds = ['fn-1']
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       await act(async () => {
@@ -2002,7 +2099,7 @@ describe('WorkflowCanvas - Config Modal Integration', () => {
       ]
       mockWorkflowStore.openConfigNodeIds = ['fn-shared']
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       await act(async () => {
@@ -2053,7 +2150,7 @@ describe('WorkflowCanvas - Config Modal Integration', () => {
         },
       }
 
-      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+      const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
       render(<WorkflowCanvas />)
 
       // Canvas should render
@@ -2090,7 +2187,7 @@ describe('WorkflowCanvas - Edge Click Selection', () => {
   })
 
   it('calls setSelectedEdges with edge ID on edge click', async () => {
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -2110,7 +2207,7 @@ describe('WorkflowCanvas - Edge Click Selection', () => {
   it('adds edge to selection on Ctrl+click', async () => {
     mockWorkflowStore.selectedEdgeIds = ['edge-existing']
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -2127,10 +2224,26 @@ describe('WorkflowCanvas - Edge Click Selection', () => {
     expect(mockWorkflowStore.setSelectedEdges).toHaveBeenCalledWith(['edge-existing', 'edge-1'])
   })
 
+  it('takes a selected edge out of the selection on Ctrl+click', async () => {
+    mockWorkflowStore.selectedEdgeIds = ['edge-1', 'edge-2']
+
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+
+    const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
+      onEdgeClick: (event: React.MouseEvent, edge: { id: string }) => void
+    }
+    act(() => {
+      callbacks.onEdgeClick({ ctrlKey: true, metaKey: false } as React.MouseEvent, { id: 'edge-1' })
+    })
+
+    expect(mockWorkflowStore.setSelectedEdges).toHaveBeenCalledExactlyOnceWith(['edge-2'])
+  })
+
   it('adds edge to selection on Meta+click (Mac)', async () => {
     mockWorkflowStore.selectedEdgeIds = ['edge-existing']
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -2150,7 +2263,7 @@ describe('WorkflowCanvas - Edge Click Selection', () => {
   it('deselects nodes when edge is clicked (mutual exclusivity)', async () => {
     mockWorkflowStore.selectedNodeIds = ['node-1']
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -2170,7 +2283,7 @@ describe('WorkflowCanvas - Edge Click Selection', () => {
   it('replaces edge selection on single click (no modifier)', async () => {
     mockWorkflowStore.selectedEdgeIds = ['edge-existing']
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -2186,6 +2299,97 @@ describe('WorkflowCanvas - Edge Click Selection', () => {
 
     // Without modifier, selection replaces (not appends)
     expect(mockWorkflowStore.setSelectedEdges).toHaveBeenCalledWith(['edge-1'])
+  })
+})
+
+describe('WorkflowCanvas - Selection box', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockWorkflowStore.nodes = [
+      { id: 'node-1', position: { x: 0, y: 0 }, data: { label: 'Node 1' } },
+      { id: 'node-2', position: { x: 100, y: 100 }, data: { label: 'Node 2' } },
+    ]
+    mockWorkflowStore.edges = []
+    mockWorkflowStore.selectedEdgeIds = []
+    mockWorkflowStore.selectedNodeIds = ['node-1']
+  })
+
+  it('adds the Blocks of a selection box to the selection and drops the edge selection', async () => {
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+    const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
+      onSelectionChange: (selection: { nodes: Array<{ id: string }> }) => void
+    }
+
+    act(() => callbacks.onSelectionChange({ nodes: [] }))
+    expect(mockWorkflowStore.setSelectedNodes).not.toHaveBeenCalled()
+    expect(mockWorkflowStore.setSelectedEdges).not.toHaveBeenCalled()
+
+    act(() => callbacks.onSelectionChange({ nodes: [{ id: 'node-2' }] }))
+    expect(mockWorkflowStore.setSelectedNodes).toHaveBeenCalledExactlyOnceWith(['node-1', 'node-2'])
+    expect(mockWorkflowStore.setSelectedEdges).toHaveBeenCalledExactlyOnceWith([])
+  })
+})
+
+describe('WorkflowCanvas - Dragging an existing edge', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockWorkflowStore.nodes = [
+      { id: 'node-1', position: { x: 0, y: 0 }, data: { label: 'Node 1' } },
+      { id: 'node-2', position: { x: 100, y: 100 }, data: { label: 'Node 2' } },
+    ]
+    mockWorkflowStore.edges = [{ id: 'edge-1', source: 'node-1', target: 'node-2' }]
+    mockWorkflowStore.selectedEdgeIds = []
+    mockWorkflowStore.selectedNodeIds = []
+    mockScreenToFlowPosition.mockImplementation((pos: { x: number; y: number }) => pos)
+  })
+
+  function dragFromNode1() {
+    const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
+      onConnectStart: (event: MouseEvent, params: unknown) => void
+    }
+    act(() => {
+      callbacks.onConnectStart(new MouseEvent('mousedown'), {
+        nodeId: 'node-1',
+        handleType: 'source',
+        handleId: null,
+      })
+    })
+  }
+
+  it('hides the new-connection line while an existing edge is dragged', async () => {
+    const lineStyle = () => (globalThis as Record<string, unknown>).__reactFlowConnectionLineStyle
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+    expect(lineStyle()).toEqual({ stroke: '#71717A', strokeWidth: 2 })
+
+    dragFromNode1()
+    expect(lineStyle()).toEqual({ stroke: 'transparent', strokeWidth: 0 })
+  })
+
+  it('draws the ghost edge from the source once the dragged edge moves', async () => {
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+
+    dragFromNode1()
+    expect(screen.queryByTestId('relocation-ghost-edge')).not.toBeInTheDocument()
+
+    fireEvent.mouseMove(document, { clientX: 300, clientY: 300 })
+    expect(screen.getByTestId('relocation-ghost-edge')).toBeInTheDocument()
+  })
+})
+
+describe('WorkflowCanvas - Shortcut list', () => {
+  it('opens and closes the shortcut list from the ? button', async () => {
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+    expect(screen.queryByTestId('interactions-hint-popover')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('hint-popover-toggle'))
+    expect(screen.getByTestId('interactions-hint-popover')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('hint-popover-toggle'))
+    expect(screen.queryByTestId('interactions-hint-popover')).not.toBeInTheDocument()
   })
 })
 
@@ -2211,7 +2415,7 @@ describe('WorkflowCanvas - Keyboard Deletion', () => {
   it('calls requestDeleteSelected on Delete key press when edges are selected', async () => {
     mockWorkflowStore.selectedEdgeIds = ['edge-1']
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2223,7 +2427,7 @@ describe('WorkflowCanvas - Keyboard Deletion', () => {
   it('calls requestDeleteSelected on Delete key press when nodes are selected', async () => {
     mockWorkflowStore.selectedNodeIds = ['node-1']
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2235,7 +2439,7 @@ describe('WorkflowCanvas - Keyboard Deletion', () => {
   it('calls disconnectSelected on Backspace key press when nodes are selected', async () => {
     mockWorkflowStore.selectedNodeIds = ['node-1']
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2247,7 +2451,7 @@ describe('WorkflowCanvas - Keyboard Deletion', () => {
   it('calls disconnectSelected on Backspace key press when edges are selected', async () => {
     mockWorkflowStore.selectedEdgeIds = ['edge-1']
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2258,7 +2462,7 @@ describe('WorkflowCanvas - Keyboard Deletion', () => {
 
   it('does not fire when there is no selection', async () => {
     // Both selections empty
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2288,7 +2492,7 @@ describe('WorkflowCanvas - Keyboard Deletion', () => {
       },
     ]
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2301,7 +2505,7 @@ describe('WorkflowCanvas - Keyboard Deletion', () => {
     mockWorkflowStore.selectedNodeIds = ['fn-1', 'fn-2']
     mockWorkflowStore.nodes = []
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2329,7 +2533,7 @@ describe('WorkflowCanvas - Keyboard Deletion', () => {
       },
     ]
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2343,7 +2547,7 @@ describe('WorkflowCanvas - Keyboard Deletion', () => {
   it('ignores non-deletion keys', async () => {
     mockWorkflowStore.selectedEdgeIds = ['edge-1']
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2373,7 +2577,7 @@ describe('WorkflowCanvas - Drag Proximity Feedback', () => {
   })
 
   it('renders proximity ghost edge when dragging within threshold of free output', async () => {
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2397,11 +2601,11 @@ describe('WorkflowCanvas - Drag Proximity Feedback', () => {
     })
 
     // Proximity ghost edge element should appear
-    expect(screen.queryByTestId('proximity-ghost-edge')).toBeInTheDocument()
+    expect(screen.getByTestId('proximity-ghost-edge')).toBeInTheDocument()
   })
 
   it('does not render proximity ghost edge when dragging beyond threshold', async () => {
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2426,7 +2630,7 @@ describe('WorkflowCanvas - Drag Proximity Feedback', () => {
   })
 
   it('clears proximity ghost edge when drag position moves beyond threshold', async () => {
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2444,7 +2648,7 @@ describe('WorkflowCanvas - Drag Proximity Feedback', () => {
       fireEvent(canvas, nearEvent)
     })
 
-    expect(screen.queryByTestId('proximity-ghost-edge')).toBeInTheDocument()
+    expect(screen.getByTestId('proximity-ghost-edge')).toBeInTheDocument()
 
     // Advance Date.now past the 32ms dragover throttle so the next event is processed
     const originalNow = Date.now
@@ -2476,7 +2680,7 @@ describe('WorkflowCanvas - Drag Proximity Feedback', () => {
       { id: 'edge-1', source: 'node-1', target: 'node-2' },
     ]
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2498,7 +2702,7 @@ describe('WorkflowCanvas - Drag Proximity Feedback', () => {
   })
 
   it('does not show proximity feedback for non-wave-block drag', async () => {
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2528,7 +2732,7 @@ describe('WorkflowCanvas - readOnly mode', () => {
   })
 
   it('stamps data-readonly on the canvas root so history can be diagnosed', async () => {
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas readOnly />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2536,7 +2740,7 @@ describe('WorkflowCanvas - readOnly mode', () => {
   })
 
   it('does not stamp data-readonly on the default (live) canvas', async () => {
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     const canvas = screen.getByTestId('workflow-canvas')
@@ -2547,19 +2751,19 @@ describe('WorkflowCanvas - readOnly mode', () => {
     // Must NOT be `undefined`. React Flow ignores undefined threshold
     // updates, so drilling read-only then entering edit mode would leave a stale
     // MAX_SAFE_INTEGER and silently disable node dragging.
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
     expect((globalThis as Record<string, unknown>).__reactFlowNodeDragThreshold).toBe(1)
   })
 
   it('disables the drag threshold (MAX_SAFE_INTEGER) in read-only mode', async () => {
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas readOnly />)
     expect((globalThis as Record<string, unknown>).__reactFlowNodeDragThreshold).toBe(Number.MAX_SAFE_INTEGER)
   })
 
   it('does not pass connect, drop, context-menu, or double-click handlers to ReactFlow', async () => {
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas readOnly />)
 
     const callbacks = (globalThis as Record<string, unknown>).__reactFlowCallbacks as {
@@ -2587,10 +2791,11 @@ describe('WorkflowCanvas - Quick Add (REQ-4.2.5)', () => {
     mockWorkflowStore.selectedEdgeIds = []
     mockWorkflowStore.openConfigNodeIds = []
     mockWorkflowStore.pendingDeleteNodeIds = null
+    mockNodeLookup.clear()
   })
 
   it('opens the window on Ctrl+Space and inserts on Enter', async () => {
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     expect(screen.queryByTestId('quick-add-popover')).not.toBeInTheDocument()
@@ -2604,8 +2809,80 @@ describe('WorkflowCanvas - Quick Add (REQ-4.2.5)', () => {
     expect(screen.queryByTestId('quick-add-popover')).not.toBeInTheDocument()
   })
 
+  // CANVAS-249: Enter centers the new block under the measured egress handle.
+  it('centers the inserted block under the named branch handle it links from', async () => {
+    mockWorkflowStore.nodes = [
+      {
+        id: 'if-1',
+        position: { x: 100, y: 0 },
+        data: {
+          label: 'If/Else',
+          elementType: 'if-else',
+          nodeType: 'control',
+          config: {
+            values: {
+              branches: [
+                { id: 'branch_0', type: 'if', label: '', conditions: [] },
+                { id: 'branch_1', type: 'else', label: '' },
+              ],
+            },
+          },
+        },
+      },
+      { id: 'node-2', position: { x: 0, y: 200 }, data: { label: 'Log', elementType: 'log' } },
+    ]
+    mockWorkflowStore.edges = [
+      { id: 'e-1', source: 'if-1', target: 'node-2', sourceHandle: 'branch_0' } as { id: string; source: string; target: string },
+    ]
+    mockWorkflowStore.selectedNodeIds = ['if-1']
+    mockNodeLookup.set('if-1', {
+      measured: { width: 300, height: 80 },
+      internals: {
+        positionAbsolute: { x: 100, y: 0 },
+        handleBounds: {
+          source: [
+            { id: 'branch_0', x: 50, y: 76, width: 16, height: 8 },
+            { id: 'branch_1', x: 200, y: 76, width: 16, height: 8 },
+          ],
+        },
+      },
+    })
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+    fireEvent.keyDown(document, { key: ' ', ctrlKey: true })
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
+
+    const added = mockWorkflowStore.addNode.mock.calls[0][0]
+    expect(added.width).toBe(240)
+    expect(added.position.x + added.width / 2).toBe(308)
+    expect(added.position.y).toBe(140)
+  })
+
+  it('centers the inserted block under the anchor center when no handle is named', async () => {
+    mockWorkflowStore.nodes = [
+      { id: 'node-1', position: { x: 40, y: 0 }, data: { label: 'HTTP', elementType: 'http-client' } },
+    ]
+    mockWorkflowStore.selectedNodeIds = ['node-1']
+    // The handle bounds sit off center, so using them would move the block.
+    mockNodeLookup.set('node-1', {
+      measured: { width: 200, height: 60 },
+      internals: {
+        positionAbsolute: { x: 40, y: 0 },
+        handleBounds: { source: [{ x: 0, y: 56, width: 16, height: 8 }] },
+      },
+    })
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
+    render(<WorkflowCanvas />)
+    fireEvent.keyDown(document, { key: ' ', ctrlKey: true })
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
+
+    const added = mockWorkflowStore.addNode.mock.calls[0][0]
+    expect(added.width).toBe(240)
+    expect(added.position.x + added.width / 2).toBe(140)
+  })
+
   it('does not open the window in read-only mode', async () => {
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas readOnly />)
     fireEvent.keyDown(document, { key: ' ', ctrlKey: true })
     expect(screen.queryByTestId('quick-add-popover')).not.toBeInTheDocument()
@@ -2614,7 +2891,7 @@ describe('WorkflowCanvas - Quick Add (REQ-4.2.5)', () => {
   // The footer names the anchor currently in force, so the canvas has to
   // tell the window whether exactly one block is selected.
   it('tells the window there is no selection to anchor on', async () => {
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
     fireEvent.keyDown(document, { key: ' ', ctrlKey: true })
 
@@ -2627,7 +2904,7 @@ describe('WorkflowCanvas - Quick Add (REQ-4.2.5)', () => {
       { id: 'node-1', position: { x: 0, y: 0 }, data: { label: 'HTTP', elementType: 'http-client' } },
     ]
     mockWorkflowStore.selectedNodeIds = ['node-1']
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
     fireEvent.keyDown(document, { key: ' ', ctrlKey: true })
 
@@ -2641,7 +2918,7 @@ describe('WorkflowCanvas - Quick Add (REQ-4.2.5)', () => {
       { id: 'node-2', position: { x: 0, y: 0 }, data: { label: 'Log', elementType: 'log' } },
     ]
     mockWorkflowStore.selectedNodeIds = ['node-1', 'node-2']
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
     fireEvent.keyDown(document, { key: ' ', ctrlKey: true })
 
@@ -2649,13 +2926,13 @@ describe('WorkflowCanvas - Quick Add (REQ-4.2.5)', () => {
     expect(within(win).getByText(/add after last block/i)).toBeInTheDocument()
   })
 
-  it('no longer offers the removed Alt+Enter insert mode', async () => {
+  it('offers no Alt+Enter insert mode', async () => {
     // One block selected must not enable Alt+Enter.
     mockWorkflowStore.nodes = [
       { id: 'node-1', position: { x: 0, y: 0 }, data: { label: 'HTTP', elementType: 'http-client' } },
     ]
     mockWorkflowStore.selectedNodeIds = ['node-1']
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
     fireEvent.keyDown(document, { key: ' ', ctrlKey: true })
 
@@ -2690,7 +2967,7 @@ describe('WorkflowCanvas - config sheet cap and duplicate open', () => {
   }
 
   it('opens the config sheet on double-click below the cap', async () => {
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
     act(() => {
       getDoubleClick()({}, { id: 'node-1', type: 'workflowNode' })
@@ -2700,7 +2977,7 @@ describe('WorkflowCanvas - config sheet cap and duplicate open', () => {
 
   it('focuses the existing sheet instead of duplicating when the node is already open', async () => {
     mockWorkflowStore.openConfigNodeIds = ['node-1']
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
     act(() => {
       getDoubleClick()({}, { id: 'node-1', type: 'workflowNode' })
@@ -2722,7 +2999,7 @@ describe('WorkflowCanvas - config sheet cap and duplicate open', () => {
       dismissAll: vi.fn(),
     }
     const { ToastContext } = await import('@/components/ui/toast')
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(
       <ToastContext.Provider value={toastValue as never}>
         <WorkflowCanvas />
@@ -2748,7 +3025,7 @@ describe('WorkflowCanvas - dirty-sheet delete confirmation', () => {
 
   it('renders the confirmation and Close continues the intercepted delete', async () => {
     mockWorkflowStore.pendingDeleteNodeIds = ['node-1']
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     expect(screen.getByText('Delete with unsaved changes?')).toBeInTheDocument()
@@ -2759,7 +3036,7 @@ describe('WorkflowCanvas - dirty-sheet delete confirmation', () => {
 
   it('Keep Editing cancels the intercepted delete', async () => {
     mockWorkflowStore.pendingDeleteNodeIds = ['node-1']
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     fireEvent.click(screen.getByRole('button', { name: /^keep editing$/i }))
@@ -2783,7 +3060,7 @@ describe('WorkflowCanvas - dirty-sheet drill confirmation', () => {
 
   it('renders the confirmation and confirms the intercepted drill', async () => {
     mockWorkflowStore.pendingDrillAction = { run: vi.fn() }
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     expect(screen.getByText('Navigate with unsaved changes?')).toBeInTheDocument()
@@ -2793,7 +3070,7 @@ describe('WorkflowCanvas - dirty-sheet drill confirmation', () => {
 
   it('cancels the intercepted drill', async () => {
     mockWorkflowStore.pendingDrillAction = { run: vi.fn() }
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
 
     fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
@@ -2842,7 +3119,7 @@ describe('WorkflowCanvas - scope read-only sheets (persist across drill)', () =>
     mockWorkflowStore.drillPath = [{ nodeId: 'fn-1', label: 'Function_1' }]
     mockWorkflowStore.openConfigNodeIds = ['root-http']
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0))
@@ -2869,7 +3146,7 @@ describe('WorkflowCanvas - scope read-only sheets (persist across drill)', () =>
     ]
     mockWorkflowStore.openConfigNodeIds = ['node-1']
 
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas readOnly />)
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0))
@@ -2901,7 +3178,7 @@ describe('WorkflowCanvas - Save warning before a plain variable turns secret (SE
 
   async function renderCanvasWithHeldSave(names: string[] | null) {
     mockWorkflowStore.pendingSecretPromotion = names === null ? null : { names, save: vi.fn() }
-    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas')
+    const { WorkflowCanvas } = await import('@/features/workbench/common/canvas/workflow-canvas/canvas')
     render(<WorkflowCanvas />)
   }
 

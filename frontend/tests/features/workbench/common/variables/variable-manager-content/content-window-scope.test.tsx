@@ -8,6 +8,7 @@
  * REQ-3.1.3.1: Variable scoping with namespace-based access
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -15,10 +16,6 @@ import userEvent from '@testing-library/user-event'
 vi.mock('@/components/ui/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/ui/toast')>()),
   useToast: () => ({ error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() }),
-}))
-
-vi.mock('@/features/workbench/common/variables/variable-manager-content/variable-editor-modals', () => ({
-  VariableEditorModals: () => null,
 }))
 
 interface CycleParams {

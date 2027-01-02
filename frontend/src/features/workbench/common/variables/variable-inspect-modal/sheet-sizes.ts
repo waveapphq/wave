@@ -166,8 +166,8 @@ export const SCRIPT_VALUE_EDITOR_SIZE: SheetSize = {
   minHeight: 320,
 }
 
-// The SQL and OpenSearch footers also hold Kind, Format and the catalog chip; the floor is their open width so no label wraps (SQL-10, OS-12).
-export const SQL_VALUE_EDITOR_SIZE: SheetSize = { ...SCRIPT_VALUE_EDITOR_SIZE, minWidth: 720 }
+// The SQL and OpenSearch footers also hold Kind, Format and the catalog chip: open wide enough for the failed chip label, floor where no label wraps (SQL-10, OS-12).
+export const SQL_VALUE_EDITOR_SIZE: SheetSize = { ...SCRIPT_VALUE_EDITOR_SIZE, width: 780, minWidth: 720 }
 
 // A scaffolded map editor (note + actions row + strip) opens taller and wider so a
 // several-row header set plus the validation strip fit without overlap.

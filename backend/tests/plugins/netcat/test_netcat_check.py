@@ -45,7 +45,8 @@ def exact(message: str) -> str:
 
 
 def outputs(envelope: dict[str, Any]) -> dict[str, Any]:
-    assert envelope["__wave_type"] == "result" and envelope["secrets"] == []
+    assert envelope["__wave_type"] == "result"
+    assert envelope["secrets"] == []
     return envelope["outputs"]
 
 
@@ -77,17 +78,18 @@ class Reach:
 
 
 class Dialer:
-    """A stub opener: records each dial, holds it `delays[port]` s, answers per address or port."""
+    """A stub opener: records each dial, answers per address or port."""
 
     def __init__(
         self,
         routes: dict[str | int, Opener] | None = None,
-        delays: dict[int, float] | None = None,
+        together: int = 0,
         default: Opener = refuse,
         after: dict[int, int] | None = None,
     ) -> None:
-        self.routes, self.delays, self.default = routes or {}, delays or {}, default
+        self.routes, self.default = routes or {}, default
         self.after = after or {}
+        self.together, self.gathered = together, asyncio.Event()
         self.done: dict[int, asyncio.Event] = {}
         self.calls: list[tuple[str, int]] = []
         self.finished: list[int] = []
@@ -98,7 +100,13 @@ class Dialer:
         self.in_flight += 1
         self.peak = max(self.peak, self.in_flight)
         try:
-            await asyncio.sleep(self.delays.get(port, 0))
+            # with `together`, no dial ends before that many are in flight (1 s bound)
+            if self.together:
+                if self.in_flight >= self.together:
+                    self.gathered.set()
+                await asyncio.wait_for(self.gathered.wait(), 1)
+            else:
+                await asyncio.sleep(0)
             # after[port] names a port that must finish first (1 s bound)
             if port in self.after:
                 event = self.done.setdefault(self.after[port], asyncio.Event())
@@ -439,7 +447,8 @@ class TestResults:
     ) -> None:
         echo = await listen("tcp-echo")
         [[*_, time_ms]] = (await run_check(log, echo.port))["results"]["rows"]
-        assert isinstance(time_ms, int) and not isinstance(time_ms, bool)
+        assert isinstance(time_ms, int)
+        assert not isinstance(time_ms, bool)
         assert 0 <= time_ms < 1000
 
     async def test_time_ms_spans_the_wait_up_to_the_verdict(
@@ -448,14 +457,16 @@ class TestResults:
         resolve_to(monkeypatch, "127.0.0.1")
         out = await run_check(log, 7, opener=never, timeout=FAST, on_error="record")
         [[*_, time_ms]] = out["results"]["rows"]
-        assert isinstance(time_ms, int) and not isinstance(time_ms, bool)
+        assert isinstance(time_ms, int)
+        assert not isinstance(time_ms, bool)
         assert time_ms >= 40
 
     async def test_a_range_dials_at_most_64_ports_at_once(self, log: LogRecorder) -> None:
-        dialer = Dialer(delays=dict.fromkeys(range(1, 101), 0.001))
+        dialer = Dialer(together=64)
         out = await run_check(
             log, opener=dialer, ports="range", port_range="1-100", on_error="record"
         )
+        assert dialer.gathered.is_set()
         assert dialer.peak == 64
         assert row_ports(out) == list(range(1, 101))
 
@@ -668,7 +679,8 @@ class TestAPortThatRaises:
                 stopped.append(port)
                 raise
 
+        params = netcat_params(timeout=10, **span(1, 2, 3))
         with pytest.raises(RuntimeError, match=exact("stream broke")):
-            await run(netcat_params(timeout=10, **span(1, 2, 3)), log, opener=opener)
+            await run(params, log, opener=opener)
 
         assert sorted(stopped) == [2, 3]

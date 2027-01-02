@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Quick-add catalog tests (REQ-4.2.5, CANVAS-224).
  *

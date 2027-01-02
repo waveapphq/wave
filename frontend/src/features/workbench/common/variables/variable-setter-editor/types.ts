@@ -51,6 +51,8 @@ export interface AvailableVariable {
    * namespaces) from user-settable variables.
    */
   source?: string
+  /** The value the Workbench holds; a table's columns are read from it. */
+  value?: unknown
 }
 
 /** The Block lists the Setter reads and writes; `rowTypes` is window state for new targets, never stored. */

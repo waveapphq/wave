@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * buildEditModeDraft mirrors the BE snapshot (`_snapshot_source_definition`)
  * so a client-built edit-mode draft validates identically at publish time.

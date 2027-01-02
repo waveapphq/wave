@@ -7,7 +7,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import * as React from 'react'
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 
 const viewportHook = vi.hoisted(() => ({ useViewport: vi.fn() }))
 
@@ -21,6 +22,9 @@ import {
   ENABLED_TOOLTIP_DELAY_MS,
 } from '@/components/ui/tooltip'
 import { Kbd } from '@/components/ui/kbd'
+import userEvent from '@testing-library/user-event'
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 function popup(): HTMLElement | null {
   return document.querySelector('[data-slot="tooltip-content"]')
@@ -208,6 +212,122 @@ describe('ConditionalTooltip - focus from the keyboard only (SHELL-7b)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+/** A hint trigger that opens a window of one kind; the window takes focus while open. */
+function WindowOpener({ kind }: Readonly<{ kind: 'dialog' | 'popover' }>) {
+  const [open, setOpen] = React.useState(false)
+  const button = (
+    <button data-testid="trigger" type="button" onClick={() => setOpen(true)}>
+      go
+    </button>
+  )
+  if (kind === 'dialog') {
+    return (
+      <Dialog open={open} onOpenChange={setOpen}>
+        <ConditionalTooltip content="Configure">
+          <DialogTrigger asChild>{button}</DialogTrigger>
+        </ConditionalTooltip>
+        <DialogContent>
+          <DialogTitle>Edit value</DialogTitle>
+          <DialogDescription>Window</DialogDescription>
+        </DialogContent>
+      </Dialog>
+    )
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <ConditionalTooltip content="Configure">
+        <PopoverTrigger asChild>{button}</PopoverTrigger>
+      </ConditionalTooltip>
+      <PopoverContent>Window</PopoverContent>
+    </Popover>
+  )
+}
+
+describe('ConditionalTooltip - focus a closing window hands back (SHELL-7b)', () => {
+  it.each(['dialog', 'popover'] as const)(
+    'shows no hint when Escape closes a %s and focus returns to its trigger, and a Tab back still opens it',
+    async (kind) => {
+      const user = userEvent.setup()
+      render(
+        <>
+          <WindowOpener kind={kind} />
+          <button data-testid="elsewhere" type="button">
+            elsewhere
+          </button>
+        </>,
+      )
+      focusVisibleWhen(() => false)
+      await user.click(trigger())
+      expect(await screen.findByRole('dialog')).toBeInTheDocument()
+      expect(trigger()).not.toHaveFocus()
+
+      // Escape is a key press, so the browser marks the returned focus as keyboard focus.
+      matchesSpy?.mockRestore()
+      focusVisibleWhen(() => true)
+      await user.keyboard('{Escape}')
+
+      await waitFor(() => {
+        expect(trigger()).toHaveFocus()
+      })
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(popup()).toBeNull()
+
+      act(() => {
+        screen.getByTestId('elsewhere').focus()
+      })
+      act(() => {
+        trigger().focus()
+      })
+      expect(popup()).toHaveTextContent('Configure')
+    },
+  )
+
+  it('opens the hint on a Tab onto another control after a closing window left focus on the page body', () => {
+    function Page({ withWindow }: Readonly<{ withWindow: boolean }>) {
+      return (
+        <>
+          {withWindow && (
+            <>
+              <button data-testid="opener" type="button">
+                open
+              </button>
+              <div role="dialog">
+                <button data-testid="inside" type="button">
+                  inside
+                </button>
+              </div>
+            </>
+          )}
+          <ConditionalTooltip content="Configure">
+            <button data-testid="trigger" type="button">
+              go
+            </button>
+          </ConditionalTooltip>
+        </>
+      )
+    }
+    const { rerender } = render(<Page withWindow />)
+    act(() => {
+      screen.getByTestId('opener').focus()
+    })
+    act(() => {
+      screen.getByTestId('inside').focus()
+    })
+
+    rerender(<Page withWindow={false} />)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(document.body)
+
+    fireEvent.keyDown(document, { key: 'Tab' })
+    focusVisibleWhen(() => true)
+    act(() => {
+      trigger().focus()
+    })
+
+    expect(popup()).toHaveTextContent('Configure')
   })
 })
 
@@ -490,7 +610,7 @@ describe('tooltip module surface', () => {
     'TooltipContent',
   ]
 
-  it.each(REMOVED)('no longer exports %s', (name) => {
+  it.each(REMOVED)('does not export %s', (name) => {
     expect(name in tooltipModule).toBe(false)
   })
 
@@ -498,5 +618,155 @@ describe('tooltip module surface', () => {
     expect(typeof tooltipModule.ConditionalTooltip).toBe('function')
     expect(typeof tooltipModule.ENABLED_TOOLTIP_DELAY_MS).toBe('number')
     expect(typeof tooltipModule.DISABLED_TOOLTIP_DELAY_MS).toBe('number')
+  })
+})
+
+describe('ConditionalTooltip - a hint with a link in it', () => {
+  it('stays while the pointer is on it, is reached by Tab and closes on Escape', async () => {
+    const user = userEvent.setup()
+    const onDownload = vi.fn()
+    const link = (
+      <button type="button" onClick={onDownload}>
+        Download All
+      </button>
+    )
+    const interactive = { interactive: true }
+    renderTooltip({ content: link, delayMs: 0, ...interactive })
+    await user.hover(trigger())
+    await waitFor(() => expect(popup()).not.toBeNull())
+    const inHint = () => popup()!.querySelector('button')!
+    await user.hover(inHint())
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(popup()).not.toBeNull()
+    await user.click(inHint())
+    expect(onDownload).toHaveBeenCalledTimes(1)
+    act(() => trigger().focus())
+    await user.tab()
+    expect(inHint()).toHaveFocus()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(popup()).toBeNull())
+  })
+  /** The open hint with a control in it, between its trigger and what follows it on the page. */
+  async function openInteractive(content: React.ReactNode = <button type="button">Download All</button>) {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    render(
+      <>
+        <ConditionalTooltip content={content} interactive delayMs={0} onOpenChange={onOpenChange}>
+          <button data-testid="trigger" type="button">
+            go
+          </button>
+        </ConditionalTooltip>
+        <button type="button">After</button>
+      </>,
+    )
+    await user.hover(trigger())
+    await waitFor(() => expect(popup()).not.toBeNull())
+    act(() => trigger().focus())
+    onOpenChange.mockClear()
+    return { user, onOpenChange, control: () => popup()!.querySelector('button')! }
+  }
+  /** Presses a key on an element; false when the hint takes the key from the browser. */
+  const leftToBrowser = (element: HTMLElement, key: string, shiftKey = false) =>
+    fireEvent.keyDown(element, { key, shiftKey })
+
+  it('takes Tab on the trigger into the hint and leaves Shift+Tab there to the browser', async () => {
+    const { control } = await openInteractive()
+    expect(leftToBrowser(trigger(), 'Tab', true)).toBe(true)
+    expect(trigger()).toHaveFocus()
+    expect(leftToBrowser(trigger(), 'Tab')).toBe(false)
+    expect(control()).toHaveFocus()
+  })
+
+  it('leaves Tab on the trigger to the browser while the hint holds no control', async () => {
+    await openInteractive('Copied 5 lines')
+    expect(leftToBrowser(trigger(), 'Tab')).toBe(true)
+    expect(trigger()).toHaveFocus()
+  })
+
+  it('goes on from the trigger on Tab from the control, back to the trigger on Shift+Tab, and ignores other keys', async () => {
+    const { control, onOpenChange } = await openInteractive()
+    const enter = () => act(() => control().focus())
+    enter()
+    expect(leftToBrowser(control(), 'a')).toBe(true)
+    expect(control()).toHaveFocus()
+
+    // The browser moves on from the focused element, so from the trigger to what follows it.
+    expect(leftToBrowser(control(), 'Tab')).toBe(true)
+    expect(trigger()).toHaveFocus()
+
+    enter()
+    expect(leftToBrowser(control(), 'Tab', true)).toBe(false)
+    expect(trigger()).toHaveFocus()
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
+
+  it('reports the close on Escape from its control', async () => {
+    const { user, control, onOpenChange } = await openInteractive()
+    act(() => control().focus())
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenLastCalledWith(false)
+    await waitFor(() => expect(popup()).toBeNull())
+  })
+
+  it('closes and reports it when the focus leaves its control for the page', async () => {
+    const { control, onOpenChange } = await openInteractive()
+    act(() => control().focus())
+    expect(onOpenChange).not.toHaveBeenCalled()
+    act(() => screen.getByRole('button', { name: 'After' }).focus())
+    expect(onOpenChange).toHaveBeenLastCalledWith(false)
+    await waitFor(() => expect(popup()).toBeNull())
+  })
+
+  it('closes when the focus goes from its trigger straight to another control', async () => {
+    focusVisibleWhen(() => true)
+    render(
+      <>
+        <ConditionalTooltip content={<button type="button">Download All</button>} interactive>
+          <button data-testid="trigger" type="button">
+            go
+          </button>
+        </ConditionalTooltip>
+        <button type="button">After</button>
+      </>,
+    )
+    act(() => trigger().focus())
+    expect(popup()).not.toBeNull()
+
+    act(() => screen.getByRole('button', { name: 'After' }).focus())
+    expect(screen.getByRole('button', { name: 'After' })).toHaveFocus()
+    await waitFor(() => expect(popup()).toBeNull())
+  })
+
+  it('stays open through a walk in and out by keyboard until the focus goes elsewhere', async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    render(
+      <>
+        <ConditionalTooltip content={<button type="button">Download All</button>} interactive delayMs={0} onOpenChange={onOpenChange}>
+          <button data-testid="trigger" type="button">
+            go
+          </button>
+        </ConditionalTooltip>
+        <button type="button">After</button>
+      </>,
+    )
+    await user.hover(trigger())
+    await waitFor(() => expect(onOpenChange).toHaveBeenLastCalledWith(true))
+    const control = () => popup()!.querySelector('button')!
+    act(() => trigger().focus())
+    await user.keyboard('{Shift}')
+    expect(trigger()).toHaveFocus()
+    await user.tab()
+    expect(control()).toHaveFocus()
+    await user.keyboard('a')
+    expect(control()).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(trigger()).toHaveFocus()
+    expect(popup()).not.toBeNull()
+    await user.tab()
+    expect(control()).toHaveFocus()
+    act(() => screen.getByRole('button', { name: 'After' }).focus())
+    await waitFor(() => expect(popup()).toBeNull())
   })
 })

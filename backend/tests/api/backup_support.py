@@ -312,6 +312,9 @@ def make_regression(
     } | fields
 
 
+LOCAL_ENVIRONMENT_ID = "00000000-0000-0000-0000-000000000001"
+
+
 def make_environment(
     name: str = "An environment", item_id: str | None = None, **fields: Any
 ) -> Document:
@@ -540,7 +543,12 @@ def _stored_pairs(part: str) -> list[tuple[Document, list[Document]]]:
 def stored(part: str) -> dict[str, Document]:
     """The stored documents of an id-carrying part by id; for Functions the library index rows."""
     if part == "environments":
-        documents = environment_service.list_environment_documents()
+        # The built-in Local is in every WAVE; a test reads the Environments it wrote (REQ-4.7.10).
+        documents = [
+            document
+            for document in environment_service.list_environment_documents()
+            if document["id"] != LOCAL_ENVIRONMENT_ID
+        ]
     elif part == "profiles":
         documents = profile_service.list_profile_documents()
     elif part == "functions":
@@ -583,7 +591,6 @@ def wipe_store(folder: Path) -> None:
     test_service._clear_storage()
     environment_service._clear_storage()
     profile_common._clear_storage()
-    function_service._clear_in_memory_cache()
     for part_folder in (
         storage_paths.get_suites_storage_path(),
         storage_paths.get_regressions_storage_path(),

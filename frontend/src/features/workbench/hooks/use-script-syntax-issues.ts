@@ -36,6 +36,7 @@ import {
 } from '@/features/workbench/lib/sql-script-validation/check-sql'
 import { initializeTreeSitter } from '@/features/workbench/lib/tree-sitter-init'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { nestedItems, nothingInside } from '@/lib/nested-walk'
 import type { SqlDatabaseType } from '@/lib/codemirror/format-editor'
 
 export interface ScriptSyntaxOptions {
@@ -72,21 +73,18 @@ function issueMessage(node: Parser.SyntaxNode): string {
   return node.isMissing ? `Missing '${node.type}'` : 'Syntax error'
 }
 
-function collectIssues(node: Parser.SyntaxNode, issues: ScriptSyntaxError[]): void {
-  if (node.isError || node.isMissing) {
-    issues.push({ line: node.startPosition.row + 1, message: issueMessage(node) })
-    return
-  }
-  for (const child of node.children) {
-    collectIssues(child, issues)
-  }
+/** Every syntax error under the root; nothing inside a broken part is read. */
+function syntaxErrors(root: Parser.SyntaxNode): ScriptSyntaxError[] {
+  const broken = (node: Parser.SyntaxNode) => node.isError || node.isMissing
+  return [...nestedItems([root], (node) => (broken(node) ? nothingInside() : node.children))]
+    .filter(broken)
+    .map((node) => ({ line: node.startPosition.row + 1, message: issueMessage(node) }))
 }
 
 /** The syntax errors of one parse, or when there are none its check warnings. */
 async function pythonIssues(doc: string, inputs: ScriptInputs): Promise<ScriptIssue[]> {
   const root = (await initializeTreeSitter()).parse(doc).rootNode
-  const issues: ScriptSyntaxError[] = []
-  collectIssues(root, issues)
+  const issues = syntaxErrors(root)
   return issues.length > 0 ? issues : checkPythonScript(root, inputs)
 }
 

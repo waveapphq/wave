@@ -7,13 +7,14 @@
  * - CANVAS-146: Enum fields: {x} toggle for Value/Expression mode
  */
 
-import { Fragment, useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { Fragment, useState, useEffect, useCallback, useRef, useMemo, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   RowRemovalQuestion,
   useRowRemovalGuard,
 } from '@/components/shared/child-editors/row-removal-guard'
+import { useBlockLayoutState } from '../block-layout-state'
 import { ParameterRow } from './parameter-row'
 import {
   type Parameter,
@@ -62,6 +63,49 @@ function ParamNote({ note }: Readonly<{ note: string }>) {
   )
 }
 
+/** One section card of the table; its open state is kept per Block (REQ-5.2.1.50). */
+function ParameterGroup({
+  layoutKey,
+  name,
+  description,
+  defaultExpanded,
+  children,
+}: Readonly<{
+  layoutKey: string
+  name: string
+  description?: string
+  defaultExpanded: boolean
+  children: ReactNode
+}>) {
+  const [expanded, setExpanded] = useBlockLayoutState(layoutKey, defaultExpanded)
+  return (
+    <div className="overflow-hidden rounded-[10px] border border-border bg-card">
+      <button
+        type="button"
+        data-testid={`group-header-${name}`}
+        aria-expanded={expanded}
+        className={cn(
+          'flex w-full items-center gap-1.5 bg-muted/30 p-2 text-left text-xs font-medium text-muted-foreground cursor-pointer select-none',
+          expanded && 'border-b border-border'
+        )}
+        onClick={() => setExpanded(!expanded)}
+      >
+        <ChevronRight className={cn('h-3.5 w-3.5 shrink-0 transition-transform', expanded && 'rotate-90')} />
+        <span className="min-w-0 truncate">{name}</span>
+      </button>
+      {expanded && children}
+      {expanded && description && (
+        <div
+          data-testid={`group-footer-${name}`}
+          className="border-t border-border px-3 py-1.5 text-[11px] leading-snug text-muted-foreground/70"
+        >
+          {description}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function ParameterTable({
   mode,
   parameters,
@@ -89,15 +133,6 @@ export function ParameterTable({
 }: Readonly<ParameterTableProps>) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const rowGuard = useRowRemovalGuard()
-  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(
-    () =>
-      new Set(
-        Object.values(groupMeta ?? {})
-          .filter((meta) => meta.defaultExpanded)
-          .map((meta) => meta.name)
-      )
-  )
-
   // Controlled/uncontrolled pattern for expressionFields
   const [internalExpressionFields, setInternalExpressionFields] = useState<string[]>([])
   const expressionFields = controlledExpressionFields ?? internalExpressionFields
@@ -217,18 +252,6 @@ export function ParameterTable({
       })
     }
   }, [errors, onValidationChange])
-
-  const toggleGroup = useCallback((groupName: string) => {
-    setExpandedGroups((prev) => {
-      const next = new Set(prev)
-      if (next.has(groupName)) {
-        next.delete(groupName)
-      } else {
-        next.add(groupName)
-      }
-      return next
-    })
-  }, [])
 
   const handleSecretChange = useCallback(
     (name: string, checked: boolean) => {
@@ -355,48 +378,23 @@ export function ParameterTable({
         )}
       </table>
       {/* Grouped parameters render as contained collapsible cards */}
-      {groups.map((group) => {
-        const isExpanded = expandedGroups.has(group.name)
-        return (
-          <div
-            key={group.name}
-            className="overflow-hidden rounded-[10px] border border-border bg-card"
-          >
-            <button
-              type="button"
-              data-testid={`group-header-${group.name}`}
-              aria-expanded={isExpanded}
-              className={cn(
-                'flex w-full items-center gap-1.5 bg-muted/30 p-2 text-left text-xs font-medium text-muted-foreground cursor-pointer select-none',
-                isExpanded && 'border-b border-border'
-              )}
-              onClick={() => toggleGroup(group.name)}
-            >
-              <ChevronRight
-                className={cn('h-3.5 w-3.5 shrink-0 transition-transform', isExpanded && 'rotate-90')}
-              />
-              <span className="min-w-0 truncate">{group.name}</span>
-            </button>
-            {isExpanded && (
-              <table className="w-full table-fixed">
-                <ParameterTableColumns isOutput={isOutput} />
-                <tbody>
-                  {group.params.map(renderRow)}
-                  {renderNotesRow(group.params, group.name)}
-                </tbody>
-              </table>
-            )}
-            {isExpanded && group.description && (
-              <div
-                data-testid={`group-footer-${group.name}`}
-                className="border-t border-border px-3 py-1.5 text-[11px] leading-snug text-muted-foreground/70"
-              >
-                {group.description}
-              </div>
-            )}
-          </div>
-        )
-      })}
+      {groups.map((group) => (
+        <ParameterGroup
+          key={group.name}
+          layoutKey={`parameters.${mode}.${group.name}.open`}
+          name={group.name}
+          description={group.description}
+          defaultExpanded={group.defaultExpanded ?? false}
+        >
+          <table className="w-full table-fixed">
+            <ParameterTableColumns isOutput={isOutput} />
+            <tbody>
+              {group.params.map(renderRow)}
+              {renderNotesRow(group.params, group.name)}
+            </tbody>
+          </table>
+        </ParameterGroup>
+      ))}
     </div>
   )
 }

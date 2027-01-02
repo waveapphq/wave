@@ -2,7 +2,7 @@
 
 Verify the New variable window marks Name as required and shows its error from the moment it opens
 (FIELD-12). Spec:
-`tests/e2e/visual/canvas/v-field-variable-required.spec.ts`.
+`tests/e2e/visual/block-settings/v-field-variable-required.spec.ts`.
 
 ## Prerequisites
 

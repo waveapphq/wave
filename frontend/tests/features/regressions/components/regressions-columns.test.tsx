@@ -1,9 +1,10 @@
+// @vitest-environment node
 /**
  * Regressions Column Definitions Tests
  *
  * REQ-5.2.1.37: Regression management screen
  *
- * Tests for TanStack column definitions after DataTable migration:
+ * Tests for the TanStack column definitions:
  * - getRegressionsColumns returns correct column definitions
  * - Column IDs match the spec (name, version, suitesCount, testsCount, status, lastRun, tags, createdAt, updatedAt, actions)
  * - Sortable columns have enableSorting: true
@@ -44,9 +45,7 @@ function findColumn(id: string): ColumnDef | undefined {
 
 function createMockCallbacks(): RegressionsColumnCallbacks {
   return {
-    onRowClick: vi.fn(),
     onRunRegression: vi.fn(),
-    onEditRegression: vi.fn(),
     onDeleteRegression: vi.fn(),
     onDuplicateRegression: vi.fn(),
   }
@@ -77,35 +76,14 @@ describe('getRegressionsColumns', () => {
   })
 
   describe('Sortable columns', () => {
-    it('name column is sortable', () => {
-      const col = findColumn('name')
-      expect(col).toBeDefined()
-      expect(col!.enableSorting).not.toBe(false)
-    })
-
-    it('suitesCount column is sortable', () => {
-      const col = findColumn('suitesCount')
-      expect(col).toBeDefined()
-      expect(col!.enableSorting).not.toBe(false)
-    })
-
-    it('testsCount column is sortable', () => {
-      const col = findColumn('testsCount')
-      expect(col).toBeDefined()
-      expect(col!.enableSorting).not.toBe(false)
-    })
-
-    it('status column is sortable', () => {
-      const col = findColumn('status')
-      expect(col).toBeDefined()
-      expect(col!.enableSorting).not.toBe(false)
-    })
-
-    it('lastRun column is sortable', () => {
-      const col = findColumn('lastRun')
-      expect(col).toBeDefined()
-      expect(col!.enableSorting).not.toBe(false)
-    })
+    it.each(['name', 'suitesCount', 'testsCount', 'status', 'lastRun'])(
+      '%s column is sortable',
+      (columnId) => {
+        const col = findColumn(columnId)
+        expect(col).toBeDefined()
+        expect(col!.enableSorting).not.toBe(false)
+      }
+    )
   })
 
   describe('Non-sortable columns', () => {

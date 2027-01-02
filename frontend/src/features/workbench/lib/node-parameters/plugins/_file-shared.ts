@@ -4,6 +4,9 @@ import { param, type InputParam } from '../types'
 
 type Gate = NonNullable<InputParam['showWhen']>
 
+/** Help sentence of a path row that shows and reads a name byte that is not UTF-8 as \xNN (REQ-4.6.9). */
+export const NAME_BYTE_HELP = String.raw`A name byte that is not UTF-8 shows as \xNN, and \xNN here reads back as that byte.`
+
 export function ifExistsInput(description: string, showWhen: Gate, options?: { append?: boolean }): InputParam {
   const append = options?.append === true
   return param('if_exists', 'If the file exists', 'string', false, description, {

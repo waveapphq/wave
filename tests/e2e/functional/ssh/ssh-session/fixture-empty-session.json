@@ -1,0 +1,1578 @@
+{
+  "name": "V-PLUGIN-SSH-EMPTY-SESSION-FUNCTIONAL blocks",
+  "version": "1.0.0",
+  "description": "Each SSH Block whose Session ID or Tunnel ID reads an empty variable, then a never-written one, in its own Try/Catch; every refusal comes before any session is touched.",
+  "variables": {
+    "empty_ref": {
+      "type": "string",
+      "value": ""
+    },
+    "null_ref": {
+      "type": "string",
+      "value": null
+    },
+    "exec_empty_error": {
+      "type": "map",
+      "value": null
+    },
+    "exec_empty_caught": {
+      "type": "boolean",
+      "value": false
+    },
+    "script_empty_error": {
+      "type": "map",
+      "value": null
+    },
+    "script_empty_caught": {
+      "type": "boolean",
+      "value": false
+    },
+    "close_empty_error": {
+      "type": "map",
+      "value": null
+    },
+    "close_empty_caught": {
+      "type": "boolean",
+      "value": false
+    },
+    "tunnel_open_empty_error": {
+      "type": "map",
+      "value": null
+    },
+    "tunnel_open_empty_caught": {
+      "type": "boolean",
+      "value": false
+    },
+    "tunnel_close_empty_error": {
+      "type": "map",
+      "value": null
+    },
+    "tunnel_close_empty_caught": {
+      "type": "boolean",
+      "value": false
+    },
+    "sftp_empty_error": {
+      "type": "map",
+      "value": null
+    },
+    "sftp_empty_caught": {
+      "type": "boolean",
+      "value": false
+    },
+    "exec_null_error": {
+      "type": "map",
+      "value": null
+    },
+    "exec_null_caught": {
+      "type": "boolean",
+      "value": false
+    },
+    "script_null_error": {
+      "type": "map",
+      "value": null
+    },
+    "script_null_caught": {
+      "type": "boolean",
+      "value": false
+    },
+    "close_null_error": {
+      "type": "map",
+      "value": null
+    },
+    "close_null_caught": {
+      "type": "boolean",
+      "value": false
+    },
+    "tunnel_open_null_error": {
+      "type": "map",
+      "value": null
+    },
+    "tunnel_open_null_caught": {
+      "type": "boolean",
+      "value": false
+    },
+    "tunnel_close_null_error": {
+      "type": "map",
+      "value": null
+    },
+    "tunnel_close_null_caught": {
+      "type": "boolean",
+      "value": false
+    },
+    "sftp_null_error": {
+      "type": "map",
+      "value": null
+    },
+    "sftp_null_caught": {
+      "type": "boolean",
+      "value": false
+    }
+  },
+  "workflow": {
+    "nodes": [
+      {
+        "id": "703d900c-6dc3-4ecc-8000-a94e4e4695be",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard SSH Session Exec Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "exec_empty_error",
+              "caught": "exec_empty_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "3b5de9d7-ac4e-491d-800b-019ff03c11c4",
+        "type": "workflowNode",
+        "position": {
+          "x": -330,
+          "y": 170
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "SSH Session Exec Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "empty_ref",
+              "command": "echo never-runs"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "0942c428-2fec-4268-8ec0-adc53017ce91",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 170
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught SSH Session Exec Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'empty-ref caught exec_empty'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "d52aa8f2-a3d4-4a1e-84e7-045fd8b120e3",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 320
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard SSH Session Script Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "script_empty_error",
+              "caught": "script_empty_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "7bc755a5-893f-4781-a627-1e398c312c4a",
+        "type": "workflowNode",
+        "position": {
+          "x": -330,
+          "y": 390
+        },
+        "data": {
+          "label": "SSH Session Script",
+          "elementType": "ssh-session-script",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "SSH Session Script Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "empty_ref",
+              "script": "echo never-runs"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "1aae6662-264f-4960-b299-72a973026b2e",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 390
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught SSH Session Script Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'empty-ref caught script_empty'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "e8f956b9-d58c-4e2a-b297-8e6516e9585d",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 540
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard SSH Session Close Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "close_empty_error",
+              "caught": "close_empty_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "9d9c9053-46c0-4029-aa15-e4f6da7e3088",
+        "type": "workflowNode",
+        "position": {
+          "x": -330,
+          "y": 610
+        },
+        "data": {
+          "label": "SSH Session Close",
+          "elementType": "ssh-session-close",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "SSH Session Close Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "empty_ref"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "c18cbde7-d1f3-41d0-a980-1da3eeb2d7d0",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 610
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught SSH Session Close Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'empty-ref caught close_empty'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "35d312b9-0282-448b-9e8f-9c52e1088e95",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 760
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard SSH Tunnel Open Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "tunnel_open_empty_error",
+              "caught": "tunnel_open_empty_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "151f9ba5-2a4a-47d3-8e08-c331b21b60af",
+        "type": "workflowNode",
+        "position": {
+          "x": -330,
+          "y": 830
+        },
+        "data": {
+          "label": "SSH Tunnel Open",
+          "elementType": "ssh-tunnel-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "SSH Tunnel Open Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "empty_ref",
+              "local_port": 0,
+              "remote_host": "127.0.0.1",
+              "remote_port": 22
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "8b707889-8a7c-4722-8ad6-b77f65432d47",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 830
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught SSH Tunnel Open Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'empty-ref caught tunnel_open_empty'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "930841fc-efa4-4b31-aacb-112ee5cfab75",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 980
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard SSH Tunnel Close Empty Tunnel ID",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "tunnel_close_empty_error",
+              "caught": "tunnel_close_empty_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "01e6eb7c-3497-4ce1-95bb-968274338d71",
+        "type": "workflowNode",
+        "position": {
+          "x": -330,
+          "y": 1050
+        },
+        "data": {
+          "label": "SSH Tunnel Close",
+          "elementType": "ssh-tunnel-close",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "SSH Tunnel Close Empty Tunnel ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "tunnel_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "tunnel_id": "empty_ref"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "5838aa3f-1b98-477b-b3db-295e68d4bfeb",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 1050
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught SSH Tunnel Close Empty Tunnel ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'empty-ref caught tunnel_close_empty'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "df25d155-f730-4213-bd4e-c604675670a3",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1200
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard SFTP Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "sftp_empty_error",
+              "caught": "sftp_empty_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "8436822a-8075-4919-b1d1-8581a7375642",
+        "type": "workflowNode",
+        "position": {
+          "x": -330,
+          "y": 1270
+        },
+        "data": {
+          "label": "SFTP",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "SFTP Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "empty_ref",
+              "operation": "list",
+              "path": "/"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "aa3e0893-a962-4757-8928-7e5b369ac0ea",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 1270
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught SFTP Empty Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'empty-ref caught sftp_empty'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "6ee4a3fe-3669-46e5-ab4a-6b41e2ae0ecb",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1420
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard SSH Session Exec Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "exec_null_error",
+              "caught": "exec_null_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "6328eb1b-e82a-46e0-a643-b58ef4ee21dd",
+        "type": "workflowNode",
+        "position": {
+          "x": -330,
+          "y": 1490
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "SSH Session Exec Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "null_ref",
+              "command": "echo never-runs"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "ededa1d3-bec1-41da-a88b-6a9ea839b883",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 1490
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught SSH Session Exec Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'empty-ref caught exec_null'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "25454cf4-00db-49c8-8ce6-c6436136e503",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1640
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard SSH Session Script Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "script_null_error",
+              "caught": "script_null_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "196dfa70-a828-4abd-b4c7-e8ebe4469ae5",
+        "type": "workflowNode",
+        "position": {
+          "x": -330,
+          "y": 1710
+        },
+        "data": {
+          "label": "SSH Session Script",
+          "elementType": "ssh-session-script",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "SSH Session Script Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "null_ref",
+              "script": "echo never-runs"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "cbdcfaed-0e19-496f-917d-a0c222e0e9ac",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 1710
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught SSH Session Script Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'empty-ref caught script_null'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "7abe5a9c-dc85-45aa-bfe1-34a6f6542730",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1860
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard SSH Session Close Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "close_null_error",
+              "caught": "close_null_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "d5c89b8c-a80d-4091-ae79-5a83ce394583",
+        "type": "workflowNode",
+        "position": {
+          "x": -330,
+          "y": 1930
+        },
+        "data": {
+          "label": "SSH Session Close",
+          "elementType": "ssh-session-close",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "SSH Session Close Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "null_ref"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "7ce22e47-010c-43f1-9eef-3cfbf0fe744b",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 1930
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught SSH Session Close Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'empty-ref caught close_null'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "c340050f-e4ac-4451-a5af-1aec5e4a947b",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 2080
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard SSH Tunnel Open Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "tunnel_open_null_error",
+              "caught": "tunnel_open_null_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "e8906dbb-cfce-4cc0-9922-d89eea6d37e3",
+        "type": "workflowNode",
+        "position": {
+          "x": -330,
+          "y": 2150
+        },
+        "data": {
+          "label": "SSH Tunnel Open",
+          "elementType": "ssh-tunnel-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "SSH Tunnel Open Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "null_ref",
+              "local_port": 0,
+              "remote_host": "127.0.0.1",
+              "remote_port": 22
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "a6719c95-1db1-49fb-9d22-b30c3b0cebc0",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 2150
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught SSH Tunnel Open Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'empty-ref caught tunnel_open_null'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "9bcf6dac-47e1-45e6-bbd9-69c44b07306b",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 2300
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard SSH Tunnel Close Null Tunnel ID",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "tunnel_close_null_error",
+              "caught": "tunnel_close_null_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "c5b35998-c142-49fa-9303-316620bf8dff",
+        "type": "workflowNode",
+        "position": {
+          "x": -330,
+          "y": 2370
+        },
+        "data": {
+          "label": "SSH Tunnel Close",
+          "elementType": "ssh-tunnel-close",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "SSH Tunnel Close Null Tunnel ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "tunnel_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "tunnel_id": "null_ref"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "32494865-5a91-452e-bbfd-585bd0da9e22",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 2370
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught SSH Tunnel Close Null Tunnel ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'empty-ref caught tunnel_close_null'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "c4f1344b-e276-42f3-a6a9-742d3e93a85b",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 2520
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard SFTP Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "sftp_null_error",
+              "caught": "sftp_null_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "45b37f48-992d-4bd0-bdea-3ad126eff18f",
+        "type": "workflowNode",
+        "position": {
+          "x": -330,
+          "y": 2590
+        },
+        "data": {
+          "label": "SFTP",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "SFTP Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "null_ref",
+              "operation": "list",
+              "path": "/"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "7ae4e564-7abe-4153-be73-1edc74aab686",
+        "type": "workflowNode",
+        "position": {
+          "x": 180,
+          "y": 2590
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught SFTP Null Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'empty-ref caught sftp_null'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "9661e7a2-b5a9-459a-a4a7-ba5944d303da",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 2740
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'ssh-empty-ref-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "487d6346-dc7d-4944-b230-ff65932f2f90",
+        "source": "start-node",
+        "target": "703d900c-6dc3-4ecc-8000-a94e4e4695be"
+      },
+      {
+        "id": "f68fa31e-b56f-4561-b530-b3aa421cdbc4",
+        "source": "703d900c-6dc3-4ecc-8000-a94e4e4695be",
+        "target": "3b5de9d7-ac4e-491d-800b-019ff03c11c4",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "f38ed1b8-81f6-4dfa-b15c-afdf61c26412",
+        "source": "703d900c-6dc3-4ecc-8000-a94e4e4695be",
+        "target": "0942c428-2fec-4268-8ec0-adc53017ce91",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "fdfaa76e-858e-4c25-94fe-39ea0f65e65f",
+        "source": "703d900c-6dc3-4ecc-8000-a94e4e4695be",
+        "target": "d52aa8f2-a3d4-4a1e-84e7-045fd8b120e3",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "ddb6c72a-1bef-4e11-be43-5fb79ba4538e",
+        "source": "d52aa8f2-a3d4-4a1e-84e7-045fd8b120e3",
+        "target": "7bc755a5-893f-4781-a627-1e398c312c4a",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "48ba77b6-643d-4d28-9e63-18a0c7b72caa",
+        "source": "d52aa8f2-a3d4-4a1e-84e7-045fd8b120e3",
+        "target": "1aae6662-264f-4960-b299-72a973026b2e",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "cec364dc-df0c-4082-8362-2d99ca41b669",
+        "source": "d52aa8f2-a3d4-4a1e-84e7-045fd8b120e3",
+        "target": "e8f956b9-d58c-4e2a-b297-8e6516e9585d",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "3ae234e6-480d-41a8-aabe-c970fc6df980",
+        "source": "e8f956b9-d58c-4e2a-b297-8e6516e9585d",
+        "target": "9d9c9053-46c0-4029-aa15-e4f6da7e3088",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "c30519b1-9b2e-4938-8d3a-ff634e5ea875",
+        "source": "e8f956b9-d58c-4e2a-b297-8e6516e9585d",
+        "target": "c18cbde7-d1f3-41d0-a980-1da3eeb2d7d0",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "36ea8e39-aa7f-4e66-9363-58f50e1e8caa",
+        "source": "e8f956b9-d58c-4e2a-b297-8e6516e9585d",
+        "target": "35d312b9-0282-448b-9e8f-9c52e1088e95",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "fa3020fd-fbb9-42a6-a33b-657a03a65116",
+        "source": "35d312b9-0282-448b-9e8f-9c52e1088e95",
+        "target": "151f9ba5-2a4a-47d3-8e08-c331b21b60af",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "34995f4b-24f5-4415-8e18-26f8a1e33805",
+        "source": "35d312b9-0282-448b-9e8f-9c52e1088e95",
+        "target": "8b707889-8a7c-4722-8ad6-b77f65432d47",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "b634321d-db0b-4726-9d30-02d68eddd8d6",
+        "source": "35d312b9-0282-448b-9e8f-9c52e1088e95",
+        "target": "930841fc-efa4-4b31-aacb-112ee5cfab75",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "75897f67-b9b0-4699-9b95-2af272d815af",
+        "source": "930841fc-efa4-4b31-aacb-112ee5cfab75",
+        "target": "01e6eb7c-3497-4ce1-95bb-968274338d71",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "8dab437c-fc58-4b68-aa1f-47b52e1a57c7",
+        "source": "930841fc-efa4-4b31-aacb-112ee5cfab75",
+        "target": "5838aa3f-1b98-477b-b3db-295e68d4bfeb",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "d5722d06-1b5b-4809-a822-00a15f7a8a32",
+        "source": "930841fc-efa4-4b31-aacb-112ee5cfab75",
+        "target": "df25d155-f730-4213-bd4e-c604675670a3",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "c6253e26-fc1e-477f-9fa1-57ab5654a6b8",
+        "source": "df25d155-f730-4213-bd4e-c604675670a3",
+        "target": "8436822a-8075-4919-b1d1-8581a7375642",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "f638b541-a212-46f4-a59e-71cd78025b45",
+        "source": "df25d155-f730-4213-bd4e-c604675670a3",
+        "target": "aa3e0893-a962-4757-8928-7e5b369ac0ea",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "27b8be93-3136-4b5b-9846-6e82c5c0f422",
+        "source": "df25d155-f730-4213-bd4e-c604675670a3",
+        "target": "6ee4a3fe-3669-46e5-ab4a-6b41e2ae0ecb",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "08485792-6d62-47f5-8c17-eb81c88a20e9",
+        "source": "6ee4a3fe-3669-46e5-ab4a-6b41e2ae0ecb",
+        "target": "6328eb1b-e82a-46e0-a643-b58ef4ee21dd",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "c357214d-893e-438e-bbf8-53b216f3b39a",
+        "source": "6ee4a3fe-3669-46e5-ab4a-6b41e2ae0ecb",
+        "target": "ededa1d3-bec1-41da-a88b-6a9ea839b883",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "1140b3e6-dbdc-4600-973f-1ca83800a53d",
+        "source": "6ee4a3fe-3669-46e5-ab4a-6b41e2ae0ecb",
+        "target": "25454cf4-00db-49c8-8ce6-c6436136e503",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "eea47e4a-f7b3-4def-ab34-3e6c86ce5446",
+        "source": "25454cf4-00db-49c8-8ce6-c6436136e503",
+        "target": "196dfa70-a828-4abd-b4c7-e8ebe4469ae5",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "3372f21c-52da-4191-8223-e5a691af1a1c",
+        "source": "25454cf4-00db-49c8-8ce6-c6436136e503",
+        "target": "cbdcfaed-0e19-496f-917d-a0c222e0e9ac",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "6a942cf3-5201-4b89-a28b-75470140ec01",
+        "source": "25454cf4-00db-49c8-8ce6-c6436136e503",
+        "target": "7abe5a9c-dc85-45aa-bfe1-34a6f6542730",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "6ced2ec4-6f0a-44b3-ba5b-19f3e4ea611d",
+        "source": "7abe5a9c-dc85-45aa-bfe1-34a6f6542730",
+        "target": "d5c89b8c-a80d-4091-ae79-5a83ce394583",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "b3914ffc-c471-47fd-b668-9f86dfc68131",
+        "source": "7abe5a9c-dc85-45aa-bfe1-34a6f6542730",
+        "target": "7ce22e47-010c-43f1-9eef-3cfbf0fe744b",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "26e8d9ba-06da-4388-a1eb-5d89c6134bfc",
+        "source": "7abe5a9c-dc85-45aa-bfe1-34a6f6542730",
+        "target": "c340050f-e4ac-4451-a5af-1aec5e4a947b",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "1ef3deb5-6667-4579-b495-bdb683c89e8d",
+        "source": "c340050f-e4ac-4451-a5af-1aec5e4a947b",
+        "target": "e8906dbb-cfce-4cc0-9922-d89eea6d37e3",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "647d3e60-e02d-4e69-8920-47d9cb70a24a",
+        "source": "c340050f-e4ac-4451-a5af-1aec5e4a947b",
+        "target": "a6719c95-1db1-49fb-9d22-b30c3b0cebc0",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "94153f1a-b56a-4592-ad8b-204ca6d6975f",
+        "source": "c340050f-e4ac-4451-a5af-1aec5e4a947b",
+        "target": "9bcf6dac-47e1-45e6-bbd9-69c44b07306b",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "90e45f2d-1ee6-421b-ba14-41536cff3297",
+        "source": "9bcf6dac-47e1-45e6-bbd9-69c44b07306b",
+        "target": "c5b35998-c142-49fa-9303-316620bf8dff",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "01dcc709-f9ff-4ce4-8eef-074a593f828d",
+        "source": "9bcf6dac-47e1-45e6-bbd9-69c44b07306b",
+        "target": "32494865-5a91-452e-bbfd-585bd0da9e22",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "870de8fe-ff12-46d9-ab00-71652ddbf4b3",
+        "source": "9bcf6dac-47e1-45e6-bbd9-69c44b07306b",
+        "target": "c4f1344b-e276-42f3-a6a9-742d3e93a85b",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "af1fcb43-d4aa-4df0-a719-a9eba9029f19",
+        "source": "c4f1344b-e276-42f3-a6a9-742d3e93a85b",
+        "target": "45b37f48-992d-4bd0-bdea-3ad126eff18f",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "5932e4e5-51ff-4a05-a873-3b10e40b324c",
+        "source": "c4f1344b-e276-42f3-a6a9-742d3e93a85b",
+        "target": "7ae4e564-7abe-4153-be73-1edc74aab686",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "a3139859-5f3c-4bc6-b424-472abff251a3",
+        "source": "c4f1344b-e276-42f3-a6a9-742d3e93a85b",
+        "target": "9661e7a2-b5a9-459a-a4a7-ba5944d303da",
+        "sourceHandle": "then"
+      }
+    ]
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

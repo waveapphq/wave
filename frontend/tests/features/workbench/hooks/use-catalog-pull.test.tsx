@@ -1378,8 +1378,6 @@ describe('useCatalogPull failure toast', () => {
     warning: vi.fn(),
     info: vi.fn(),
     dismiss: vi.fn(),
-    dismissAll: vi.fn(),
-    maxToasts: 5,
   }
 
   function ToastWrapper({ children }: { children: ReactNode }) {
@@ -1504,8 +1502,6 @@ describe('useCatalogPull failure toast title from the start', () => {
     warning: vi.fn(),
     info: vi.fn(),
     dismiss: vi.fn(),
-    dismissAll: vi.fn(),
-    maxToasts: 5,
   }
 
   function ToastWrapper({ children }: { children: ReactNode }) {
@@ -1574,5 +1570,56 @@ describe('useCatalogPull failure toast title from the start', () => {
 
     expect(toastError).toHaveBeenCalledTimes(1)
     expect(toastError).toHaveBeenCalledWith('Connection refused', 'Could not get fields')
+  })
+})
+
+describe('useCatalogPull Stop while connecting, before the job id is known', () => {
+  const toastError = vi.fn()
+  const TOAST: NonNullable<ContextType<typeof ToastContext>> = {
+    toasts: [],
+    toast: vi.fn(),
+    success: vi.fn(),
+    error: (message, title) => toastError(message, title),
+    warning: vi.fn(),
+    info: vi.fn(),
+    dismiss: vi.fn(),
+  }
+
+  function ToastWrapper({ children }: { children: ReactNode }) {
+    return <ToastContext.Provider value={TOAST}>{children}</ToastContext.Provider>
+  }
+
+  it('returns to idle at once, caches nothing and toasts nothing when the held start then fails', async () => {
+    let refuse: (error: Error) => void = () => undefined
+    startMock.mockReturnValueOnce(
+      new Promise<StartAnswer>((_resolve, reject) => {
+        refuse = reject
+      }),
+    )
+    const { result } = renderHook(() => useCatalogPull<Names>('sql', REQUEST, API), { wrapper: ToastWrapper })
+
+    await perform(() => result.current.start())
+    expect(result.current.state).toBe('connecting')
+
+    await perform(() => result.current.stop())
+    expect(result.current.state).toBe('idle')
+
+    await perform(() => refuse(new Error('Could not connect to PostgreSQL at 10.255.255.1:5432: timed out')))
+    expect(result.current.state).toBe('idle')
+    expect(entryOf()).toBeUndefined()
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('starts a fresh pull from idle after Stop, before the stopped start answered', async () => {
+    const held = deferred<StartAnswer>()
+    startMock.mockReturnValueOnce(held.promise)
+    const { result } = renderPull()
+
+    await perform(() => result.current.start())
+    await perform(() => result.current.stop())
+    await perform(() => result.current.start())
+
+    expect(startMock).toHaveBeenCalledTimes(2)
+    expect(result.current.state).toBe('connecting')
   })
 })

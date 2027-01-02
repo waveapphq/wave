@@ -5,6 +5,9 @@
  * and internal WebSocket event types.
  */
 
+import type { MirroredRun } from '@/features/workbench/api/ownership'
+import type { ResetChoices } from '@/features/workbench/stores/canvas-options-store'
+import type { LogLevel } from '@/lib/log-levels'
 import type { FunctionVariablesSeed } from '@/types/function-variables'
 
 export interface DebugOptionsClient {
@@ -54,12 +57,14 @@ export interface WorkbenchRunState {
    *  spawning the next). UI uses this to render a subtle overlay instead of
    *  flashing an empty canvas for fast-completing tests. */
   isTransitioningToNextChild: boolean
+  /** True while the run shown was started outside the Workbench, a watched one included; its files stay with it. */
+  isTrackedRun: boolean
   /** True from a repeat started in the block editor until that block pauses
    *  again or the session ends (PYRUN-21). */
   runBusy: boolean
 }
 
-export interface StartRunParams {
+export type StartRunParams = {
   testId: string
   environmentId: string
   /** CANVAS-72: Runtime skip - flat list of node IDs to skip */
@@ -75,11 +80,19 @@ export interface StartRunParams {
   variables?: Record<string, unknown>
   /** Current values staged for Function instances, each under its instance path (REQ-3.2.1.6). */
   function_variables?: FunctionVariablesSeed[]
+  /** The pause options a plain Run takes; none pauses it when absent. */
+  debugOptions?: DebugOptionsClient
+  /** What the run writes, where the canvas changed it. */
+  logLevel?: LogLevel
+  /** What the earlier runs lose in the same request. */
+  reset?: ResetChoices
 }
 
-export interface StartDebugRunParams extends StartRunParams {
+export type StartDebugRunParams = StartRunParams & {
   breakpoints: string[]
   debugOptions: DebugOptionsClient
+  /** Started as Debug; the ad-hoc plain Runs that share this start leave it out. */
+  debugsRun?: boolean
   /** Ad-hoc Run/Debug from Here: engine entry-point override. Mutually exclusive with singleNodeId. */
   startNodeId?: string
   /** Ad-hoc Run/Debug Current: bound traversal to the target node's structural sub-tree. */
@@ -95,7 +108,11 @@ export interface StandaloneRunParams {
   version: string | null
   draft: Record<string, unknown> | null
   environmentId: string
-  debug?: { breakpoints: string[]; options?: Record<string, boolean> }
+  debug?: { breakpoints: string[]; options?: { pause_on_first_block: boolean; pause_on_errors: boolean } }
+  /** Started as Debug; a plain Run leaves it out. */
+  debugsRun?: boolean
+  logLevel?: LogLevel
+  reset?: ResetChoices
   /** The Current values set before the run (FNCFG-8). */
   variables?: Record<string, unknown>
   /** The Current values of Function instances nested in the run (REQ-3.2.1.6). */
@@ -119,17 +136,15 @@ export interface WorkbenchRunActions {
   canRunBlockDraft: (nodeId: string) => boolean
   updateBreakpoints: (nodeIds: string[]) => Promise<void>
   updateSkippedNodes: (skippedNodeIds: string[]) => Promise<void>
-  reset: () => void
+  /** Clears the chosen parts of the earlier runs, or, without choices, everything the closed canvas held. */
+  reset: (choices?: ResetChoices) => void
   registerVariableHandler: (handler: ((payload: unknown) => void) | null) => void
-  /** Register a callback invoked when the loaded tracked
-   *  session reaches a terminal state. Consumers (e.g. the workbench page
-   *  container) register here to trigger navigation to the execution detail
-   *  view. No-op for ephemeral sessions. */
+  /** Called at the end of a run started outside the Workbench, in a tab that then goes to its results (REQ-3.2.1.1). */
   registerTrackedTerminalHandler: (handler: ((executionId: string) => void) | null) => void
-  /** Run-mirror: hydrate + subscribe the holder's announced run as a viewer. */
-  attachToAnnouncedRun: () => Promise<void>
-  /** Run-mirror: drop the announced run's subscriptions (paint + console stay). */
-  detachFromAnnouncedRun: () => void
+  /** Run-mirror: follow the announced run from its true state to its end. */
+  attachToAnnouncedRun: (run: MirroredRun) => Promise<void>
+  /** Run-mirror: stop listening to the announced run; once it is announced no more (`announceEnded`), read the end this page has not seen. */
+  detachFromAnnouncedRun: (announceEnded?: boolean) => void
 }
 
 export type UseWorkbenchRunReturn = WorkbenchRunState & WorkbenchRunActions
@@ -150,6 +165,8 @@ export interface ExecutionCompletedEvent {
   type: 'execution_completed'
   status: 'passed' | 'failed' | 'stopped' | 'skipped'
   error?: string
+  /** WAVE shut down under the run; the server wrote the line that says so. */
+  interrupted?: boolean
 }
 
 export interface ExecutionPausedEvent {

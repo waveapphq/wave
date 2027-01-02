@@ -1,5 +1,6 @@
 /** A Function Block's window left open while the canvas changes: edited fields keep the edit, the rest follow the Block. */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, renderHook, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

@@ -15,7 +15,7 @@ import {
   type SubscriptionOptions,
 } from '@/services/websocket-client'
 import { useConnectionMonitor } from '@/services/connection-monitor'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
+import { alreadyReported } from '@/lib/already-reported'
 
 // ===========================================================================
 // Types
@@ -55,11 +55,6 @@ interface WebSocketState {
 // ===========================================================================
 
 function getDefaultWebSocketUrl(): string {
-  /* v8 ignore start - COV-SSR-008 */
-  if (globalThis.window === undefined) {
-    return 'ws://localhost:8000/ws'
-  }
-  /* v8 ignore stop */
   const wsUrl = import.meta.env.VITE_WS_URL
   if (wsUrl) return wsUrl
 
@@ -157,7 +152,7 @@ export const useWebSocketStore = create<WebSocketState>((set, get) => ({
     return _client.subscribe(topic, handler, options)
   },
 
-  subscribeAsync: async <T = unknown>(
+  subscribeAsync: <T = unknown>(
     topic: string,
     handler: EventHandler<T>,
     options?: SubscriptionOptions,
@@ -166,10 +161,10 @@ export const useWebSocketStore = create<WebSocketState>((set, get) => ({
     const { _client } = get()
     if (!_client) {
       // Return a no-op subscription if not connected
-      return {
+      return Promise.resolve({
         topic,
         unsubscribe: () => {},
-      }
+      })
     }
     return _client.subscribeAsync(topic, handler, options, timeout)
   },
@@ -192,7 +187,6 @@ export const useWebSocketStore = create<WebSocketState>((set, get) => ({
 let lastConnectionStatus = useConnectionMonitor.getState().status
 useConnectionMonitor.subscribe((state) => {
   if (state.status === lastConnectionStatus) return
-  const previous = lastConnectionStatus
   lastConnectionStatus = state.status
 
   const client = useWebSocketStore.getState()._client
@@ -200,7 +194,7 @@ useConnectionMonitor.subscribe((state) => {
 
   if (state.status === 'offline') {
     client.disconnect().catch(alreadyReported)
-  } else if (previous === 'offline' && state.status === 'online') {
+  } else {
     void client.connect().catch(() => undefined)
   }
 })

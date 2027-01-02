@@ -94,7 +94,7 @@ export function NullChip({ label, onEnterValue, testId, className }: Readonly<Nu
         aria-label={label.trim() === '' ? undefined : `${label} (null)`}
         onClick={() => onEnterValue()}
         className={cn(
-          'w-full rounded-sm border bg-background px-1.5 py-1 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-500',
+          'w-full rounded-sm border bg-background px-1.5 py-1 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
           NULL_LOOK_CLASS,
           className,
         )}
@@ -168,7 +168,7 @@ const ENTRY_BOX_CLASS = cn(
   'has-[:focus-visible:not([aria-pressed])]:ring-1 has-[:focus-visible:not([aria-pressed])]:ring-ring',
   'has-[[aria-invalid=true]]:border-destructive',
   // A control whose popover is open keeps the box in its focus look.
-  'has-[[data-state=open]]:border-primary has-[[data-state=open]]:ring-1 has-[[data-state=open]]:ring-primary',
+  'has-[[data-state=open]]:ring-1 has-[[data-state=open]]:ring-ring',
 )
 
 /** A control inside the row box: flat and clear, it fills the box, which draws the border and the focus ring. */

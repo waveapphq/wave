@@ -3,9 +3,10 @@ Shared plugin path resolution.
 
 One resolver for every plugin that opens a file on WAVE: artifact:// from the
 run's artifacts directory, testdata:// through an ordered search of the
-configured test-data directories, and a plain path made absolute. A relative
-plain path starts from the base a block with a working directory passes, and
-otherwise from the home folder of the user the WAVE server runs as. A scheme
+configured test-data directories, and a plain path made absolute. A path that
+is `~` or starts with `~/` names the home folder of the user the WAVE server
+runs as; any other relative plain path starts from the base a block with a
+working directory passes, and otherwise from that home folder. A scheme
 reference starts from its own folder, however many slashes follow the scheme,
 and a `..` segment is followed wherever it leads. A write target is refused
 wherever its real location lands inside the Test Data area: the Test Data
@@ -15,18 +16,30 @@ away is refused when it is the run's artifacts folder itself.
 
 import fnmatch
 import os
+from contextlib import suppress
 from pathlib import Path
+from typing import Any
 
 from wavecore.api.services.storage_paths import get_testdata_storage_path
+from wavecore.plugins._tls_material import is_pem
 
 _SCHEME_ARTIFACT = "artifact://"
 _SCHEME_TESTDATA = "testdata://"
+_TLS_FILE_ROWS = ("ca_cert", "client_cert", "client_key")
 _READ_ONLY_MESSAGE = (
     "testdata:// paths are read-only. Cannot write, move, or delete testdata files."
 )
 _ARTIFACTS_FOLDER_MESSAGE = (
     "artifact:// is the run's artifacts folder and cannot be deleted or moved"
 )
+_NO_HOME_MESSAGE = (
+    "A relative path needs a home folder, and the user WAVE runs as has none: {path}. "
+    "Use an absolute path, artifact:// or testdata://."
+)
+
+
+class NoHomeFolderError(ValueError):
+    """A path needs the home folder, and the account WAVE runs as has none (REQ-3.4.3.12)."""
 
 
 def home_folder() -> Path:
@@ -34,10 +47,36 @@ def home_folder() -> Path:
     return Path.home()
 
 
-def plain_path(path: str, base: str | None = None) -> Path:
-    """A plain path made absolute with `..` collapsed; a relative one starts from base or home."""
-    if not os.path.isabs(path):
-        path = os.path.join(base or home_folder(), path)
+def _home_for(path: str, checks_home: bool) -> Path:
+    """The home folder a Block path needs; refused by name when the account has none."""
+    if not checks_home:
+        return home_folder()
+    try:
+        home = home_folder()
+    except RuntimeError:
+        home = None
+    if home is None or not home.is_dir():
+        raise NoHomeFolderError(_NO_HOME_MESSAGE.format(path=path))
+    return home
+
+
+def _after_home_shorthand(path: str) -> str | None:
+    """What follows a leading `~` or `~/`; None when the path does not start with the shorthand."""
+    if path == "~" or path.startswith("~/"):
+        return path[1:].lstrip("/")
+    return None
+
+
+def plain_path(path: str, base: str | None = None, *, checks_home: bool = True) -> Path:
+    """A plain path made absolute with `..` collapsed; `~` is home, relative starts at base or home.
+
+    ``checks_home=False`` is for callers that are not Blocks: they skip the no-home refusal.
+    """
+    rest = _after_home_shorthand(path)
+    if rest is not None:
+        path = os.path.join(_home_for(path, checks_home), rest)
+    elif not os.path.isabs(path):
+        path = os.path.join(base or _home_for(path, checks_home), path)
     return Path(os.path.abspath(path))
 
 
@@ -125,6 +164,29 @@ def resolve_plugin_path(
     if not read_only_ok:
         _refuse_testdata_target(resolved, testdata_dirs)
     return resolved
+
+
+def with_tls_files(
+    rows: dict[str, Any], artifacts_dir: str | None, testdata_dirs: list[str] | None
+) -> dict[str, Any]:
+    """The rows with the PEM text of each TLS file a scheme reference names (REQ-4.5.16).
+
+    A reference to no file stays as written and any other file becomes its path, so the reader
+    refuses it by name.
+    """
+    located = dict(rows)
+    for row in _TLS_FILE_ROWS:
+        reference = str(rows.get(row) or "").strip()
+        if not has_plugin_scheme(reference):
+            continue
+        located[row] = reference
+        with suppress(OSError, ValueError):
+            path = resolve_plugin_path(reference, artifacts_dir, testdata_dirs, read_only_ok=True)
+            if path.is_file():
+                located[row] = str(path)
+                text = path.read_text(encoding="utf-8")
+                located[row] = text if is_pem(text) else str(path)
+    return located
 
 
 def has_wildcard(text: str) -> bool:

@@ -20,6 +20,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Button } from '@/components/ui/button'
+import { expectBusyButton, expectRestingButton } from '../utils/busy-button'
 
 describe('Button Component', () => {
   describe('Rendering', () => {
@@ -108,44 +109,21 @@ describe('Button Component', () => {
   })
 
   describe('Design System Compliance', () => {
-    it('has inline-flex display', () => {
+    it.each([
+      ['has inline-flex display', 'inline-flex'],
+      ['centers content with items-center', 'items-center'],
+      ['centers content with justify-center', 'justify-center'],
+      ['applies gap-2 (8px) between icon and text', 'gap-2'],
+      ['applies semibold font weight (600)', 'font-semibold'],
+      ['applies rounded-md border radius (6px)', 'rounded-md'],
+      [
+        'applies transition for smooth state changes',
+        'transition-[background-color,border-color,box-shadow,opacity,transform]',
+      ],
+      ['shows focus ring on focus-visible', 'focus-visible:ring-2'],
+    ])('%s', (_name, className) => {
       render(<Button>Label</Button>)
-      expect(screen.getByRole('button')).toHaveClass('inline-flex')
-    })
-
-    it('centers content with items-center', () => {
-      render(<Button>Label</Button>)
-      expect(screen.getByRole('button')).toHaveClass('items-center')
-    })
-
-    it('centers content with justify-center', () => {
-      render(<Button>Label</Button>)
-      expect(screen.getByRole('button')).toHaveClass('justify-center')
-    })
-
-    it('applies gap-2 (8px) between icon and text', () => {
-      render(<Button>Label</Button>)
-      expect(screen.getByRole('button')).toHaveClass('gap-2')
-    })
-
-    it('applies semibold font weight (600)', () => {
-      render(<Button>Label</Button>)
-      expect(screen.getByRole('button')).toHaveClass('font-semibold')
-    })
-
-    it('applies rounded-md border radius (6px)', () => {
-      render(<Button>Label</Button>)
-      expect(screen.getByRole('button')).toHaveClass('rounded-md')
-    })
-
-    it('applies transition for smooth state changes', () => {
-      render(<Button>Label</Button>)
-      expect(screen.getByRole('button')).toHaveClass('transition-[background-color,border-color,box-shadow,opacity,transform]')
-    })
-
-    it('shows focus ring on focus-visible', () => {
-      render(<Button>Label</Button>)
-      expect(screen.getByRole('button')).toHaveClass('focus-visible:ring-2')
+      expect(screen.getByRole('button')).toHaveClass(className)
     })
   })
 
@@ -178,11 +156,34 @@ describe('Button Component', () => {
       expect(screen.getByRole('button')).toBeDisabled()
     })
 
-    it('maintains width while loading', () => {
-      render(<Button loading>Loading Button Text</Button>)
-      const button = screen.getByRole('button')
-      // Text should be hidden but button width maintained
-      expect(button.querySelector('[data-loading-text]')).toHaveClass('invisible')
+    it('keeps its word in view while loading, with the spinner before it', () => {
+      render(<Button loading>Save</Button>)
+
+      expectBusyButton(screen.getByRole('button', { name: 'Save' }), 'Save')
+    })
+
+    it('looks as before once the work is done', () => {
+      const { rerender } = render(<Button loading>Save</Button>)
+      expect(screen.getByTestId('button-spinner')).toBeInTheDocument()
+
+      rerender(<Button>Save</Button>)
+
+      expectRestingButton(screen.getByRole('button', { name: 'Save' }), 'Save')
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    })
+
+    // 10 px on a 32 px high button, 12 px on a 40 px high one.
+    it.each([
+      ['sm', 'h-2.5', 'w-2.5'],
+      ['md', 'h-3', 'w-3'],
+    ] as const)('a %s button with no icon gets the small spinner, so it keeps its width', (size, height, width) => {
+      render(
+        <Button loading size={size}>
+          Run
+        </Button>,
+      )
+
+      expect(screen.getByTestId('button-spinner')).toHaveClass(height, width)
     })
   })
 
@@ -344,18 +345,23 @@ describe('Button Component', () => {
       expect(screen.getByTestId('right-icon')).toBeInTheDocument()
     })
 
-    it('hides icons when loading', () => {
+    it('puts the spinner in the place and size of the left icon while loading; the right icon stays', () => {
       render(
         <Button
           loading
-          leftIcon={<span data-testid="left-icon">L</span>}
-          rightIcon={<span data-testid="right-icon">R</span>}
+          leftIcon={<svg data-testid="left-icon" className="h-3.5 w-3.5" />}
+          rightIcon={<svg data-testid="right-icon" className="h-4 w-4" />}
         >
           Text
         </Button>
       )
-      expect(screen.getByTestId('left-icon')).toHaveClass('invisible')
-      expect(screen.getByTestId('right-icon')).toHaveClass('invisible')
+      const button = screen.getByRole('button', { name: 'Text' })
+      expect(screen.getByTestId('right-icon')).toBeInTheDocument()
+
+      expectBusyButton(button, 'Text')
+      expect(screen.queryByTestId('left-icon')).not.toBeInTheDocument()
+      expect(screen.getByTestId('button-spinner')).toHaveClass('h-3.5', 'w-3.5')
+      expect(screen.getByTestId('right-icon')).not.toHaveClass('invisible')
     })
   })
 
@@ -388,24 +394,14 @@ describe('Button Component', () => {
   })
 
   describe('Animation and Transitions', () => {
-    it('applies duration-150 for default transition speed', () => {
+    it.each([
+      ['applies duration-150 for default transition speed', 'duration-150'],
+      ['applies ease timing function', 'ease-out'],
+      ['respects reduced-motion preference', 'motion-reduce:transition-none'],
+      ['applies motion-reduce:duration-0 for reduced motion', 'motion-reduce:duration-0'],
+    ])('%s', (_name, className) => {
       render(<Button>Label</Button>)
-      expect(screen.getByRole('button')).toHaveClass('duration-150')
-    })
-
-    it('applies ease timing function', () => {
-      render(<Button>Label</Button>)
-      expect(screen.getByRole('button')).toHaveClass('ease-out')
-    })
-
-    it('respects reduced-motion preference', () => {
-      render(<Button>Label</Button>)
-      expect(screen.getByRole('button')).toHaveClass('motion-reduce:transition-none')
-    })
-
-    it('applies motion-reduce:duration-0 for reduced motion', () => {
-      render(<Button>Label</Button>)
-      expect(screen.getByRole('button')).toHaveClass('motion-reduce:duration-0')
+      expect(screen.getByRole('button')).toHaveClass(className)
     })
   })
 

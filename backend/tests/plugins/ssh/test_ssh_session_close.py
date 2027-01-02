@@ -7,12 +7,13 @@ parent). Closing an unknown or already-closed session is an idempotent
 no-op returning an empty closed_session_ids list.
 """
 
+import re
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
-from tests.plugins.ssh.conftest import SESSION_ID, plugin_context
+from tests.plugins.ssh.conftest import EMPTY_SESSION_ID, SESSION_ID, plugin_context
 from wavecore.core.ssh.session_registry import SSHSessionRegistry
 from wavecore.plugins.ssh_session_close import SSHSessionClosePlugin
 
@@ -76,8 +77,8 @@ class TestValidation:
         with pytest.raises(ValueError, match=r"^Missing required parameter: session_id$"):
             await SSHSessionClosePlugin().validate({})
 
-    async def test_empty_session_id_counts_as_missing(self) -> None:
-        with pytest.raises(ValueError, match=r"^Missing required parameter: session_id$"):
+    async def test_an_empty_session_id_says_what_it_points_at_is_empty(self) -> None:
+        with pytest.raises(ValueError, match=f"^{re.escape(EMPTY_SESSION_ID)}$"):
             await SSHSessionClosePlugin().validate({"session_id": ""})
 
     async def test_valid_params_pass(self) -> None:

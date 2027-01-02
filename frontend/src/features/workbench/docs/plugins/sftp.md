@@ -34,6 +34,7 @@ The SFTP plugin moves files between WAVE and a server, and manages files on that
 - There are no connection rows. Login, host-key checking, jump hosts and keepalive all come from the session Session ID names, and the ssh profile bound on SSH Session Open carries the login
 - The WAVE side is Upload's Source and Download's Destination. Each takes `testdata://`, `artifact://` or an absolute or relative path, and Browse picks it: a Test Data or Artifact entry for Upload's Source, an artifact save target for Download's Destination. Left empty, Download's Destination puts the files in the run's artifacts under their own names
 - Every other path is a path on the server, typed as plain text, with no Browse
+- A file name byte that is not UTF-8 shows as \xNN (for example caf\xe9.txt), and a path that holds \xNN reaches that file.
 - The paths of Upload, Download, List and Delete accept the wildcards `*`, `?` and `[...]`. When nothing matches, Upload and Download fail with a message naming the pattern, Delete follows Ignore missing, and List returns no entries and a Count of 0
 - A wildcard matches a name that starts with a dot only when the pattern starts with a dot, and List leaves out symbolic links and folders whose names start with a dot
 - A destination that is an existing folder, or that ends with `/`, receives the files under their own names. Any other destination is the new name, and it is valid only when exactly one file matches

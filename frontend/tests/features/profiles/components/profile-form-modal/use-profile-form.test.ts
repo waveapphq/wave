@@ -497,3 +497,93 @@ describe('useProfileForm - plain-text fields', () => {
     })
   })
 })
+
+describe('useProfileForm - the picked environment on a reset (REQ-4.7.4)', () => {
+  const OTHER_PROFILE: Profile = { ...CUSTOM_PROFILE, id: 'profile-custom-2', name: 'Orders DB' }
+
+  function pickStaging(result: FormResult) {
+    act(() => {
+      result.current.handleEnvironmentSelect('env-2')
+    })
+    expect(result.current.selectedEnvId).toBe('env-2')
+  }
+
+  it('shows the first environment again when the form is closed and reopened', () => {
+    const { result, rerender, options } = renderForm({ mode: 'edit', profile: CUSTOM_PROFILE })
+    expect(result.current.selectedEnvId).toBe('env-1')
+    pickStaging(result)
+    rerender({ ...options, open: false })
+    rerender({ ...options, open: true })
+    expect(result.current.selectedEnvId).toBe('env-1')
+  })
+
+  it('shows the first environment again when the form opens for another profile', () => {
+    const { result, rerender, options } = renderForm({ mode: 'edit', profile: CUSTOM_PROFILE })
+    pickStaging(result)
+    rerender({ ...options, profile: OTHER_PROFILE })
+    expect(result.current.formData.name).toBe('Orders DB')
+    expect(result.current.selectedEnvId).toBe('env-1')
+  })
+
+  it('shows the first environment again when the form switches from edit to create', () => {
+    const { result, rerender, options } = renderForm({ mode: 'edit', profile: CUSTOM_PROFILE })
+    pickStaging(result)
+    rerender({ ...options, mode: 'create', profile: undefined })
+    expect(result.current.formData.name).toBe('')
+    expect(result.current.selectedEnvId).toBe('env-1')
+  })
+
+  it('keeps the picked environment when the environments list arrives as a new array', () => {
+    const { result, rerender, options } = renderForm({ mode: 'edit', profile: CUSTOM_PROFILE })
+    pickStaging(result)
+    rerender({ ...options, environments: [...ENVIRONMENTS] })
+    expect(result.current.selectedEnvId).toBe('env-2')
+  })
+})
+
+describe('useProfileForm - Convert to custom', () => {
+  it('a second confirm while the dialog fades out runs no change again', async () => {
+    const { result } = renderForm()
+    await pickDatabase(result)
+    const host = result.current.formData.parameters.find((p) => p.name === 'host')!
+    act(() => result.current.handleUpdateParameter(host.id, { name: 'hostname' }))
+    expect(result.current.convertToCustomOpen).toBe(true)
+    act(() => result.current.handleConfirmConvertToCustom())
+    act(() => result.current.handleUpdateParameter(host.id, { name: 'server' }))
+    const nameNow = () => result.current.formData.parameters.find((p) => p.id === host.id)!.name
+    expect(nameNow()).toBe('server')
+
+    act(() => result.current.handleConfirmConvertToCustom())
+
+    expect(nameNow()).toBe('server')
+    expect(result.current.formData.type).toBe('custom')
+  })
+})
+
+describe('useProfileForm - a type with nothing to seed', () => {
+  async function pickTypeOverOneRow(overrides: Partial<UseProfileFormOptions>) {
+    const { result } = renderForm(overrides)
+    act(() => result.current.handleAddParameter())
+    const rows = result.current.formData.parameters
+    expect(rows).toHaveLength(1)
+    act(() => result.current.handleTypeSelect('database'))
+    await settle()
+    return { rows, formData: result.current.formData }
+  }
+
+  it('with no schema reader, picking a type only sets the type', async () => {
+    const { rows, formData } = await pickTypeOverOneRow({ onFetchTypeSchema: undefined })
+
+    expect(formData.type).toBe('database')
+    expect(formData.parameters).toEqual(rows)
+  })
+
+  it('a type whose schema has no fields keeps the parameters', async () => {
+    const onFetchTypeSchema = vi.fn().mockResolvedValue([])
+    const { rows, formData } = await pickTypeOverOneRow({ onFetchTypeSchema })
+
+    expect(onFetchTypeSchema).toHaveBeenCalledWith('database')
+    expect(formData.type).toBe('database')
+    expect(formData.parameters).toEqual(rows)
+  })
+})

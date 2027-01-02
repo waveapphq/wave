@@ -1,7 +1,7 @@
 /**
  * V-NET-03: Settings > Network > Proxy > Setup and Blocks
  *
- * Phase: no-data (parallel). Staged states only, never saved: the GET of the proxy setting is
+ * Phase: fixture (parallel). Staged states only, never saved: the GET of the proxy setting is
  * decorated by the spec for the host, custom and invalid-input frames, the check of a staged
  * change is answered by the spec from the change the page sent, and a PATCH is refused. The read
  * of the block lists stays real.
@@ -469,6 +469,14 @@ async function openProxySetup(page: Page): Promise<Locator> {
   return tab
 }
 
+/** The button's opacity once its fade has ended: the fade runs 150 ms after each state change. */
+async function settledOpacity(button: Locator): Promise<string> {
+  return button.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => undefined)))
+    return getComputedStyle(element).opacity
+  })
+}
+
 async function expectButtons(tab: Locator, enabled: { cancel: boolean; save: boolean }): Promise<void> {
   const states: Array<['Cancel' | 'Save', boolean]> = [
     ['Cancel', enabled.cancel],
@@ -478,10 +486,10 @@ async function expectButtons(tab: Locator, enabled: { cancel: boolean; save: boo
     const button = headerButton(tab, name)
     if (on) {
       await expect(button, `${name} is enabled`).toBeEnabled()
-      await expect(button, `${name} is not faded`).toHaveCSS('opacity', '1')
+      await expect.poll(() => settledOpacity(button), { message: `${name} is not faded` }).toBe('1')
     } else {
       await expect(button, `${name} is disabled`).toBeDisabled()
-      await expect(button, `${name} is faded`).toHaveCSS('opacity', '0.5')
+      await expect.poll(() => settledOpacity(button), { message: `${name} is faded` }).toBe('0.5')
       await expect(button, `${name} shows the not-allowed cursor`).toHaveCSS('cursor', 'not-allowed')
     }
   }
@@ -587,13 +595,14 @@ async function expectProxyNav(page: Page, active: 'Setup' | 'Blocks'): Promise<v
   const network = nav.getByRole('button', { name: 'Network', exact: true })
   await expect(network).toHaveAttribute('aria-expanded', 'true')
   const pages = nav.getByRole('group', { name: 'Network', exact: true })
-  await expect(pages.getByRole('button')).toHaveText(['SSH Hosts', 'Certificates', 'Proxy', 'Setup', 'Blocks'])
+  await expect(pages.getByRole('link'), 'each page is a link').toHaveText(['SSH Hosts', 'Certificates', 'Setup', 'Blocks'])
+  await expect(pages.getByRole('button'), 'Proxy opens a group, no page').toHaveText(['Proxy'])
 
   const proxy = pages.getByRole('button', { name: 'Proxy', exact: true })
   await expect(proxy).toHaveAttribute('aria-expanded', 'true')
   await expect(proxy.locator('svg'), 'Proxy carries a chevron and no icon').toHaveCount(1)
   const proxyPages = pages.getByRole('group', { name: 'Proxy', exact: true })
-  await expect(proxyPages.getByRole('button')).toHaveText(['Setup', 'Blocks'])
+  await expect(proxyPages.getByRole('link')).toHaveText(['Setup', 'Blocks'])
   await expect(proxyPages, 'the Proxy pages hang off their own left rule').toHaveCSS('border-left-width', '1px')
 
   const items = {
@@ -608,7 +617,7 @@ async function expectProxyNav(page: Page, active: 'Setup' | 'Blocks'): Promise<v
   await expect(items[active]).toHaveCSS('color', WHITE)
   await expect(items[other]).toHaveCSS('background-color', TRANSPARENT)
 
-  const sshHosts = await boxOf(pages.getByRole('button', { name: 'SSH Hosts', exact: true }))
+  const sshHosts = await boxOf(pages.getByRole('link', { name: 'SSH Hosts', exact: true }))
   const proxyBox = await boxOf(proxy)
   const setup = await boxOf(items.Setup)
   const blocks = await boxOf(items.Blocks)

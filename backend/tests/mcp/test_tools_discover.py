@@ -14,7 +14,8 @@ from typing import Any
 import pytest
 import yaml
 
-from tests.mcp.conftest import make_minimal_execution
+from tests import cache_support
+from tests.mcp.execution_support import make_minimal_execution
 from wavecore.api.exceptions import NotFoundException, ValidationException
 from wavecore.core.secrets.cipher import ENVELOPE_PREFIX
 from wavecore.core.secrets.masking import MASK_PLACEHOLDER
@@ -39,14 +40,11 @@ def _registries(seed_registries: None) -> None:
 @pytest.fixture(autouse=True)
 def clear_entity_caches(temp_storage_path: Path) -> Generator[None, None, None]:
     from wavecore.api.services import variable_service
-    from wavecore.api.services.functions import service as function_service
-    from wavecore.api.services.profiles import _common as profile_common
     from wavecore.api.services.suites import _storage as suite_storage
 
     def _clear() -> None:
         suite_storage._clear_storage()
-        profile_common._clear_in_memory_cache()
-        function_service._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         variable_service._variable_storage.clear()
         variable_service._watch_storage.clear()
         variable_service._system_cache_loaded = False
@@ -87,7 +85,6 @@ def _create_function(name: str, **overrides: Any) -> dict[str, Any]:
 
 def _write_test_referencing_function(function_id: str) -> str:
     from wavecore.api.services.storage_paths import get_tests_storage_path
-    from wavecore.api.services.tests.service import _clear_in_memory_cache
 
     test_id = str(uuid.uuid4())
     test_dir = get_tests_storage_path() / test_id
@@ -126,7 +123,7 @@ def _write_test_referencing_function(function_id: str) -> str:
             }
         )
     )
-    _clear_in_memory_cache()
+    cache_support.clear_test_cache()
     return test_id
 
 
@@ -350,7 +347,7 @@ class TestGetFunction:
 
 class TestListTests:
     def test_rows_have_exact_summary_shape(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.mcp.tools import discover
 
         created = create_test_entity("MCP Smoke", description="A smoke test", tags=["smoke", "mcp"])
@@ -369,7 +366,7 @@ class TestListTests:
         assert row["last_run"] is None
 
     def test_search_and_tag_filters(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.mcp.tools import discover
 
         create_test_entity("Login Flow", tags=["smoke"])
@@ -381,7 +378,7 @@ class TestListTests:
 
 class TestGetTest:
     def test_returns_summary_blocks_and_validation_without_workflow(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.mcp.tools import discover
 
         created = create_test_entity("MCP Smoke", description="A smoke test")
@@ -404,8 +401,41 @@ class TestGetTest:
         ]
         assert isinstance(result["validation"], dict)
 
+    def test_a_deleted_function_is_reported_in_plain_words(self) -> None:
+        from tests.mcp.entity_support import make_log_workflow
+        from wavecore.api.services.functions import service as function_service
+        from wavecore.api.services.tests import service as test_service
+        from wavecore.mcp.tools import discover
+
+        function = _create_function("gone_fn", inputs=[], outputs=[], workflow=make_log_workflow())
+        block = {
+            "id": "node-fn-1",
+            "type": "workflowNode",
+            "position": {"x": 100, "y": 100},
+            "data": {
+                "label": "Sign In",
+                "nodeType": "function",
+                "elementType": "function",
+                "functionLifecycle": "shared",
+                "functionId": function["id"],
+                "functionVersion": "1.0.0",
+                "config": {"values": {}, "outputBindings": {}, "profileBindings": []},
+            },
+        }
+        edge = {"id": "edge-start", "source": "start-node", "target": "node-fn-1"}
+        test = test_service.create_test(
+            {"name": "Uses Gone", "workflow": {"nodes": [block], "edges": [edge]}}
+        )
+        assert discover.get_test(test["id"])["validation"]["errors"] == []
+        function_service.delete_function(function["id"], cascade=True)
+
+        (error,) = discover.get_test(test["id"])["validation"]["errors"]
+
+        assert (error["code"], error["node_label"]) == ("MISSING_FUNCTION_ID", "Sign In")
+        assert error["message"] == "This Function is no longer in the library."
+
     def test_variables_are_masked(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.mcp.tools import discover
 
         created = create_test_entity(
@@ -425,7 +455,7 @@ class TestGetTest:
         assert ENVELOPE_PREFIX not in str(result)
 
     def test_resolves_by_unique_name(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.mcp.tools import discover
 
         created = create_test_entity("MCP Smoke")
@@ -455,7 +485,7 @@ class TestResolveRef:
 
 
 def _stored_entity(kind: str) -> str:
-    from tests.mcp.conftest import create_test_entity
+    from tests.mcp.entity_support import create_test_entity
     from wavecore.api.services.regressions import service as regression_service
     from wavecore.api.services.suites import service as suite_service
 
@@ -485,7 +515,7 @@ class TestReferenceOutsideItsFolder:
             getter(ref)
 
     def test_a_name_holding_a_slash_still_resolves_by_name(self) -> None:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.mcp.tools import discover
 
         created = create_test_entity("Smoke / Nightly")
@@ -515,7 +545,7 @@ class TestReferenceOutsideItsFolder:
 
 class TestSuites:
     def _seed(self) -> tuple[str, str]:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
         from wavecore.api.services.suites import service as suite_service
 
         test = create_test_entity("Suite Member")
@@ -563,6 +593,30 @@ class TestSuites:
         assert row["variables"]["token"]["value"] == MASK_PLACEHOLDER
         assert "suite-secret-value" not in str(rows)
         assert ENVELOPE_PREFIX not in str(rows)
+
+    @pytest.mark.parametrize("status", ["running", "passed", "failed", "stopped", "skipped"])
+    def test_list_suites_gives_the_status_of_the_last_run(
+        self, clear_execution_state: None, status: str
+    ) -> None:
+        from wavecore.mcp.tools import discover
+
+        suite_id, _test_id = self._seed()
+        make_minimal_execution(status, entity_type="suite", entity_id=suite_id)
+        (row,) = discover.list_suites()
+        assert row["last_run"] is not None
+
+        assert row.get("status") == status
+
+    def test_list_suites_gives_never_run_for_a_suite_with_no_run(
+        self, clear_execution_state: None
+    ) -> None:
+        from wavecore.mcp.tools import discover
+
+        self._seed()
+        (row,) = discover.list_suites()
+        assert row["last_run"] is None
+
+        assert row.get("status") == "never_run"
 
     def test_list_suites_search_matches_name_and_description_in_any_case(self) -> None:
         from wavecore.api.services.suites import service as suite_service
@@ -632,6 +686,18 @@ class TestRegressions:
         assert rows[0]["name"] == "MCP Regression"
         assert rows[0]["variables"]["token"]["value"] == MASK_PLACEHOLDER
         assert "reg-secret-value" not in str(rows)
+
+    def test_list_regressions_gives_skipped_for_a_run_that_ended_skipped(
+        self, clear_execution_state: None
+    ) -> None:
+        from wavecore.mcp.tools import discover
+
+        regression_id, _suite_id = self._seed()
+        make_minimal_execution("skipped", entity_type="regression", entity_id=regression_id)
+        (row,) = discover.list_regressions()
+        assert row["last_run"] is not None
+
+        assert row["status"] == "skipped"
 
     def test_list_regressions_search_matches_name_and_description_in_any_case(self) -> None:
         from wavecore.api.services.regressions import service as regression_service
@@ -787,7 +853,7 @@ class TestListExecutions:
             ValidationException,
             match=(
                 r"^Invalid status 'FAILED': valid statuses are "
-                r"pending, running, passed, failed, stopped$"
+                r"pending, running, passed, failed, stopped, skipped$"
             ),
         ):
             discover.list_executions(status="FAILED")
@@ -816,6 +882,24 @@ class TestListExecutions:
         assert [row["name"] for row in discover.list_executions(entity_type="test")] == [
             "Passed Test"
         ]
+
+    def test_status_skipped_answers_only_the_skipped_runs(
+        self, clear_execution_state: None
+    ) -> None:
+        from wavecore.mcp.tools import discover
+
+        make_minimal_execution("passed", name="Passed Run", started_offset=0.0)
+        skipped_id = make_minimal_execution("skipped", name="Skipped Run", started_offset=10.0)
+        make_minimal_execution("stopped", name="Stopped Run", started_offset=20.0)
+        assert [row["status"] for row in discover.list_executions()] == [
+            "stopped",
+            "skipped",
+            "passed",
+        ]
+
+        rows = discover.list_executions(status="skipped")
+
+        assert [(row["id"], row["status"]) for row in rows] == [(skipped_id, "skipped")]
 
     def test_limit_caps_the_row_count(self, clear_execution_state: None) -> None:
         from wavecore.mcp.tools import discover
@@ -877,7 +961,7 @@ class TestListTestdata:
     """The test's own files, read through the same service the sheet reads (REQ-5.2.7.8)."""
 
     def _seed(self, name: str) -> dict[str, Any]:
-        from tests.mcp.conftest import create_test_entity
+        from tests.mcp.entity_support import create_test_entity
 
         return create_test_entity(name)
 

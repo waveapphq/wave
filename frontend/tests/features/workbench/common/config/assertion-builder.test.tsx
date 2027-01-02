@@ -12,8 +12,9 @@
  * drop a compare value asks the shared type-change question first (FIELD-13).
  * REQ-3.5.1.5, REQ-3.5.1.1, REQ-3.5.1.11, REQ-3.5.1.17, REQ-3.5.1.20, REQ-3.5.4.3
  */
+import '../../../../utils/tree-sitter-setup'
 import { useState } from 'react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -54,6 +55,7 @@ vi.mock('@/features/workbench/common/element-config/expressions/expression-field
 }))
 
 import { AssertionBuilder } from '@/features/workbench/common/config/assertion-builder/builder'
+import { SavePressed } from '../../../../utils/field-reveal'
 import type {
   AssertionBuilderProps,
   AssertionItem,
@@ -80,14 +82,15 @@ const defaultProps: AssertionBuilderProps = {
   onAssertionsChange: vi.fn(),
 }
 
-function renderBuilder(overrides: Partial<AssertionBuilderProps> = {}) {
+/** `saved`: render as the sheet holds the builder once Save was pressed, so every error shows. */
+function renderBuilder(overrides: Partial<AssertionBuilderProps> = {}, { saved = false } = {}) {
   const props = { ...defaultProps, ...overrides }
   // Fresh mocks per render unless overridden
   if (!overrides.onAssertionsChange) props.onAssertionsChange = vi.fn()
 
   return {
     props,
-    ...render(<AssertionBuilder {...props} />),
+    ...render(<AssertionBuilder {...props} />, saved ? { wrapper: SavePressed } : undefined),
   }
 }
 
@@ -114,10 +117,15 @@ function StatefulBuilder({
   )
 }
 
-function renderStateful(initial: AssertionItem[], availableVariables?: AssertionBuilderProps['availableVariables']) {
+function renderStateful(
+  initial: AssertionItem[],
+  availableVariables?: AssertionBuilderProps['availableVariables'],
+  { saved = false } = {},
+) {
   const onAssertionsChange = vi.fn()
   const view = render(
     <StatefulBuilder initial={initial} availableVariables={availableVariables} onAssertionsChange={onAssertionsChange} />,
+    saved ? { wrapper: SavePressed } : undefined,
   )
   return { onAssertionsChange, user: userEvent.setup(), unmount: view.unmount }
 }
@@ -228,7 +236,7 @@ describe('AssertionBuilder', () => {
   // =========================================================================
   describe('empty state', () => {
     it('states the requirement when assertions is empty', () => {
-      renderBuilder()
+      renderBuilder({}, { saved: true })
       expect(screen.getByText('At least one assertion is required')).toBeInTheDocument()
     })
 
@@ -239,7 +247,7 @@ describe('AssertionBuilder', () => {
     })
 
     it('holds an empty list incomplete through the shared check', async () => {
-      renderBuilder()
+      renderBuilder({}, { saved: true })
       expect(screen.getByTestId('assertion-builder-empty')).toHaveTextContent('At least one assertion is required')
       expect(await listComplete([])).toBe(false)
     })
@@ -820,7 +828,7 @@ describe('AssertionBuilder', () => {
     })
 
     it('holds an empty list incomplete and says so in the dashed box', async () => {
-      renderBuilder({ assertions: [] })
+      renderBuilder({ assertions: [] }, { saved: true })
       expect(screen.getByTestId('assertion-builder-empty')).toHaveTextContent('At least one assertion is required')
       expect(await listComplete([])).toBe(false)
     })
@@ -828,42 +836,42 @@ describe('AssertionBuilder', () => {
     // A half-built condition must not save.
     it('rejects a literal row with no variable picked', async () => {
       const rows = [makeLiteral({ variable: '' })]
-      renderBuilder({ assertions: rows })
+      renderBuilder({ assertions: rows }, { saved: true })
       expect(screen.getByTestId('assert-variable-error-0')).toHaveTextContent(/^Choose a variable\.$/)
       expect(await listComplete(rows)).toBe(false)
     })
 
     it('rejects a literal row whose variable is only whitespace', async () => {
       const rows = [makeLiteral({ variable: '   ' })]
-      renderBuilder({ assertions: rows })
+      renderBuilder({ assertions: rows }, { saved: true })
       expect(screen.getByTestId('assert-variable-error-0')).toHaveTextContent(/^Choose a variable\.$/)
       expect(await listComplete(rows)).toBe(false)
     })
 
     it('rejects an expression row with no expression', async () => {
       const rows: AssertionItem[] = [{ id: 'exp-1', type: 'expression', expression: '' }]
-      renderBuilder({ assertions: rows })
+      renderBuilder({ assertions: rows }, { saved: true })
       expect(screen.getByTestId('param-error-assert-expr-0')).toHaveTextContent(/^Condition is required$/)
       expect(await listComplete(rows)).toBe(false)
     })
 
     it('rejects a literal row with no compare value under an operator that takes one', async () => {
       const rows = [bare(makeLiteral())]
-      renderBuilder({ assertions: rows })
+      renderBuilder({ assertions: rows }, { saved: true })
       expect(screen.getByTestId('param-error-assert-value-0')).toHaveTextContent(/^Value is required$/)
       expect(await listComplete(rows)).toBe(false)
     })
 
     it('rejects an empty group', async () => {
       const rows: AssertionItem[] = [{ id: 'grp-1', type: 'group', items: [] }]
-      renderBuilder({ assertions: rows })
+      renderBuilder({ assertions: rows }, { saved: true })
       expect(screen.getByTestId('assert-group-empty-grp-1')).toHaveTextContent('At least one assertion is required')
       expect(await listComplete(rows)).toBe(false)
     })
 
     it('rejects a group holding an incomplete row', async () => {
       const rows: AssertionItem[] = [{ id: 'grp-1', type: 'group', items: [makeLiteral({ variable: '' })] }]
-      renderBuilder({ assertions: rows })
+      renderBuilder({ assertions: rows }, { saved: true })
       expect(screen.getByTestId('assert-variable-error-0-0')).toHaveTextContent(/^Choose a variable\.$/)
       expect(await listComplete(rows)).toBe(false)
     })
@@ -874,7 +882,7 @@ describe('AssertionBuilder', () => {
         { type: 'operator', value: 'and' },
         { id: 'exp-2', type: 'expression', expression: '  ' },
       ]
-      renderBuilder({ assertions: rows })
+      renderBuilder({ assertions: rows }, { saved: true })
       expect(screen.getByTestId('param-error-assert-expr-2')).toHaveTextContent(/^Condition is required$/)
       expect(screen.queryByTestId('param-error-assert-value-0')).not.toBeInTheDocument()
       expect(await listComplete(rows)).toBe(false)
@@ -890,6 +898,7 @@ describe('AssertionBuilder', () => {
           availableVariables={defaultProps.availableVariables}
           onAssertionsChange={vi.fn()}
         />,
+        { wrapper: SavePressed },
       )
       expect(screen.getByTestId('assert-variable-error-0')).toHaveTextContent(/^Choose a variable\.$/)
       expect(await listComplete(incomplete)).toBe(false)
@@ -927,7 +936,7 @@ describe('AssertionBuilder', () => {
   // =========================================================================
   describe('empty state', () => {
     it('states the requirement instead of merely reporting emptiness', () => {
-      renderBuilder({ assertions: [] })
+      renderBuilder({ assertions: [] }, { saved: true })
 
       const empty = screen.getByTestId('assertion-builder-empty')
       expect(empty).toHaveAttribute('role', 'alert')
@@ -936,7 +945,7 @@ describe('AssertionBuilder', () => {
     })
 
     it('states the same requirement inside an empty group', () => {
-      renderBuilder({ assertions: [{ id: 'grp-1', type: 'group', items: [] }] })
+      renderBuilder({ assertions: [{ id: 'grp-1', type: 'group', items: [] }] }, { saved: true })
 
       const empty = screen.getByTestId('assert-group-empty-grp-1')
       expect(empty).toHaveAttribute('role', 'alert')
@@ -956,7 +965,7 @@ describe('AssertionBuilder', () => {
 
   describe('incomplete row outline', () => {
     it('marks a variable-less literal row invalid', () => {
-      renderBuilder({ assertions: [makeLiteral({ variable: '' })] })
+      renderBuilder({ assertions: [makeLiteral({ variable: '' })] }, { saved: true })
       expect(screen.getByTestId('assert-variable-0')).toHaveAttribute('aria-invalid', 'true')
     })
 
@@ -966,7 +975,7 @@ describe('AssertionBuilder', () => {
     })
 
     it('marks an empty expression row invalid', () => {
-      renderBuilder({ assertions: [{ id: 'exp-1', type: 'expression', expression: '' }] })
+      renderBuilder({ assertions: [{ id: 'exp-1', type: 'expression', expression: '' }] }, { saved: true })
       expect(screen.getByTestId('mock-expression-field-assert-expr-0')).toHaveAttribute(
         'data-invalid',
         'true',
@@ -1302,7 +1311,7 @@ describe('AssertionBuilder', () => {
       // The empty group should follow without an operator between them
       const groupItem = call.find((it: AssertionItem) => it.type === 'group')
       expect(groupItem).toBeDefined()
-      expect(groupItem.items.length).toBe(0)
+      expect(groupItem.items).toHaveLength(0)
     })
 
     it('moves down last item in group - pops out below (items after group)', async () => {
@@ -1398,7 +1407,7 @@ describe('AssertionBuilder', () => {
       expect(call[call.length - 1]).toEqual(expect.objectContaining({ id: 'lit-g1' }))
       const groupItem = call.find((it: AssertionItem) => it.type === 'group')
       expect(groupItem).toBeDefined()
-      expect(groupItem.items.length).toBe(0)
+      expect(groupItem.items).toHaveLength(0)
     })
 
     it('moves root item UP into a neighboring group above', async () => {
@@ -1622,7 +1631,7 @@ describe('AssertionBuilder', () => {
     it('draws only the rows the assertions prop holds and keeps no copy of its own', async () => {
       const user = userEvent.setup()
       const onAssertionsChange = vi.fn()
-      renderBuilder({ assertions: [], onAssertionsChange })
+      renderBuilder({ assertions: [], onAssertionsChange }, { saved: true })
 
       await user.click(screen.getByTestId('assert-add-assertion'))
       await user.click(screen.getByTestId('assert-add-literal'))
@@ -1857,36 +1866,30 @@ describe('AssertionBuilder', () => {
   })
 
   // =========================================================================
-  // 21. 'id' in entry.item ternary for element key (line 303)
-  //     An operator item at the root level is rendered with key `op-${rawIndex}`
-  //     - this exercises the non-'id' branch of the key ternary for assertion rows.
-  //     The group item (which has 'id') exercises the true branch.
+  // 21. Rows that hold no id
   // =========================================================================
-  describe('element key ternary', () => {
-    it('renders item with id-based key (group has id, key branch covered)', () => {
-      // A group renders in the root level with key=group.id (the 'id' in entry.item branch)
-      // The operator at root uses the op-${rawIndex} key, which is covered in other tests.
-      // Rendering a group at root level covers the key ternary true branch.
+  describe('rows that hold no id', () => {
+    const row = (expression: string) => ({ type: 'expression', expression }) as ExpressionAssertion
+
+    it('draws two rows that hold no id, each once, and logs no React key warning', () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      renderBuilder({ assertions: [row('x > 5'), makeOp('and'), row('x < 9')] })
+
+      expect(screen.getAllByTestId(/^assert-row-/)).toHaveLength(2)
+      expect(consoleError).not.toHaveBeenCalled()
+    })
+
+    it('draws two rows that hold no id inside one group', () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
       renderBuilder({
-        assertions: [makeGroup({ id: 'grp-key-test' })],
+        assertions: [makeGroup({ id: 'grp', items: [row('x > 5'), makeOp('and'), row('x < 9')] })],
       })
-      expect(screen.getByTestId('assert-group-grp-key-test')).toBeInTheDocument()
+
+      const group = screen.getByTestId('assert-group-grp')
+      expect(within(group).getAllByTestId(/^assert-row-/)).toHaveLength(2)
+      expect(consoleError).not.toHaveBeenCalled()
     })
   })
-
-  // =========================================================================
-  // 22. item.type === 'operator' returns null guard (line 504)
-  //     AssertionItemRow receives an operator item (shouldn't happen in normal flow
-  //     but the guard is there). We can trigger this via updateAtPath on an
-  //     operator inside a group - the group children are mapped through AssertionItemRow.
-  //     Actually the group rendering checks child.type === 'operator' first and renders
-  //     the toggle button. So AssertionItemRow only gets non-operator items.
-  //     The line 504 guard is hit if item.type is 'operator' but we pass it to the row.
-  //     We can't reach this via normal UI. Instead we test that operator items at root
-  //     are handled by the parent (operator toggle) and NOT passed to AssertionItemRow.
-  //     The function guard on line 504 is an internal safety check.
-  //     We cover it by verifying the group inside operator renders no assert-row for op.
-  // =========================================================================
 
   // =========================================================================
   // 23. varInfo?.type ?? 'string' fallback (line 519)
@@ -2215,67 +2218,6 @@ describe('AssertionBuilder', () => {
   })
 
   // =========================================================================
-  // 28. moveAtPath boundary guards:
-  //     Line 1016: prevIdx < 0 returns items (first item trying to move up at root)
-  //     Line 1041: nextIdx >= items.length returns items (last item trying to move down)
-  //     Line 1072: group.type !== 'group' returns items
-  // =========================================================================
-  describe('moveAtPath boundary guards', () => {
-    it('returns items unchanged when first root item tries to move up (line 1016)', () => {
-      const onAssertionsChange = vi.fn()
-      // Single item at root: moving it up should do nothing (prevIdx < 0)
-      renderBuilder({
-        assertions: [makeLiteral({ id: 'solo' })],
-        onAssertionsChange,
-      })
-
-      // The up button is disabled for index 0 (non-nested), so we can't click it.
-      // Instead, we verify the button is disabled which means the guard would be hit.
-      expect(screen.getByTestId('assert-move-up-0')).toBeDisabled()
-    })
-
-    it('returns items unchanged when last root item tries to move down (line 1041)', () => {
-      const onAssertionsChange = vi.fn()
-      // Single item at root: moving it down should do nothing (nextIdx >= items.length)
-      renderBuilder({
-        assertions: [makeLiteral({ id: 'solo' })],
-        onAssertionsChange,
-      })
-
-      expect(screen.getByTestId('assert-move-down-0')).toBeDisabled()
-    })
-
-    it('group.type !== group guard: moveAtPath on path into non-group item is a no-op (line 1072)', async () => {
-      const user = userEvent.setup()
-      const onAssertionsChange = vi.fn()
-      const items: AssertionItem[] = [
-        makeGroup({
-          id: 'grp-guard',
-          items: [
-            makeLiteral({ id: 'lit-g1', variable: 'y', value_type: 'string', operator: 'contains', reference_value: 'a' }),
-            makeOp('and'),
-            makeLiteral({ id: 'lit-g2', variable: 'y', value_type: 'string', operator: 'contains', reference_value: 'b' }),
-            makeOp('and'),
-            makeLiteral({ id: 'lit-g3', variable: 'y', value_type: 'string', operator: 'contains', reference_value: 'c' }),
-          ],
-        }),
-      ]
-      renderBuilder({ assertions: items, onAssertionsChange })
-
-      // Move lit-g2 (middle item) down to swap with lit-g3
-      const groupContainer = screen.getByTestId('assert-group-grp-guard')
-      const moveDownBtn = within(groupContainer).getByTestId('assert-move-down-0-2')
-      await user.click(moveDownBtn)
-
-      const call = onAssertionsChange.mock.calls[0][0]
-      const groupItems = call[0].items
-      expect(groupItems[0]).toEqual(expect.objectContaining({ id: 'lit-g1' }))
-      expect(groupItems[2]).toEqual(expect.objectContaining({ id: 'lit-g3' }))
-      expect(groupItems[4]).toEqual(expect.objectContaining({ id: 'lit-g2' }))
-    })
-  })
-
-  // =========================================================================
   // 29. Expression move up/down buttons (lines 496-497, onMoveUp/onMoveDown for expression rows)
   // =========================================================================
   describe('expression row move buttons', () => {
@@ -2585,7 +2527,7 @@ describe('AssertionBuilder', () => {
     })
 
     it('lets Save through once a row with no value is set to is null', async () => {
-      const { user, onAssertionsChange } = renderStateful([bare(makeLiteral())])
+      const { user, onAssertionsChange } = renderStateful([bare(makeLiteral())], undefined, { saved: true })
       expect(screen.getByTestId('param-error-assert-value-0')).toHaveTextContent(/^Value is required$/)
 
       await user.click(screen.getByTestId('assert-operator-0'))
@@ -2637,7 +2579,7 @@ describe('AssertionBuilder', () => {
       ],
     ])('names %s and holds Save', async (_what, overrides, message) => {
       const row = makeLiteral(overrides)
-      renderBuilder({ assertions: [row] })
+      renderBuilder({ assertions: [row] }, { saved: true })
       const line = screen.getByTestId('param-error-assert-value-0')
       expect(line).toHaveTextContent(new RegExp(`^${message}$`))
       expect(line).toHaveAttribute('role', 'alert')
@@ -2672,11 +2614,15 @@ describe('AssertionBuilder', () => {
   // The row's own messages and a variable pick through the shared value-loss check
   // =========================================================================
   describe('the variable box message (FIELD-15)', () => {
-    it('shows Choose a variable. under the variable box and flags nothing else', async () => {
+    it('keeps a just-added row quiet, then shows Choose a variable. under the variable box once it is left and flags nothing else', async () => {
       const { user } = renderStateful([])
       await user.click(screen.getByTestId('assert-add-assertion'))
       await user.click(screen.getByTestId('assert-add-literal'))
+      expect(screen.getByTestId('assert-variable-0')).toBeInTheDocument()
 
+      expect(screen.queryByTestId('assert-variable-error-0')).not.toBeInTheDocument()
+      act(() => screen.getByTestId('assert-variable-0').focus())
+      await user.tab()
       const line = screen.getByTestId('assert-variable-error-0')
       expect(line).toHaveTextContent(/^Choose a variable\.$/)
       expect(line).toHaveAttribute('role', 'alert')
@@ -2690,7 +2636,7 @@ describe('AssertionBuilder', () => {
     })
 
     it('grows the row while the variable line shows and not once the row is complete', () => {
-      const view = renderBuilder({ assertions: [bare(makeLiteral({ variable: '', value_type: 'string' }))] })
+      const view = renderBuilder({ assertions: [bare(makeLiteral({ variable: '', value_type: 'string' }))] }, { saved: true })
       expect(screen.getByTestId('assert-variable-error-0')).toBeInTheDocument()
       expect(document.querySelector(GROWN)).not.toBeNull()
       view.unmount()
@@ -2701,7 +2647,7 @@ describe('AssertionBuilder', () => {
     })
 
     it('drops the variable message once a variable is picked', async () => {
-      const { user } = renderStateful([bare(makeLiteral({ variable: '', value_type: 'string' }))])
+      const { user } = renderStateful([bare(makeLiteral({ variable: '', value_type: 'string' }))], undefined, { saved: true })
       expect(screen.getByTestId('assert-variable-error-0')).toBeInTheDocument()
 
       await user.click(screen.getByTestId('assert-variable-0'))
@@ -2801,7 +2747,7 @@ describe('AssertionBuilder', () => {
       canceled.unmount()
 
       // Change type: the variable is picked and the value goes with both flags.
-      const picked = renderStateful([row], PICK_VARIABLES)
+      const picked = renderStateful([row], PICK_VARIABLES, { saved: true })
       await picked.user.click(screen.getByTestId('assert-variable-0'))
       await picked.user.click(await screen.findByText('x'))
       await confirmTypeChange(picked.user)

@@ -1,0 +1,197 @@
+{
+  "name": "Proxy IPv6 Target E2E Test",
+  "version": "1.0.0",
+  "description": "Two HTTP Blocks on WAVE setting whose URLs hold the IPv6 loopback address, one over plain HTTP and one over HTTPS, both sent through the Custom proxy the spec saves.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "03b016bc-7cd8-58e5-88f7-3f1c68f3b58c",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "HTTP IPv6 plain",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Plain HTTP to an IPv6 address through the proxy",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "plain_url",
+              "proxy_mode": "wave-setting"
+            },
+            "outputBindings": {
+              "status_code": "plain_status",
+              "body": "plain_body"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "0e991f27-fa56-538b-be88-be370777125f",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "HTTPS IPv6 tunnel",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "HTTPS to an IPv6 address through the proxy tunnel",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "tls_url",
+              "proxy_mode": "wave-setting"
+            },
+            "outputBindings": {
+              "status_code": "tls_status",
+              "body": "tls_body"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "279ec853-fd1d-506d-9184-9d899ad51a1e",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'ipv6-proxy plain={plain_status} tls={tls_status} ipv6-proxy-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-03b016bc-7cd8-58e5-88f7-3f1c68f3b58c",
+        "source": "start-node",
+        "target": "03b016bc-7cd8-58e5-88f7-3f1c68f3b58c",
+        "type": "default"
+      },
+      {
+        "id": "e-03b016bc-7cd8-58e5-88f7-3f1c68f3b58c-0e991f27-fa56-538b-be88-be370777125f",
+        "source": "03b016bc-7cd8-58e5-88f7-3f1c68f3b58c",
+        "target": "0e991f27-fa56-538b-be88-be370777125f",
+        "type": "default"
+      },
+      {
+        "id": "e-0e991f27-fa56-538b-be88-be370777125f-279ec853-fd1d-506d-9184-9d899ad51a1e",
+        "source": "0e991f27-fa56-538b-be88-be370777125f",
+        "target": "279ec853-fd1d-506d-9184-9d899ad51a1e",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "plain_url": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "tls_url": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "plain_status": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "plain_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "tls_status": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "tls_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

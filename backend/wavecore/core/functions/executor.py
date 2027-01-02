@@ -202,23 +202,6 @@ def _build_adjacency(edges: list[Mapping[str, Any]]) -> dict[str, list[tuple[str
     return adj
 
 
-def _gather_log_outputs(plugin_id: str, resolved_params: Mapping[str, Any]) -> dict[str, Any]:
-    """Return synthetic outputs a plugin exposes for binding.
-
-    The log plugin exposes the rendered message as ``line`` - it is the only
-    side effect the plugin produces, and Function bodies need a way to capture
-    it. Plugins whose ``output_schema`` declares named outputs surface them
-    through the plugin's own return value (handled by the engine path); this
-    helper just covers the log case.
-    """
-    if plugin_id == "log":
-        message = resolved_params.get("message")
-        if message is None:
-            return {}
-        return {"line": message}
-    return {}
-
-
 async def _walk_body(
     function_def: Mapping[str, Any],
     local_vars: dict[str, Any],
@@ -270,17 +253,15 @@ def _capture_halt(session: dict[str, Any]) -> dict[str, Any]:
     halt_scope = session.get("halt_scope") or "test"
     captured = {
         "halt_scope": halt_scope,
-        "halt_status": session.get("status"),
+        "halt_status": session.get("halt_status"),
         "halt_message": session.get("halt_message"),
     }
     session.pop("_halt", None)
     if halt_scope == "function":
         # Absorb at the innermost Function boundary so the halt never drains past it.
-        from wavecore.api.services.workbench._common import WorkbenchStatus
-
-        session["status"] = WorkbenchStatus.RUNNING.value
         session.pop("halt_scope", None)
         session.pop("halt_message", None)
+        session.pop("halt_status", None)
     return captured
 
 
@@ -361,7 +342,12 @@ async def _walk_body_with_engine(
         captured_halt = await _drain_body_queue(
             node_map, adj, local_vars, session, session_id, entry or BodyEntry()
         )
-    _collect_declared_outputs(local_vars, function_outputs, declared_output_names)
+    from wavecore.plugins._verb_bridge import evaluate_off_loop
+
+    await evaluate_off_loop(
+        local_vars,
+        lambda seen: _collect_declared_outputs(seen, function_outputs, declared_output_names),
+    )
     return captured_halt, mark["scope_failed"]
 
 
@@ -529,6 +515,7 @@ async def execute_function(
 
         logger.debug(
             "Function '%s' body failed: %s",
+            # CodeQL exclusion: CQL-LOG-001
             function_def.get("name"),
             scrub_message(session_id, str(exc), "SYSTEM"),
         )
@@ -686,12 +673,9 @@ async def _push_initial_scope(
         if name not in state.seeded_locals:
             initial_scope.setdefault(name, value)
     initial_scope.update(restored)
-    try:
-        from wavecore.api.services.workbench._common import _push_variable_changes
+    from wavecore.api.services.workbench._common import _push_variable_changes
 
-        await _push_variable_changes(session_id, {}, initial_scope)
-    except Exception:  # pragma: no cover - BCOV-GUARD-001 - defensive: WS never blocks exec
-        pass
+    await _push_variable_changes(session_id, {}, initial_scope)
 
 
 def _build_invocation_result(

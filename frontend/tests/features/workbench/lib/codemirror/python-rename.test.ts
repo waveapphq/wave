@@ -660,6 +660,7 @@ describe('an extension rebuild while the box is open', () => {
       column: 2,
       new_name: 'count',
       interpreter: '{{py3}}',
+      input_variable_names: ['value'],
     })
   })
 

@@ -2149,3 +2149,12 @@ class TestNestedTryCatchOutputBindingPrecedence:
         assert variables["tc_error"]["type"] == "InvalidExpressionError"
         assert variables["inner_caught"] is False
         assert variables["inner_err"] is None
+
+
+def test_a_chain_ends_where_every_next_block_already_ran() -> None:
+    from wavecore.api.services.workbench import try_catch
+
+    children: list[tuple[str, str | None]] = [("a", None), ("b", None)]
+
+    assert try_catch._find_next_chain_node(children, False, {"a"}, {"b"}) is None
+    assert try_catch._find_next_chain_node(children, False, {"a"}, set()) == "b"

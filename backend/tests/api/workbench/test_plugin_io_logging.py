@@ -16,6 +16,7 @@ The empty-params / None-result / declared-output / unmarked-output cases are
 preservation guards.
 """
 
+import os
 import uuid
 from collections.abc import Generator
 from typing import Any
@@ -678,6 +679,13 @@ class TestRegisterSecretOutputsOverride:
         assert "sk-s3cr3t-value" in registry.scan_values()
 
 
+@pytest.fixture
+def no_coverage_in_children(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the coverage runner's variables out of the processes a test starts."""
+    for name in [key for key in os.environ if key.startswith("COV_CORE_")]:
+        monkeypatch.delenv(name)
+
+
 def _shell_script() -> Any:
     from wavecore.plugins.shell_script import ShellScriptPlugin
 
@@ -724,6 +732,7 @@ async def _run_local_block(
     return session_id, registry, result
 
 
+@pytest.mark.usefixtures("no_coverage_in_children")
 class TestScriptVariableMasking:
     """SHRUN-6 / REQ-3.1.3.16: a script variable marked secret is masked in the harness
     echo, registered with the run's registry and flags the variable it binds to. An
@@ -815,6 +824,7 @@ class TestScriptVariableMasking:
         assert variables["count_var"] == "7"
 
 
+@pytest.mark.usefixtures("no_coverage_in_children")
 class TestLocalBlockConsoleLines:
     """SHRUN-12 / SHRUN-17 / REQ-3.4.1.18: live lines carry the block's own source label,
     and a secret input value is masked in them."""
@@ -1136,3 +1146,30 @@ class TestSecretTableInAJsonQuery:
             'Inputs: {"query_language":"query_dsl","query":"{\\"terms\\": ********}"}'
         )
         assert not any("alpha" in message for message in _messages(session_id))
+
+
+class TestLogBlockHasNoOutput:
+    """The Log Block writes its message and gives nothing to bind (REQ-3.4.2.7)."""
+
+    async def test_its_message_line_stays_and_no_outputs_line_follows(self) -> None:
+        from wavecore.plugins.log import LogPlugin
+
+        session_id = _prime_session(_make_registry())
+
+        result = await wb_plugins._execute_plugin_with_session(
+            LogPlugin(),
+            "log",
+            {"message": "hello", "level": "INFO"},
+            {},
+            session_id,
+            None,
+            None,
+            None,
+            None,
+        )
+
+        messages = _messages(session_id)
+        assert "hello" in messages
+        assert _find_line(session_id, "Inputs: ") is not None
+        assert _find_line(session_id, "Outputs: ") is None
+        assert result is None

@@ -14,7 +14,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider, useLocation, useParams } from 'react-router-dom'
 import { ToastProvider } from '@/components/ui/toast'
 import type { RegressionDetail, RegressionSuiteEntry } from '@/features/regressions/api/types'
 
@@ -23,6 +23,7 @@ vi.mock('@/features/regressions/api/crud', () => ({
   fetchRegressionsTags: vi.fn(),
   updateRegression: vi.fn(),
   deleteRegression: vi.fn(),
+  fetchRegressionSuitesWithTests: vi.fn().mockResolvedValue([]),
 }))
 
 vi.mock('@/features/suites/api/crud', () => ({
@@ -37,6 +38,7 @@ vi.mock('@/features/regressions/api/export-import', () => ({
 vi.mock('@/hooks/use-environments', () => ({
   useEnvironments: () => ({
     environments: [{ id: 'env-1', name: 'Development' }],
+    readLatest: async () => [{ id: 'env-1', name: 'Development' }],
     loading: false,
     error: null,
   }),
@@ -44,10 +46,8 @@ vi.mock('@/hooks/use-environments', () => ({
 
 vi.mock('@/features/executions/api/executions', () => ({
   startExecution: vi.fn(),
-}))
-
-vi.mock('@/features/regressions/api/regressions', () => ({
-  fetchRegressionSuitesWithTests: vi.fn().mockResolvedValue([]),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
 }))
 
 import { RegressionDetailPage } from '@/features/regressions/container/regression-detail-page'
@@ -100,14 +100,16 @@ function LocationProbe() {
 }
 
 function renderWithRoute() {
+  const router = createMemoryRouter(
+    [
+      { path: '/regressions/:regressionId', element: <RegressionDetailPage /> },
+      { path: '/suites/:suiteId', element: <LocationProbe /> },
+    ],
+    { initialEntries: ['/regressions/reg-1'] },
+  )
   return render(
     <ToastProvider>
-      <MemoryRouter initialEntries={['/regressions/reg-1']}>
-        <Routes>
-          <Route path="/regressions/:regressionId" element={<RegressionDetailPage />} />
-          <Route path="/suites/:suiteId" element={<LocationProbe />} />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </ToastProvider>,
   )
 }

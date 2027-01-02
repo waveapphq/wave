@@ -5,14 +5,35 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render as renderInPage, screen, waitFor, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { MemoryRouter } from 'react-router-dom'
+
+// The Environment pickers link to Settings, Environments, so the bar renders inside a router.
+function render(ui: ReactElement) {
+  return renderInPage(ui, { wrapper: MemoryRouter })
+}
 import userEvent from '@testing-library/user-event'
 import { CanvasActionBar } from '@/features/workbench/common/canvas/canvas-action-bar/index'
+import {
+  environmentRow,
+  environmentSearch,
+  environmentWindow,
+  filledRows,
+  queryEnvironmentWindow,
+  shownLines,
+} from '../../../../utils/environment-window'
 
 // The read-only chrome renders via the store-gated DrilledSharedChrome;
 // simulate "drilled into a Shared instance" so the chrome variant renders.
 // Canvas nodes report a failed Function-body read through the toast; these
 // specs render nodes without the app shell that provides one.
+// A Run window asks whether another run goes.
+vi.mock('@/features/executions/api/executions', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  fetchRunInProgress: vi.fn(async () => false),
+}))
+
 vi.mock('@/components/ui/toast', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/ui/toast')>()
   const { use } = await import('react')
@@ -43,6 +64,8 @@ const TEST_ENVIRONMENTS = [
   { id: TEST_ENV_IDS.staging, name: 'Staging' },
   { id: TEST_ENV_IDS.production, name: 'Production' },
 ]
+
+const TEST_ENV_NAMES = TEST_ENVIRONMENTS.map((env) => env.name)
 
 describe('CanvasActionBar', () => {
   describe('Left group controls (always visible)', () => {
@@ -184,131 +207,125 @@ describe('CanvasActionBar', () => {
       expect(screen.getByTestId('run-button')).toBeInTheDocument()
     })
 
-    it('opens environment popover on selector click', async () => {
+    it('opens the Environment window from the toolbar button: no footer, focus in the search box', async () => {
       const user = userEvent.setup()
-      render(<CanvasActionBar status="idle" />)
+      render(<CanvasActionBar status="idle" availableEnvironments={TEST_ENVIRONMENTS} />)
 
       await user.click(screen.getByTestId('environment-selector'))
-      await waitFor(() => {
-        expect(screen.getByTestId('environment-popover')).toBeInTheDocument()
-      })
+
+      const dialog = screen.getByRole('dialog', { name: 'Select Environment' })
+      expect(dialog).toBe(environmentWindow())
+      expect(environmentSearch()).toHaveFocus()
+      expect(screen.queryByTestId('run-dialog-run')).not.toBeInTheDocument()
+      for (const name of ['Cancel', 'Select', 'Run', 'Debug']) {
+        expect(within(dialog).queryByRole('button', { name })).not.toBeInTheDocument()
+      }
+      expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
     })
 
-    it('calls onEnvironmentChange when environment selected', async () => {
+    it('has no chevron on the toolbar button', () => {
+      render(<CanvasActionBar status="idle" availableEnvironments={TEST_ENVIRONMENTS} />)
+      expect(screen.getByRole('button', { name: 'Select Environment' })).toBe(
+        screen.getByTestId('environment-selector'),
+      )
+
+      expect(screen.getByTestId('environment-selector').querySelector('svg')).toBeNull()
+    })
+
+    it('a click on a row picks it and closes the window; nothing starts', async () => {
       const user = userEvent.setup()
       const onEnvironmentChange = vi.fn()
-      render(<CanvasActionBar status="idle" availableEnvironments={TEST_ENVIRONMENTS} onEnvironmentChange={onEnvironmentChange} />)
-
+      const onRun = vi.fn()
+      const onDebug = vi.fn()
+      render(
+        <CanvasActionBar
+          status="idle"
+          selectedEnvironment={TEST_ENV_IDS.staging}
+          availableEnvironments={TEST_ENVIRONMENTS}
+          onEnvironmentChange={onEnvironmentChange}
+          onRun={onRun}
+          onDebug={onDebug}
+        />,
+      )
       await user.click(screen.getByTestId('environment-selector'))
-      await waitFor(() => {
-        expect(screen.getByTestId(`env-${TEST_ENV_IDS.development}`)).toBeInTheDocument()
-      })
-      await user.click(screen.getByTestId(`env-${TEST_ENV_IDS.development}`))
+      expect(shownLines(TEST_ENV_NAMES)).toEqual(['Staging', 'Development', 'Production', 'Manage Environments'])
 
-      expect(onEnvironmentChange).toHaveBeenCalledWith(TEST_ENV_IDS.development)
+      await user.click(environmentRow('Development'))
+
+      expect(onEnvironmentChange).toHaveBeenCalledExactlyOnceWith(TEST_ENV_IDS.development)
+      expect(queryEnvironmentWindow()).not.toBeInTheDocument()
+      expect(screen.getByTestId('environment-selector')).toHaveFocus()
+      expect(onRun).not.toHaveBeenCalled()
+      expect(onDebug).not.toHaveBeenCalled()
     })
 
-    it('filters environments by search', async () => {
+    it('Enter in the search box picks the only match and closes the window', async () => {
       const user = userEvent.setup()
-      render(<CanvasActionBar status="idle" availableEnvironments={TEST_ENVIRONMENTS} />)
-
+      const onEnvironmentChange = vi.fn()
+      render(
+        <CanvasActionBar
+          status="idle"
+          availableEnvironments={TEST_ENVIRONMENTS}
+          onEnvironmentChange={onEnvironmentChange}
+        />,
+      )
       await user.click(screen.getByTestId('environment-selector'))
-      await waitFor(() => {
-        expect(screen.getByTestId('environment-search')).toBeInTheDocument()
-      })
+      await user.type(environmentSearch(), 'prod')
+      expect(shownLines(TEST_ENV_NAMES)).toEqual(['Production', 'Manage Environments'])
 
-      await user.type(screen.getByTestId('environment-search'), 'prod')
+      await user.keyboard('{Enter}')
 
-      expect(screen.getByTestId(`env-${TEST_ENV_IDS.production}`)).toBeInTheDocument()
-      expect(screen.queryByTestId(`env-${TEST_ENV_IDS.development}`)).not.toBeInTheDocument()
+      expect(onEnvironmentChange).toHaveBeenCalledExactlyOnceWith(TEST_ENV_IDS.production)
+      expect(queryEnvironmentWindow()).not.toBeInTheDocument()
     })
 
-    it('clears search when clear button clicked', async () => {
-      const user = userEvent.setup()
-      render(<CanvasActionBar status="idle" availableEnvironments={TEST_ENVIRONMENTS} />)
+    it.each(['Escape', 'the X', 'a click outside'])(
+      'closing the window of the toolbar button with %s changes nothing and gives focus back',
+      async (way) => {
+        const user = userEvent.setup()
+        const onEnvironmentChange = vi.fn()
+        render(
+          <CanvasActionBar
+            status="idle"
+            selectedEnvironment={TEST_ENV_IDS.staging}
+            availableEnvironments={TEST_ENVIRONMENTS}
+            onEnvironmentChange={onEnvironmentChange}
+          />,
+        )
+        await user.click(screen.getByTestId('environment-selector'))
+        expect(environmentWindow()).toBeInTheDocument()
 
-      await user.click(screen.getByTestId('environment-selector'))
-      await user.type(screen.getByTestId('environment-search'), 'xyz')
+        if (way === 'Escape') await user.keyboard('{Escape}')
+        else if (way === 'the X') await user.click(within(environmentWindow()).getByRole('button', { name: 'Close' }))
+        else await user.click(screen.getByTestId('dialog-overlay'))
 
-      // Click clear button
-      const clearButton = screen.getByRole('button', { name: /clear search/i })
-      await user.click(clearButton)
-
-      expect(screen.getByTestId('environment-search')).toHaveValue('')
-    })
+        await waitFor(() => expect(queryEnvironmentWindow()).not.toBeInTheDocument())
+        await waitFor(() => expect(screen.getByTestId('environment-selector')).toHaveFocus())
+        expect(onEnvironmentChange).not.toHaveBeenCalled()
+        expect(screen.getByTestId('environment-selector')).toHaveTextContent('Staging')
+      },
+    )
 
     it('shows recent environments when available', async () => {
       const user = userEvent.setup()
-      const recentEnvs = [{ id: TEST_ENV_IDS.staging, name: 'Staging' }]
-      render(<CanvasActionBar status="idle" recentEnvironments={recentEnvs} />)
-
-      await user.click(screen.getByTestId('environment-selector'))
-      await waitFor(() => {
-        expect(screen.getByTestId(`env-recent-${TEST_ENV_IDS.staging}`)).toBeInTheDocument()
-      })
-    })
-
-    it('calls onRememberSelectionChange when checkbox toggled', async () => {
-      const user = userEvent.setup()
-      const onRememberSelectionChange = vi.fn()
       render(
         <CanvasActionBar
           status="idle"
-          onRememberSelectionChange={onRememberSelectionChange}
-        />
+          availableEnvironments={TEST_ENVIRONMENTS}
+          recentEnvironments={[{ id: TEST_ENV_IDS.staging, name: 'Staging' }]}
+        />,
       )
 
       await user.click(screen.getByTestId('environment-selector'))
-      await waitFor(() => {
-        expect(screen.getByTestId('remember-selection-checkbox')).toBeInTheDocument()
-      })
-      await user.click(screen.getByTestId('remember-selection-checkbox'))
 
-      expect(onRememberSelectionChange).toHaveBeenCalledWith(true)
-    })
-
-    it('calls onDebugOptionsChange when debug option toggled', async () => {
-      const user = userEvent.setup()
-      const onDebugOptionsChange = vi.fn()
-      render(
-        <CanvasActionBar
-          status="idle"
-          onDebugOptionsChange={onDebugOptionsChange}
-        />
-      )
-
-      await user.click(screen.getByTestId('debug-options-gear'))
-      await waitFor(() => {
-        expect(screen.getByTestId('pause-on-first-checkbox')).toBeInTheDocument()
-      })
-      await user.click(screen.getByTestId('pause-on-first-checkbox'))
-
-      expect(onDebugOptionsChange).toHaveBeenCalledWith({
-        pauseOnFirstBlock: true,
-        pauseOnErrors: false,
-      })
-    })
-
-    it('calls onDebugOptionsChange for pause on errors', async () => {
-      const user = userEvent.setup()
-      const onDebugOptionsChange = vi.fn()
-      render(
-        <CanvasActionBar
-          status="idle"
-          onDebugOptionsChange={onDebugOptionsChange}
-        />
-      )
-
-      await user.click(screen.getByTestId('debug-options-gear'))
-      await waitFor(() => {
-        expect(screen.getByTestId('pause-on-errors-checkbox')).toBeInTheDocument()
-      })
-      await user.click(screen.getByTestId('pause-on-errors-checkbox'))
-
-      expect(onDebugOptionsChange).toHaveBeenCalledWith({
-        pauseOnFirstBlock: false,
-        pauseOnErrors: true,
-      })
+      expect(shownLines(TEST_ENV_NAMES)).toEqual([
+        'Recent',
+        'Staging',
+        'Others',
+        'Development',
+        'Production',
+        'Manage Environments',
+      ])
     })
 
     it('calls onDebug with "current" when debug button clicked', async () => {
@@ -372,17 +389,6 @@ describe('CanvasActionBar', () => {
       expect(screen.getByTestId('environment-selector')).toHaveTextContent('Production')
     })
 
-    it('highlights debug gear when options are active', () => {
-      render(
-        <CanvasActionBar
-          status="idle"
-          debugOptions={{ pauseOnFirstBlock: true, pauseOnErrors: false }}
-        />
-      )
-
-      expect(screen.getByTestId('debug-options-gear')).toHaveClass('text-primary')
-    })
-
     it('opens env selection dialog when run clicked without environment', async () => {
       const user = userEvent.setup()
       render(<CanvasActionBar status="idle" selectedEnvironment={null} availableEnvironments={TEST_ENVIRONMENTS} />)
@@ -398,9 +404,10 @@ describe('CanvasActionBar', () => {
       // Clicking run button opens env selection dialog
       await user.click(screen.getByTestId('run-button'))
       await waitFor(() => {
-        expect(screen.getByTestId('env-selection-dialog')).toBeInTheDocument()
+        expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
       })
-      expect(screen.getByText('Run Test')).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'Run Test' })).toBe(environmentWindow())
+      expect(screen.getByTestId('run-dialog-run')).toHaveTextContent(/^Run$/)
     })
 
     it('opens env selection dialog when debug clicked without environment', async () => {
@@ -409,9 +416,10 @@ describe('CanvasActionBar', () => {
 
       await user.click(screen.getByTestId('debug-button'))
       await waitFor(() => {
-        expect(screen.getByTestId('env-selection-dialog')).toBeInTheDocument()
+        expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
       })
-      expect(screen.getByText('Debug Test')).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'Debug Test' })).toBe(environmentWindow())
+      expect(screen.getByTestId('run-dialog-run')).toHaveTextContent(/^Debug$/)
     })
 
     it('runs test after selecting env in dialog and clicking confirm', async () => {
@@ -431,50 +439,60 @@ describe('CanvasActionBar', () => {
       // Open dialog
       await user.click(screen.getByTestId('run-button'))
       await waitFor(() => {
-        expect(screen.getByTestId('env-selection-dialog')).toBeInTheDocument()
+        expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
       })
 
       // Confirm button should be disabled initially
-      expect(screen.getByTestId('env-dialog-confirm')).toBeDisabled()
+      expect(screen.getByTestId('run-dialog-run')).toBeDisabled()
 
       // Select an environment
-      await user.click(screen.getByTestId(`env-dialog-${TEST_ENV_IDS.development}`))
+      await user.click(environmentRow('Development'))
+
+      // A click only picks here: nothing starts and nothing is chosen yet
+      expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
+      expect(onEnvironmentChange).not.toHaveBeenCalled()
+      expect(onRun).not.toHaveBeenCalled()
 
       // Confirm button should now be enabled
-      expect(screen.getByTestId('env-dialog-confirm')).not.toBeDisabled()
+      expect(screen.getByTestId('run-dialog-run')).not.toBeDisabled()
 
       // Click confirm
-      await user.click(screen.getByTestId('env-dialog-confirm'))
+      await user.click(screen.getByTestId('run-dialog-run'))
 
       // Environment should be set and run should be called with the environment override
       expect(onEnvironmentChange).toHaveBeenCalledWith(TEST_ENV_IDS.development)
       expect(onRun).toHaveBeenCalledWith('current', TEST_ENV_IDS.development)
     })
 
-    it('cancels env dialog without running', async () => {
+    it('cancels env dialog without running and without choosing', async () => {
       const user = userEvent.setup()
       const onRun = vi.fn()
+      const onEnvironmentChange = vi.fn()
       render(
         <CanvasActionBar
           status="idle"
           selectedEnvironment={null}
           availableEnvironments={TEST_ENVIRONMENTS}
           onRun={onRun}
+          onEnvironmentChange={onEnvironmentChange}
         />
       )
 
-      // Open and then cancel dialog
+      // Open, pick a row, then cancel
       await user.click(screen.getByTestId('run-button'))
-      await waitFor(() => {
-        expect(screen.getByTestId('env-selection-dialog')).toBeInTheDocument()
-      })
-      await user.click(screen.getByTestId('env-dialog-cancel'))
+      await user.click(environmentRow('Staging'))
+      expect(filledRows()).toEqual(['Staging'])
+      await user.click(screen.getByTestId('run-dialog-cancel'))
 
-      // Dialog should close and run should not be called
-      await waitFor(() => {
-        expect(screen.queryByTestId('env-selection-dialog')).not.toBeInTheDocument()
-      })
+      await waitFor(() => expect(queryEnvironmentWindow()).not.toBeInTheDocument())
       expect(onRun).not.toHaveBeenCalled()
+      expect(onEnvironmentChange).not.toHaveBeenCalled()
+      expect(screen.getByTestId('run-button')).toHaveFocus()
+
+      // The next opening starts with no row picked again
+      await user.click(screen.getByTestId('run-button'))
+      expect(filledRows()).toEqual([])
+      expect(screen.getByTestId('run-dialog-run')).toBeDisabled()
     })
 
     it('debugs test after selecting env in dialog and clicking confirm', async () => {
@@ -494,15 +512,16 @@ describe('CanvasActionBar', () => {
       // Open dialog via debug button
       await user.click(screen.getByTestId('debug-button'))
       await waitFor(() => {
-        expect(screen.getByTestId('env-selection-dialog')).toBeInTheDocument()
+        expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
       })
-      expect(screen.getByText('Debug Test')).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: 'Debug Test' })).toBe(environmentWindow())
+      expect(screen.getByTestId('run-dialog-run')).toHaveTextContent(/^Debug$/)
 
       // Select an environment
-      await user.click(screen.getByTestId(`env-dialog-${TEST_ENV_IDS.staging}`))
+      await user.click(environmentRow('Staging'))
 
       // Click confirm
-      await user.click(screen.getByTestId('env-dialog-confirm'))
+      await user.click(screen.getByTestId('run-dialog-run'))
 
       // Environment should be set and debug should be called with the environment override
       expect(onEnvironmentChange).toHaveBeenCalledWith(TEST_ENV_IDS.staging)
@@ -522,11 +541,11 @@ describe('CanvasActionBar', () => {
       // Open dialog
       await user.click(screen.getByTestId('run-button'))
       await waitFor(() => {
-        expect(screen.getByTestId('env-selection-dialog')).toBeInTheDocument()
+        expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
       })
 
       // Type in search
-      const searchInput = screen.getByTestId('env-dialog-search')
+      const searchInput = environmentSearch()
       await user.type(searchInput, 'Dev')
       expect(searchInput).toHaveValue('Dev')
 
@@ -725,10 +744,10 @@ describe('CanvasActionBar', () => {
 
     it('shows no environments found when search has no matches', async () => {
       const user = userEvent.setup()
-      render(<CanvasActionBar status="idle" />)
+      render(<CanvasActionBar status="idle" availableEnvironments={TEST_ENVIRONMENTS} />)
 
       await user.click(screen.getByTestId('environment-selector'))
-      await user.type(screen.getByTestId('environment-search'), 'nonexistent')
+      await user.type(environmentSearch(), 'nonexistent')
 
       expect(screen.getByText('No environments found')).toBeInTheDocument()
     })
@@ -736,64 +755,48 @@ describe('CanvasActionBar', () => {
     it('selects recent environment', async () => {
       const user = userEvent.setup()
       const onEnvironmentChange = vi.fn()
-      const recentEnvs = [{ id: 'recent-env', name: 'Recent Environment' }]
 
       render(
         <CanvasActionBar
           status="idle"
-          recentEnvironments={recentEnvs}
+          availableEnvironments={TEST_ENVIRONMENTS}
+          recentEnvironments={[{ id: TEST_ENV_IDS.staging, name: 'Staging' }]}
           onEnvironmentChange={onEnvironmentChange}
         />
       )
 
       await user.click(screen.getByTestId('environment-selector'))
-      await waitFor(() => {
-        expect(screen.getByTestId('env-recent-recent-env')).toBeInTheDocument()
-      })
-      await user.click(screen.getByTestId('env-recent-recent-env'))
+      await user.click(environmentRow('Staging'))
 
-      expect(onEnvironmentChange).toHaveBeenCalledWith('recent-env')
+      expect(onEnvironmentChange).toHaveBeenCalledWith(TEST_ENV_IDS.staging)
     })
 
-    it('shows check mark on selected environment', async () => {
+    it('shows the selected environment once, on top with its check mark, also when it is recent', async () => {
       const user = userEvent.setup()
-      render(
-        <CanvasActionBar
-          status="idle"
-          selectedEnvironment={TEST_ENV_IDS.development}
-          availableEnvironments={TEST_ENVIRONMENTS}
-        />
-      )
-
-      await user.click(screen.getByTestId('environment-selector'))
-      await waitFor(() => {
-        expect(screen.getByTestId(`env-${TEST_ENV_IDS.development}`)).toBeInTheDocument()
-      })
-
-      const envButton = screen.getByTestId(`env-${TEST_ENV_IDS.development}`)
-      // Check mark should be inside the button
-      expect(envButton.querySelector('svg')).toBeInTheDocument()
-    })
-
-    it('shows check mark on selected recent environment', async () => {
-      const user = userEvent.setup()
-      const recentEnvs = [{ id: TEST_ENV_IDS.staging, name: 'Staging' }]
-
       render(
         <CanvasActionBar
           status="idle"
           selectedEnvironment={TEST_ENV_IDS.staging}
-          recentEnvironments={recentEnvs}
+          availableEnvironments={TEST_ENVIRONMENTS}
+          recentEnvironments={[
+            { id: TEST_ENV_IDS.production, name: 'Production' },
+            { id: TEST_ENV_IDS.staging, name: 'Staging' },
+          ]}
         />
       )
 
       await user.click(screen.getByTestId('environment-selector'))
-      await waitFor(() => {
-        expect(screen.getByTestId(`env-recent-${TEST_ENV_IDS.staging}`)).toBeInTheDocument()
-      })
 
-      const recentButton = screen.getByTestId(`env-recent-${TEST_ENV_IDS.staging}`)
-      expect(recentButton.querySelector('svg')).toBeInTheDocument()
+      expect(filledRows()).toEqual(['Staging'])
+      expect(environmentRow('Staging').querySelector('svg')).toBeInTheDocument()
+      expect(shownLines(TEST_ENV_NAMES)).toEqual([
+        'Staging',
+        'Recent',
+        'Production',
+        'Others',
+        'Development',
+        'Manage Environments',
+      ])
     })
   })
 
@@ -846,14 +849,14 @@ describe('CanvasActionBar', () => {
       // Open dialog via run button
       await user.click(screen.getByTestId('run-button'))
       await waitFor(() => {
-        expect(screen.getByTestId('env-selection-dialog')).toBeInTheDocument()
+        expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
       })
 
       // Select an environment
-      await user.click(screen.getByTestId(`env-dialog-${TEST_ENV_IDS.development}`))
+      await user.click(environmentRow('Development'))
 
       // Click confirm - should not throw even without onRun
-      await user.click(screen.getByTestId('env-dialog-confirm'))
+      await user.click(screen.getByTestId('run-dialog-run'))
 
       // Environment change should still be called
       expect(onEnvironmentChange).toHaveBeenCalledWith(TEST_ENV_IDS.development)
@@ -875,14 +878,14 @@ describe('CanvasActionBar', () => {
       // Open dialog via debug button
       await user.click(screen.getByTestId('debug-button'))
       await waitFor(() => {
-        expect(screen.getByTestId('env-selection-dialog')).toBeInTheDocument()
+        expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
       })
 
       // Select an environment
-      await user.click(screen.getByTestId(`env-dialog-${TEST_ENV_IDS.staging}`))
+      await user.click(environmentRow('Staging'))
 
       // Click confirm - should not throw even without onDebug
-      await user.click(screen.getByTestId('env-dialog-confirm'))
+      await user.click(screen.getByTestId('run-dialog-run'))
 
       // Environment change should still be called
       expect(onEnvironmentChange).toHaveBeenCalledWith(TEST_ENV_IDS.staging)
@@ -904,14 +907,14 @@ describe('CanvasActionBar', () => {
       // Open dialog via run button
       await user.click(screen.getByTestId('run-button'))
       await waitFor(() => {
-        expect(screen.getByTestId('env-selection-dialog')).toBeInTheDocument()
+        expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
       })
 
       // Select an environment
-      await user.click(screen.getByTestId(`env-dialog-${TEST_ENV_IDS.production}`))
+      await user.click(environmentRow('Production'))
 
       // Click confirm - should not throw even without onEnvironmentChange
-      await user.click(screen.getByTestId('env-dialog-confirm'))
+      await user.click(screen.getByTestId('run-dialog-run'))
 
       // onRun should still be called with the environment override
       expect(onRun).toHaveBeenCalledWith('current', TEST_ENV_IDS.production)
@@ -929,5 +932,50 @@ describe('CanvasActionBar', () => {
       render(<CanvasActionBar />)
       expect(screen.queryByLabelText('Read-only inspect mode')).not.toBeInTheDocument()
     })
+  })
+})
+
+describe('CanvasActionBar - Runtime Options (REQ-3.2.1.2)', () => {
+  const OFF = { logLevel: 'INFO', resetStateOnRun: false, pauseOnErrors: false, pauseOnFirstBlock: false } as const
+  const optionsButton = () => screen.getByRole('button', { name: 'Runtime Options' })
+  const comesBefore = (first: HTMLElement, second: HTMLElement) =>
+    first.compareDocumentPosition(second) === Node.DOCUMENT_POSITION_FOLLOWING
+
+  it('stands between Debug and Run', () => {
+    render(<CanvasActionBar status="idle" />)
+    expect(comesBefore(screen.getByTestId('debug-button'), optionsButton())).toBe(true)
+    expect(comesBefore(optionsButton(), screen.getByTestId('run-button'))).toBe(true)
+  })
+
+  it.each(['running', 'paused'] as const)('stays right before Stop while %s, with every option usable', async (status) => {
+    const onRuntimeOptionsChange = vi.fn()
+    render(
+      <CanvasActionBar
+        status={status}
+        runtimeOptions={OFF}
+        runtimeDefaults={OFF}
+        onRuntimeOptionsChange={onRuntimeOptionsChange}
+      />,
+    )
+    const buttons = within(screen.getByTestId('toolbar-right-group')).getAllByRole('button')
+    const stop = buttons.findIndex((button) => button.textContent === 'Stop')
+    expect(stop).not.toBe(-1)
+    expect(screen.getByRole('button', { name: 'Runtime Options' })).toBeInTheDocument()
+    expect(stop - buttons.indexOf(optionsButton())).toBe(1)
+    await userEvent.click(optionsButton())
+    for (const box of screen.getAllByRole('checkbox')) expect(box).toBeEnabled()
+    expect(screen.getByRole('combobox', { name: 'Log Level' })).toBeEnabled()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Pause on Errors' }))
+    expect(onRuntimeOptionsChange).toHaveBeenCalledWith({ pauseOnErrors: true })
+  })
+
+  it.each(['running', 'paused'] as const)('shows Save and Edit as icons only while %s', (status) => {
+    const { rerender } = render(<CanvasActionBar status="idle" isEditingTest isDirty />)
+    expect(within(screen.getByRole('button', { name: 'Save' })).getByText('Save')).not.toHaveClass('sr-only')
+    rerender(<CanvasActionBar status={status} isEditingTest isDirty />)
+    for (const name of ['Save', 'Edit']) {
+      const label = within(screen.getByRole('button', { name })).queryByText(name)
+      expect(label === null || label.classList.contains('sr-only')).toBe(true)
+    }
   })
 })

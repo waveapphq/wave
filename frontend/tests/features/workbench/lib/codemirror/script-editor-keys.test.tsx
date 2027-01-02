@@ -5,9 +5,10 @@
  * REQ-3.4.1.2, REQ-3.4.1.6, REQ-3.3.2.6; PYRUN-13, SQL-10, OS-12
  */
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { act, render } from '@testing-library/react'
 import type { Extension } from '@codemirror/state'
+import { SearchQuery, setSearchQuery } from '@codemirror/search'
 import { EditorView } from '@codemirror/view'
 
 import { StringCodeMirror } from '@/components/shared/variable-bodies/string-code-mirror'
@@ -64,7 +65,7 @@ function press(
   target: HTMLElement,
   key: string,
   keyCode: number,
-  modifiers: { ctrlKey?: boolean } = {},
+  modifiers: { ctrlKey?: boolean; shiftKey?: boolean } = {},
 ): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers })
   Object.defineProperty(event, 'keyCode', { get: () => keyCode })
@@ -103,6 +104,97 @@ describe.each(SCRIPT_EDITORS)('the $name editor in the sheet host', ({ format, e
 
     press(field as HTMLInputElement, 'Escape', 27)
     expect(findPanel(view)).toBeNull()
+  })
+})
+
+const SEARCH_DOC = 'ab ab ab'
+
+/** Sets the Find query the way typing it into the Find panel does. */
+function searchFor(view: EditorView, text: string): void {
+  act(() => {
+    view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: text })) })
+  })
+}
+
+const selected = (view: EditorView) => [view.state.selection.main.from, view.state.selection.main.to]
+
+describe.each(SCRIPT_EDITORS)('the $name editor in the sheet host - find next and previous', ({ format, extensions }) => {
+  it('finds the next match on Ctrl+G and the previous one on Ctrl+Shift+G inside the Find panel', () => {
+    const view = mountHost({ format, extensions: extensions(), doc: SEARCH_DOC })
+    view.dispatch({ selection: { anchor: 1 } })
+    ctrlF(view)
+    const field = findPanel(view)?.querySelector<HTMLInputElement>('input[name=search]')
+    expect(field).toBeInstanceOf(HTMLInputElement)
+    searchFor(view, 'ab')
+
+    press(field as HTMLInputElement, 'g', 71, { ctrlKey: true })
+    expect(selected(view)).toEqual([3, 5])
+    press(field as HTMLInputElement, 'g', 71, { ctrlKey: true })
+    expect(selected(view)).toEqual([6, 8])
+    press(field as HTMLInputElement, 'G', 71, { ctrlKey: true, shiftKey: true })
+    expect(selected(view)).toEqual([3, 5])
+    expect(gotoLinePrompt(view)).toBeNull()
+  })
+
+  it('finds the previous match on Ctrl+Shift+G in the editor, without Go to line', () => {
+    const view = mountHost({ format, extensions: extensions(), doc: SEARCH_DOC })
+    view.dispatch({ selection: { anchor: 7 } })
+    searchFor(view, 'ab')
+
+    const event = press(view.contentDOM, 'G', 71, { ctrlKey: true, shiftKey: true })
+
+    expect(event.defaultPrevented).toBe(true)
+    expect(selected(view)).toEqual([3, 5])
+    expect(gotoLinePrompt(view)).toBeNull()
+  })
+})
+
+/** The host as the sheet rerenders it: the same value and extensions, a new change handler each time. */
+function hostElement(format: ResolvedFormat, extensions: Extension[], onChange: (value: string) => void) {
+  return (
+    <div style={{ position: 'relative', height: 300 }}>
+      <StringCodeMirror value={DOC} onChange={onChange} format={format} extraExtensions={extensions} />
+    </div>
+  )
+}
+
+function viewIn(container: HTMLElement): EditorView {
+  const editor = container.querySelector('.cm-editor')
+  if (!(editor instanceof HTMLElement)) throw new Error('the host rendered no editor')
+  const view = EditorView.findFromDOM(editor)
+  if (!view) throw new Error('the host editor has no view')
+  return view
+}
+
+describe.each(SCRIPT_EDITORS)('the $name editor in the sheet host - rerender', ({ format, extensions }) => {
+  it('keeps an open Go to line prompt when it rerenders with a new change handler and the same value', () => {
+    const stable = extensions()
+    const { container, rerender } = render(hostElement(format, stable, () => {}))
+    const view = viewIn(container)
+    view.dispatch({ selection: { anchor: view.state.doc.line(2).from } })
+    ctrlG(view)
+    expect(gotoLinePrompt(view)?.querySelector<HTMLInputElement>('input[name=line]')?.value).toBe('2')
+
+    rerender(hostElement(format, stable, () => {}))
+
+    expect(gotoLinePrompt(viewIn(container))).not.toBeNull()
+    expect(gotoLinePrompt(viewIn(container))?.querySelector<HTMLInputElement>('input[name=line]')?.value).toBe('2')
+  })
+
+  it('forwards an edit made after the rerender to the new change handler only', () => {
+    const stable = extensions()
+    const first = vi.fn()
+    const second = vi.fn()
+    const { container, rerender } = render(hostElement(format, stable, first))
+    rerender(hostElement(format, stable, second))
+    const view = viewIn(container)
+
+    act(() => {
+      view.dispatch({ changes: { from: 0, insert: 'x' } })
+    })
+
+    expect(second).toHaveBeenLastCalledWith(`x${DOC}`)
+    expect(first).not.toHaveBeenCalled()
   })
 })
 

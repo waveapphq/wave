@@ -16,11 +16,11 @@ from typing import Any, NamedTuple
 import pytest
 import yaml
 
+from tests import cache_support
 from wavecore.api.exceptions import ConflictException, ValidationException
 from wavecore.api.services import shared, storage_paths, variable_service
 from wavecore.api.services.functions import _storage as function_storage
 from wavecore.api.services.functions import service as functions_service
-from wavecore.api.services.profiles import _common as profile_common
 from wavecore.api.services.profiles import service as profile_service
 from wavecore.api.services.regressions import service as regression_service
 from wavecore.api.services.suites import service as suite_service
@@ -899,11 +899,11 @@ class TestSealedNeverTurnsPlainAtSave:
     def _fresh_service_state(self) -> Generator[None, None, None]:
         variable_service._variable_storage.clear()
         variable_service._system_cache_loaded = False
-        profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         yield
         variable_service._variable_storage.clear()
         variable_service._system_cache_loaded = False
-        profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
 
     @staticmethod
     def _saved(surface: _VariableSurface) -> str:
@@ -993,7 +993,7 @@ class TestSealedNeverTurnsPlainAtSave:
             assert held == {"type": "string", "value": kept["value"], "secret": True}
             assert is_secret_envelope(held["value"])
             assert unseal_all(held["value"]) == _SEALED_CANARY
-        profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         fetched = profile_service.get_profile(profile_id)
         assert fetched is not None
         assert fetched["config"]["creds"]["value"] == MASK_PLACEHOLDER
@@ -1014,7 +1014,7 @@ class TestSealedNeverTurnsPlainAtSave:
         stored = self._stored_profile(profile_id)
         assert stored["config"]["creds"] == sent
         assert stored["environment_values"]["env-1"]["creds"] == sent
-        profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         fetched = profile_service.get_profile(profile_id)
         assert fetched is not None
         assert fetched["config"]["creds"] == sent
@@ -1276,10 +1276,9 @@ class TestApplySecretsModeToVariableList:
         assert result[1] == {"name": "host", "type": "string", "value": "db.example.com"}
 
     def test_plaintext_undecryptable_secret_raises_conflict(self) -> None:
+        variables = _variable_list(_foreign_envelope("x"))
         with pytest.raises(ConflictException, match=rf"^{re.escape(_DECRYPTION_FAILED_MESSAGE)}$"):
-            shared.apply_secrets_mode_to_variable_list(
-                _variable_list(_foreign_envelope("x")), "plaintext"
-            )
+            shared.apply_secrets_mode_to_variable_list(variables, "plaintext")
 
     def test_the_input_is_not_mutated(self) -> None:
         envelope = seal_value("tok-classified-123")

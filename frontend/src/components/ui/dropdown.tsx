@@ -13,7 +13,6 @@
  * - < 640px: Bottom sheet with overlay
  */
 
-/* v8 ignore next - COV-V8-001 */
 import {
   createContext,
   forwardRef,
@@ -31,7 +30,9 @@ import {
   type ButtonHTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { Link } from 'react-router-dom'
 import { useViewport } from '@/hooks/use-viewport'
+import { followOnSpace } from '@/lib/route-utils'
 
 export type DropdownDisplayMode = 'dropdown' | 'bottom-sheet'
 
@@ -131,7 +132,6 @@ export function Dropdown({ children, placement = 'bottom-start' }: Readonly<Drop
     <DropdownContext.Provider
       value={contextValue}
     >
-      {/* v8 ignore next - COV-V8-003: V8 counts JSX expression as branch */}
       <div className="dropdown relative inline-block">{children}</div>
     </DropdownContext.Provider>
   )
@@ -217,12 +217,12 @@ export const DropdownMenu = forwardRef<HTMLDivElement, DropdownMenuProps>(
 
     // Calculate position for portal-based dropdown
     useLayoutEffect(() => {
-      if (!isOpen || isBottomSheet || !triggerRef.current) return
-
       const trigger = triggerRef.current
+      const menu = menuRef.current
+      if (!isOpen || isBottomSheet || !trigger || !menu) return
+
       const rect = trigger.getBoundingClientRect()
-      /* v8 ignore next - COV-JSDOM-003 */
-      const menuWidth = menuRef.current?.offsetWidth ?? 160
+      const menuWidth = menu.offsetWidth
 
       // Calculate position based on placement
       let left = placement === 'bottom-end' ? rect.right - menuWidth : rect.left
@@ -230,35 +230,27 @@ export const DropdownMenu = forwardRef<HTMLDivElement, DropdownMenuProps>(
 
       // Ensure menu stays within viewport bounds
       const viewportWidth = globalThis.innerWidth
-      /* v8 ignore next - COV-V8-003: V8 tracks implicit branch on property access */
       const viewportHeight = globalThis.innerHeight
-      /* v8 ignore next - COV-JSDOM-003 */
-      const menuHeight = menuRef.current?.offsetHeight ?? 200
+      const menuHeight = menu.offsetHeight
 
       // Horizontal bounds check
-      /* v8 ignore start - COV-JSDOM-003 */
       if (left + menuWidth > viewportWidth - 8) {
         left = viewportWidth - menuWidth - 8
       }
-      /* v8 ignore stop */
       if (left < 8) {
         left = 8
       }
 
       // Vertical bounds check - flip to top if not enough space below
-      /* v8 ignore start - COV-JSDOM-003 */
       if (top + menuHeight > viewportHeight - 8) {
         top = rect.top - menuHeight - 4
       }
-      /* v8 ignore stop */
 
-      /* v8 ignore next - COV-DEF-082 */
       setPosition({ top, left })
     }, [isOpen, isBottomSheet, placement, triggerRef])
 
     // Close on click outside (for dropdown mode)
     useEffect(() => {
-      /* v8 ignore next - COV-BRANCH-089 */
       if (!isOpen || isBottomSheet) return
 
       const handleClickOutside = (e: MouseEvent) => {
@@ -286,16 +278,14 @@ export const DropdownMenu = forwardRef<HTMLDivElement, DropdownMenuProps>(
 
     // Reposition on scroll (for portal-based dropdown)
     useEffect(() => {
-      if (!isOpen || isBottomSheet || !triggerRef.current) return
+      const trigger = triggerRef.current
+      const menu = menuRef.current
+      if (!isOpen || isBottomSheet || !trigger || !menu) return
 
-      /* v8 ignore start - COV-JSDOM-003 */
       const updatePosition = () => {
-        const trigger = triggerRef.current
-        if (!trigger) return
-
         const rect = trigger.getBoundingClientRect()
-        const menuWidth = menuRef.current?.offsetWidth ?? 160
-        const menuHeight = menuRef.current?.offsetHeight ?? 200
+        const menuWidth = menu.offsetWidth
+        const menuHeight = menu.offsetHeight
 
         let left = placement === 'bottom-end' ? rect.right - menuWidth : rect.left
         let top = rect.bottom + 4
@@ -309,10 +299,8 @@ export const DropdownMenu = forwardRef<HTMLDivElement, DropdownMenuProps>(
 
         setPosition({ top, left })
       }
-      /* v8 ignore stop */
 
       // Listen to scroll and resize events
-      /* v8 ignore start - COV-V8-003: V8 non-deterministic branch tracking in useEffect body */
       globalThis.addEventListener('scroll', updatePosition, true)
       globalThis.addEventListener('resize', updatePosition)
 
@@ -320,7 +308,6 @@ export const DropdownMenu = forwardRef<HTMLDivElement, DropdownMenuProps>(
         globalThis.removeEventListener('scroll', updatePosition, true)
         globalThis.removeEventListener('resize', updatePosition)
       }
-      /* v8 ignore stop */
     }, [isOpen, isBottomSheet, placement, triggerRef])
 
     // Focus trap for bottom sheet mode
@@ -574,12 +561,14 @@ export const DropdownMenu = forwardRef<HTMLDivElement, DropdownMenuProps>(
 
 DropdownMenu.displayName = 'DropdownMenu'
 
-export interface DropdownItemProps extends HTMLAttributes<HTMLButtonElement> {
+export interface DropdownItemProps extends Omit<HTMLAttributes<HTMLButtonElement>, 'onFocus'> {
   children: ReactNode
   /** Whether the item is disabled */
   disabled?: boolean
   /** Called when the item is selected */
   onSelect?: () => void
+  /** The page the item opens; the item is then a link. */
+  href?: string
   /** Icon to display before the label */
   icon?: ReactNode
   /** Whether to close the menu when this item is selected (default: true) */
@@ -587,19 +576,17 @@ export interface DropdownItemProps extends HTMLAttributes<HTMLButtonElement> {
 }
 
 export const DropdownItem = forwardRef<HTMLButtonElement, DropdownItemProps>(
-  ({ children, disabled = false, onSelect, icon, className = '', onClick, onKeyDown, onFocus, closeOnSelect = true, ...props }, forwardedRef) => {
+  ({ children, disabled = false, onSelect, href, icon, className = '', onClick, onKeyDown, closeOnSelect = true, ...props }, forwardedRef) => {
     const { registerItem, unregisterItem, setIsOpen, displayMode, items, setFocusedIndex } = useDropdownContext()
-    const itemRef = useRef<HTMLButtonElement>(null)
+    const itemRef = useRef<HTMLButtonElement | HTMLAnchorElement>(null)
 
     const isBottomSheet = displayMode === 'bottom-sheet'
 
     // Register/unregister with parent
     useEffect(() => {
-      const element = itemRef.current
-      if (element) {
-        registerItem(element, disabled)
-        return () => unregisterItem(element)
-      }
+      const element = itemRef.current!
+      registerItem(element, disabled)
+      return () => unregisterItem(element)
     }, [registerItem, unregisterItem, disabled])
 
     const handleSelect = () => {
@@ -628,16 +615,10 @@ export const DropdownItem = forwardRef<HTMLButtonElement, DropdownItemProps>(
     }
 
     // Sync focus with parent's focusedIndex when item receives focus directly
-    const handleFocus = (e: React.FocusEvent<HTMLButtonElement>) => {
-      const index = items.findIndex((item) => item.element === itemRef.current)
-      if (index >= 0) {
-        setFocusedIndex(index)
-      }
-      /* v8 ignore next - COV-BRANCH-015 */
-      onFocus?.(e)
+    const handleFocus = () => {
+      setFocusedIndex(items.findIndex((item) => item.element === itemRef.current))
     }
 
-    /* v8 ignore next 8 - COV-BRANCH-088 */
     const itemClasses = [
       'dropdown-item',
       'flex',
@@ -650,11 +631,31 @@ export const DropdownItem = forwardRef<HTMLButtonElement, DropdownItemProps>(
       'cursor-pointer',
       'outline-none',
       icon ? 'gap-2' : '',
-      disabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-subtle focus:bg-subtle',
+      disabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-subtle focus-visible:bg-subtle',
       className,
     ]
       .filter(Boolean)
       .join(' ')
+
+    if (href !== undefined) {
+      return (
+        <Link
+          to={href}
+          ref={(el) => {
+            itemRef.current = el
+          }}
+          role="menuitem"
+          tabIndex={0}
+          className={itemClasses}
+          onClick={handleSelect}
+          onKeyDown={followOnSpace}
+          onFocus={handleFocus}
+        >
+          {icon}
+          {children}
+        </Link>
+      )
+    }
 
     return (
       <button

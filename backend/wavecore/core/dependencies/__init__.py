@@ -1,9 +1,7 @@
 """
 Block dependency specification and resolution subpackage (REQ-3.1.2.3).
 
-Re-exports all public names from the dependencies module for backward
-compatibility. All imports of the form ``from wavecore.core.dependencies
-import X`` continue to work unchanged.
+Re-exports all public names from the dependencies module.
 """
 
 from wavecore.core.dependencies.dependencies import (

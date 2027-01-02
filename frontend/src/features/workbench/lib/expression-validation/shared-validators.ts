@@ -12,6 +12,7 @@ import {
 } from '../python-builtins'
 
 import {
+  extractFunctionCalls,
   extractIdentifiers,
   extractMethodCalls,
 } from '../ast-visitor'
@@ -22,9 +23,61 @@ import { findSimilarVariable } from './similarity'
 import {
   invalidMethodMessage,
   methodArgCountMessage,
+  unknownFunctionMessage,
   unknownVariableMessage,
 } from './messages'
 import { isKnownIdentifier, collectLocalNames } from './validation-helpers'
+
+/** The mark for a call to `name`, or null when the call is allowed in this context. */
+export function checkFunctionName(
+  name: string,
+  from: number,
+  to: number,
+  ctx: ValidationContext,
+): ValidationIssue | null {
+  if (ctx.blockedBuiltinNames.has(name)) {
+    return {
+      type: 'blocked_function',
+      from,
+      to,
+      message: `Function '${name}' is not supported in expression context`,
+      identifier: name,
+    }
+  }
+  if (ctx.fieldBlockedBuiltinNames.has(name)) {
+    return {
+      type: 'blocked_function',
+      from,
+      to,
+      message: `Function '${name}' creates mutable data and is not allowed in field expressions`,
+      identifier: name,
+    }
+  }
+  if (!ctx.allowedBuiltinNames.has(name)) {
+    return {
+      type: 'invalid_function',
+      from,
+      to,
+      message: unknownFunctionMessage(name),
+      identifier: name,
+    }
+  }
+  return null
+}
+
+/** Check every function call in the expression, at any depth, and return the first mark. */
+export function validateFunctionCalls(
+  trimmed: string,
+  from: number,
+  to: number,
+  ctx: ValidationContext,
+): ValidationIssue | null {
+  for (const call of extractFunctionCalls(trimmed)) {
+    const issue = checkFunctionName(call.name, from, to, ctx)
+    if (issue) return issue
+  }
+  return null
+}
 
 /**
  * Validate method calls in an expression against allowed method names.
@@ -74,19 +127,13 @@ export function validateMethodCalls(
   return null
 }
 
-/**
- * Validate identifiers in an expression against known variables and builtins.
- *
- * @param options.identifierLabel - Label used in error messages (default: 'Identifier')
- */
+/** Validate identifiers in an expression against known variables and builtins. */
 export function validateIdentifiers(
   trimmed: string,
   from: number,
   to: number,
   ctx: ValidationContext,
-  options?: { identifierLabel?: string },
 ): ValidationIssue[] {
-  const label = options?.identifierLabel ?? 'Identifier'
   const issues: ValidationIssue[] = []
   const astIdentifiers = extractIdentifiers(trimmed)
   const seenIdentifiers = new Set<string>()
@@ -107,7 +154,7 @@ export function validateIdentifiers(
         type: 'unknown_variable',
         from,
         to,
-        message: unknownVariableMessage(identifier, suggestion, label),
+        message: unknownVariableMessage(identifier, suggestion),
         identifier,
         suggestion,
       })

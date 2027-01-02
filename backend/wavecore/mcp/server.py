@@ -99,6 +99,7 @@ def get_status() -> dict[str, Any]:
     running = is_running()
     port = settings["port"]
     if running:
+        # SonarQube exclusion: SQ-HTTP-002
         urls = [f"http://{host}:{port}/mcp" for host in _machine_hosts(settings["bind"])]
     else:
         urls = []
@@ -174,6 +175,15 @@ async def _build_test_from_recipe_tool(recipe: str, ctx: Context | None = None) 
     return await watch.build_test_from_recipe(recipe, session_id=_session_id_from(ctx))
 
 
+async def _amend_test_live_from_recipe_tool(
+    test_ref: str, recipe: str, ctx: Context | None = None
+) -> dict[str, Any]:
+    """Change a test live through the workbench session, playing the change step by step."""
+    return await watch.amend_test_live_from_recipe(
+        test_ref, recipe, session_id=_session_id_from(ctx)
+    )
+
+
 def _start_execution_tool(
     entity_type: str,
     ref: str,
@@ -199,10 +209,12 @@ def _on_loop(handler: Callable[..., Any]) -> Callable[..., Awaitable[Any]]:
 
     @functools.wraps(handler)
     async def adapter(**kwargs: Any) -> Any:
-        result = handler(**kwargs)
-        if inspect.isawaitable(result):
-            return await result
-        return result
+        try:
+            result = handler(**kwargs)
+            return await result if inspect.isawaitable(result) else result
+        except Exception as exc:
+            # The SDK keeps any other error's text from the client, which needs it to go on.
+            raise ToolError(str(exc)) from exc
 
     return adapter
 
@@ -280,6 +292,7 @@ def _tools() -> list[Tool]:
             ("create_test_from_recipe", _on_loop(_create_test_from_recipe_tool)),
             ("amend_test_from_recipe", _on_loop(_amend_test_from_recipe_tool)),
             ("build_test_from_recipe", _build_test_from_recipe_tool),
+            ("amend_test_live_from_recipe", _amend_test_live_from_recipe_tool),
         ]
     )
     return [
@@ -407,6 +420,11 @@ def _parse_json_rpc(body: bytes) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
+def _client_display_name(client_info: dict[str, Any]) -> str:
+    """The name a person reads for a client: its clientInfo title, else its name."""
+    return str(client_info.get("title") or client_info.get("name") or "client")
+
+
 def _registering_send(send: _Send, client_info: dict[str, Any], ip: str) -> _Send:
     """Register the session when the initialize response carries a session id."""
 
@@ -416,7 +434,7 @@ def _registering_send(send: _Send, client_info: dict[str, Any], ip: str) -> _Sen
                 if key.decode("latin-1").lower() == _SESSION_ID_HEADER:
                     mcp_state.register_session(
                         value.decode("latin-1"),
-                        str(client_info.get("name") or "client"),
+                        _client_display_name(client_info),
                         str(client_info.get("version") or ""),
                         ip,
                     )
@@ -477,6 +495,7 @@ def _bind_socket(host: str, port: int) -> socket.socket:
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
+        # CodeQL exclusion: CQL-BIND-001
         sock.bind((host, port))
         sock.listen(128)
     except OSError:
@@ -509,7 +528,7 @@ async def start() -> None:
         sock = _bind_socket(host, port)
     except OSError as exc:
         mcp_state.set_last_error(str(exc))
-        logger.error("MCP listener failed to bind %s:%s: %s", host, port, exc)
+        logger.exception("MCP listener failed to bind %s:%s: %s", host, port, exc)
         return
 
     config = uvicorn.Config(
@@ -518,6 +537,7 @@ async def start() -> None:
         port=port,
         log_config=None,
         access_log=False,
+        ws="none",
         lifespan="on",
         timeout_graceful_shutdown=_SHUTDOWN_GRACE_SECONDS,
     )

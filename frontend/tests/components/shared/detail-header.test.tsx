@@ -10,22 +10,27 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { DetailHeader } from '@/components/shared/detail-header'
+import { renderInRouter as render } from '../../utils/render-in-router'
 
 const baseProps = {
   name: 'My Entity',
-  onBack: () => {},
+  backHref: '/suites',
 }
 
-function withSizes(scrollWidth: number, clientWidth: number, body: () => Promise<void> | void) {
+function withSizes(
+  scrollWidth: number | ((element: HTMLElement) => number),
+  clientWidth: number,
+  body: () => Promise<void> | void,
+) {
   const scrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth')
   const clientDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
   Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
     configurable: true,
-    get() {
-      return scrollWidth
+    get(this: HTMLElement) {
+      return typeof scrollWidth === 'number' ? scrollWidth : scrollWidth(this)
     },
   })
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
@@ -45,6 +50,11 @@ function withSizes(scrollWidth: number, clientWidth: number, body: () => Promise
 }
 
 describe('DetailHeader', () => {
+  it('Back is a link to the address it is given (REQ-5.2.1.5)', () => {
+    render(<DetailHeader {...baseProps} />)
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/suites')
+  })
+
   it('renders a Run button when onRun is provided', () => {
     render(<DetailHeader {...baseProps} onRun={vi.fn()} />)
     expect(screen.getByTestId('detail-run-btn')).toBeInTheDocument()
@@ -110,7 +120,6 @@ describe('DetailHeader', () => {
           type: 'regression' as const,
           label: 'Smoke - Prod',
           href: '/regressions/reg-1',
-          onNavigate: vi.fn(),
         },
       ]
       render(
@@ -125,24 +134,19 @@ describe('DetailHeader', () => {
       expect(wrapper).toHaveTextContent('Smoke - Prod')
     })
 
-    it('fires the onNavigate callback when the prefix link is clicked', async () => {
-      const onNavigate = vi.fn()
+    it('the prefix is a link to the parent (REQ-5.2.1.5)', () => {
       const prefix = [
         {
           type: 'regression' as const,
           label: 'Smoke - Prod',
           href: '/regressions/reg-1',
-          onNavigate,
         },
       ]
       render(
         <DetailHeader {...baseProps} entityType="suite" breadcrumbPrefix={prefix} />,
       )
       const wrapper = screen.getByTestId('detail-breadcrumb-regression')
-      const link = wrapper.querySelector('a')
-      expect(link).not.toBeNull()
-      await userEvent.setup().click(link!)
-      expect(onNavigate).toHaveBeenCalledTimes(1)
+      expect(within(wrapper).getByRole('link')).toHaveAttribute('href', '/regressions/reg-1')
     })
 
     it('renders a Skeleton placeholder when a prefix label is null (still loading)', () => {
@@ -151,7 +155,6 @@ describe('DetailHeader', () => {
           type: 'regression' as const,
           label: null,
           href: '/regressions/reg-1',
-          onNavigate: vi.fn(),
         },
       ]
       render(
@@ -165,13 +168,11 @@ describe('DetailHeader', () => {
 
   describe('breadcrumbPrefix - collapsed state', () => {
     it('collapses to `...` + popover when the row overflows', async () => {
-      const onNavigate = vi.fn()
       const prefix = [
         {
           type: 'regression' as const,
           label: 'Smoke - Prod',
           href: '/regressions/reg-1',
-          onNavigate,
         },
       ]
       await withSizes(900, 200, async () => {
@@ -193,13 +194,11 @@ describe('DetailHeader', () => {
     })
 
     it('opens the parent-path popover when `...` is clicked and lists each parent', async () => {
-      const onNavigate = vi.fn()
       const prefix = [
         {
           type: 'regression' as const,
           label: 'Smoke - Prod',
           href: '/regressions/reg-1',
-          onNavigate,
         },
       ]
       const user = userEvent.setup()
@@ -219,14 +218,12 @@ describe('DetailHeader', () => {
       })
     })
 
-    it('navigates to the parent when the popover entry is clicked', async () => {
-      const onNavigate = vi.fn()
+    it('the popover entry is a link to the parent (REQ-5.2.1.5)', async () => {
       const prefix = [
         {
           type: 'regression' as const,
           label: 'Smoke - Prod',
           href: '/regressions/reg-1',
-          onNavigate,
         },
       ]
       const user = userEvent.setup()
@@ -240,9 +237,56 @@ describe('DetailHeader', () => {
         )
         await user.click(await screen.findByTestId('detail-breadcrumb-collapse-button'))
         await screen.findByTestId('detail-breadcrumb-parents-list')
-        await user.click(screen.getByText('Smoke - Prod'))
-        expect(onNavigate).toHaveBeenCalledTimes(1)
+        expect(screen.getByRole('link', { name: 'Smoke - Prod' })).toHaveAttribute('href', '/regressions/reg-1')
       })
+    })
+
+    it('shows the parent in full again once the name changes to one that fits, and collapses it for a long one', async () => {
+      const longName = 'Nightly checkout suite for every region and every payment provider'
+      const header = (name: string) => (
+        <DetailHeader
+          {...baseProps}
+          name={name}
+          entityType="suite"
+          breadcrumbPrefix={[
+            { type: 'regression', label: 'Smoke - Prod', href: '/regressions/reg-1' },
+          ]}
+        />
+      )
+      // Only the text of the long name is cut off; the row itself never overflows.
+      const widthOf = (element: HTMLElement) =>
+        element.tagName === 'SPAN' && element.textContent === longName ? 900 : 100
+      await withSizes(widthOf, 200, () => {
+        const { rerender } = render(header(longName))
+        expect(screen.getByTestId('detail-breadcrumb-collapsed')).toBeInTheDocument()
+
+        rerender(header('Checkout'))
+        expect(screen.getByText('Checkout')).toBeInTheDocument()
+        expect(screen.queryByTestId('detail-breadcrumb-collapsed')).not.toBeInTheDocument()
+        expect(screen.getByTestId('detail-breadcrumb-regression')).toHaveTextContent('Smoke - Prod')
+
+        rerender(header(longName))
+        expect(screen.getByTestId('detail-breadcrumb-collapsed')).toBeInTheDocument()
+        expect(screen.queryByTestId('detail-breadcrumb-regression')).not.toBeInTheDocument()
+      })
+    })
+  })
+})
+
+describe('DetailHeader - a collapsed parent whose name is still loading', () => {
+  it('lists the parent by its kind', async () => {
+    const user = userEvent.setup()
+    await withSizes(900, 200, async () => {
+      render(
+        <DetailHeader
+          {...baseProps}
+          entityType="suite"
+          breadcrumbPrefix={[{ type: 'regression', label: null, href: '/regressions/r1' }]}
+        />,
+      )
+      await user.click(await screen.findByTestId('detail-breadcrumb-collapse-button'))
+
+      expect(await screen.findByTestId('detail-breadcrumb-parents-list')).toHaveTextContent('regression')
     })
   })
 })

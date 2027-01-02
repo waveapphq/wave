@@ -125,11 +125,15 @@ export async function parseHostLines(text: string): Promise<HostLinesParse> {
   return response.data
 }
 
-export async function detectHostKeys(host: string, port: number): Promise<DetectedHostKey[]> {
+export async function detectHostKeys(
+  host: string,
+  port: number,
+  signal?: AbortSignal,
+): Promise<DetectedHostKey[]> {
   const response = await apiClient.post<{ entries: DetectedHostKey[] }>(
     '/network/ssh-hosts/detect',
     { host, port },
-    { rawResponse: true },
+    { rawResponse: true, signal },
   )
   return response.data.entries
 }

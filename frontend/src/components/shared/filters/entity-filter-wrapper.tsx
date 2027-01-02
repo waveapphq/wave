@@ -7,7 +7,6 @@
  */
 
 import { type ReactNode } from 'react'
-/* v8 ignore next - COV-V8-006: V8 coverage merge non-deterministically drops this import across forks pool */
 import { EntityFilters, type Column, type FilterField } from '@/components/shared/filters/entity-filters'
 import { useEntityFilterHandlers } from '@/components/shared/filters/use-entity-filter-handlers'
 

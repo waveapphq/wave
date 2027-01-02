@@ -21,13 +21,15 @@ class CompleteBody(BaseModel):
 
 
 class RenameBody(BaseModel):
-    """A cursor position, the new name, and the block's Interpreter row."""
+    """A cursor position, the new name, the Interpreter row and the block's named rows."""
 
     script: str
     line: int
     column: int
     new_name: str
     interpreter: str = ""
+    input_variable_names: list[str] = []
+    export_names: list[str] = []
 
 
 class CheckBody(BaseModel):
@@ -48,7 +50,12 @@ def complete(body: CompleteBody) -> dict[str, Any]:
 def rename(body: RenameBody) -> dict[str, Any]:
     """The edits that rename the symbol at the cursor."""
     edits = python_tools_service.rename(
-        body.script, body.line, body.column, body.new_name, body.interpreter
+        body.script,
+        body.line,
+        body.column,
+        body.new_name,
+        body.interpreter,
+        row_names=frozenset([*body.input_variable_names, *body.export_names]),
     )
     return envelope({"edits": edits})
 

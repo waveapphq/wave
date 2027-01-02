@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 
 vi.mock('@/features/workbench/common/canvas/use-readonly-canvas', () => ({
   useReadOnlyCanvas: () => false,
@@ -20,16 +20,18 @@ vi.mock('@/features/workbench/common/variables/variable-manager-content/content'
   },
 }))
 vi.mock('@/features/workbench/common/variables/variable-manager-panel', () => ({
-  VariableManagerPanel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  VariableManagerPanel: ({ children, className }: { children: React.ReactNode; className?: string }) => (
+    <div data-testid="variable-manager-panel-mock" className={className}>{children}</div>
+  ),
 }))
 
 import { LiveVariableManager } from '@/features/workbench/live/variable-manager'
 
 const onVariableCurrentEdit = vi.fn()
 
-function renderVM(readOnly: boolean) {
+function renderVM(readOnly: boolean, collapsed = false) {
   const props = {
-    collapsed: false,
+    collapsed,
     onCollapsedChange: vi.fn(),
     readOnly,
     onVariableCurrentEdit,
@@ -61,5 +63,16 @@ describe('LiveVariableManager - mirror read-only', () => {
   it('passes the Current edit handler when not mirroring', () => {
     renderVM(false)
     expect(capturedContentProps.onVariableCurrentEdit).toBe(onVariableCurrentEdit)
+  })
+})
+
+describe('LiveVariableManager - panel width', () => {
+  it.each([
+    [true, 'w-16'],
+    [false, ''],
+  ])('narrows the panel while it is collapsed: %s', (collapsed, className) => {
+    renderVM(false, collapsed)
+
+    expect(screen.getByTestId('variable-manager-panel-mock').className).toBe(className)
   })
 })

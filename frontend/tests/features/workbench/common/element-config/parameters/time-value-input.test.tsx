@@ -9,6 +9,7 @@
  * REQ-3.1.1.5: Block parameter configuration forms
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
@@ -186,6 +187,17 @@ describe('ParameterRow with a From / To row', () => {
         expect(elementShowing(row(), value)).toBeDefined()
       },
     )
+
+    it("typing in the field's own box writes the text", async () => {
+      const user = userEvent.setup()
+      const onChange = vi.fn()
+      renderRow({ initialValue: 'now-1', onChange })
+
+      await user.type(within(row()).getByRole('textbox', { name: 'From' }), 'h')
+
+      expect(onChange.mock.lastCall?.[0]).toBe('now-1h')
+      expect(showsText(row(), 'now-1h')).toBe(true)
+    })
 
     it('shows the From default in gray while not set', () => {
       renderRow()

@@ -20,8 +20,13 @@ import { getOwnSessionIds } from '@/lib/session-identity'
 import { AddressChips } from '@/features/settings/components/address-chips'
 import { ReadOnlyFact } from '@/features/settings/components/read-only-fact'
 import { SectionError } from '@/features/settings/components/section-error'
+import { SettingsSectionHeader } from '@/features/settings/components/settings-section-header'
 import { SessionRow, type SessionRole } from '@/features/settings/components/session-row'
 import type { BrowserSession, ServerFacts, ServerStatus } from '@/features/settings/api/sessions'
+
+const SERVER_SUBTITLE =
+  'The servers behind WAVE - the web interface this browser loads, and the API that carries every live session. ' +
+  'Their addresses and configuration are fixed when WAVE starts and shown read-only; the live part is the Workbench session roster below.'
 
 export interface WaveServerTabProps {
   status?: ServerStatus
@@ -125,16 +130,7 @@ export function WaveServerTab({
   const [allConfirmOpen, setAllConfirmOpen] = useState(false)
   const [pendingDisconnect, setPendingDisconnect] = useState<BrowserSession | null>(null)
 
-  const header = (
-    <div>
-      <h2 className="text-lg font-semibold mb-1">WAVE Server</h2>
-      <p className="text-muted-foreground text-sm">
-        The servers behind WAVE - the web interface this browser loads, and the API that carries
-        every live session. Their addresses and configuration are fixed when WAVE starts and shown
-        read-only; the live part is the Workbench session roster below.
-      </p>
-    </div>
-  )
+  const header = <SettingsSectionHeader title="WAVE Server" subtitle={SERVER_SUBTITLE} />
 
   if (!status) {
     return (

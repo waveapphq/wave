@@ -1,8 +1,4 @@
-"""Canvas -> recipe readback: per-construct round-trip, secret omission, inexpressibility
-predicate and field-loss report.
-
-Every test defers the decompiler import.
-"""
+"""Canvas -> recipe readback."""
 
 from typing import Any
 
@@ -102,7 +98,8 @@ def assert_round_trip(recipe_text: str) -> None:
     first = compile_clean(recipe_text)["test_data"]
     readback = decompile(first)
     recipe = readback["recipe"]
-    assert isinstance(recipe, str) and recipe.strip(), f"expected recipe yaml, got {recipe!r}"
+    assert isinstance(recipe, str), f"expected recipe yaml, got {recipe!r}"
+    assert recipe.strip(), f"expected recipe yaml, got {recipe!r}"
     second = compile_clean(recipe)["test_data"]
     assert _node_shapes(first) == _node_shapes(second)
     assert _edge_set(first) == _edge_set(second)
@@ -567,9 +564,7 @@ class TestRoundTripFidelity:
         assert_round_trip(make_recipe(flow, variables=WAIT_VARIABLES))
 
     def test_wait_until_with_an_empty_retry_lane(self) -> None:
-        # An empty lane is Retry mode, not Watch. If the readback dropped
-        # `retry: []` the node would come back as a Watch with a different
-        # handle set, and the wired egress would move.
+        # An empty lane is Retry mode, not Watch.
         flow = [
             {"wait_until": {"that": ["pod_phase == 'Running'"], "timeout": 30000, "retry": []}},
             LOG_STEP,
@@ -1238,8 +1233,7 @@ class TestWaitUntilReadback:
         assert self._readback()["that"] == ["pod_phase == 'Running'"]
 
     def test_a_single_condition_stays_a_list(self) -> None:
-        # `that` is Assert's vocabulary; Assert's list never collapses, and a
-        # scalar here would be the one condition set in the format that does.
+        # `that` is Assert's vocabulary.
         value = self._readback()["that"]
         assert isinstance(value, list)
 
@@ -1263,11 +1257,10 @@ class TestWaitUntilReadback:
         assert "message" not in self._readback()
 
     def test_a_fail_current_scope_left_out_reads_back_as_written_at_creation(self) -> None:
-        assert self._readback()["fail_current_scope"] is False
+        assert self._readback()["fail_current_scope"] is True
 
     def test_the_mode_is_never_written_out(self) -> None:
-        # Presence of `retry` already carries the mode; a `mode` key would be a
-        # second source of truth the compiler would have to reconcile.
+        # Presence of `retry` already carries the mode.
         assert "mode" not in self._readback()
 
     def test_a_watch_node_reads_back_without_a_retry_key(self) -> None:
@@ -1310,8 +1303,7 @@ class TestWaitUntilReadback:
         assert steps[1] == LOG_READBACK
 
     def test_a_watch_continuation_reads_back_as_the_next_sibling_step(self) -> None:
-        # A Watch node leaves by its unnamed default handle; if the readback
-        # only followed a `then` edge everything after it would vanish.
+        # A Watch node leaves by its unnamed default handle.
         steps = readback_flow(
             [{"wait_until": {"that": ["pod_phase == 'Running'"], "timeout": 30000}}, LOG_STEP],
             WAIT_VARIABLES,
@@ -1593,9 +1585,7 @@ class TestExpressibility:
 
 
 class TestReadbackDetails:
-    """Readback branches over hand-built graphs: profile bindings, expression
-    variables, and defensive handling of malformed stored data (a readback is
-    best-effort and never destructive)."""
+    """Readback branches over hand-built graphs."""
 
     def test_expression_variable_survives_readback(self) -> None:
         recipe = make_recipe(
@@ -1641,6 +1631,76 @@ class TestReadbackDetails:
         assert recipe["flow"][0]["profiles"] == [
             {"profile": "db-prod", "alias": "db", "fields": ["host"]}
         ]
+
+    def test_a_binding_reads_back_the_profile_current_name(self) -> None:
+        """A renamed profile reads back by its id under its current name (REQ-5.2.7.6)."""
+        from wavecore.api.services.profiles import service as profile_service
+
+        profile = create_profile("db-before-rename")
+        profile_service.update_profile(profile["id"], name="db-after-rename")
+        node = make_node("node-1")
+        node["data"]["config"]["profileBindings"] = [
+            {
+                "profileId": profile["id"],
+                "profileName": "db-before-rename",
+                "alias": "db",
+                "fields": ["username"],
+            },
+        ]
+        renamed = profile_service.get_profile(profile["id"])
+        assert renamed is not None
+        assert renamed["name"] == "db-after-rename"
+
+        recipe = yaml.safe_load(
+            decompile(make_test_data([node], [make_edge("start-node", "node-1")]))["recipe"]
+        )
+
+        assert recipe["flow"][0]["profiles"] == [
+            {"profile": "db-after-rename", "alias": "db", "fields": ["username"]}
+        ]
+
+    def test_a_binding_of_a_gone_profile_reads_back_its_stored_name(self) -> None:
+        node = make_node("node-1")
+        node["data"]["config"]["profileBindings"] = [
+            {"profileId": "00000000-0000-4000-8000-00000000dead", "profileName": "db-gone"},
+        ]
+
+        recipe = yaml.safe_load(
+            decompile(make_test_data([node], [make_edge("start-node", "node-1")]))["recipe"]
+        )
+
+        assert recipe["flow"][0]["profiles"] == [{"profile": "db-gone"}]
+
+    def test_a_binding_dialog_field_reads_back_by_name_and_validates(self) -> None:
+        """A binding dialog field stored as {name, type} reads back as its name (REQ-5.2.7.6)."""
+        from wavecore.mcp.tools.author import validate_recipe
+
+        create_profile("dialog-bound", config={"user": "admin"})
+        remote = {
+            "settings": {"session_id": {"expr": "ssh_session"}},
+            "profiles": [{"profile": "dialog-bound", "alias": "creds", "fields": ["user"]}],
+            "body": [LOG_READBACK],
+        }
+        test_data = compile_clean(
+            make_recipe(
+                [{"remote": remote}], variables={"ssh_session": {"type": "string", "value": "main"}}
+            )
+        )["test_data"]
+        bound = [
+            node
+            for node in test_data["workflow"]["nodes"]
+            if node["data"].get("config", {}).get("profileBindings")
+        ]
+        assert len(bound) == 1
+        binding = bound[0]["data"]["config"]["profileBindings"][0]
+        binding["fields"] = [{"name": "user", "type": "string"}]
+
+        readback = decompile(test_data)["recipe"]
+
+        assert yaml.safe_load(readback)["flow"][0]["remote"]["profiles"] == [
+            {"profile": "dialog-bound", "alias": "creds", "fields": ["user"]}
+        ]
+        assert validate_recipe(readback)["findings"] == []
 
     @pytest.mark.parametrize("values", [None, ["message"]], ids=["null", "a-list"])
     def test_a_block_whose_values_are_no_map_reads_back_with_no_settings(self, values: Any) -> None:
@@ -1792,8 +1852,7 @@ def _node_values(test_data: dict[str, Any], element_type: str) -> dict[str, Any]
 
 
 class TestReadbackOfNumberText:
-    """A number stored as its exact digit text reads back as a plain YAML number written as
-    stored; text that breaks the rule, and text in a text field, stays quoted (REQ-3.1.3.14)."""
+    """A number stored as exact digit text reads back as a plain number (REQ-3.1.3.14)."""
 
     def stored_test(self) -> dict[str, Any]:
         flow = [
@@ -1913,8 +1972,7 @@ class TestReadbackOfNumberText:
 
 
 class TestElementTypesReadback:
-    """A readback writes every element in its stored form with complete element_types
-    (REQ-3.1.3.19), and compiling it again stores the same Test."""
+    """A readback writes each element in its stored form (REQ-3.1.3.19)."""
 
     def recipe(self) -> str:
         variables = {
@@ -2041,8 +2099,7 @@ def _without_ids(variables: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 class TestLocalFunctionVariablesReadback:
-    """A local Function's own variables read back with it, so a readback that says
-    expressible holds the whole Function (REQ-5.2.7.3)."""
+    """A local Function's own variables read back with it (REQ-5.2.7.3)."""
 
     def stored_test(self, variables: list[dict[str, Any]]) -> dict[str, Any]:
         functions = [{"name": "tally", "inputs": [], "outputs": [], "flow": [LOG_STEP]}]
@@ -2113,8 +2170,7 @@ class TestLocalFunctionVariablesReadback:
 
 
 class TestTableReadback:
-    """A table stored with its column types reads back in that form, and compiling the
-    readback stores the same table (REQ-3.5.5.4)."""
+    """A table stored with its column types reads back in that form (REQ-3.5.5.4)."""
 
     def test_a_stored_table_reads_back_and_compiles_to_the_same_value(self) -> None:
         grid = {
@@ -2209,8 +2265,7 @@ def declared_inputs_recipe() -> str:
 
 
 class TestFunctionInputDeclarationReadback:
-    """An enum input and a Required input's default read back as stored, and the readback
-    compiles to the same declaration (REQ-3.1.2.10, REQ-3.1.2.11, REQ-5.2.7.6)."""
+    """Enum inputs and Required defaults read back as stored (REQ-3.1.2.10, REQ-5.2.7.6)."""
 
     def test_a_stored_declaration_reads_back_as_written(self) -> None:
         recipe = make_recipe(
@@ -2343,8 +2398,7 @@ def _function_block(test_data: dict[str, Any]) -> dict[str, Any]:
 
 
 class TestFunctionStepSecretOutputsReadback:
-    """A Function step's Secret outputs read back only when they differ from what its Function
-    declares secret, and a compile of the readback holds the same choice (SECUI-11)."""
+    """A Function step's Secret outputs read back only when changed (SECUI-11)."""
 
     @staticmethod
     def stored_test(**step: Any) -> dict[str, Any]:
@@ -2444,8 +2498,7 @@ def readback_steps(recipe: str) -> list[Any]:
 
 
 class TestFunctionStepReadback:
-    """A Function Block reads back as a `function` step in the block step form, with its
-    settings, element types, capture, label and version (REQ-5.2.7.6, REQ-3.1.3.19)."""
+    """A Function Block reads back as a `function` step (REQ-5.2.7.6, REQ-3.1.3.19)."""
 
     def test_a_local_function_block_reads_back_as_a_function_step(self) -> None:
         step = {
@@ -2549,8 +2602,7 @@ def hand_built_settings(element_type: str, values: dict[str, Any]) -> Any:
 
 
 class TestChoiceValueReadback:
-    """A readback writes every choice and true / false value a Block holds, one equal to
-    its default included, and only the free-entry settings the Block holds (REQ-5.2.7.6)."""
+    """A readback writes every choice and true / false value a Block holds (REQ-5.2.7.6)."""
 
     def test_a_choice_the_step_left_out_reads_back_written(self) -> None:
         assert readback_flow([LOG_STEP]) == [LOG_READBACK]
@@ -2580,8 +2632,7 @@ class TestChoiceValueReadback:
 
 
 class TestArgumentRowReadback:
-    """Argument lists keep their stored record rows, each row's expression included, at
-    compile and at readback (REQ-5.2.7.6)."""
+    """Argument lists keep their stored record rows (REQ-5.2.7.6)."""
 
     def test_script_arguments_are_record_rows(self) -> None:
         arguments = [{"value": "--env"}, {"value": {"expr": "env_name"}}]
@@ -2620,8 +2671,7 @@ def _block_node(test_data: dict[str, Any]) -> dict[str, Any]:
 
 
 class TestBlockSecretOutputsReadback:
-    """A block's Secret outputs read back only when they differ from its schema's boxes, and
-    a compile of the readback stores the same choice (SECUI-4, K8SCON-4)."""
+    """A block's Secret outputs read back only when changed (SECUI-4, K8SCON-4)."""
 
     @staticmethod
     def stored_test(**extra: Any) -> dict[str, Any]:
@@ -2674,9 +2724,7 @@ class TestBlockSecretOutputsReadback:
         assert "secret_outputs" not in self.readback_step(test_data)
 
 
-# ---------------------------------------------------------------------------
 # Control fields, value forms and the field-loss report (REQ-5.2.7.6)
-# ---------------------------------------------------------------------------
 
 
 def _strip_ids(value: Any) -> Any:
@@ -3220,8 +3268,7 @@ CONTROL_FIELD_FLOWS = [
 
 
 class TestControlFieldRoundTrip:
-    """Every control field a person sets in a window reads back and compiles to the same Block:
-    values, flags, element types, capture, label, description and disabled (REQ-5.2.7.6)."""
+    """Every control field set in a window round-trips (REQ-5.2.7.6)."""
 
     @pytest.mark.parametrize("flow", CONTROL_FIELD_FLOWS)
     def test_compile_readback_compile_keeps_every_control_field(self, flow: list[Any]) -> None:
@@ -3367,8 +3414,7 @@ RECIPE_CONDITION_FORMS = [
 
 
 class TestConditionReadback:
-    """A condition list reads back in the recipe form it compiles from: `or` markers, groups and
-    every compare-to value form; one condition unwrapped, a list kept (REQ-5.2.7.6)."""
+    """A condition list reads back in the recipe form it compiles from (REQ-5.2.7.6)."""
 
     @pytest.mark.parametrize(("stored", "expected"), STORED_CONDITION_CASES)
     def test_a_stored_condition_list_reads_back_in_its_recipe_form(
@@ -3488,8 +3534,7 @@ SETTER_ROUND_TRIP_VARIABLES: dict[str, Any] = {
 
 
 class TestSetterReadback:
-    """A Variable Setter reads back row by row in the value forms it compiles from, with its
-    Secret rows listed and their values left out (REQ-5.2.7.6, REQ-3.1.3.18)."""
+    """A Variable Setter reads back row by row (REQ-5.2.7.6, REQ-3.1.3.18)."""
 
     def test_a_template_row_reads_back_as_its_template(self) -> None:
         node = setter_node(
@@ -3667,8 +3712,7 @@ class TestSetterReadback:
 
 
 class TestAssertReadback:
-    """An Assert reads back with its capture in both modes, and a split Assert with no path
-    wired keeps its mode (REQ-5.2.7.6)."""
+    """An Assert reads back with its capture in both modes (REQ-5.2.7.6)."""
 
     def test_a_single_assert_reads_back_with_its_capture(self) -> None:
         flow = [{"assert": {"that": ["x == 1"], "capture": {"passed": "ok"}}}, LOG_STEP]
@@ -3743,8 +3787,7 @@ HOSTS_VARIABLE: dict[str, Any] = {"hosts": {"type": "array", "value": ["alpha"]}
 
 
 class TestLoopReadback:
-    """A loop reads back with its count-mode step and collection type, and a jump to an outer
-    loop names it by label or block name (REQ-5.2.7.6, REQ-3.5.1.15)."""
+    """A loop reads back with its step and collection type (REQ-5.2.7.6, REQ-3.5.1.15)."""
 
     def test_a_count_mode_step_reads_back(self) -> None:
         flow = [{"for": {"count": 6, "step": 2, "body": [LOG_STEP]}}, LOG_STEP]
@@ -3810,9 +3853,7 @@ class TestLoopReadback:
 
 
 class TestValueFormReadback:
-    """A stored value reads back in the shortest form that compiles to the same value and
-    mode: `{literal}` for text that must keep its braces or data shaped like a form,
-    `{template}` for a template with no markers (REQ-5.2.7.6)."""
+    """A stored value reads back in its shortest round-trip form (REQ-5.2.7.6)."""
 
     def test_a_plugin_literal_setting_holding_braces_reads_back_as_a_literal(self) -> None:
         readback = readback_of(
@@ -3855,8 +3896,7 @@ IDENTITY: dict[str, Any] = {"description": "Checks the banner", "disabled": True
 
 
 class TestStepIdentityReadback:
-    """A Block's description and disabled mark read back beside a block or Setter step and
-    inside a construct's mapping, and compile back onto the Block (REQ-5.2.7.6)."""
+    """A Block's description and disabled mark round-trip (REQ-5.2.7.6)."""
 
     def test_a_block_step_carries_its_description_and_disabled(self) -> None:
         node = log_node("log-1", message="hi")
@@ -3934,8 +3974,7 @@ def _undeclared_loop_field() -> tuple[dict[str, Any], dict[str, str]]:
 
 
 class TestFieldLossReport:
-    """A stored value the recipe format cannot express is named in `inexpressible`, so the
-    readback is never expressible and amend refuses the Test (REQ-5.2.7.6)."""
+    """A stored value the recipe format cannot express is named in `inexpressible` (REQ-5.2.7.6)."""
 
     @pytest.mark.parametrize(
         ("element_type", "values", "place"),
@@ -4269,3 +4308,153 @@ class TestFieldLossReport:
         http["data"]["templateFields"] = ["body"]
 
         self._only_the_loop_is_reported(http)
+
+
+INDIVIDUAL_PARSERS = {
+    "json-parser": (
+        "JSON Parser",
+        "json_content",
+        '{"id": 7, "status": "open"}',
+        {"order_id": "$.id", "status": "$.status"},
+    ),
+    "xml-parser": (
+        "XML Parser",
+        "xml_content",
+        "<order><id>7</id><status>open</status></order>",
+        {"order_id": "/order/id", "status": "/order/status"},
+    ),
+}
+
+
+def hand_built_parser_test(block: str, **config: Any) -> dict[str, Any]:
+    """A canvas-built Test: an Individual-mode parser whose queries bind to their own names."""
+    label, content_key, content, queries = INDIVIDUAL_PARSERS[block]
+    node = make_node(
+        "node-1",
+        element_type=block,
+        values={
+            content_key: content,
+            "queries": queries,
+            "output_mode": "individual",
+            "query_output_types": {"order_id": "integer"},
+        },
+    )
+    node["data"]["label"] = label
+    node["data"]["config"]["outputBindings"] = {"order_id": "order_id", "status": "status"}
+    node["data"]["config"].update(config)
+    test_data = make_test_data([node], [make_edge("start-node", "node-1")])
+    test_data["variables"] = {
+        "order_id": {"type": "integer", "value": None},
+        "status": {"type": "string", "value": None},
+    }
+    return test_data
+
+
+@pytest.mark.parametrize("block", sorted(INDIVIDUAL_PARSERS))
+class TestIndividualParserReadback:
+    """A hand-built Individual parser round-trips through readback and amend (REQ-5.2.7.3)."""
+
+    def test_the_readback_is_expressible_and_compiles_clean(self, block: str) -> None:
+        readback = decompile(hand_built_parser_test(block))
+
+        assert readback["expressible"] is True
+        assert readback["inexpressible"] == []
+        compile_clean(readback["recipe"])
+
+    def test_the_recompile_is_the_same_block(self, block: str) -> None:
+        stored = hand_built_parser_test(block)
+
+        second = compile_clean(decompile(stored)["recipe"])["test_data"]
+
+        (node,) = second["workflow"]["nodes"]
+        stored_config = stored["workflow"]["nodes"][0]["data"]["config"]
+        assert node["data"]["elementType"] == block
+        assert node["data"]["config"]["values"] == stored_config["values"]
+        assert node["data"]["config"]["outputBindings"] == stored_config["outputBindings"]
+        assert second["variables"]["order_id"]["type"] == "integer"
+        assert second["variables"]["status"]["type"] == "string"
+
+    def test_the_recipe_round_trip_keeps_the_block(self, block: str) -> None:
+        readback = decompile(hand_built_parser_test(block))
+
+        assert_round_trip(readback["recipe"])
+
+    def test_a_secret_query_output_reads_back(self, block: str) -> None:
+        readback = decompile(hand_built_parser_test(block, outputSecretFields=["status"]))
+
+        (step,) = yaml.safe_load(readback["recipe"])["flow"]
+        assert step["secret_outputs"] == ["status"]
+        second = compile_clean(readback["recipe"])["test_data"]
+        assert second["workflow"]["nodes"][0]["data"]["config"]["outputSecretFields"] == ["status"]
+
+    def test_the_amend_has_a_readback_form(self, block: str) -> None:
+        from wavecore.core.recipes.amend import readback_form
+
+        assert readback_form(hand_built_parser_test(block)) is not None
+
+
+class TestWalkerGuards:
+    """The other side of each guard in the recipe readback."""
+
+    @pytest.fixture
+    def walker(self) -> Any:
+        from unittest.mock import MagicMock
+
+        from wavecore.core.recipes import decompiler
+
+        return decompiler._Walker(
+            [],
+            [],
+            {},
+            MagicMock(),
+            {},
+            decompiler._LibraryNames(),
+            declared_types={},
+            losses=decompiler._Losses(),
+        )
+
+    def test_library_names_are_read_once(self) -> None:
+        from wavecore.core.recipes import decompiler
+
+        names = decompiler._LibraryNames()
+        first = names.get("unknown")
+        created = create_library_function("Read Once")
+
+        assert (first, names.get("unknown")) == (None, None)
+        assert names.get(str(created["id"])) is None
+
+    def test_a_branch_that_is_not_a_map_loses_nothing(self, walker: Any) -> None:
+        walker._branch_losses({"id": "n-1"}, "text", frozenset())
+
+        assert list(walker.losses) == []
+
+    def test_a_switch_case_without_conditions_has_no_when(self, walker: Any) -> None:
+        node = {"id": "n-1"}
+        values = {"branches": [{"id": "case", "label": "Case", "type": "case"}]}
+
+        assert walker._build_switch(node, values, {}) == {"cases": [{"label": "Case", "steps": []}]}
+
+    def test_a_try_without_a_catch_path_has_no_catch(self, walker: Any) -> None:
+        assert walker._build_try({}, {}) == {"steps": []}
+
+    def test_a_remote_block_with_no_settings_has_none(self, walker: Any) -> None:
+        walker._decompile_settings = lambda *_args: {}
+        walker._secret_settings = lambda _entry: set()
+
+        assert walker._build_remote({}, None, [], {}) == {"body": []}
+
+    def test_a_profile_binding_without_alias_and_fields_has_neither(self, walker: Any) -> None:
+        assert walker._decompile_profiles([{"profileName": "P"}]) == [{"profile": "P"}]
+
+    def test_a_comparison_without_a_value_type_has_none(self, walker: Any) -> None:
+        item = {"variable": "x", "operator": "is_empty"}
+
+        assert walker._decompile_comparison(item) == {"variable": "x", "operator": "is_empty"}
+
+    def test_a_list_joined_wrongly_twice_is_one_loss(self, walker: Any) -> None:
+        node = {"id": "n-1", "data": {"label": "Check"}}
+
+        walker._lose_joins(node, "conditions")
+        walker._lose_joins(node, "conditions")
+
+        assert len(list(walker.losses)) == 1

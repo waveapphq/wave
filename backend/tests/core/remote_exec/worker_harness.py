@@ -36,6 +36,10 @@ _STUB_MODULES = (
     "_local_process_runtime",
     "_plural",
     "_user_patterns",
+    "_http_core",
+    "_content_types",
+    "_file_ops",
+    "_tls_material",
 )
 # The vendored trust modules the worker imports at module scope (REQ-4.5.16), copied when present.
 _STUB_CONNECTIVITY_MODULES = ("trust_store", "run_log")
@@ -45,7 +49,7 @@ _STUB_CONNECTIVITY_MODULES = ("trust_store", "run_log")
 _SYNTHETIC_PACKAGES = ("wavecore", "wavecore/plugins", "wavecore/connectivity")
 
 # The vendored modules the lean worker still imports at module scope.
-_KEPT_IMPORTS = ("_process_group", "_local_process", "trust_store", "run_log")
+_KEPT_IMPORTS = ("_process_group", "_local_process", "_http_core", "trust_store", "run_log")
 # The vendored programs the worker writes to disk as it starts.
 _WORKER_SOURCE_KEYS = ("_local_process_watchdog", "_python_bridge")
 

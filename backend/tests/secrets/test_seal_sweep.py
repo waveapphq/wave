@@ -469,3 +469,19 @@ class TestSealSweepResilience:
 
         assert paths["plain_test"].read_bytes() == plain_before
         assert paths["test_versions"].read_bytes() == versions_before
+
+
+class TestDocumentsOfOtherShapes:
+    """A document whose parts are not maps is swept as it is."""
+
+    @pytest.mark.parametrize("document", [{"name": "T"}, {"variables": ["x"], "workflow": "x"}])
+    def test_a_test(self, document: dict[str, Any]) -> None:
+        from wavecore.api.services import secret_seal_sweep
+
+        assert secret_seal_sweep._sealed_test_doc(document) == document
+
+    @pytest.mark.parametrize("document", [{"name": "P"}, {"config": "x", "environment_values": 1}])
+    def test_a_profile(self, document: dict[str, Any]) -> None:
+        from wavecore.api.services import secret_seal_sweep
+
+        assert secret_seal_sweep._sealed_profile_doc(document) == document

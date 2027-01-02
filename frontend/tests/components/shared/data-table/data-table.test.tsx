@@ -9,17 +9,28 @@
 
 import { describe, it, expect, vi } from 'vitest'
 import { useState } from 'react'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import type { ColumnDef, OnChangeFn, RowSelectionState } from '@tanstack/react-table'
+import type { ColumnDef, OnChangeFn, RowSelectionState, SortingState } from '@tanstack/react-table'
 import { DataTable } from '@/components/shared/data-table/data-table'
 import { DataTableEmpty } from '@/components/shared/data-table/data-table-empty'
 import { DataTableToolbar } from '@/components/shared/data-table/data-table-toolbar'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { useAddressPaging } from '@/hooks/use-data-table'
+import { address, renderAt, step } from '../../../utils/address-router'
 
 interface TestRow {
   id: string
   name: string
 }
+
+type CellRenderer = (props: never) => React.ReactElement
 
 const testColumns: ColumnDef<TestRow, unknown>[] = [
   { id: 'name', accessorKey: 'name', header: 'Name' },
@@ -27,6 +38,18 @@ const testColumns: ColumnDef<TestRow, unknown>[] = [
 
 function renderWithRouter(ui: React.ReactElement) {
   return render(<MemoryRouter>{ui}</MemoryRouter>)
+}
+
+/** A table that splits its rows into pages, as the product tables with a search do. */
+function PagedTable({ data, pageSize = 25, emptyMessage }: Readonly<{
+  data: TestRow[]
+  pageSize?: number
+  emptyMessage?: string
+}>) {
+  const paging = useAddressPaging({ defaultPageSize: pageSize, sizeKey: null })
+  return (
+    <DataTable columns={testColumns} data={data} paging={paging} emptyMessage={emptyMessage} getRowId={(r) => r.id} />
+  )
 }
 
 describe('DataTableEmpty', () => {
@@ -204,19 +227,52 @@ describe('DataTable with sticky skeleton columns', () => {
   })
 })
 
-describe('DataTable pagination with 0 items', () => {
-  it('shows 0-0 of 0 when no items', () => {
+describe('DataTable pagination with 0 items (LIST-27)', () => {
+  it('draws no paging footer when the server reports no rows', () => {
     renderWithRouter(
       <DataTable
         columns={testColumns}
-        data={[{ id: '1', name: 'Test' }]}
+        data={[]}
+        emptyMessage="No hosts yet"
         pageInfo={{ currentPage: 1, pageSize: 10, totalItems: 0, totalPages: 0 }}
         onPageChange={() => {}}
         onPageSizeChange={() => {}}
         getRowId={(r) => r.id}
       />
     )
-    expect(screen.getByTestId('pagination-item-count')).toHaveTextContent('Showing 0-0 of 0')
+    expect(screen.getByText('No hosts yet')).toBeInTheDocument()
+
+    expect(screen.queryByTestId('pagination')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Page 1 of 0/)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('page-size-selector')).not.toBeInTheDocument()
+  })
+
+  it('draws no paging footer for client-side rows when there are none', () => {
+    renderWithRouter(<PagedTable data={[]} emptyMessage="No certificates" />)
+    expect(screen.getByText('No certificates')).toBeInTheDocument()
+
+    expect(screen.queryByTestId('pagination')).not.toBeInTheDocument()
+  })
+
+  it('draws no paging footer once a search leaves no rows, and draws it again when rows return', () => {
+    const rows = [{ id: '1', name: 'alpha' }, { id: '2', name: 'beta' }]
+    const { rerender } = renderWithRouter(<PagedTable data={rows} emptyMessage="No match" />)
+    expect(screen.getByTestId('pagination-item-count')).toHaveTextContent('Showing 1-2 of 2')
+
+    rerender(
+      <MemoryRouter>
+        <PagedTable data={[]} emptyMessage="No match" />
+      </MemoryRouter>
+    )
+
+    expect(screen.getByText('No match')).toBeInTheDocument()
+    expect(screen.queryByTestId('pagination')).not.toBeInTheDocument()
+    rerender(
+      <MemoryRouter>
+        <PagedTable data={rows} emptyMessage="No match" />
+      </MemoryRouter>
+    )
+    expect(screen.getByTestId('pagination-item-count')).toHaveTextContent('Showing 1-2 of 2')
   })
 })
 
@@ -235,24 +291,6 @@ describe('DataTable bulk actions toolbar', () => {
     )
     expect(screen.getByText('1 selected')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Delete Selected' })).toBeInTheDocument()
-  })
-})
-
-describe('DataTable indeterminate checkbox', () => {
-  it('sets indeterminate state when some rows are selected', () => {
-    renderWithRouter(
-      <DataTable
-        columns={testColumns}
-        data={[{ id: '1', name: 'A' }, { id: '2', name: 'B' }]}
-        getRowId={(r) => r.id}
-        enableSelection
-        rowSelection={{ '1': true }}
-        onRowSelectionChange={() => {}}
-      />
-    )
-    // The select-all checkbox should be rendered
-    const selectAll = screen.getByRole('checkbox', { name: /select all/i })
-    expect(selectAll).toBeInTheDocument()
   })
 })
 
@@ -340,7 +378,7 @@ describe('Entity column definitions', () => {
       original: { id: '1', name: 'Prod', description: null, tags: [], usage: 1, createdAt: '', updatedAt: '' },
     }
     const { container } = render(
-      (usageCol.cell as Function)({ row: mockRow, getValue: () => 1 } as never)
+      (usageCol.cell as CellRenderer)({ row: mockRow, getValue: () => 1 } as never)
     )
     expect(container.textContent).toBe('1 profile')
   })
@@ -357,7 +395,7 @@ describe('Entity column definitions', () => {
       original: { id: '1', name: 'Prod', description: null, tags: [], usage: 3, createdAt: '', updatedAt: '' },
     }
     const { container } = render(
-      (usageCol.cell as Function)({ row: mockRow, getValue: () => 3 } as never)
+      (usageCol.cell as CellRenderer)({ row: mockRow, getValue: () => 3 } as never)
     )
     expect(container.textContent).toBe('3 profiles')
   })
@@ -420,23 +458,23 @@ describe('DataTable row click selection', () => {
 describe('Suite tests column definitions', () => {
   it('view columns render edit button when callback provided', async () => {
     const mod = await import('@/features/suites/components/suite-tests-columns')
-    const onEditTest = vi.fn()
-    const cols = mod.getSuiteTestsViewColumns({ onEditTest })
+    const testHref = vi.fn((testId: string) => `/workbench?editTest=${testId}`)
+    const cols = mod.getSuiteTestsViewColumns({ testHref })
     const actionsCol = cols.find(c => c.id === 'actions')!
 
     const mockRow = {
       original: { id: 't1', name: 'Test', status: 'passed', lastRun: null, tags: [], createdAt: null, updatedAt: null },
       index: 0,
     }
-    const { container } = render(
-      (actionsCol.cell as Function)({ row: mockRow, getValue: () => '' } as never),
+    const { container } = renderWithRouter(
+      (actionsCol.cell as CellRenderer)({ row: mockRow, getValue: () => '' } as never),
     )
 
     const editBtn = container.querySelector('[data-testid="test-edit-btn"]')!
     expect(editBtn).toBeInTheDocument()
 
-    fireEvent.click(editBtn)
-    expect(onEditTest).toHaveBeenCalledWith('t1')
+    expect(testHref).toHaveBeenCalledWith('t1')
+    expect(editBtn).toHaveAttribute('href', '/workbench?editTest=t1')
   })
 
   it('edit columns render exclude button', async () => {
@@ -450,7 +488,7 @@ describe('Suite tests column definitions', () => {
       index: 0,
     }
     const { container } = render(
-      (actionsCol.cell as Function)({ row: mockRow, getValue: () => '' } as never),
+      (actionsCol.cell as CellRenderer)({ row: mockRow, getValue: () => '' } as never),
     )
 
     const excludeBtn = container.querySelector('[data-testid="test-exclude-btn"]')!
@@ -458,6 +496,17 @@ describe('Suite tests column definitions', () => {
 
     fireEvent.click(excludeBtn)
     expect(onExclude).toHaveBeenCalledWith('t1')
+  })
+
+  it('view and edit columns hold no Suite column (REQ-5.2.1.36)', async () => {
+    const mod = await import('@/features/suites/components/suite-tests-columns')
+    const viewIds = mod.getSuiteTestsViewColumns({ testHref: () => '/workbench' }).map((c) => c.id)
+    const editIds = mod.getSuiteTestsEditColumns({ onExcludeTest: vi.fn() }).map((c) => c.id)
+    expect(viewIds).toContain('actions')
+    expect(editIds).toContain('actions')
+
+    expect(viewIds).not.toContain('suite')
+    expect(editIds).not.toContain('suite')
   })
 })
 
@@ -512,18 +561,117 @@ describe('computeReorderedIds', () => {
 describe('DataTable client-side pagination', () => {
   it('renders pagination UI with client-side data when no pageInfo provided', () => {
     const data = Array.from({ length: 30 }, (_, i) => ({ id: String(i + 1), name: `Row ${i + 1}` }))
-    renderWithRouter(
-      <DataTable
-        columns={testColumns}
-        data={data}
-        getRowId={(r) => r.id}
-        defaultPageSize={10}
-      />
-    )
+    renderWithRouter(<PagedTable data={data} pageSize={10} />)
     // Pagination should be rendered even though we didn't provide pageInfo
     expect(screen.getByTestId('pagination-item-count')).toHaveTextContent('Showing 1-10 of 30')
     // Only 10 rows should be visible
     expect(screen.getAllByTestId('data-row')).toHaveLength(10)
+  })
+
+  it.each([
+    ['10', 10],
+    ['50', 30],
+  ])('shows as many rows as the picked page size, %s', async (size, shown) => {
+    const data = Array.from({ length: 30 }, (_, i) => ({ id: String(i + 1), name: `Row ${i + 1}` }))
+    renderWithRouter(<PagedTable data={data} />)
+    expect(screen.getAllByTestId('data-row')).toHaveLength(25)
+
+    fireEvent.keyDown(screen.getByTestId('page-size-selector'), { key: 'ArrowDown' })
+    fireEvent.keyDown(await screen.findByRole('option', { name: size }), { key: 'Enter' })
+
+    await waitFor(() => expect(screen.getAllByTestId('data-row')).toHaveLength(shown))
+    expect(screen.getByTestId('pagination-item-count')).toHaveTextContent(`Showing 1-${shown} of 30`)
+  })
+})
+
+describe('DataTable header sorting by keyboard', () => {
+  it('sorts on Enter and leaves every other key alone', () => {
+    const onSortingChange = vi.fn()
+    renderWithRouter(
+      <DataTable
+        columns={[{ ...testColumns[0], enableSorting: true }]}
+        data={[{ id: '1', name: 'Row 1' }, { id: '2', name: 'Row 2' }]}
+        getRowId={(r) => r.id}
+        onSortingChange={onSortingChange}
+      />
+    )
+    const header = screen.getByRole('columnheader', { name: 'Name' })
+
+    fireEvent.keyDown(header, { key: 'ArrowRight' })
+    expect(onSortingChange).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(header, { key: 'Enter' })
+    expect(onSortingChange).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('DataTable that keeps its page in the address (REQ-5.2.1.50)', () => {
+  /** Twelve rows, the last name first. */
+  const rowsNamed = (word: string): TestRow[] =>
+    Array.from({ length: 12 }, (_, i) => ({ id: String(i), name: `${word} ${String(12 - i).padStart(2, '0')}` }))
+
+  function AddressTable({ prefix }: Readonly<{ prefix?: string }>) {
+    const paging = useAddressPaging({ prefix, defaultPageSize: 5, sizeKey: null })
+    const [sorting, setSorting] = useState<SortingState>([])
+    const [data, setData] = useState(() => rowsNamed('Row'))
+    return (
+      <>
+        <button type="button" onClick={() => setData(rowsNamed('Fresh'))}>Read again</button>
+        <DataTable
+          columns={testColumns}
+          data={data}
+          sorting={sorting}
+          onSortingChange={setSorting}
+          paging={paging}
+          getRowId={(r) => r.id}
+        />
+      </>
+    )
+  }
+
+  const names = () => screen.getAllByTestId('data-row').map((row) => row.textContent)
+  const sortByName = () => fireEvent.click(screen.getByRole('columnheader', { name: /Name/ }))
+
+  it('shows the first page of the new order after a sort on a later page', async () => {
+    renderAt(<AddressTable />, '/list', ['/list?page=2'])
+    expect(names()).toEqual(['Row 07', 'Row 06', 'Row 05', 'Row 04', 'Row 03'])
+
+    sortByName()
+
+    await waitFor(() => expect(names()).toEqual(['Row 01', 'Row 02', 'Row 03', 'Row 04', 'Row 05']))
+    expect(screen.getByTestId('pagination-item-count')).toHaveTextContent('Showing 1-5 of 12')
+  })
+
+  it('names page 1 under its own prefix after a sort, and keeps a later page when its rows are read again', async () => {
+    const { router } = renderAt(<AddressTable prefix="builtin-" />, '/list', ['/list?builtin-page=2&additional-page=3'])
+    fireEvent.click(screen.getByRole('button', { name: 'Read again' }))
+    expect(names()).toEqual(['Fresh 07', 'Fresh 06', 'Fresh 05', 'Fresh 04', 'Fresh 03'])
+    expect(address(router)).toBe('/list?builtin-page=2&additional-page=3')
+
+    sortByName()
+
+    await waitFor(() => expect(address(router)).toBe('/list?builtin-page=1&additional-page=3'))
+    expect(names()).toEqual(['Fresh 01', 'Fresh 02', 'Fresh 03', 'Fresh 04', 'Fresh 05'])
+  })
+
+  it('a sort on page 1 adds no step, and one on a later page adds one that Back undoes', async () => {
+    const { router } = renderAt(<AddressTable />, '/list', ['/before', '/list'])
+    sortByName()
+    await waitFor(() => expect(names()[0]).toBe('Row 01'))
+    expect(address(router)).toBe('/list')
+
+    fireEvent.click(screen.getByRole('button', { name: /next page/i }))
+    await waitFor(() => expect(address(router)).toBe('/list?page=2'))
+    sortByName()
+    await waitFor(() => expect(address(router)).toBe('/list?page=1'))
+    expect(names()[0]).toBe('Row 12')
+
+    await step(router, -1)
+    expect(address(router)).toBe('/list?page=2')
+    await step(router, -1)
+    expect(address(router)).toBe('/list')
+    await step(router, -1)
+    expect(address(router)).toBe('/before')
   })
 })
 
@@ -607,11 +755,13 @@ describe('DataTable per-row selectability (canSelectRow)', () => {
   function SelectableTable({
     initialSelection = {},
     canSelectRow,
+    getSelectDisabledReason,
     onSelectionChange,
     enableDnD = false,
   }: Readonly<{
     initialSelection?: RowSelectionState
     canSelectRow?: (row: LockableRow) => boolean
+    getSelectDisabledReason?: (row: LockableRow) => string | undefined
     onSelectionChange?: () => void
     enableDnD?: boolean
   }>) {
@@ -632,6 +782,7 @@ describe('DataTable per-row selectability (canSelectRow)', () => {
         rowSelection={selection}
         onRowSelectionChange={handleChange}
         canSelectRow={canSelectRow}
+        getSelectDisabledReason={getSelectDisabledReason}
       />
     )
   }
@@ -647,6 +798,21 @@ describe('DataTable per-row selectability (canSelectRow)', () => {
     expect(locked).toBeDisabled()
     expect(locked).toHaveAttribute('aria-disabled', 'true')
     expect(locked).toHaveClass('opacity-50', 'cursor-not-allowed')
+  })
+
+  it('describes a non-selectable row checkbox with its reason and a selectable one with none', () => {
+    renderWithRouter(
+      <SelectableTable canSelectRow={unlockedOnly} getSelectDisabledReason={() => 'Beta is locked'} />
+    )
+    const locked = rowCheckbox('Beta')
+    expect(locked).toBeDisabled()
+
+    expect(locked).toHaveAccessibleDescription('Beta is locked')
+    const reason = document.getElementById(locked.getAttribute('aria-describedby') ?? '')
+    expect(reason).toHaveClass('sr-only')
+    expect(reason).toHaveTextContent(/^Beta is locked$/)
+    expect(rowCheckbox('Alpha')).not.toHaveAttribute('aria-describedby')
+    expect(rowCheckbox('Alpha')).toHaveAccessibleDescription('')
   })
 
   it('keeps a selectable row checkbox enabled and unfaded', () => {
@@ -790,5 +956,79 @@ describe('DataTable per-row selectability (canSelectRow)', () => {
 
       expect(rowCheckbox('Beta')).toBeChecked()
     })
+  })
+})
+
+describe('DataTable with new column definitions (REQ-5.2.1.35)', () => {
+  interface RunRow extends TestRow {
+    status: string
+  }
+
+  const BEFORE: RunRow[] = [
+    { id: 'login', name: 'Login', status: 'Passed' },
+    { id: 'orders', name: 'Orders', status: 'Running' },
+  ]
+  const AFTER: RunRow[] = [BEFORE[0], { ...BEFORE[1], status: 'Passed' }]
+
+  /** New definitions on every call, as a list makes when one of its row handlers is new. */
+  function listOf(data: RunRow[], onExport: (id: string) => void, enableDnD = false) {
+    const columns: ColumnDef<RunRow, unknown>[] = [
+      { id: 'name', accessorKey: 'name', header: 'Name' },
+      { id: 'status', header: 'Status', cell: ({ row }) => <span>{row.original.status}</span> },
+      {
+        id: 'actions',
+        header: 'Actions',
+        cell: ({ row }) => (
+          <>
+            <button type="button">Run {row.original.name}</button>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger>More for {row.original.name}</DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuItem onSelect={() => onExport(row.original.id)}>Export</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        ),
+      },
+    ]
+    return <DataTable columns={columns} data={data} getRowId={(row) => row.id} enableDnD={enableDnD} />
+  }
+
+  const ordersRow = () => screen.getByRole('row', { name: /Orders/ })
+
+  it.each([
+    ['a list', false],
+    ['a list with rows to drag', true],
+  ])('keeps the button of a cell in %s', (_kind, enableDnD) => {
+    const { rerender } = render(listOf(BEFORE, vi.fn(), enableDnD))
+    const run = screen.getByRole('button', { name: 'Run Login' })
+
+    rerender(listOf(AFTER, vi.fn(), enableDnD))
+    expect(within(ordersRow()).getByText('Passed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run Login' })).toBe(run)
+  })
+
+  it('keeps the focus on the button of a cell', () => {
+    const { rerender } = render(listOf(BEFORE, vi.fn()))
+    act(() => screen.getByRole('button', { name: 'Run Login' }).focus())
+    expect(screen.getByRole('button', { name: 'Run Login' })).toHaveFocus()
+
+    rerender(listOf(AFTER, vi.fn()))
+    expect(screen.getByRole('button', { name: 'Run Login' })).toHaveFocus()
+  })
+
+  it('keeps an open row menu open while another row shows its new status, and its entry works', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(listOf(BEFORE, vi.fn()))
+    await user.click(screen.getByRole('button', { name: 'More for Login' }))
+    expect(screen.getByRole('menuitem', { name: 'Export' })).toBeInTheDocument()
+
+    const onExport = vi.fn()
+    // The table settles its page after new rows, outside the render itself.
+    await act(async () => rerender(listOf(AFTER, onExport)))
+    expect(screen.getByRole('menuitem', { name: 'Export' })).toBeInTheDocument()
+    expect(screen.queryByText('Running')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('menuitem', { name: 'Export' }))
+    expect(onExport).toHaveBeenCalledExactlyOnceWith('login')
   })
 })

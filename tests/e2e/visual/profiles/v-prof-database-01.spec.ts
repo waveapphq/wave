@@ -3,7 +3,7 @@
  * Design Decisions: SQL-14, K8SPROF-6, K8SPROF-7, K8SPROF-8, FIELDERR-1, FIELDERR-3
  * REQ: REQ-5.1.4
  *
- * Runs in the no-data project list. Opens the Create Profile modal directly;
+ * Runs in fixture-dark. Opens the Create Profile modal directly;
  * the one test that creates a profile names it uniquely and deletes it.
  *
  * Pass Criteria:
@@ -18,7 +18,7 @@
  *    secret box is disabled.
  * 5. port is an empty number box with no placeholder; verify_ssl sits on true;
  *    driver_options reads 0 pairs; every string row opens blank (Edit…).
- * 6. Picking the Type shows no Name message and no row message; Create is
+ * 6. Picking the Type shows no Name message and no row message and leaves Create enabled; pressing Create shows "Name is required", keeps the dialog open; then Create is
  *    disabled under the generic note "Create is disabled: the settings have errors".
  * 7. Every parameter row has one height (49 px) and every value box, the port
  *    number box included, is 32 px tall like the name and type controls.
@@ -27,6 +27,7 @@
  *    no row message and no settings-errors note.
  */
 
+import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator } from '../../helpers/playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from '../../helpers/config'
 import {
@@ -184,7 +185,7 @@ test.describe('V-PROF-DATABASE-01: database profile form', () => {
     }
   })
 
-  test('S3: no Name message after the Type pick, Create disabled under the generic note (FIELDERR-1, FIELDERR-3)', async ({
+  test('S3: no Name message after the Type pick until Create, then Create disabled under the generic note (FIELDERR-1, FIELDERR-3)', async ({
     page,
   }) => {
     const dialog = await openDatabaseProfileForm(page)
@@ -192,7 +193,14 @@ test.describe('V-PROF-DATABASE-01: database profile form', () => {
     await expect(dialog.getByText('Name is required')).toHaveCount(0)
     await expect(dialog.locator('#name')).not.toHaveAttribute('aria-invalid', 'true')
     await expect(rowMessages(dialog)).toHaveCount(0)
+    await expect(createButton(dialog)).toBeEnabled()
+    await expect(dialog.locator('[data-testid="save-blocked-note"]')).toHaveCount(0)
 
+    await createButton(dialog).click()
+    await expect(dialog.getByText('Name is required')).toBeVisible()
+    await expect(dialog.locator('#name')).toHaveAttribute('aria-invalid', 'true')
+    await expect(rowMessages(dialog)).toHaveCount(0)
+    await expect(dialog).toBeVisible()
     await expect(createButton(dialog)).toBeDisabled()
     await expect(dialog.locator('[data-testid="save-blocked-note"]')).toHaveText(CREATE_NOTE)
   })
@@ -235,7 +243,7 @@ test.describe('V-PROF-DATABASE-01: database profile form', () => {
     page,
   }) => {
     const dialog = await openDatabaseProfileForm(page)
-    const name = `V-PROF-DATABASE-01 ${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    const name = `V-PROF-DATABASE-01 ${Date.now()}-${randomUUID().slice(0, 6)}`
 
     await dialog.locator('#name').fill(name)
     await expect(createButton(dialog)).toBeEnabled()

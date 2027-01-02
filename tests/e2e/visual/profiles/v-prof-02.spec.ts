@@ -25,6 +25,7 @@
 import { test, expect } from '../../helpers/playwright-fixtures'
 import type { Locator } from '../../helpers/playwright-fixtures'
 import { exec } from '../../helpers/exec'
+import { settled } from '../../helpers/list-fields'
 
 // Only rows carrying a parameter id are real: with none, the table renders a "No parameters yet" row.
 const paramRows = (scope: Locator): Locator => scope.locator('tbody tr[data-parameter-id]')
@@ -248,16 +249,21 @@ test.describe('V-PROF-02: Profile Create Modal', () => {
     await newProfileButton.click()
     await waitForModal(page)
 
-    const modal = page.locator('[role="dialog"]')
+    // The type picker leaves a closed popover dialog mounted, so pin the profile modal by its header
+    const modal = page
+      .locator('[role="dialog"]')
+      .filter({ has: page.locator('[data-testid="modal-header"]') })
 
     // Select a type first
     const typeSelector = modal.locator('[data-testid="type-selector"]')
     await typeSelector.click()
     await page.getByRole('listbox').locator('[role="option"]', { hasText: /database/i }).click()
 
-    // Leave name empty - the Create button should be disabled
-    // This is how the form validates: button disabled until form is valid
+    // An empty Name stays quiet until Create shows its error (FIELDERR-1)
     const createButton = modal.getByRole('button', { name: /Create$/i })
+    await createButton.click()
+    await expect(modal.getByText('Name is required')).toBeVisible()
+    await expect(modal).toBeVisible()
     await expect(
       createButton,
       'Create button should be disabled when name is empty'
@@ -372,9 +378,8 @@ test.describe('V-PROF-02: Dropdown Alignment', () => {
     const popoverContent = page.locator('[data-radix-popper-content-wrapper] [data-side]').first()
     await expect(popoverContent).toBeVisible()
     // Radix sizes the popover via `--radix-popper-anchor-width` which
-    // it measures AFTER the content renders. Poll the box until width
-    // stabilizes so we don't race the sizing pass.
-    await page.waitForTimeout(100)
+    // it measures AFTER the content renders; read the box once its opening animation has run out.
+    await settled(popoverContent)
     const contentBox = await popoverContent.boundingBox()
     expect(contentBox, 'Popover content should have bounding box').toBeTruthy()
 
@@ -708,19 +713,12 @@ test.describe('V-PROF-02: Profile Edit Modal', () => {
     const modal = page.locator('[role="dialog"]')
 
     // Config fields should be editable when usage = 0
-    const configSection = modal.locator('div:has(> div:has-text("Parameters"))')
-    if ((await configSection.count()) > 0) {
-      const configInputs = configSection.locator('input:not([data-testid="config-new-field"])')
-      const inputCount = await configInputs.count()
-
-      if (inputCount > 0) {
-        const firstInput = configInputs.first()
-        await expect(
-          firstInput,
-          'Config fields should be editable when profile not in use'
-        ).toBeEnabled()
-      }
-    }
+    const firstRow = paramRows(modal).first()
+    await expect(firstRow).toBeVisible()
+    await expect(
+      firstRow.locator('input').first(),
+      'Config fields should be editable when profile not in use'
+    ).toBeEnabled()
   })
 
   test('V-PROF-02-E10: delete button positioned on left in footer', async ({

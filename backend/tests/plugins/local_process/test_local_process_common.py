@@ -22,6 +22,7 @@ from typing import Any
 
 import pytest
 
+from tests.plugins.home_support import NO_HOME_KINDS, home_is, no_home_message, take_home_away
 from wavecore.core.expressions import errors as expression_errors
 from wavecore.core.table import Table
 from wavecore.plugins import _local_process_common as common
@@ -34,6 +35,8 @@ from wavecore.plugins._local_process_common import (
     execution_parameters,
     failure_parameter,
     local_output_core,
+    resolve_script_file,
+    resolve_shell,
     resolve_working_dir,
     start_line,
     stop_on_pattern_parameters,
@@ -66,7 +69,7 @@ BAD_PASS_PATTERN = "Invalid pass pattern: missing ), unterminated subpattern at 
 BAD_FAIL_PATTERN = "Invalid fail pattern: unterminated character set at position 0"
 SCRIPT_WORKING_DIR_DESCRIPTION = (
     "Where the script starts: testdata://, artifact:// or an absolute or relative path on the "
-    "WAVE server. The folder must exist. Empty starts in the system temp folder of the machine "
+    "WAVE host. The folder must exist. Empty starts in the system temp folder of the machine "
     "the script runs on."
 )
 # The environment setting each block declares: Shell Script, Shell Exec, Python.
@@ -164,8 +167,10 @@ class TestPatternChecks:
             {"stop_on_pattern": True, "pass_pattern": "^ready", "fail_pattern": "ERROR"}
         )
 
-        assert pass_re is not None and pass_re.search("ready to serve")
-        assert fail_re is not None and fail_re.search("saw ERROR here")
+        assert pass_re is not None
+        assert pass_re.search("ready to serve")
+        assert fail_re is not None
+        assert fail_re.search("saw ERROR here")
 
     def test_a_pass_row_on_its_own_leaves_the_fail_row_unset(self) -> None:
         pass_re, fail_re = compile_patterns({"stop_on_pattern": True, "pass_pattern": "ready"})
@@ -549,9 +554,10 @@ class TestExportCoercionOfNull:
     @pytest.mark.parametrize("declared", DECLARED_TYPES)
     def test_a_value_no_type_can_carry_keeps_its_message(self, declared: str) -> None:
         message = f"Script variable 'v' is not a valid {declared}"
+        value = Opaque()
 
         with pytest.raises(ValueError, match=exact(message)):
-            coerce_typed("v", Opaque(), declared)
+            coerce_typed("v", value, declared)
 
 
 class TestWorkingDirectoryResolution:
@@ -609,9 +615,10 @@ class TestWorkingDirectoryResolution:
         self, tmp_path: Path
     ) -> None:
         message = "Working directory not found: testdata://missing"
+        testdata_context = context(testdata_dirs=[str(tmp_path)])
 
         with pytest.raises(ValueError, match=exact(message)):
-            resolve_working_dir("testdata://missing", context(testdata_dirs=[str(tmp_path)]))
+            resolve_working_dir("testdata://missing", testdata_context)
 
     def test_the_artifacts_root_itself_is_allowed(self, tmp_path: Path) -> None:
         resolved = resolve_working_dir("artifact://", context(artifacts_dir=str(tmp_path)))
@@ -647,6 +654,102 @@ class TestWorkingDirectoryResolution:
 
         with pytest.raises(ValueError, match=exact(message)):
             resolve_working_dir("testdata://seed", {})
+
+
+def _executable(path: Path) -> Path:
+    """A program file the shell row can name."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("#!/bin/sh\n", encoding="utf-8")
+    path.chmod(0o755)
+    return path
+
+
+class TestTheHomeShorthandOnWave:
+    """REQ-3.4.3.12: `~` names the WAVE account's home in every path row, never the work folder."""
+
+    @pytest.fixture(autouse=True)
+    def wave_home(self, server_home: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        return home_is(monkeypatch, server_home)
+
+    def test_a_bare_tilde_working_directory_is_the_home_folder(self, server_home: Path) -> None:
+        assert resolve_working_dir("~", {}) == str(server_home)
+
+    def test_a_tilde_working_directory_starts_at_the_home_folder(self, server_home: Path) -> None:
+        (server_home / "work").mkdir()
+
+        assert resolve_working_dir("~/work", {}) == str(server_home / "work")
+
+    def test_a_tilde_script_file_starts_at_the_home_folder(
+        self, tmp_path: Path, server_home: Path
+    ) -> None:
+        script = server_home / "scripts" / "run.sh"
+        script.parent.mkdir()
+        script.write_text("echo home\n", encoding="utf-8")
+        work = tmp_path / "work"
+        (work / "~" / "scripts").mkdir(parents=True)
+        (work / "~" / "scripts" / "run.sh").write_text("echo work\n", encoding="utf-8")
+
+        assert resolve_script_file("~/scripts/run.sh", context(), str(work)) == str(script)
+
+    def test_a_relative_script_file_still_starts_at_the_working_directory(
+        self, tmp_path: Path
+    ) -> None:
+        work = tmp_path / "work"
+        script = work / "scripts" / "run.sh"
+        script.parent.mkdir(parents=True)
+        script.write_text("echo work\n", encoding="utf-8")
+
+        assert resolve_script_file("scripts/run.sh", context(), str(work)) == str(script)
+
+    @pytest.mark.parametrize("program_name", ["shell", "interpreter"])
+    def test_a_tilde_program_starts_at_the_home_folder(
+        self, tmp_path: Path, server_home: Path, program_name: str
+    ) -> None:
+        program = _executable(server_home / "bin" / "runner")
+        work = tmp_path / "work"
+        _executable(work / "~" / "bin" / "runner")
+
+        argv = resolve_shell("~/bin/runner -c", dict(os.environ), str(work), program_name)
+
+        assert argv == [str(program), "-c"]
+
+
+class TestNoHomeFolderForScriptRows:
+    """REQ-3.4.3.12: a relative Script File needs no home folder; a `~` one does."""
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    def test_a_relative_script_file_runs_from_the_working_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        work = tmp_path / "work"
+        script = work / "run.sh"
+        work.mkdir()
+        script.write_text("echo work\n", encoding="utf-8")
+        take_home_away(monkeypatch, tmp_path, kind)
+
+        assert resolve_script_file("run.sh", context(), str(work)) == str(script)
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    def test_a_tilde_script_file_fails_by_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        work = tmp_path / "work"
+        work.mkdir()
+        take_home_away(monkeypatch, tmp_path, kind)
+        ctx = context()
+        base = str(work)
+
+        with pytest.raises(Exception, match=exact(no_home_message("~/run.sh"))):
+            resolve_script_file("~/run.sh", ctx, base)
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    def test_a_relative_working_directory_fails_by_name(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        take_home_away(monkeypatch, tmp_path, kind)
+
+        with pytest.raises(Exception, match=exact(no_home_message("work"))):
+            resolve_working_dir("work", {})
 
 
 class TestSharedDescriptors:
@@ -814,38 +917,38 @@ class TestStartLine:
     def test_a_typed_script_is_named_the_script(self) -> None:
         line = start_line({"script": "echo hi", "shell": "/bin/sh"}, SCRIPT, "shell", "/bin/bash")
 
-        assert line == "Running the script under /bin/sh on the WAVE server"
+        assert line == "Running the script under /bin/sh on the WAVE host"
 
     def test_an_absent_shell_reads_its_default(self) -> None:
         line = start_line({"script": "echo hi"}, SCRIPT, "shell", "/bin/bash")
 
-        assert line == "Running the script under /bin/bash on the WAVE server"
+        assert line == "Running the script under /bin/bash on the WAVE host"
 
     def test_the_shell_row_is_shown_with_its_flags(self) -> None:
         params = {"script": "echo hi", "shell": "/bin/bash -o pipefail"}
 
         line = start_line(params, SCRIPT, "shell", "/bin/bash")
 
-        assert line == "Running the script under /bin/bash -o pipefail on the WAVE server"
+        assert line == "Running the script under /bin/bash -o pipefail on the WAVE host"
 
     def test_a_script_file_is_named_by_its_path_as_written(self) -> None:
         params = {"script_type": "file", "script_file": "testdata://setup/run.sh"}
 
         line = start_line(params, SCRIPT, "shell", "/bin/bash")
 
-        assert line == "Running testdata://setup/run.sh under /bin/bash on the WAVE server"
+        assert line == "Running testdata://setup/run.sh under /bin/bash on the WAVE host"
 
     def test_a_source_run_ignores_a_leftover_script_file_row(self) -> None:
         params = {"script_type": "source", "script": "echo hi", "script_file": "/opt/run.sh"}
 
         line = start_line(params, SCRIPT, "shell", "/bin/bash")
 
-        assert line == "Running the script under /bin/bash on the WAVE server"
+        assert line == "Running the script under /bin/bash on the WAVE host"
 
     def test_a_command_is_named_the_command_and_never_echoed(self) -> None:
         line = start_line({"command": "kubectl get pods"}, COMMAND, "shell", "/bin/sh")
 
-        assert line == "Running the command under /bin/sh on the WAVE server"
+        assert line == "Running the command under /bin/sh on the WAVE host"
 
     @pytest.mark.parametrize("params", [{}, {"interpreter": ""}, {"interpreter": "  "}])
     def test_an_empty_interpreter_row_is_waves_own_interpreter(
@@ -853,7 +956,7 @@ class TestStartLine:
     ) -> None:
         line = start_line({"script": "print(1)", **params}, SCRIPT, "interpreter", "")
 
-        assert line == "Running the script under WAVE's own interpreter on the WAVE server"
+        assert line == "Running the script under WAVE's own interpreter on the WAVE host"
 
     def test_a_remote_run_names_the_remote_host(self) -> None:
         params = {"script": "print(1)", "interpreter": "python3"}

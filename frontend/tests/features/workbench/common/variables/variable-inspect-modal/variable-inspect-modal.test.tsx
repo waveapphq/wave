@@ -2,9 +2,9 @@
  * Tests for VariableInspectModal, the view-only per-variable watcher (REQ-3.1.3.11, REQ-3.1.3.13, REQ-3.2.2.18).
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
-import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 // The modal's full-value fetch hook calls the workbench API - mock the
@@ -53,6 +53,7 @@ vi.mock('@/features/workbench/hooks/use-template-validation', () => ({
 
 import { workbenchApi } from '@/features/workbench/api/workbench'
 import { VariableInspectModal } from '@/features/workbench/common/variables/variable-inspect-modal/variable-inspect-modal'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
 import { getSheetSize } from '@/features/workbench/common/variables/variable-inspect-modal/sheet-sizes'
 import type { Variable } from '@/features/workbench/common/variables/variable-manager-content/types'
@@ -776,18 +777,95 @@ describe('VariableInspectModal - View dropdown gating', () => {
     )
   })
 
-  it('resets the view to Visual on every open (never persisted)', async () => {
+  it('opens in the view picked last for that variable, on Current again (VMGR-28, REQ-5.2.1.50)', async () => {
     const user = userEvent.setup()
     const first = renderModal({ variable: MAP_VARIABLE })
     await switchView(user, 'Code')
     await within(getModal()).findByTestId('code-body')
+    await switchMode(user, 'Initial')
+    expect(within(getModal()).getByTestId('mode-dropdown')).toHaveTextContent('Initial')
     first.unmount()
 
+    const second = renderModal({ variable: MAP_VARIABLE })
+    expect(within(getModal()).getByTestId('view-dropdown')).toHaveTextContent('Code')
+    expect(await within(getModal()).findByTestId('code-body')).toBeInTheDocument()
+    expect(within(getModal()).getByTestId('mode-dropdown')).toHaveTextContent('Current')
+
+    await switchView(user, 'Visual')
+    second.unmount()
     renderModal({ variable: MAP_VARIABLE })
-    expect(within(getModal()).getByTestId('view-dropdown')).toHaveTextContent(
-      'Visual',
-    )
+    expect(within(getModal()).getByTestId('view-dropdown')).toHaveTextContent('Visual')
     expect(within(getModal()).getByTestId('map-body')).toBeInTheDocument()
+  })
+
+  it('keeps the view through a page load, which gives the variable a new id, and for no other variable', async () => {
+    const user = userEvent.setup()
+    const first = renderModal({ variable: { ...MAP_VARIABLE, name: 'headers' } })
+    await switchView(user, 'Code')
+    await within(getModal()).findByTestId('code-body')
+    first.unmount()
+
+    const second = renderModal({ variable: { ...MAP_VARIABLE, id: 'v2', name: 'headers' } })
+    expect(within(getModal('v2')).getByTestId('view-dropdown')).toHaveTextContent('Code')
+    second.unmount()
+
+    const third = renderModal({ variable: { ...MAP_VARIABLE, name: 'cookies' } })
+    expect(within(getModal()).getByTestId('view-dropdown')).toHaveTextContent('Visual')
+    third.unmount()
+
+    // Turned into an expression, the variable no longer has a Code view to come back to.
+    renderModal({ variable: expressionVariable({ name: 'headers' }) })
+    expect(within(getModal()).getByTestId('view-dropdown')).toHaveTextContent('Last Evaluated')
+  })
+
+  describe('in another Test or viewed Function', () => {
+    const store = () => useWorkflowStore.getState()
+    const openTest = (id: string) => act(() => store().setEditingTest(id, id))
+    const viewFunction = (functionId: string) =>
+      act(() => {
+        store().setEditingTest(null, null)
+        store().enterFunctionView({ functionId, version: '1.0.0', editable: false })
+      })
+
+    afterEach(() => {
+      act(() => {
+        store().exitFunctionView()
+        store().setEditingTest(null, null)
+      })
+    })
+
+    it('a variable of the same name keeps a view of its own', async () => {
+      const user = userEvent.setup()
+      const places = [
+        () => openTest('test-a'),
+        () => openTest('test-b'),
+        () => viewFunction('function-a'),
+        () => viewFunction('function-b'),
+      ]
+      const shownView = () => {
+        const watcher = renderModal({ variable: { ...MAP_VARIABLE, name: 'headers' } })
+        const shown = within(getModal()).getByTestId('view-dropdown').textContent
+        watcher.unmount()
+        return shown
+      }
+      const viewsPerPlace = () =>
+        places.map((open) => {
+          open()
+          return shownView()
+        })
+
+      openTest('test-a')
+      const inTest = renderModal({ variable: { ...MAP_VARIABLE, name: 'headers' } })
+      await switchView(user, 'Code')
+      inTest.unmount()
+      expect(viewsPerPlace()).toEqual(['Code', 'Visual', 'Visual', 'Visual'])
+
+      viewFunction('function-a')
+      const inFunction = renderModal({ variable: { ...MAP_VARIABLE, name: 'headers' } })
+      await switchView(user, 'Code')
+      inFunction.unmount()
+      expect(viewsPerPlace()).toEqual(['Code', 'Visual', 'Code', 'Visual'])
+    })
   })
 })
 
@@ -1214,7 +1292,7 @@ describe('VariableInspectModal - View dropdown matrix', () => {
     expect(await getViewOptions(user)).toEqual(['Visual', 'Code', 'Expression'])
   })
 
-  it('resets the expression scalar view to Literal on every open', async () => {
+  it('opens an expression in the view picked last for it (VMGR-39, REQ-5.2.1.50)', async () => {
     const user = userEvent.setup()
     const first = renderModal({ variable: expressionVariable() })
     await switchView(user, 'Expression')
@@ -1223,6 +1301,13 @@ describe('VariableInspectModal - View dropdown matrix', () => {
     )
     first.unmount()
 
+    const second = renderModal({ variable: expressionVariable() })
+    expect(within(getModal()).getByTestId('view-dropdown')).toHaveTextContent(
+      'Expression',
+    )
+
+    await switchView(user, 'Last Evaluated')
+    second.unmount()
     renderModal({ variable: expressionVariable() })
     expect(within(getModal()).getByTestId('view-dropdown')).toHaveTextContent(
       'Last Evaluated',

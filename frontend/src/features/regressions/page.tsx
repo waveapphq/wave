@@ -23,7 +23,6 @@
  * - LIST-9: Naming pattern: "AppName Version" (e.g., "WAVE 25.12")
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useMemo } from 'react'
 import { Layers } from 'lucide-react'
 import { ListPageHeader } from '@/components/shared/list-page-header'
@@ -68,13 +67,11 @@ export interface RegressionsPageProps {
   onRowSelectionChange: OnChangeFn<RowSelectionState>
   // Actions
   onNewRegression: () => void
-  onEditRegression: (regressionId: string) => void
   onDeleteRegression: (regressionId: string) => void
   onDuplicateRegression: (regressionId: string) => void
   onRunRegression: (regressionId: string) => void
   onExportRegression?: (regressionId: string) => void
   // Bulk actions
-  onBulkRun: () => void
   onBulkExport: () => void
   onBulkDuplicate: () => void
   onBulkDelete: () => void
@@ -116,12 +113,10 @@ export function RegressionsPage({
   rowSelection,
   onRowSelectionChange,
   onNewRegression,
-  onEditRegression,
   onDeleteRegression,
   onDuplicateRegression,
   onRunRegression,
   onExportRegression,
-  onBulkRun,
   onBulkExport,
   onBulkDuplicate,
   onBulkDelete,
@@ -144,21 +139,17 @@ export function RegressionsPage({
   const tableColumns = useMemo(
     () =>
       getRegressionsColumns({
-        onRowClick: onEditRegression,
         onRunRegression,
-        onEditRegression,
         onDeleteRegression,
         onDuplicateRegression,
         onExportRegression,
       }),
-    [onEditRegression, onRunRegression, onDeleteRegression, onDuplicateRegression, onExportRegression],
+    [onRunRegression, onDeleteRegression, onDuplicateRegression, onExportRegression],
   )
 
   // Check if any filters are active
-  /* v8 ignore start - COV-BRANCH-094: V8 branch tracking inconsistency with || chain */
   const hasActiveFilters =
     filters.search !== '' || filters.status.length > 0 || filters.tags.length > 0
-  /* v8 ignore stop */
 
   // Handle clear filters
   function handleClearFilters() {
@@ -201,7 +192,6 @@ export function RegressionsPage({
               selectedCount={selectedIds.length}
               totalCount={regressions.length}
               selectionModeActive={enableSelection}
-              onRun={onBulkRun}
               onExport={onBulkExport}
               onDuplicate={onBulkDuplicate}
               onDelete={onBulkDelete}

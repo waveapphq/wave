@@ -1,26 +1,19 @@
-/**
- * Test Close Hook - Close, discard, and switch test dialog handlers
- *
- * Handles Close button click, Save-and-Close (existing test direct save),
- * Discard-and-Close, and Switch Test dialog (save-and-switch, discard-and-switch,
- * view pending workflow).
- */
+/** The ways out of the open Test or Function: Close, and opening something else over it (REQ-5.2.1.23, VIEW-10). */
 
 import { useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useToast } from '@/components/ui/toast'
-import { usePageBlock } from '@/hooks/use-page-block'
-import { runBlockingRead } from '@/hooks/use-blocking-reads'
 import type {
   ValidationError,
   ValidationDialogMode,
 } from '@/features/workbench/common/canvas/dialogs/validation-error-dialog'
-import { handleSaveError, sanitizeEdgesForSave, sanitizeNodesForSave } from './save-utils'
-import { canvasLocalFunctionBodies } from '@/features/workbench/lib/canonical-workflow'
-import { alreadyReported } from '@/features/workbench/lib/already-reported'
-
-const SAVED_TEST_LABEL = 'saved test'
+import { handleSaveError, saveOpenTest } from './save-utils'
+import { clearTestDraft } from '@/features/workbench/hooks/use-draft-persistence'
+import type { LoadTestOptions } from './use-load-test'
+import { publishThen } from '@/features/workbench/lib/publish-then'
+import { alreadyReported } from '@/lib/already-reported'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 export interface TestCloseResult {
   // Dialog state
@@ -52,7 +45,7 @@ export interface UseTestCloseParams {
   onCanvasClosed?: () => void
   pendingEditTestId: string | null
   setPendingEditTestId: (id: string | null) => void
-  loadTest: (testId: string) => Promise<void>
+  loadTest: (testId: string, options?: LoadTestOptions) => Promise<void>
   clearDraft: () => void
   resetWorkbenchRun: () => void
   setIsDirectSaving: (saving: boolean) => void
@@ -62,8 +55,8 @@ export interface UseTestCloseParams {
   setValidationFatal: (fatal: boolean) => void
   setValidationMode: (mode: ValidationDialogMode) => void
   setShowValidationErrorDialog: (show: boolean) => void
-  /** Close for the library View, which owns its draft-drop notice. */
-  closeFunctionView: () => void
+  /** The tab only watches another one's canvas, so leaving it clears nothing on the server. */
+  isMirroring?: boolean
 }
 
 export function useTestClose(params: UseTestCloseParams): TestCloseResult {
@@ -82,26 +75,20 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
     setValidationFatal,
     setValidationMode,
     setShowValidationErrorDialog,
-    closeFunctionView,
+    isMirroring = false,
   } = params
   const navigate = useNavigate()
 
   const isDirty = useWorkflowStore((state) => state.isDirty)
   const hasDirtySheets = useWorkflowStore((state) => state.dirtyConfigNodeIds.length > 0)
-  const nodes = useWorkflowStore((state) => state.nodes)
-  const edges = useWorkflowStore((state) => state.edges)
   const reset = useWorkflowStore((state) => state.reset)
-  const markSaved = useWorkflowStore((state) => state.markSaved)
   const setPulseValidationNodeIds = useWorkflowStore((state) => state.setPulseValidationNodeIds)
   const requestFitView = useWorkflowStore((state) => state.requestFitView)
   const editingTestId = useWorkflowStore((state) => state.editingTestId)
   const editingTestName = useWorkflowStore((state) => state.editingTestName)
   const clearEditingTest = useWorkflowStore((state) => state.clearEditingTest)
   const functionViewMode = useWorkflowStore((state) => state.functionViewMode)
-  const setNodes = useWorkflowStore((state) => state.setNodes)
-  const setEdges = useWorkflowStore((state) => state.setEdges)
   const hasEditModeNodes = useWorkflowStore((state) => state.hasEditModeNodes)
-  const { blockPage, clearPageBlock } = usePageBlock()
   const { error: toastError } = useToast()
 
   const [showCloseConfirmDialog, setShowCloseConfirmDialog] = useState(false)
@@ -117,19 +104,16 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
       onCanvasClosed?.()
       reset()
       clearEditingTest()
-      requestFitView({ padding: 0.2, duration: 0 })
+      requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
+      // The address still names the Function, which would open it again.
+      if (functionViewMode) void navigate('/workbench')
     },
-    [onCanvasClosed, reset, clearEditingTest, requestFitView]
+    [onCanvasClosed, reset, clearEditingTest, requestFitView, functionViewMode, navigate]
   )
 
   // Handle Close button click
-  /* v8 ignore start - COV-CONTAINER-002 */
   const handleClose = useCallback(
     function handleCloseClick() {
-      if (functionViewMode) {
-        closeFunctionView()
-        return
-      }
       // Dirty / running / dirty config sheets: the confirm dialog
       // decides first; the nag (if any) fires from the chosen close action
       // so it is skipped on Discard.
@@ -137,18 +121,17 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
         setShowCloseConfirmDialog(true)
         return
       }
-      // Clean close: drop the draft, then nag (canvas still visible) if a
-      // Function is left in edit mode; the reset finalizes on OK.
+      // Clean close: a Function of a Test left in edit mode asks before the canvas goes.
       clearDraft()
-      if (hasEditModeNodes()) {
+      if (!isMirroring) resetWorkbenchRun()
+      if (!functionViewMode && hasEditModeNodes()) {
         setShowEditModeNag(true)
         return
       }
       finalizeCloseReset()
     },
-    [functionViewMode, closeFunctionView, isDirty, executionActive, hasDirtySheets, clearDraft, hasEditModeNodes, finalizeCloseReset]
+    [functionViewMode, isDirty, executionActive, hasDirtySheets, clearDraft, isMirroring, resetWorkbenchRun, hasEditModeNodes, finalizeCloseReset]
   )
-  /* v8 ignore stop */
 
   // Shared direct-save path used by both Save-and-Close and Save-and-Switch.
   // If there is no editing test (untitled draft), routes to the save dialog
@@ -158,7 +141,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
   // server named the offending elements, a toast otherwise.
   const performDirectSaveOrShowDialog = useCallback(
     async function performDirectSave(
-      onAfterSaveWithoutPending: (() => void) | null,
+      onAfterSaveWithoutPending: () => void,
     ): Promise<void> {
       if (!editingTestId || !editingTestName) {
         saveAndCloseModeRef.current = true
@@ -167,13 +150,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
       }
       setIsDirectSaving(true)
       try {
-        const { updateTest } = await import('@/features/tests/api/crud')
-        const workflow = { nodes: sanitizeNodesForSave(nodes), edges: sanitizeEdgesForSave(edges) }
-        await updateTest(editingTestId, {
-          name: editingTestName,
-          workflow,
-        })
-        markSaved()
+        await saveOpenTest(editingTestId, editingTestName)
         setPulseValidationNodeIds([])
         clearDraft()
         resetWorkbenchRun()
@@ -182,8 +159,7 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
           const testIdToLoad = pendingEditTestId
           setPendingEditTestId(null)
           loadTest(testIdToLoad).catch(alreadyReported)
-        } else if (onAfterSaveWithoutPending) {
-          /* v8 ignore next 2 - COV-CONTAINER-013 */
+        } else {
           onAfterSaveWithoutPending()
         }
       } catch (err: unknown) {
@@ -197,13 +173,46 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
         setIsDirectSaving(false)
       }
     },
-    [editingTestId, editingTestName, nodes, edges, markSaved, clearDraft, resetWorkbenchRun, pendingEditTestId, loadTest, setPulseValidationNodeIds, setIsDirectSaving, saveAndCloseModeRef, setShowSaveDialog, setPendingEditTestId, toastError, setValidationErrors, setValidationFatal, setValidationMode, setShowValidationErrorDialog]
+    [editingTestId, editingTestName, clearDraft, resetWorkbenchRun, pendingEditTestId, loadTest, setPulseValidationNodeIds, setIsDirectSaving, saveAndCloseModeRef, setShowSaveDialog, setPendingEditTestId, toastError, setValidationErrors, setValidationFatal, setValidationMode, setShowValidationErrorDialog]
+  )
+
+  /** Drops the canvas with its changes and its run, then opens what waits, if anything. */
+  const dropCanvas = useCallback(
+    function dropCanvas(): boolean {
+      clearDraft()
+      // A page load shows no edits yet, so the window never named them: their draft stays.
+      if (editingTestId && isDirty) clearTestDraft(editingTestId)
+      reset()
+      resetWorkbenchRun()
+      if (!pendingEditTestId) {
+        requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
+        return false
+      }
+      setPendingEditTestId(null)
+      loadTest(pendingEditTestId).catch(alreadyReported)
+      return true
+    },
+    [clearDraft, editingTestId, isDirty, reset, resetWorkbenchRun, pendingEditTestId, setPendingEditTestId, loadTest, requestFitView]
+  )
+
+  const closeWithoutSaving = useCallback(
+    function closeWithoutSaving() {
+      onCanvasClosed?.()
+      const opensNext = dropCanvas()
+      clearEditingTest()
+      if (functionViewMode && !opensNext) void navigate('/workbench')
+    },
+    [onCanvasClosed, dropCanvas, clearEditingTest, functionViewMode, navigate]
   )
 
   // Handle "Save and Close" from close confirm dialog
   const handleSaveAndClose = useCallback(
     async function saveAndClose() {
       setShowCloseConfirmDialog(false)
+      if (functionViewMode) {
+        publishThen(closeWithoutSaving).catch(alreadyReported)
+        return
+      }
       // Captured before the save resets the canvas: a saved edit-mode
       // Function persists, so nag before the reset; otherwise reset now.
       const hadEditMode = hasEditModeNodes()
@@ -215,55 +224,31 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
         }
       })
     },
-    [performDirectSaveOrShowDialog, hasEditModeNodes, finalizeCloseReset]
+    [functionViewMode, closeWithoutSaving, performDirectSaveOrShowDialog, hasEditModeNodes, finalizeCloseReset]
   )
 
   // Handle "Discard and Close"
-  /* v8 ignore start - COV-CONTAINER-002 */
   const handleDiscardAndClose = useCallback(
     function discardAndClose() {
       setShowCloseConfirmDialog(false)
-      onCanvasClosed?.()
-      clearDraft()
-      reset()
-      resetWorkbenchRun()
-      clearEditingTest()
-
-      if (pendingEditTestId) {
-        const testIdToLoad = pendingEditTestId
-        setPendingEditTestId(null)
-        loadTest(testIdToLoad).catch(alreadyReported)
-      } else {
-        requestFitView({ padding: 0.2, duration: 0 })
-      }
+      closeWithoutSaving()
     },
-    [onCanvasClosed, clearDraft, reset, resetWorkbenchRun, pendingEditTestId, loadTest, clearEditingTest, requestFitView, setPendingEditTestId]
+    [closeWithoutSaving]
   )
-  /* v8 ignore stop */
 
-  // "Discard and Stay" - revert the canvas to the saved state and keep the
-  // test open (no close, no editing-test clear).
+  // "Discard and Stay" reloads the saved test through the open path, variables included; breakpoints stay while the test is open.
   const handleDiscardAndStay = useCallback(
     async function discardAndStay() {
       setShowCloseConfirmDialog(false)
+      if (functionViewMode) {
+        useWorkflowStore.getState().revertFunctionView()
+        return
+      }
       if (!editingTestId) return
-      // Blocked means inert, so edits the user believes are gone cannot be saved.
-      await runBlockingRead(
-        {
-          label: SAVED_TEST_LABEL,
-          run: async () => {
-            const { fetchTestWorkflow } = await import('@/features/tests/api/crud')
-            const workflow = await fetchTestWorkflow(editingTestId)
-            setNodes(canvasLocalFunctionBodies(workflow.nodes) as unknown as Parameters<typeof setNodes>[0])
-            setEdges(workflow.edges as unknown as Parameters<typeof setEdges>[0])
-            markSaved()
-            clearPageBlock(SAVED_TEST_LABEL)
-          },
-        },
-        blockPage,
-      ).catch(() => {})
+      clearTestDraft(editingTestId)
+      await loadTest(editingTestId, { blockLabel: 'saved test', keepBreakpoints: true }).catch(alreadyReported)
     },
-    [editingTestId, setNodes, setEdges, markSaved, blockPage, clearPageBlock]
+    [functionViewMode, editingTestId, loadTest]
   )
 
   // Close confirm dialog (Cancel)
@@ -279,12 +264,11 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
   }, [finalizeCloseReset])
 
   // Switch Test Dialog handlers
-  /* v8 ignore start - COV-CONTAINER-002 */
   // No test waiting: a View named in the URL then boots over this blank canvas.
   const leaveForBlankCanvas = useCallback(
     function leaveForBlankCanvas() {
       reset()
-      requestFitView({ padding: 0.2, duration: 0 })
+      requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
     },
     [reset, requestFitView]
   )
@@ -292,46 +276,32 @@ export function useTestClose(params: UseTestCloseParams): TestCloseResult {
   const handleSwitchTestSave = useCallback(
     async function saveAndSwitch() {
       setShowSwitchTestDialog(false)
+      if (functionViewMode) {
+        publishThen(() => {
+          dropCanvas()
+        }).catch(alreadyReported)
+        return
+      }
       await performDirectSaveOrShowDialog(leaveForBlankCanvas)
     },
-    [performDirectSaveOrShowDialog, leaveForBlankCanvas]
+    [functionViewMode, dropCanvas, performDirectSaveOrShowDialog, leaveForBlankCanvas]
   )
 
   const handleSwitchTestDiscard = useCallback(
     function discardAndSwitch() {
       setShowSwitchTestDialog(false)
-      clearDraft()
-      reset()
-      resetWorkbenchRun()
-
-      if (pendingEditTestId) {
-        const testIdToLoad = pendingEditTestId
-        setPendingEditTestId(null)
-        loadTest(testIdToLoad).catch(alreadyReported)
-      } else {
-        requestFitView({ padding: 0.2, duration: 0 })
-      }
+      dropCanvas()
     },
-    [clearDraft, reset, resetWorkbenchRun, pendingEditTestId, loadTest, setPendingEditTestId, requestFitView]
+    [dropCanvas]
   )
-  /* v8 ignore stop */
 
-  /* v8 ignore start - COV-CONTAINER-002 */
   const handleViewPendingWorkflow = useCallback(
     function viewPendingWorkflow() {
       setShowSwitchTestDialog(false)
       setPendingEditTestId(null)
-      // Restore the open entity's URL. A Function View keeps its ?viewFunction
-      // param (the read-only guards depend on it); a Test returns to /workbench.
-      if (functionViewMode) {
-        void navigate(`/workbench?viewFunction=${functionViewMode.functionId}&version=${functionViewMode.version}`)
-      } else {
-        void navigate('/workbench')
-      }
     },
-    [navigate, setPendingEditTestId, functionViewMode]
+    [setPendingEditTestId]
   )
-  /* v8 ignore stop */
 
   return {
     showCloseConfirmDialog,

@@ -1,37 +1,19 @@
-/**
- * RunDialog Component Tests
- *
- * REQ-5.2.1.37: Regression management screen (list, create, edit, version control)
- * REQ-5.2.1.36: Suite management screen (list, create, edit, organize tests)
- * REQ-5.2.1.35: Test management screen (list, create, edit, organize in suites)
- *
- * V-LIST-10: Regression run dialog (shared RunDialog component)
- *
- * Tests for shared RunDialog component per design decisions LISTRUN-1 to LISTRUN-12:
- * - LISTRUN-1: Modal with semi-transparent overlay (#00000080)
- * - LISTRUN-2: Modal width 320px, centered
- * - LISTRUN-3: Header: "Run {Entity}" + close button, subtitle with entity name
- * - LISTRUN-4: Environment selector built into modal
- * - LISTRUN-5: Search input: "Search environments…"
- * - LISTRUN-6: RECENT section: last 5 used environments
- * - LISTRUN-7: Selected environment: blue background + white checkmark
- * - LISTRUN-8: ALL ENVIRONMENTS section: scrollable list (~5 visible)
- * - LISTRUN-9: No "Remember selection" checkbox
- * - LISTRUN-10: Footer divider
- * - LISTRUN-11: Cancel + Run buttons, right-aligned
- * - LISTRUN-12: Same pattern for Tests, Suites, Regressions (shared component)
- *
- * Test selection varies by entity type:
- * - Test: No test selection (single test)
- * - Suite: Flat checkbox list with Select/Deselect All
- * - Regression: Grouped by suite (Collapsible) with Select/Deselect All at both levels
- *
- * Component: frontend/src/components/shared/dialogs/run-dialog.tsx
- */
+/** The shared Run dialog for a Test, a Suite and a Regression: REQ-5.2.1.35 to REQ-5.2.1.37, V-LIST-10, LISTRUN-1 to LISTRUN-14. */
 
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+
+vi.mock('@/lib/api', async () => (await import('../../../utils/fake-api')).fakeApiModule)
+
 import { RunDialog, type RunDialogProps } from '@/components/shared/dialogs/run-dialog'
+import { useRunWindowStore } from '@/components/shared/dialogs/run-window-store'
+import { answerApi } from '../../../utils/fake-api'
+import { expectBusyButton } from '../../../utils/busy-button'
+import { environmentRow, environmentSearch, filledRows, shownLines } from '../../../utils/environment-window'
+import { installPanelLayout } from '../../../utils/panel-layout'
+import { moveSeparatorsAway } from '../../../utils/separator-box'
 
 // ============================================================================
 // Mock Data
@@ -46,6 +28,8 @@ const mockEnvironments = [
   { id: 'env-6', name: 'DR Site' },
   { id: 'env-7', name: 'Integration' },
 ]
+
+const mockNames = mockEnvironments.map((env) => env.name)
 
 const mockRecentEnvironments = [
   { id: 'env-2', name: 'Staging' },
@@ -90,10 +74,11 @@ const mockRegressionSuites = {
 // Test Utilities
 // ============================================================================
 
-function renderRunDialog(props: Partial<RunDialogProps> = {}) {
+function runDialogPage(props: Partial<RunDialogProps> = {}) {
   const defaultProps: RunDialogProps = {
     open: true,
     onOpenChange: vi.fn(),
+    onOpened: vi.fn(),
     entityType: 'test',
     entityName: 'Login Test',
     entityId: 'test-1',
@@ -105,12 +90,35 @@ function renderRunDialog(props: Partial<RunDialogProps> = {}) {
     onCancel: vi.fn(),
     ...props,
   }
-  return render(<RunDialog {...defaultProps} />)
+  return (
+    <MemoryRouter initialEntries={['/tests']}>
+      <Routes>
+        <Route path="/tests" element={<RunDialog {...defaultProps} />} />
+        <Route path="/settings/environments" element={<div data-testid="environments-page" />} />
+      </Routes>
+    </MemoryRouter>
+  )
+}
+
+function renderRunDialog(props: Partial<RunDialogProps> = {}) {
+  return render(runDialogPage(props))
+}
+
+/** The classes that move, grow or fade a window in. */
+function entranceMotion(dialog: HTMLElement): string[] {
+  return Array.from(dialog.classList).filter((name) => /animate-in|(fade|zoom|slide)-in/.test(name))
 }
 
 // ============================================================================
 // Tests
 // ============================================================================
+
+let separators: ReturnType<typeof moveSeparatorsAway>
+beforeEach(() => {
+  separators = moveSeparatorsAway()
+  answerApi('GET /executions/in-progress', () => new Promise(() => {}))
+})
+afterEach(() => separators.mockRestore())
 
 describe('RunDialog', () => {
   describe('Modal Structure (LISTRUN-1, LISTRUN-2)', () => {
@@ -138,10 +146,25 @@ describe('RunDialog', () => {
     })
 
     it('modal has wider width for suite/regression (horizontal layout)', () => {
-      // Suites/Regressions: two columns (800px default, resizable)
+      // Suites/Regressions: two columns (960px)
       renderRunDialog({ entityType: 'suite', suiteTests: mockSuiteTests })
       const dialog = screen.getByRole('dialog')
-      expect(dialog).toHaveStyle({ width: '800px' })
+      expect(dialog).toHaveStyle({ width: '960px' })
+    })
+
+    it.each(['suite', 'regression'] as const)('a Run %s dialog opens at 960 by 680 px and has no corner to resize it (LISTRUN-2)', (entityType) => {
+      vi.stubGlobal('innerHeight', 1000)
+      renderRunDialog({ entityType, suiteTests: mockSuiteTests, regressionSuites: mockRegressionSuites })
+      expect(screen.getByRole('dialog')).toHaveStyle({ width: '960px', height: '680px' })
+      expect(screen.queryByRole('button', { name: 'Resize dialog' })).not.toBeInTheDocument()
+      vi.unstubAllGlobals()
+    })
+
+    it('appears at once over a darkened page, with no entrance animation', () => {
+      renderRunDialog()
+      expect(screen.getByTestId('dialog-overlay')).toHaveClass('bg-black/80')
+
+      expect(entranceMotion(screen.getByRole('dialog'))).toEqual([])
     })
 
     it('modal is centered (LISTRUN-2)', () => {
@@ -179,7 +202,7 @@ describe('RunDialog', () => {
     })
   })
 
-  describe('Environment Section (LISTRUN-4, LISTRUN-5, LISTRUN-6, LISTRUN-7, LISTRUN-8)', () => {
+  describe('Environment Section (LISTRUN-4 to LISTRUN-8)', () => {
     it('renders "Environment" section header', () => {
       renderRunDialog()
       // Use heading role to find the Environment section header specifically
@@ -191,80 +214,61 @@ describe('RunDialog', () => {
       expect(screen.getByPlaceholderText(/Search…/i)).toBeInTheDocument()
     })
 
-    it('renders Recent section when recent environments exist (LISTRUN-6)', () => {
-      renderRunDialog({ recentEnvironments: mockRecentEnvironments })
-      expect(screen.getByText(/Recent/i)).toBeInTheDocument()
+    it('shows the used environments under Recent, without the selected one (LISTRUN-6)', () => {
+      renderRunDialog({ selectedEnvironmentId: 'env-3', recentEnvironments: mockRecentEnvironments })
+      expect(screen.getByText('Recent')).toBeInTheDocument()
+
+      expect(shownLines(mockNames).slice(0, 4)).toEqual(['Development', 'Recent', 'Staging', 'Others'])
     })
 
-    it('does not render Recent section when no recent environments', () => {
+    it('shows no Recent label when no environment was used', () => {
       renderRunDialog({ recentEnvironments: [] })
-      expect(screen.queryByTestId('recent-environments')).not.toBeInTheDocument()
+      expect(screen.queryByText('Recent')).not.toBeInTheDocument()
     })
 
-    it('displays recent environments (LISTRUN-6)', () => {
+    it('shows every other environment under Others, each once (LISTRUN-8)', () => {
       renderRunDialog({ recentEnvironments: mockRecentEnvironments })
-      const recentSection = screen.getByTestId('recent-environments')
-      expect(within(recentSection).getByText('Staging')).toBeInTheDocument()
-      expect(within(recentSection).getByText('Development')).toBeInTheDocument()
+      const lines = shownLines(mockNames)
+
+      expect(lines.slice(lines.indexOf('Others') + 1, -1)).toEqual([
+        'DR Site',
+        'Integration',
+        'Load Test',
+        'Production',
+        'QA',
+      ])
+      expect(screen.queryByText(/all environments/i)).not.toBeInTheDocument()
     })
 
-    it('renders All environments section (LISTRUN-8)', () => {
-      renderRunDialog()
-      expect(screen.getByText(/ALL ENVIRONMENTS/i)).toBeInTheDocument()
-    })
-
-    it('displays all environments in scrollable list (LISTRUN-8)', () => {
-      renderRunDialog()
-      const allSection = screen.getByTestId('all-environments')
-      mockEnvironments.forEach((env) => {
-        expect(within(allSection).getByText(env.name)).toBeInTheDocument()
-      })
-    })
-
-    it('selected environment has highlighted styling (LISTRUN-7)', () => {
+    it('selected environment is the first row, highlighted with its checkmark (LISTRUN-7)', () => {
       renderRunDialog({ selectedEnvironmentId: 'env-2' })
-      // Find the selected environments by aria-current
-      const selectedItems = screen.getAllByTestId(/run-dialog-(all-env|recent-env)/).filter(
-        (el) => el.getAttribute('aria-current') === 'true'
-      )
-      expect(selectedItems[0]).toHaveClass('bg-primary')
-    })
+      const row = environmentRow('Staging')
 
-    it('selected environment shows checkmark (LISTRUN-7)', () => {
-      renderRunDialog({ selectedEnvironmentId: 'env-2' })
-      // Find the selected environments by aria-current
-      const selectedItems = screen.getAllByTestId(/run-dialog-(all-env|recent-env)/).filter(
-        (el) => el.getAttribute('aria-current') === 'true'
-      )
-      expect(within(selectedItems[0]).getByTestId('checkmark-icon')).toBeInTheDocument()
+      expect(shownLines(mockNames)[0]).toBe('Staging')
+      expect(row).toHaveClass('bg-primary')
+      expect(within(row).getByTestId('checkmark-icon')).toBeInTheDocument()
     })
 
     it('calls onEnvironmentSelect when environment is clicked', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
       const handleEnvironmentSelect = vi.fn()
 
       renderRunDialog({ onEnvironmentSelect: handleEnvironmentSelect })
-      const allSection = screen.getByTestId('all-environments')
-      await user.click(within(allSection).getByText('Production'))
+      await user.click(environmentRow('Production'))
 
       expect(handleEnvironmentSelect).toHaveBeenCalledWith('env-1')
     })
 
     it('filters environments when searching', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
       renderRunDialog()
-      const searchInput = screen.getByPlaceholderText(/Search…/i)
-      await user.type(searchInput, 'Prod')
+      await user.type(environmentSearch(), 'Prod')
 
-      const allSection = screen.getByTestId('all-environments')
-      expect(within(allSection).getByText('Production')).toBeInTheDocument()
-      expect(within(allSection).queryByText('Staging')).not.toBeInTheDocument()
+      expect(shownLines(mockNames)).toEqual(['Production', 'Manage Environments'])
     })
 
-    it('does NOT show "Remember selection" checkbox (LISTRUN-9)', () => {
+    it('does NOT show "Remember selection" checkbox', () => {
       renderRunDialog()
       expect(screen.queryByRole('checkbox', { name: /remember/i })).not.toBeInTheDocument()
       expect(screen.queryByText(/Remember selection/i)).not.toBeInTheDocument()
@@ -751,10 +755,9 @@ describe('RunDialog', () => {
       expect(screen.getByRole('button', { name: /^Run$/i })).toBeEnabled()
     })
 
-    it('Run button shows loading state when isRunning', () => {
+    it('Run button keeps its word beside a spinner when isRunning', () => {
       renderRunDialog({ selectedEnvironmentId: 'env-1', isRunning: true })
-      const runButton = screen.getByRole('button', { name: /Running/i })
-      expect(runButton).toBeDisabled()
+      expectBusyButton(screen.getByTestId('run-dialog-run'), 'Run')
     })
 
     it('Run button is disabled when no tests are selected for suite', () => {
@@ -856,19 +859,12 @@ describe('RunDialog', () => {
 
     it('environment list items are selectable', () => {
       renderRunDialog()
-      const allSection = screen.getByTestId('all-environments')
-      const items = within(allSection).getAllByRole('button')
-      expect(items.length).toBeGreaterThan(0)
+      for (const name of mockNames) expect(environmentRow(name)).toBeEnabled()
     })
 
-    it('selected environment has aria-current', () => {
+    it('only the selected environment has aria-current', () => {
       renderRunDialog({ selectedEnvironmentId: 'env-2' })
-      // Use aria-current to find the selected environment (may appear in both Recent and All)
-      const selectedItems = screen.getAllByTestId(/run-dialog-(all-env|recent-env)/).filter(
-        (el) => el.getAttribute('aria-current') === 'true'
-      )
-      expect(selectedItems.length).toBeGreaterThan(0)
-      expect(selectedItems[0]).toHaveAttribute('aria-current', 'true')
+      expect(filledRows()).toEqual(['Staging'])
     })
   })
 
@@ -1007,89 +1003,233 @@ describe('RunDialog', () => {
     })
   })
 
-  describe('Dialog Resize', () => {
-    it('renders resize handle for suite entity type', () => {
-      renderRunDialog({
-        entityType: 'suite',
-        suiteTests: mockSuiteTests,
-      })
-      expect(screen.getByTestId('resize-handle-se')).toBeInTheDocument()
-    })
+  describe('Search boxes (REQ-5.2.1.7)', () => {
+    it.each([
+      ['test', 'Search environments', 'Staging', 'Integration'],
+      ['suite', 'Search tests', 'Login Test', 'Password Reset'],
+      ['regression', 'Search suites and tests', 'Login Test', 'Password Reset'],
+    ] as const)('in the Run %s dialog, %s has its icon and a clear button once it holds text', async (entityType, box, match, other) => {
+      const user = userEvent.setup()
+      renderRunDialog({ entityType, suiteTests: mockSuiteTests, regressionSuites: mockRegressionSuites })
+      const search = screen.getByRole('searchbox', { name: box })
+      const pane = within(search.parentElement!)
+      expect(pane.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument()
+      await user.type(search, match)
+      expect(screen.queryByText(other)).not.toBeInTheDocument()
 
-    it('renders resize handle for regression entity type', () => {
-      renderRunDialog({
-        entityType: 'regression',
-        regressionSuites: mockRegressionSuites,
-      })
-      expect(screen.getByTestId('resize-handle-se')).toBeInTheDocument()
-    })
+      expect(search.parentElement!.querySelector('[data-search-icon]')).toBeInTheDocument()
+      await user.click(pane.getByRole('button', { name: 'Clear search' }))
 
-    it('supports mouse-based resizing via mousedown/mousemove/mouseup', async () => {
-      const { fireEvent } = await import('@testing-library/react')
-
-      renderRunDialog({
-        entityType: 'suite',
-        suiteTests: mockSuiteTests,
-      })
-
-      const resizeHandle = screen.getByTestId('resize-handle-se')
-      const dialog = screen.getByRole('dialog')
-
-      // Get initial size
-      const initialWidth = parseInt(dialog.style.width)
-      expect(initialWidth).toBe(800)
-
-      // Simulate mouse drag
-      fireEvent.mouseDown(resizeHandle, { clientX: 800, clientY: 560 })
-      fireEvent.mouseMove(document, { clientX: 900, clientY: 660 })
-      fireEvent.mouseUp(document)
-
-      // After resize, the dialog should have updated dimensions
-      // The resize handler clamps to min/max values
-      const newWidth = parseInt(dialog.style.width)
-      expect(newWidth).toBeGreaterThanOrEqual(600) // minWidth for suite
-    })
-
-    it('respects minimum dialog width during resize', async () => {
-      const { fireEvent } = await import('@testing-library/react')
-
-      renderRunDialog({
-        entityType: 'suite',
-        suiteTests: mockSuiteTests,
-      })
-
-      const resizeHandle = screen.getByTestId('resize-handle-se')
-      const dialog = screen.getByRole('dialog')
-
-      // Try to resize smaller than minimum
-      fireEvent.mouseDown(resizeHandle, { clientX: 800, clientY: 560 })
-      fireEvent.mouseMove(document, { clientX: 200, clientY: 200 }) // Way smaller than min
-      fireEvent.mouseUp(document)
-
-      // Should be clamped to minimum width (600 for suite)
-      const newWidth = parseInt(dialog.style.width)
-      expect(newWidth).toBe(600)
-    })
-
-    it('respects minimum dialog height during resize', async () => {
-      const { fireEvent } = await import('@testing-library/react')
-
-      renderRunDialog({
-        entityType: 'suite',
-        suiteTests: mockSuiteTests,
-      })
-
-      const resizeHandle = screen.getByTestId('resize-handle-se')
-      const dialog = screen.getByRole('dialog')
-
-      // Try to resize smaller than minimum
-      fireEvent.mouseDown(resizeHandle, { clientX: 800, clientY: 560 })
-      fireEvent.mouseMove(document, { clientX: 700, clientY: 100 }) // Height way smaller than min
-      fireEvent.mouseUp(document)
-
-      // Should be clamped to minimum height (400)
-      const newHeight = parseInt(dialog.style.height)
-      expect(newHeight).toBe(400)
+      expect(search).toHaveValue('')
+      expect(search).toHaveFocus()
+      expect(screen.getByText(other)).toBeInTheDocument()
+      expect(pane.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument()
     })
   })
+
+  describe('Manage Environments row (REQ-5.2.1.42)', () => {
+    it('sits under the scrolling list, before the dialog footer', () => {
+      renderRunDialog()
+      const list = screen.getByTestId('environments-scroll-area')
+      expect(list).toContainElement(screen.getByRole('button', { name: 'Integration' }))
+
+      const manage = screen.getByRole('button', { name: 'Manage Environments' })
+      expect(list).not.toContainElement(manage)
+      expect(list.compareDocumentPosition(manage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(manage.compareDocumentPosition(screen.getByTestId('run-dialog-cancel')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('shows with an empty environment list', () => {
+      renderRunDialog({ environments: [], recentEnvironments: [] })
+      expect(screen.queryByRole('button', { name: 'Production' })).not.toBeInTheDocument()
+
+      expect(screen.getByRole('button', { name: 'Manage Environments' })).toBeInTheDocument()
+    })
+
+    it('shows when the search matches no environment', async () => {
+      const user = userEvent.setup()
+      renderRunDialog()
+      await user.type(environmentSearch(), 'zzz-no-match')
+      expect(screen.queryByRole('button', { name: 'Production' })).not.toBeInTheDocument()
+
+      expect(screen.getByRole('button', { name: 'Manage Environments' })).toBeInTheDocument()
+    })
+
+    it.each(['test', 'suite', 'regression'] as const)(
+      'shows in the Run %s dialog',
+      (entityType) => {
+        renderRunDialog({ entityType, suiteTests: mockSuiteTests, regressionSuites: mockRegressionSuites })
+        expect(screen.getByRole('dialog')).toBeInTheDocument()
+
+        expect(screen.getByRole('button', { name: 'Manage Environments' })).toBeInTheDocument()
+      },
+    )
+
+    it('opens Settings, Environments in the same tab and closes the dialog', async () => {
+      const user = userEvent.setup()
+      const onOpenChange = vi.fn()
+      const onRun = vi.fn()
+      renderRunDialog({ onOpenChange, onRun })
+      expect(screen.queryByTestId('environments-page')).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Manage Environments' }))
+
+      expect(screen.getByTestId('environments-page')).toBeInTheDocument()
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+      expect(onRun).not.toHaveBeenCalled()
+    })
+
+    it('Enter on the focused row opens Settings, Environments', async () => {
+      const user = userEvent.setup()
+      renderRunDialog()
+      screen.getByRole('button', { name: 'Manage Environments' }).focus()
+
+      await user.keyboard('{Enter}')
+
+      expect(screen.getByTestId('environments-page')).toBeInTheDocument()
+    })
+
+    it('arrow keys move from the search field over every row to Manage Environments, the last stop', async () => {
+      const user = userEvent.setup()
+      renderRunDialog()
+      const rows = shownLines(mockNames).filter((line) => line !== 'Recent' && line !== 'Others')
+      environmentSearch().focus()
+
+      expect(rows).toHaveLength(mockEnvironments.length + 1)
+      for (const name of [...rows, 'Manage Environments']) {
+        await user.keyboard('{ArrowDown}')
+        expect(environmentRow(name)).toHaveFocus()
+      }
+    })
+  })
+})
+
+describe('RunDialog - the darkening behind it', () => {
+  it('fades in over 200 ms', () => {
+    renderRunDialog()
+    expect(screen.getByTestId('dialog-overlay')).toHaveClass(
+      'data-[state=open]:fade-in-0',
+      'data-[state=open]:duration-200',
+    )
+  })
+})
+
+describe.each([
+  ['suite', 'Search tests'],
+  ['regression', 'Search suites and tests'],
+] as const)('RunDialog - the size of the Run %s dialog', (entityType, testsBox) => {
+  const props = { entityType, suiteTests: mockSuiteTests, regressionSuites: mockRegressionSuites }
+
+  beforeEach(() => {
+    vi.stubGlobal('innerWidth', 1200)
+    vi.stubGlobal('innerHeight', 900)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('opens again at its starting size with both search boxes empty after a search', async () => {
+    const user = userEvent.setup()
+    const { rerender } = renderRunDialog(props)
+    await user.type(environmentSearch(), 'Stag')
+    await user.type(screen.getByRole('searchbox', { name: testsBox }), 'Login')
+    expect(environmentSearch()).toHaveValue('Stag')
+    expect(screen.getByRole('searchbox', { name: testsBox })).toHaveValue('Login')
+
+    rerender(runDialogPage({ ...props, open: false }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    rerender(runDialogPage(props))
+
+    expect(screen.getByRole('dialog')).toHaveStyle({ width: '960px', height: '680px' })
+    expect(environmentSearch()).toHaveValue('')
+    expect(screen.getByRole('searchbox', { name: testsBox })).toHaveValue('')
+  })
+  it('has a line between the two columns that the keyboard reaches', async () => {
+    renderRunDialog(props)
+    const line = screen.getByRole('separator', { name: 'Resize Environment column' })
+    expect(line).toHaveAttribute('aria-orientation', 'vertical')
+    act(() => line.focus())
+    expect(line).toHaveFocus()
+    expect(line.compareDocumentPosition(environmentSearch())).toBe(Node.DOCUMENT_POSITION_PRECEDING)
+    expect(line.compareDocumentPosition(screen.getByRole('searchbox', { name: testsBox }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+})
+
+describe('RunDialog - the width of the Environment column (REQ-5.2.1.50)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('is kept for the next opening, of a Regression too, in the browser session', async () => {
+    sessionStorage.clear()
+    useRunWindowStore.setState(useRunWindowStore.getInitialState(), true)
+    const layout = installPanelLayout({ width: 960, height: 680 })
+    const line = () => screen.getByRole('separator', { name: 'Resize Environment column' })
+    const environmentWidth = () => Math.round((line().previousElementSibling as HTMLElement).offsetWidth)
+    const suite = renderRunDialog({ entityType: 'suite', suiteTests: mockSuiteTests })
+    await layout.settle()
+    expect(environmentWidth()).toBe(280)
+
+    await layout.drag(line(), { x: 90 })
+    expect(environmentWidth()).toBe(370)
+    suite.unmount()
+
+    renderRunDialog({ entityType: 'regression', regressionSuites: mockRegressionSuites })
+    await layout.settle()
+    expect(environmentWidth()).toBe(370)
+    expect(sessionStorage.getItem('wave-run-window')).toContain('370')
+  })
+})
+
+describe('RunDialog - the height of the window of a Test (REQ-5.2.1.35)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const WIDE = 'Partner Sandbox - Payment Gateway and Refunds, second data center'
+
+  /** The window at its first height, its list area, the rows in it and the width a long name needs, in px. */
+  function measureWindow() {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'dialog' ? 624 : 300
+    })
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(368)
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+      return this.textContent!.includes(WIDE) ? 480 : 368
+    })
+  }
+
+  it('opens 10 px higher when a name is wider than the list, so the sideways bar covers no row', () => {
+    measureWindow()
+    const names = renderRunDialog()
+    expect(screen.getByRole('dialog')).toHaveStyle({ height: '524px' })
+    names.unmount()
+
+    renderRunDialog({ environments: [...mockEnvironments.slice(1), { id: 'env-1', name: WIDE }] })
+    expect(screen.getByRole('dialog')).toHaveStyle({ height: '534px' })
+  })
+})
+
+describe('RunDialog - names for a screen reader in Run Regression (REQ-5.2.1.6)', () => {
+  it('the arrow of each Suite names it and tells whether it is open', () => {
+    renderRunDialog({ entityType: 'regression', regressionSuites: mockRegressionSuites })
+    expect(screen.getAllByTestId('suite-group-chevron')).toHaveLength(2)
+
+    expect(screen.getByRole('button', { name: 'Show Tests of Authentication Suite' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Show Tests of API Suite' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('the checkbox of each Suite carries its name', () => {
+    renderRunDialog({ entityType: 'regression', regressionSuites: mockRegressionSuites })
+    expect(screen.getAllByTestId('suite-group-checkbox')).toHaveLength(2)
+
+    expect(screen.getByRole('checkbox', { name: 'Authentication Suite' })).toBe(screen.getAllByTestId('suite-group-checkbox')[0])
+    expect(screen.getByRole('checkbox', { name: 'API Suite' })).toBe(screen.getAllByTestId('suite-group-checkbox')[1])
+  })
+
 })

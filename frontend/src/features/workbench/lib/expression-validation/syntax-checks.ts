@@ -27,9 +27,7 @@ function findMatchingParen(str: string, openIndex: number): number {
       depth--
       if (depth === 0) return i
     }
-  /* v8 ignore next - COV-BRANCH-090 */
   }
-  /* v8 ignore next 2 - COV-UNREACH-009 */
   return -1
 }
 
@@ -134,15 +132,12 @@ function checkBracketBalance(trimmed: string): string | null {
 
   for (const char of trimmed) {
     const info = BRACKET_MAP[char]
-    /* v8 ignore next - COV-BRANCH-091 */
     if (!info) continue
     depths[info.key] += info.delta
-    /* v8 ignore next 2 - COV-BRANCH-092 */
     if (depths[info.key] < 0) return BRACKET_ERRORS[info.key].unexpected
   }
 
   for (const key of Object.keys(depths)) {
-    /* v8 ignore next - COV-BRANCH-069 */
     if (depths[key] !== 0) return BRACKET_ERRORS[key].missing
   }
   return null

@@ -42,9 +42,7 @@ test.describe('V-METADATA-SIDEBAR-DESCRIPTION-WRAP: long description wraps in si
       return { height: rect.height, lineHeight }
     })
     // If lineHeight is reported (>0), wrapped means height > lineHeight.
-    if (dims.lineHeight > 0) {
-      expect(dims.height).toBeGreaterThan(dims.lineHeight + 1)
-    }
+    expect(dims.height).toBeGreaterThan(dims.lineHeight > 0 ? dims.lineHeight + 1 : 0)
 
     // No horizontal overflow: description right edge stays within the sidebar.
     const sidebarBox = await sidebar.boundingBox()

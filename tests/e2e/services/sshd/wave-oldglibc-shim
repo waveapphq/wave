@@ -1,0 +1,24 @@
+#!/bin/sh
+# The interpreter probe answers `<python> <machine> glibc 2.17 ssl`; every other command runs for real.
+# The probe carries its program in base64, so the shim decodes it to tell the probe from the worker.
+is_probe() {
+  case "$1" in
+    *sys.version_info*) return 0 ;;
+    *b64decode\(*)
+      printf '%s' "$1" | sed -n "s/.*b64decode('\([A-Za-z0-9+\/=]*\)').*/\1/p" \
+        | base64 -d 2>/dev/null | grep -q 'sys\.version_info'
+      return $?
+      ;;
+  esac
+  return 1
+}
+
+if [ -z "${SSH_ORIGINAL_COMMAND:-}" ]; then
+  exec /bin/bash
+fi
+if is_probe "$SSH_ORIGINAL_COMMAND"; then
+  answer="$(/bin/sh -c "$SSH_ORIGINAL_COMMAND")" || exit $?
+  printf '%s\n' "$answer" | awk 'NF { last = $0 } END { split(last, w, " "); print w[1], w[2], "glibc", "2.17", "ssl" }'
+  exit 0
+fi
+exec /bin/sh -c "$SSH_ORIGINAL_COMMAND"

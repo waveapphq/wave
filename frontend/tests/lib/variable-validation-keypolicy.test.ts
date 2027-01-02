@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * mapEntryErrorMessages keyPolicy checks (REQ-3.4.1.4).
  *

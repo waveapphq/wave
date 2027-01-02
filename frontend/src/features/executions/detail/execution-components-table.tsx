@@ -12,8 +12,7 @@
  *                 DuplicateTestBadge appears on test rows that belong to
  *                 2+ suites of the regression.
  *
- * Test-type executions do not use this table; the list routes them
- * directly to the Historical Test Canvas.
+ *   test        - one row with no pages, for a run going when the page opened.
  */
 
 import type { ExecutionTestRow, ExecutionSuiteRow } from './_shared'
@@ -50,11 +49,12 @@ export function ExecutionComponentsTable({
     )
   }
 
-  // suite execution, OR regression fallback when the record has no suites.
+  // suite or test execution, OR regression fallback when the record has no suites.
   return (
     <SuiteExecutionTable
       executionId={executionId}
       tests={tests ?? []}
+      paged={entityType !== 'test'}
     />
   )
 }

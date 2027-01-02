@@ -1,0 +1,146 @@
+{
+  "name": "HTTPS Paced Download E2E Test",
+  "version": "1.0.0",
+  "description": "One HTTP Block downloads 20 MB to a file over TLS 1.3 AES-128-GCM from a TLS server the spec starts, which sends about 4 MB/s.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "3221cc95-6e95-4676-a896-97fcf4407416",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "Paced download",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "TLS 1.3 AES-128-GCM paced download to a file",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url",
+            "ca_cert"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 60,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": true,
+              "ca_cert": "https_ca",
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'{paced_base}/paced-file.txt'",
+              "proxy_mode": "off",
+              "response_mode": "file",
+              "tls_min_version": "1.3",
+              "tls_max_version": "1.3",
+              "cipher_suites": [
+                "TLS_AES_128_GCM_SHA256"
+              ]
+            },
+            "outputBindings": {
+              "status_code": "paced_status",
+              "size": "paced_size",
+              "sha256": "paced_sha"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "a004bc57-e7c0-4db4-8e47-1cb6f6a52df5",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'https-paced size={paced_size} https-paced-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-3221cc95-6e95-4676-a896-97fcf4407416",
+        "source": "start-node",
+        "target": "3221cc95-6e95-4676-a896-97fcf4407416",
+        "type": "default"
+      },
+      {
+        "id": "e-3221cc95-6e95-4676-a896-97fcf4407416-a004bc57-e7c0-4db4-8e47-1cb6f6a52df5",
+        "source": "3221cc95-6e95-4676-a896-97fcf4407416",
+        "target": "a004bc57-e7c0-4db4-8e47-1cb6f6a52df5",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "paced_base": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "https_ca": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "paced_status": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "paced_size": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "paced_sha": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

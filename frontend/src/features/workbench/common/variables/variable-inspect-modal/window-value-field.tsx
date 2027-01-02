@@ -50,8 +50,11 @@ import {
   comboboxBoxProps,
   matchingItems,
   SuggestionPopover,
+  useSuggestionList,
+  type ComboboxVariable,
   type SuggestionList,
 } from '@/features/workbench/common/element-config/shared/variable-combobox-base'
+import type { VirtualCommandListState } from '@/components/ui/virtual-command-list'
 import { describeJsonError } from '@/lib/codemirror/json-data-editor'
 import { pythonLiteral } from '@/lib/python-literal-text'
 import { isSealedMapCredential, isStoredSecretValue } from '@/lib/secret-envelope'
@@ -379,7 +382,7 @@ function NullValueField({
         className={cn(
           BOX_CLASS,
           NULL_LOOK_CLASS,
-          'cursor-not-allowed caret-transparent opacity-50 selection:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+          'cursor-not-allowed caret-transparent opacity-50 selection:bg-transparent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
         )}
       />
     </ConditionalTooltip>
@@ -716,6 +719,7 @@ const RESET_LABEL = 'Reset to default'
 const EXPRESSION_ENTRY_CLASS = 'text-cyan-400'
 const NO_ENTRIES: readonly string[] = []
 const NO_AVAILABLE: AvailableVariable[] = []
+const NO_SUGGESTIONS: ComboboxVariable[] = []
 const BLOCK_NUMBER_TYPES: ReadonlySet<VariableType> = new Set<VariableType>(['integer', 'float'])
 const BLOCK_CONTROL_CLASS =
   'h-full w-full min-w-0 truncate bg-transparent px-3 py-1.5 font-mono text-sm outline-none read-only:cursor-default placeholder:italic placeholder:text-[color:var(--color-text-muted)]'
@@ -750,30 +754,12 @@ function itemEntries(entries: ReadonlySet<string>, index: number): Set<string> {
   return new Set([...entries].filter((entry) => entry.startsWith(prefix)).map((entry) => entry.slice(prefix.length)))
 }
 
-/** One list item: `{{ expr }}` when it is {x}, a map with its own {x} keys drawn bare, else its literal JSON. */
-function itemParts(item: unknown, index: number, type: ValueType, entries: ReadonlySet<string>): LinePart[] {
-  if (entries.has(String(index))) return [{ text: `{{ ${String(item)} }}`, expression: true }]
-  const own = isPlainObject(item) ? itemEntries(entries, index) : null
-  if (own !== null && own.size > 0) {
-    return [
-      { text: '{', expression: false },
-      ...joinedParts(entryParts(item as Record<string, unknown>, undefined, own)),
-      { text: '}', expression: false },
-    ]
-  }
-  return [{ text: serializeArrayForCode([item], [type], 'line').slice(1, -1), expression: false }]
-}
-
-/** One entry of a list or map line: its literal JSON, or `{{ expr }}` for an {x} entry. */
-function entryParts(
-  value: unknown[] | Record<string, unknown>,
+/** The entries of a map line: each key with its literal JSON, or `{{ expr }}` for an {x} entry. */
+function mapParts(
+  value: Record<string, unknown>,
   elementTypes: ElementTypes | undefined,
   entries: ReadonlySet<string>,
 ): LinePart[][] {
-  if (Array.isArray(value)) {
-    const types = resolveArrayTypes(value, elementTypes)
-    return value.map((item, index) => itemParts(item, index, types[index], entries))
-  }
   const types = resolveMapTypes(value, elementTypes)
   return Object.keys(value).map((key) =>
     entries.has(key)
@@ -788,6 +774,31 @@ function entryParts(
           },
         ],
   )
+}
+
+/** One list item: `{{ expr }}` when it is {x}, a map with its own {x} keys drawn bare, else its literal JSON. */
+function itemParts(item: unknown, index: number, type: ValueType, entries: ReadonlySet<string>): LinePart[] {
+  if (entries.has(String(index))) return [{ text: `{{ ${String(item)} }}`, expression: true }]
+  const own = isPlainObject(item) ? itemEntries(entries, index) : null
+  if (own !== null && own.size > 0) {
+    return [
+      { text: '{', expression: false },
+      ...joinedParts(mapParts(item as Record<string, unknown>, undefined, own)),
+      { text: '}', expression: false },
+    ]
+  }
+  return [{ text: serializeArrayForCode([item], [type], 'line').slice(1, -1), expression: false }]
+}
+
+/** One entry of a list or map line: its literal JSON, or `{{ expr }}` for an {x} entry. */
+function entryParts(
+  value: unknown[] | Record<string, unknown>,
+  elementTypes: ElementTypes | undefined,
+  entries: ReadonlySet<string>,
+): LinePart[][] {
+  if (!Array.isArray(value)) return mapParts(value, elementTypes, entries)
+  const types = resolveArrayTypes(value, elementTypes)
+  return value.map((item, index) => itemParts(item, index, types[index], entries))
 }
 
 /** One-line JSON of a list or map whose {x} entries draw as `{{ expr }}`, split into colored parts (FIELD-6). */
@@ -1629,10 +1640,14 @@ interface BoxFaceProps {
 function BoxFace(props: Readonly<BoxFaceProps>) {
   const { face, readOnly, lineBreak, suggestions, listOpen, onListOpenChange, boxRef, showsDefault, showsNull, text } = props
   const list = face === 'text' && !readOnly && !lineBreak ? suggestions : undefined
+  // The gray default is not typed text, so it never narrows the list.
+  const typed = showsDefault || showsNull ? '' : text
+  const items = list ? matchingItems(list.items, typed, list.unfiltered) : NO_SUGGESTIONS
+  const cursor = useSuggestionList(items, typed)
   const group = (
     <InputGroup className={BLOCK_GROUP_CLASS}>
       {props.icon}
-      <FaceBox {...props} list={list} />
+      <FaceBox {...props} list={list} cursor={cursor} />
       {face !== 'masked' && props.rightButtons}
     </InputGroup>
   )
@@ -1642,8 +1657,8 @@ function BoxFace(props: Readonly<BoxFaceProps>) {
       open={listOpen}
       onOpenChange={onListOpenChange}
       boxRef={boxRef}
-      // The gray default is not typed text, so it never narrows the list.
-      items={matchingItems(list.items, showsDefault || showsNull ? '' : text, list.unfiltered)}
+      items={items}
+      list={cursor}
       footer={list.footer}
       emptyText={list.emptyText}
       onPick={props.onPick}
@@ -1654,7 +1669,9 @@ function BoxFace(props: Readonly<BoxFaceProps>) {
 }
 
 /** The control inside the group: the masked pencil, the number box or the text box. */
-function FaceBox(props: Readonly<BoxFaceProps & { list: SuggestionList | undefined }>) {
+type FaceBoxProps = BoxFaceProps & { list: SuggestionList | undefined; cursor: VirtualCommandListState }
+
+function FaceBox(props: Readonly<FaceBoxProps>) {
   if (props.face === 'masked') {
     return (
       <MaskedSecretControl
@@ -1741,8 +1758,9 @@ function TextBox({
   onType,
   marker,
   list,
+  cursor,
   showsEnd,
-}: Readonly<BoxFaceProps & { list: SuggestionList | undefined }>) {
+}: Readonly<FaceBoxProps>) {
   const line = face === 'line'
   const shown = line ? '' : lineValue(showsNull, lineBreak, text)
   // After the browser's own blur handling, which moves the text back to its start.
@@ -1756,7 +1774,7 @@ function TextBox({
   }, [showsEnd, shown, boxRef])
   // A drawn line is the {x} entries line, else a revealed stored secret.
   const lineText = segments === null ? (revealedText ?? '') : segments.map((segment) => segment.text).join('')
-  const combo = list && comboboxBoxProps(listOpen, onListOpenChange)
+  const combo = list && comboboxBoxProps(listOpen, onListOpenChange, cursor)
   return (
     <div className="relative flex min-w-0 flex-1 self-stretch">
       <input

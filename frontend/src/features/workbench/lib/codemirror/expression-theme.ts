@@ -34,9 +34,11 @@ export const expressionEditorTheme = EditorView.theme({
     overflow: 'auto hidden',
     lineHeight: '1.5',
   },
+  // Plain text (punctuation, operators, numbers) reads in the foreground color; names carry .cm-expression.
   '.cm-content': {
     padding: '8px 12px',
-    caretColor: 'hsl(var(--foreground))',
+    color: 'var(--foreground)',
+    caretColor: 'var(--foreground)',
     whiteSpace: 'pre',
   },
   '.cm-line': {
@@ -68,10 +70,10 @@ export const validationUnderlineStyles = {
 
 /** A script body is code, not a value, so it reads in the normal text color (PYRUN-13, SQL-10). */
 export const scriptEditorTheme = EditorView.theme({
-  '.cm-content': { caretColor: 'hsl(var(--foreground))' },
+  '.cm-content': { caretColor: 'var(--foreground)' },
   // On the line, not the content: the string body paints .cm-content as a value and inheritance would carry it.
-  '.cm-line': { color: 'hsl(var(--foreground))' },
-  '.cm-cursor': { borderLeftColor: 'hsl(var(--foreground))' },
+  '.cm-line': { color: 'var(--foreground)' },
+  '.cm-cursor': { borderLeftColor: 'var(--foreground)' },
   ...validationUnderlineStyles,
 })
 
@@ -83,10 +85,19 @@ export const scriptEditorTheme = EditorView.theme({
 export const expressionHighlightTheme = EditorView.theme({
   // Expression highlighting - override nested syntax tokens (JSON/YAML/XML)
   '.cm-expression': {
-    color: '#22d3ee !important', // cyan-400
+    color: 'var(--color-expression-variable) !important',
   },
   '.cm-expression span': {
     color: 'inherit !important',
+  },
+  '.cm-expression[data-token="function"]': {
+    color: 'var(--color-expression-function) !important',
+  },
+  '.cm-expression[data-token="keyword"]': {
+    color: 'var(--color-expression-keyword) !important',
+  },
+  '.cm-expression[data-token="string"]': {
+    color: 'var(--color-expression-string) !important',
   },
   ...validationUnderlineStyles,
   // Validation hover tooltips

@@ -1,9 +1,4 @@
-"""Author tools: get_recipe_guide, validate_recipe, create_test_from_recipe.
-
-REQ-5.2.7.9. Recipe problems come back as data findings, creation persists
-ONLY through the strict save pipeline, and every packaged worked example must
-compile clean (drift guard).
-"""
+"""Author tools: get_recipe_guide, validate_recipe, create_test_from_recipe (REQ-5.2.7.9)."""
 
 import re
 from collections.abc import Callable, Generator
@@ -13,6 +8,9 @@ from typing import Any
 import pytest
 import yaml
 
+from tests import cache_support
+from tests.core.layout.flow_order import flow_order_findings
+from tests.core.layout.storyboard import STEPS, seed_profiles, step_recipe
 from tests.core.recipes.block_creation_values import (
     HTTP_CREATION_VALUES,
     OPENSEARCH_CREATION_VALUES,
@@ -35,7 +33,7 @@ from tests.core.recipes.test_amend import (
     release_recipe,
 )
 from tests.core.recipes.test_decompiler import DECLARED_INPUTS, assert_round_trip
-from tests.mcp.conftest import create_test_entity
+from tests.mcp.entity_support import create_test_entity
 from tests.plugins._stub_plugin import let_saved_tests_use_the_stub, register_stub_plugin
 from wavecore.core.secrets.cipher import ENVELOPE_PREFIX
 
@@ -52,6 +50,7 @@ EXAMPLE_NAMES = [
     "10-python",
     "11-sql",
     "12-opensearch",
+    "13-json-parser-individual",
 ]
 
 NAME_CONFLICT_FIX = (
@@ -66,8 +65,7 @@ def _registries(seed_registries: None) -> None:
 
 @pytest.fixture
 def isolated_config() -> Generator[Any, None, None]:
-    """The config singleton is process-wide; a test that writes to it must drop it
-    afterwards or the next test inherits the mutation."""
+    """The config singleton is process-wide."""
     from wavecore.api.config import loader
 
     yield loader.get_config()
@@ -76,12 +74,8 @@ def isolated_config() -> Generator[Any, None, None]:
 
 @pytest.fixture(autouse=True)
 def clear_entity_caches(temp_storage_path: Path) -> Generator[None, None, None]:
-    from wavecore.api.services.functions import service as function_service
-    from wavecore.api.services.profiles import _common as profile_common
-
     def _clear() -> None:
-        profile_common._clear_in_memory_cache()
-        function_service._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
 
     _clear()
     yield
@@ -97,6 +91,7 @@ def author() -> Any:
 def example_recipe(name: str) -> str:
     """The packaged worked example's recipe text, by file stem."""
     examples = {ex["name"]: ex["recipe"] for ex in author().get_recipe_guide()["examples"]}
+    assert name in examples, f"the guide serves no example {name!r}"
     return str(examples[name])
 
 
@@ -113,10 +108,7 @@ def guide_section(heading: str) -> str:
 
 
 def guide_paragraphs(heading: str, needle: str) -> str:
-    """Every paragraph of a guide section carrying ``needle``, whitespace normalized.
-
-    The guide is hard-wrapped, so a needle is matched against the normalized text.
-    """
+    """Every paragraph of a guide section carrying ``needle``, whitespace normalized."""
     parts = [" ".join(part.split()) for part in guide_section(heading).split("\n\n")]
     found = [part for part in parts if needle in part]
     assert found, f"no paragraph under {heading!r} carries {needle!r}"
@@ -139,6 +131,15 @@ def guide_bullets(heading: str) -> list[str]:
     return bullets
 
 
+PLAIN_PATH_BULLET = (
+    "a plain path, absolute or relative - resolved where the block runs: on the WAVE host "
+    "(a relative path starts at the home folder of the user the WAVE server runs as, and on "
+    "Shell Script, Shell Exec and Python a relative Script File, Shell or Interpreter starts at "
+    "the Working Directory), or on the remote host for a remotable block (`get_block` shows "
+    "`remotable: true`) inside a Remote Execution body (a relative path starts at the SSH "
+    "user's home folder). A path that is `~` or starts with `~/` means that home folder "
+    "wherever the block runs. `..` is followed in every form."
+)
 CONDITION_VALUE_TYPES = {"integer", "float", "string", "boolean", "array", "map", "table"}
 NULL_CHECKS = {"is_null", "is_not_null"}
 TABLE_CHECKS = {"is_null", "is_not_null", "is_empty", "is_not_empty"}
@@ -539,24 +540,88 @@ class TestGetRecipeGuide:
 
         assert paragraph == EXPRESSIBLE_VERDICT_PARAGRAPH
 
-    def test_the_amending_section_says_how_an_amend_keeps_each_block_in_place(self) -> None:
-        # REQ-5.2.7.4: Blocks are recognized by what they are, and the ones below make room.
+    def test_the_amending_section_says_where_blocks_land_after_a_change(self) -> None:
+        # REQ-5.2.7.4: Blocks are recognized by what they are, and the test reads in flow order.
         paragraph = guide_paragraphs("## Amending an existing test (round-trip)", "`key: <name>`")
 
         assert paragraph.endswith(
             "Every step and construct may carry `key: <name>`, a name of your own for it: an "
-            "amendment keeps a Block's place on the canvas when its step keeps the same `key`. "
+            "amendment recognizes the step's Block by that `key`, wherever the step goes. "
             "A step with no `key` is recognized by what it is - its block, name and settings, "
             "in the same section of the same construct - so adding, removing or moving other "
-            "steps never costs it its place. A block you add or move is placed in the flow, and "
-            "when it, or a block that grew, needs the room, the blocks below it move down just "
-            "enough to make room, so no two blocks overlap."
+            "steps never costs it its place. A section is recognized by what it is too - a "
+            "switch case by its value, a parallel branch by its name or its blocks - so adding "
+            "or removing one in the middle leaves the others' blocks recognized. After the "
+            "change the test reads in flow order, as a fresh build does: a block you add or "
+            "move goes under the block before it, in that block's column, and a new branch "
+            "gets its own column. When there is no room, the blocks below or beside it move, "
+            "keeping their order, and the others stay, a place a person dragged a block to "
+            "included. When you remove a block, the blocks below it move up to close the gap, "
+            "unless a person left it. No two blocks overlap."
         )
+
+    def test_the_amending_section_offers_the_fast_and_the_watched_change(self) -> None:
+        # The person chooses between the fast and the watched change.
+        heading = "## Amending an existing test (round-trip)"
+
+        assert guide_paragraphs(heading, "Change a test in one of two modes") == (
+            "Change a test in one of two modes, as when you create one, and let the person "
+            "choose: - `amend_test_from_recipe` - fast. Replaces the test in one step; a "
+            "workbench tab that has it open re-reads it. - `amend_test_live_from_recipe` - "
+            "watched change. Holds the workbench session and plays the change on the live "
+            "canvas: first the blocks that stay move to their places and removed blocks go, "
+            "then each added or changed block takes its turn, then the test is saved once and "
+            "the session goes back to the person. Offer this when the person wants to watch "
+            "the change happen."
+        )
+        held = guide_paragraphs(heading, "`SESSION_HELD`")
+        assert held.startswith(
+            "Both modes take the same recipe, save the same test and answer the same way; a "
+            "block the amendment recognizes keeps its id."
+        )
+        assert held.endswith(
+            "If someone takes the session over during a watched change, the answer carries "
+            "`released` and nothing is saved: the half-done change stays in their tab as "
+            "unsaved work."
+        )
+        # Both reasons for a refusal, and what the fix of the second one says.
+        assert "unsaved work in the workbench" in held
+        assert "run in progress" in held
+        assert "Wait for it to end or ask the person to stop it, then retry" in held
 
     def test_the_guide_no_longer_says_any_catalog_block_runs_as_a_block_step(self) -> None:
         guide = " ".join(author().get_recipe_guide()["guide"].split())
 
         assert "Any catalog block runs with the uniform" not in guide
+
+    def test_the_files_section_states_the_plain_path_and_home_shorthand_rules(self) -> None:
+        # REQ-3.4.3.12: where a plain path starts, and `~` as that home folder.
+        bullets = guide_paragraphs("## Files", "- a plain path, absolute or relative")
+
+        assert bullets.endswith(f"- {PLAIN_PATH_BULLET}")
+
+    def test_the_files_section_names_the_tls_rows(self) -> None:
+        """REQ-4.5.16: a certificate or key row takes the same three forms."""
+        files = guide_text("## Files")
+
+        assert "CA Certificate" in files
+        assert "Client Certificate" in files
+        assert "Client Key" in files
+
+    def test_the_secret_choice_names_a_file_on_the_wave_host(self) -> None:
+        paragraph = guide_paragraphs("### Secret write modes", "**Choosing one.**")
+
+        assert paragraph.startswith(
+            "**Choosing one.** If the value is already a file on the WAVE host, reference it."
+        )
+
+    def test_the_shell_example_runs_its_command_on_the_wave_host(self) -> None:
+        recipe = yaml.safe_load(example_recipe("09-shell-blocks"))
+
+        assert recipe["test"]["description"] == (
+            "Run a shell script with arguments and input variables, read back a variable the "
+            "script exports, and run one command line on the WAVE host"
+        )
 
     def test_envelope_carries_the_guide_and_all_examples(self) -> None:
         result = author().get_recipe_guide()
@@ -569,12 +634,13 @@ class TestGetRecipeGuide:
         result = author().get_recipe_guide()
         for example in result["examples"]:
             assert set(example.keys()) == {"name", "description", "recipe"}
-            assert isinstance(example["description"], str) and example["description"].strip()
-            assert isinstance(example["recipe"], str) and example["recipe"].strip()
+            assert isinstance(example["description"], str)
+            assert example["description"].strip()
+            assert isinstance(example["recipe"], str)
+            assert example["recipe"].strip()
 
     def test_the_guide_documents_the_wait_until_container(self) -> None:
-        # A guide that advertises the leaf shorthand teaches authors to write definitions
-        # the platform rejects.
+        # The leaf shorthand writes definitions the platform rejects.
         guide = author().get_recipe_guide()["guide"]
         assert "- wait_until:" in guide
         assert "wait_until: {condition:" not in guide
@@ -588,6 +654,15 @@ class TestGetRecipeGuide:
         assert "every other remotable block" in paragraph
         assert "testdata:// paths are not available on the remote host" in paragraph
         assert "Netcat" in paragraph
+
+    def test_the_files_section_reads_the_http_file_sources_on_wave(self) -> None:
+        # HTTP-11: the HTTP File body and multipart file parts ship a WAVE-side file too.
+        paragraph = guide_paragraphs("## Files", "not available on the remote host")
+
+        assert "read on WAVE" in paragraph
+        assert "HTTP" in paragraph
+        assert "file body" in paragraph.lower()
+        assert "multipart file part" in paragraph.lower()
 
     def test_the_files_section_lists_sftp_among_the_blocks_that_run_on_wave(self) -> None:
         # REQ-5.2.7.7: SFTP is not remotable, so both schemes work for it inside a body.
@@ -630,11 +705,11 @@ class TestGetRecipeGuide:
 
     @pytest.mark.parametrize("example_name", EXAMPLE_NAMES)
     def test_every_packaged_example_compiles_clean(self, example_name: str) -> None:
-        # Drift guard: the guide is versioned with the server; an example
-        # that stops compiling is a contract break, not a docs nit.
+        # Drift guard: the guide is versioned with the server.
         from wavecore.core.recipes.compiler import compile_recipe
 
         examples = {ex["name"]: ex["recipe"] for ex in author().get_recipe_guide()["examples"]}
+        assert example_name in examples, f"the guide serves no example {example_name!r}"
         recipe_text = examples[example_name]
         _seed_example_prerequisites(recipe_text)
         result = compile_recipe(recipe_text)
@@ -643,8 +718,7 @@ class TestGetRecipeGuide:
         assert result["test_data"] is not None
 
     def test_remote_example_body_blocks_are_remotable(self) -> None:
-        # REQ-3.4.1.3: a body block that is not remotable runs on WAVE, so an
-        # example that puts one there teaches the wrong locus.
+        # REQ-3.4.1.3: a body block that is not remotable runs on WAVE.
         from wavecore.mcp.tools import discover
 
         body_ids = [
@@ -784,6 +858,19 @@ class TestGetRecipeGuide:
         assert "can't be made plain again" not in guide
         assert "a call's marked outputs" not in guide
 
+    def test_the_guide_says_the_mask_is_not_a_secret_value(self) -> None:
+        paragraph = guide_paragraphs("### Secret write modes", "MASKED_SECRET_VALUE")
+
+        assert paragraph.startswith(
+            "The mask `********` that a read shows for a secret is not a value."
+        )
+        assert "where the test stores none, the save refuses it" in paragraph
+
+    def test_the_guide_says_the_mask_keeps_a_block_secret_too(self) -> None:
+        paragraph = guide_paragraphs("### Secret write modes", "MASKED_SECRET_VALUE")
+
+        assert "a block's secret setting or a secret `set:` row, it keeps the value" in paragraph
+
     def test_the_guide_documents_the_output_kind_forms(self) -> None:
         # REQ-3.1.2.8, REQ-3.1.3.15: variables and outputs take expr: and template:.
         assert "template:" in guide_section("## Variables")
@@ -829,7 +916,8 @@ class TestGetRecipeGuide:
         flows = [doc["flow"] for doc in map(yaml.safe_load, blocks) if "flow" in (doc or {})]
 
         steps = [step for flow in flows for step in flow]
-        assert steps and all(isinstance(step.get("function"), str) for step in steps)
+        assert steps
+        assert all(isinstance(step.get("function"), str) for step in steps)
         assert [step for step in steps if {"call", "inputs"} & set(step)] == []
         assert any(isinstance(step.get("settings"), dict) for step in steps)
 
@@ -900,15 +988,51 @@ def _branching_example_switch() -> dict[str, Any]:
     return switches[0]
 
 
+class TestWaitUntilGiveUpInTheGuide:
+    """The guide states the Wait Until give-up default as the code runs it (REQ-3.5.4.3)."""
+
+    GIVE_UP_RULE = (
+        "A `wait_until` that gives up fails the block: the flow stops there, a surrounding "
+        "`try` catches it, otherwise the function or test it runs in ends failed. Set "
+        "`fail_current_scope: false` to make giving up only log a warning and paint the block "
+        "amber, so the flow continues past it. Its `retry` steps run between checks, so they "
+        "are what makes the condition become true; omit `retry` when something else in the "
+        "run will satisfy it."
+    )
+
+    def test_the_wait_until_example_names_default_true(self) -> None:
+        lines = str(author().get_recipe_guide()["guide"]).splitlines()
+
+        assert (
+            "    fail_current_scope: false    # optional; default true, see 'Rules worth knowing'"
+            in lines
+        )
+
+    def test_the_rule_says_giving_up_fails_the_block(self) -> None:
+        assert self.GIVE_UP_RULE in guide_bullets("## Rules worth knowing")
+
+    def test_no_rule_says_giving_up_only_warns(self) -> None:
+        rules = [rule for rule in guide_bullets("## Rules worth knowing") if "gives up" in rule]
+
+        assert [rule for rule in rules if "gives up logs a warning" in rule] == []
+        assert "default false" not in " ".join(
+            line
+            for line in str(author().get_recipe_guide()["guide"]).splitlines()
+            if "fail_current_scope" in line
+        )
+
+
 class TestPackagedSwitchExample:
     """The worked example teaches the shape the runtime executes."""
 
     def test_cases_are_condition_guarded_with_their_own_steps(self) -> None:
         cases = _branching_example_switch()["cases"]
-        assert isinstance(cases, list) and cases
+        assert isinstance(cases, list)
+        assert cases
         for case in cases:
             assert "when" in case, f"case is not condition-guarded: {case!r}"
-            assert isinstance(case["steps"], list) and case["steps"]
+            assert isinstance(case["steps"], list)
+            assert case["steps"]
 
     def test_the_switch_has_no_on_capture_or_equals_key(self) -> None:
         # YAML 1.1 reads a bare 'on:' as boolean True, so both forms are checked.
@@ -942,12 +1066,14 @@ class TestPackagedWaitUntilExample:
 
     def test_the_example_waits_on_an_assertion_set_with_a_deadline(self) -> None:
         wait = _wait_until_example()
-        assert isinstance(wait["that"], list) and wait["that"]
+        assert isinstance(wait["that"], list)
+        assert wait["that"]
         assert isinstance(wait["timeout"], int)
 
     def test_the_example_demonstrates_a_retry_lane(self) -> None:
         wait = _wait_until_example()
-        assert isinstance(wait["retry"], list) and wait["retry"]
+        assert isinstance(wait["retry"], list)
+        assert wait["retry"]
 
     def test_the_wait_has_no_condition_or_poll_interval_key(self) -> None:
         wait = _wait_until_example()
@@ -965,8 +1091,7 @@ def _keys_anywhere(item: Any) -> set[str]:
 
 
 class TestPackagedFunctionsExample:
-    """Example 04 writes its Function Blocks as `- function:` steps with `settings`
-    (REQ-5.2.7.3, REQ-3.1.2.10)."""
+    """Example 04 writes Function Blocks as `function` steps (REQ-5.2.7.3, REQ-3.1.2.10)."""
 
     def _document(self) -> dict[str, Any]:
         return dict(yaml.safe_load(example_recipe("04-functions")))
@@ -1344,16 +1469,14 @@ class TestCreateTestFromRecipe:
         assert stored_test_ids() == before
 
     def test_non_mapping_recipe_document_creates_nothing(self) -> None:
-        # A recipe that parses to a non-dict has no variables to resolve; the
-        # secret-file pre-pass returns it unchanged and compilation rejects it.
+        # A recipe that parses to a non-dict has no variables to resolve.
         before = stored_test_ids()
         result = author().create_test_from_recipe("- just a list item\n")
         assert result["created"] is False
         assert stored_test_ids() == before
 
     def test_branch_rejoin_edges_survive_persistence(self) -> None:
-        # Guard: the save pipeline's multi-edge autofix must not strip the
-        # converging edges a construct's continuation step rides on.
+        # The multi-edge autofix must keep the edges a continuation step converges on.
         from wavecore.api.services.tests import service as test_service
 
         recipe = make_recipe(
@@ -1471,7 +1594,6 @@ def _write_test_with_workflow(name: str, workflow: dict[str, Any]) -> str:
     import uuid
 
     from wavecore.api.services.storage_paths import get_tests_storage_path
-    from wavecore.api.services.tests.service import _clear_in_memory_cache
 
     test_id = str(uuid.uuid4())
     test_dir = get_tests_storage_path() / test_id
@@ -1491,7 +1613,7 @@ def _write_test_with_workflow(name: str, workflow: dict[str, Any]) -> str:
             }
         )
     )
-    _clear_in_memory_cache()
+    cache_support.clear_test_cache()
     return test_id
 
 
@@ -1628,7 +1750,8 @@ class TestGetTestRecipe:
         assert result["version"] == "1.0.0"
         assert result["expressible"] is True
         assert result["inexpressible"] == []
-        assert isinstance(result["recipe"], str) and result["recipe"].strip()
+        assert isinstance(result["recipe"], str)
+        assert result["recipe"].strip()
 
     def test_readback_recipe_recompiles_clean(self) -> None:
         from wavecore.core.recipes.compiler import compile_recipe
@@ -1686,8 +1809,10 @@ class TestGetTestRecipe:
     def test_absent_target_raises_not_found(self) -> None:
         from wavecore.api.exceptions import NotFoundException
 
+        tools = author()
+
         with pytest.raises(NotFoundException, match=r"^Test 'ghost' not found$"):
-            author().get_test_recipe("ghost")
+            tools.get_test_recipe("ghost")
 
 
 def declared_inputs_recipe(name: str, inputs: list[dict[str, Any]]) -> str:
@@ -1719,8 +1844,7 @@ BOOLEAN_INPUT_NO_DEFAULT_FINDING = {
 
 
 class TestFunctionInputDeclarations:
-    """An enum input and a Required input's default pass the recipe and Test save checks and
-    read back as written (REQ-3.1.2.10, REQ-3.1.2.11)."""
+    """Enum inputs and Required defaults save and read back (REQ-3.1.2.10, REQ-3.1.2.11)."""
 
     def test_the_created_test_reads_the_inputs_back_as_written(self) -> None:
         created = author().create_test_from_recipe(
@@ -1850,8 +1974,11 @@ class TestAmendTestFromRecipe:
     def test_absent_target_raises_not_found(self) -> None:
         from wavecore.api.exceptions import NotFoundException
 
+        tools = author()
+        recipe = simple_recipe("ghost")
+
         with pytest.raises(NotFoundException, match=r"^Test 'ghost' not found$"):
-            author().amend_test_from_recipe("ghost", simple_recipe("ghost"))
+            tools.amend_test_from_recipe("ghost", recipe)
 
     def test_a_block_placed_by_hand_keeps_its_place_through_an_amend(self) -> None:
         # REQ-5.2.7.4: a hand-placed Block carries no recipe key; it is recognized by what it is.
@@ -1920,7 +2047,7 @@ class TestAmendTestFromRecipe:
         finding = find_finding(result["findings"], "NAME_CONFLICT")
         assert finding["fix"] == NAME_CONFLICT_FIX
 
-    def test_amend_reports_nothing_when_update_returns_none(self, monkeypatch: Any) -> None:
+    def test_amend_reports_the_test_gone_when_update_finds_none(self, monkeypatch: Any) -> None:
         from wavecore.api.services.tests import service as test_service
 
         author().create_test_from_recipe(simple_recipe("Amend Update None"))
@@ -1929,7 +2056,15 @@ class TestAmendTestFromRecipe:
             "Amend Update None", simple_recipe("Amend Update None")
         )
         assert result["amended"] is False
-        assert result["findings"] == []
+        assert result["findings"] == [
+            {
+                "step": "test",
+                "code": "TARGET_NOT_FOUND",
+                "severity": "error",
+                "problem": "The test was deleted before the change was saved",
+                "fix": "If the test is still wanted, create it again from the recipe",
+            }
+        ]
 
     def test_amend_keeps_a_hand_resized_width_and_drops_a_stored_height(self) -> None:
         # A Block's height is never set by hand, so a height in a saved test is not carried.
@@ -2027,7 +2162,8 @@ class TestAmendTestFromRecipe:
         (node,) = [n for n in stored["workflow"]["nodes"] if n["data"]["recipeKey"] == "flow[0]"]
         assert node["width"] == 348
         assert "height" not in node
-        assert node["position"] == {"x": 100, "y": 100}
+        # It grows about its center, so its column stays straight.
+        assert node["position"] == {"x": 6, "y": 100}
 
     def test_a_readback_of_a_setter_with_a_secret_row_amends_and_owes_the_null_row(self) -> None:
         # REQ-5.2.7.6, REQ-5.2.7.12: the readback holds the secret row as null for a person.
@@ -2116,13 +2252,25 @@ def loop_recipe(body: list[dict[str, Any]], name: str) -> str:
 
 
 class TestAmendRecognizesEachBlock:
-    """REQ-5.2.7.4: an amend recognizes an untouched Block by what it is, never by its place
-    in the list; it keeps its exact position unless an added, moved or grown Block needs the
-    room, and then the Blocks below move down just enough, so no two Blocks ever overlap."""
+    """REQ-5.2.7.4: an amend recognizes an untouched Block by what it is."""
 
     def test_a_fresh_create_of_the_nested_flow_overlaps_nothing(self) -> None:
         test_id = created_test(release_recipe(RELEASE_BODY, name="Release Fresh"))
         assert overlapping_pairs(stored_workflow(test_id)) == []
+
+    def test_a_fresh_create_puts_the_remote_continuation_one_row_below_it_beside_its_body(
+        self,
+    ) -> None:
+        # REQ-5.2.7.4: a single-lane construct's continuation runs beside its lane.
+        test_id = created_test(release_recipe(RELEASE_BODY, name="Release Beside"))
+        workflow = stored_workflow(test_id)
+        at = positions_by_label(workflow)
+        widths = {node["data"]["label"]: node["width"] for node in workflow["nodes"]}
+
+        assert at["Query release DB"]["y"] == at["Remote Execution"]["y"] + 140
+        assert at["Query release DB"]["y"] == at["API health check"]["y"]
+        body_right = at["Verify API health"]["x"] + widths["Verify API health"]
+        assert at["Query release DB"]["x"] - body_right >= 80
 
     def test_a_block_inserted_first_in_a_nested_body_moves_only_the_blocks_below_it(
         self,
@@ -2143,17 +2291,15 @@ class TestAmendRecognizesEachBlock:
             "Remote Execution",
             "Alert on-call",
             "Halt",
-        ):
-            assert after[label] == before[label], label
-        for label in (
-            "API health check",
-            "Verify API health",
+            # The Remote's continuation runs beside its body, so the body grows past it.
             "Query release DB",
             "Verify release",
             "Disconnect",
         ):
+            assert after[label] == before[label], label
+        for label in ("API health check", "Verify API health"):
             assert after[label] == rows_down(before[label]), label
-        assert after["Ping app server"] == {"x": -424, "y": 700}
+        assert after["Ping app server"] == {"x": -584, "y": 700}
 
     def test_a_block_inserted_at_the_start_of_a_body_pushes_the_body_down(self) -> None:
         test_id = created_test(loop_recipe([ALPHA, BRAVO, CHARLIE], "Loop Insert Start"))
@@ -2167,7 +2313,8 @@ class TestAmendRecognizesEachBlock:
         assert overlapping_pairs(after_workflow) == []
         assert after[LOOP_LABEL] == before[LOOP_LABEL]
         assert after["Inserted"] == before["Alpha"]
-        for label in ("Alpha", BRAVO_LABEL, "Charlie", AFTER_LOOP):
+        assert after[AFTER_LOOP] == before[AFTER_LOOP]
+        for label in ("Alpha", BRAVO_LABEL, "Charlie"):
             assert after[label] == rows_down(before[label]), label
 
     def test_a_block_inserted_in_the_middle_of_a_body_keeps_the_blocks_above_it(self) -> None:
@@ -2183,10 +2330,11 @@ class TestAmendRecognizesEachBlock:
         assert after[LOOP_LABEL] == before[LOOP_LABEL]
         assert after["Alpha"] == before["Alpha"]
         assert after["Inserted"] == rows_down(before["Alpha"])
-        for label in (BRAVO_LABEL, "Charlie", AFTER_LOOP):
+        assert after[AFTER_LOOP] == before[AFTER_LOOP]
+        for label in (BRAVO_LABEL, "Charlie"):
             assert after[label] == rows_down(before[label]), label
 
-    def test_a_block_appended_to_a_body_moves_only_the_step_after_the_loop(self) -> None:
+    def test_a_block_appended_to_a_body_moves_no_other_block(self) -> None:
         test_id = created_test(loop_recipe([ALPHA, BRAVO, CHARLIE], "Loop Insert End"))
         before = positions_by_label(stored_workflow(test_id))
 
@@ -2196,12 +2344,11 @@ class TestAmendRecognizesEachBlock:
 
         after = positions_by_label(after_workflow)
         assert overlapping_pairs(after_workflow) == []
-        for label in (LOOP_LABEL, "Alpha", BRAVO_LABEL, "Charlie"):
+        for label in (LOOP_LABEL, "Alpha", BRAVO_LABEL, "Charlie", AFTER_LOOP):
             assert after[label] == before[label], label
         assert after["Inserted"] == rows_down(before["Charlie"])
-        assert after[AFTER_LOOP] == rows_down(before[AFTER_LOOP])
 
-    def test_a_deleted_block_leaves_every_other_block_where_it_was(self) -> None:
+    def test_a_deleted_block_lets_the_blocks_below_it_close_the_gap(self) -> None:
         test_id = created_test(loop_recipe([ALPHA, BRAVO, CHARLIE], "Loop Delete"))
         before = positions_by_label(stored_workflow(test_id))
 
@@ -2210,10 +2357,11 @@ class TestAmendRecognizesEachBlock:
         )
 
         assert after == {
-            label: before[label] for label in (LOOP_LABEL, "Alpha", "Charlie", AFTER_LOOP)
+            **{label: before[label] for label in (LOOP_LABEL, "Alpha", AFTER_LOOP)},
+            "Charlie": rows_down(before["Charlie"], -1),
         }
 
-    def test_a_moved_block_goes_below_the_blocks_it_passed_and_they_stay(self) -> None:
+    def test_a_moved_block_goes_below_the_last_block_and_the_gap_it_left_closes(self) -> None:
         test_id = created_test(loop_recipe([ALPHA, BRAVO, CHARLIE], "Loop Move"))
         before = positions_by_label(stored_workflow(test_id))
 
@@ -2222,11 +2370,12 @@ class TestAmendRecognizesEachBlock:
         )
 
         after = positions_by_label(after_workflow)
-        assert overlapping_pairs(after_workflow) == []
-        for label in (LOOP_LABEL, BRAVO_LABEL, "Charlie"):
+        assert flow_order_findings(after_workflow) == []
+        for label in (LOOP_LABEL, AFTER_LOOP):
             assert after[label] == before[label], label
-        assert after["Alpha"] == rows_down(before["Charlie"])
-        assert after[AFTER_LOOP] == rows_down(before[AFTER_LOOP])
+        for label in (BRAVO_LABEL, "Charlie"):
+            assert after[label] == rows_down(before[label], -1), label
+        assert after["Alpha"] == before["Charlie"]
 
     def test_blocks_sharing_a_name_keep_their_own_hand_set_size(self) -> None:
         first, second = log_step("Notify", "first"), log_step("Notify", "second")
@@ -2263,7 +2412,9 @@ class TestAmendRecognizesEachBlock:
         assert after["Alpha"] == rows_down(before["Alpha"])
         assert after[BRAVO_LABEL] == rows_down(before[BRAVO_LABEL])
 
-    def test_a_renamed_block_that_grew_moves_the_block_beside_it_down(self) -> None:
+    def test_a_renamed_block_that_grew_keeps_its_center_and_the_block_beside_it_moves_aside(
+        self,
+    ) -> None:
         def branches(then_label: str) -> str:
             step = {
                 "if": {
@@ -2282,11 +2433,11 @@ class TestAmendRecognizesEachBlock:
         after_workflow = amended_workflow(test_id, branches(renamed))
 
         after = positions_by_label(after_workflow)
-        assert overlapping_pairs(after_workflow) == []
+        assert flow_order_findings(after_workflow) == []
         assert after["If/Else"] == before["If/Else"]
-        assert after[renamed] == before["Alpha"]
-        assert after["Bravo"] == rows_down(before["Bravo"])
-        assert after["After"] == rows_down(before["After"])
+        assert after[renamed] == {"x": before["Alpha"]["x"] - 100, "y": before["Alpha"]["y"]}
+        assert after["Bravo"] == {"x": before["Bravo"]["x"] + 60, "y": before["Bravo"]["y"]}
+        assert after["After"] == before["After"]
 
     def test_a_key_keeps_its_place_for_one_step_only(self) -> None:
         keyed = {**ALPHA, "key": "alpha"}
@@ -2305,16 +2456,192 @@ class TestAmendRecognizesEachBlock:
         assert after[BRAVO_LABEL] == before[BRAVO_LABEL]
         assert after["Charlie"] == {"x": -80, "y": 420}
 
-    def test_a_keyed_step_keeps_its_place_when_renamed_changed_and_moved(self) -> None:
+    def test_a_keyed_step_renamed_changed_and_moved_goes_under_its_new_predecessor(self) -> None:
         test_id = created_test(make_recipe([{**ALPHA, "key": "alpha"}, BRAVO], name="Keyed Move"))
         store_geometry(test_id, labeled("Alpha"), position={"x": 500, "y": 140})
+        before = ids_by_label(stored_workflow(test_id))
 
         renamed = {**log_step("Alpha renamed", "new"), "key": "alpha"}
-        after = positions_by_label(
-            amended_workflow(test_id, make_recipe([BRAVO, renamed], name="Keyed Move"))
+        workflow = amended_workflow(test_id, make_recipe([BRAVO, renamed], name="Keyed Move"))
+
+        after = positions_by_label(workflow)
+        assert after[BRAVO_LABEL] == {"x": -164, "y": 140}
+        assert after["Alpha renamed"] == {"x": -94, "y": 280}
+        assert ids_by_label(workflow)["Alpha renamed"] == before["Alpha"]
+
+
+def branches_recipe(then: list[Any], other: list[Any] | None, name: str) -> str:
+    construct: dict[str, Any] = {"when": "go", "then": then}
+    if other is not None:
+        construct["else"] = other
+    variables = {"go": {"type": "boolean", "value": True}}
+    return make_recipe([{"if": construct}, log_step("After")], name=name, variables=variables)
+
+
+def cases_recipe(cases: list[tuple[int, list[Any]]], name: str) -> str:
+    """A Switch with a case per (value, steps), each chosen by its value."""
+    switch = {
+        "cases": [
+            {"label": f"Case {value}", "when": f"route == {value}", "steps": steps}
+            for value, steps in cases
+        ]
+    }
+    variables = {"route": {"type": "integer", "value": 1}}
+    return make_recipe([{"switch": switch}, log_step("After")], name=name, variables=variables)
+
+
+class TestAmendKeepsTheFlowOrder:
+    """After a change the test reads in flow order the way a fresh build does."""
+
+    def test_the_storyboard_reads_in_order_after_each_change(self) -> None:
+        seed_profiles()
+        test_id = created_test(step_recipe(1))
+        assert positions_by_label(stored_workflow(test_id)) == STEPS[1]
+
+        for step in (2, 3):
+            workflow = amended_workflow(test_id, step_recipe(step))
+
+            assert positions_by_label(workflow) == STEPS[step], step
+            assert flow_order_findings(workflow) == [], step
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            [INSERTED, ALPHA, BRAVO, CHARLIE],
+            [ALPHA, BRAVO, INSERTED, CHARLIE],
+            [ALPHA, BRAVO, CHARLIE, INSERTED],
+        ],
+        ids=["start", "middle", "end"],
+    )
+    def test_an_insert_in_a_lane_reads_in_order(self, body: list[Any]) -> None:
+        test_id = created_test(loop_recipe([ALPHA, BRAVO, CHARLIE], "Loop Order"))
+
+        workflow = amended_workflow(test_id, loop_recipe(body, "Loop Order"))
+
+        assert flow_order_findings(workflow) == []
+
+    def test_a_new_branch_gets_its_own_column_and_the_other_moves_aside(self) -> None:
+        test_id = created_test(branches_recipe([ALPHA, BRAVO], None, "New Branch"))
+
+        workflow = amended_workflow(
+            test_id, branches_recipe([ALPHA, BRAVO], [CHARLIE], "New Branch")
         )
 
-        assert after["Alpha renamed"] == {"x": 500, "y": 140}
+        assert positions_by_label(workflow) == {
+            "If/Else": {"x": -80, "y": 140},
+            "Alpha": {"x": -240, "y": 280},
+            BRAVO_LABEL: {"x": -324, "y": 420},
+            "Charlie": {"x": 124, "y": 280},
+            "After": {"x": -80, "y": 560},
+        }
+        assert flow_order_findings(workflow) == []
+
+    def test_a_case_added_in_the_middle_keeps_each_cases_blocks_with_their_ids_and_widths(
+        self,
+    ) -> None:
+        test_id = created_test(cases_recipe([(1, [ALPHA]), (3, [CHARLIE])], "Cases"))
+        store_geometry(test_id, labeled("Charlie"), width=300)
+        before = ids_by_label(stored_workflow(test_id))
+
+        workflow = amended_workflow(
+            test_id, cases_recipe([(1, [ALPHA]), (2, [INSERTED]), (3, [CHARLIE])], "Cases")
+        )
+
+        ids = ids_by_label(workflow)
+        widths = {node["data"]["label"]: node["width"] for node in workflow["nodes"]}
+        assert (ids["Alpha"], ids["Charlie"]) == (before["Alpha"], before["Charlie"])
+        assert ids["Inserted"] not in before.values()
+        assert (widths["Charlie"], widths["Inserted"]) == (300, 160)
+        assert flow_order_findings(workflow) == []
+
+
+def ids_by_label(workflow: dict[str, Any]) -> dict[str, str]:
+    return {node["data"]["label"]: node["id"] for node in workflow["nodes"]}
+
+
+class TestAmendKeepsEachBlocksId:
+    """A Block the amendment recognizes keeps its id in the saved test."""
+
+    def test_a_recognized_block_keeps_its_stored_id(self) -> None:
+        test_id = created_test(make_recipe([ALPHA, CHARLIE], name="Ids Kept"))
+        before = ids_by_label(stored_workflow(test_id))
+
+        after = ids_by_label(
+            amended_workflow(test_id, make_recipe([INSERTED, ALPHA, CHARLIE], name="Ids Kept"))
+        )
+
+        assert after["Alpha"] == before["Alpha"]
+        assert after["Charlie"] == before["Charlie"]
+        assert after["Inserted"] not in before.values()
+
+    def test_a_renamed_block_keeps_its_stored_id_when_a_block_before_it_goes(self) -> None:
+        test_id = created_test(make_recipe([log_step("Bravo"), ALPHA, CHARLIE], name="Ids Renamed"))
+        before = ids_by_label(stored_workflow(test_id))
+
+        renamed = log_step("Alpha renamed", "alpha")
+        after = ids_by_label(
+            amended_workflow(test_id, make_recipe([renamed, CHARLIE], name="Ids Renamed"))
+        )
+
+        assert after == {"Alpha renamed": before["Alpha"], "Charlie": before["Charlie"]}
+
+    def test_a_changed_block_keeps_its_stored_id_when_a_block_before_it_goes(self) -> None:
+        test_id = created_test(make_recipe([log_step("Bravo"), ALPHA, CHARLIE], name="Ids Changed"))
+        before = ids_by_label(stored_workflow(test_id))
+
+        changed = log_step("Alpha", "new message")
+        after = ids_by_label(
+            amended_workflow(test_id, make_recipe([changed, CHARLIE], name="Ids Changed"))
+        )
+
+        assert after == {"Alpha": before["Alpha"], "Charlie": before["Charlie"]}
+
+    def test_the_wires_join_the_blocks_under_the_ids_they_hold(self) -> None:
+        test_id = created_test(make_recipe([ALPHA, CHARLIE], name="Ids Wired"))
+
+        workflow = amended_workflow(
+            test_id, make_recipe([INSERTED, ALPHA, CHARLIE], name="Ids Wired")
+        )
+
+        label = {node["id"]: node["data"]["label"] for node in workflow["nodes"]}
+        label["start-node"] = "start"
+        assert [(label[edge["source"]], label[edge["target"]]) for edge in workflow["edges"]] == [
+            ("start", "Inserted"),
+            ("Inserted", "Alpha"),
+            ("Alpha", "Charlie"),
+        ]
+        assert len({edge["id"] for edge in workflow["edges"]}) == 3
+
+    def test_the_readback_of_an_amended_test_holds_the_amended_flow(self) -> None:
+        flow = [INSERTED, ALPHA, {"for": {"count": 2, "body": [{"break": {}}]}}, CHARLIE]
+        fresh_id = created_test(make_recipe(flow, name="Ids Fresh"))
+        test_id = created_test(make_recipe([ALPHA, CHARLIE], name="Ids Readback"))
+        amended_workflow(test_id, make_recipe(flow, name="Ids Readback"))
+
+        def flow_of(test_ref: str) -> Any:
+            return yaml.safe_load(author().get_test_recipe(test_ref)["recipe"])["flow"]
+
+        assert flow_of(test_id) == flow_of(fresh_id)
+
+    def test_a_save_refusal_names_the_step_of_a_block_that_kept_its_id(self) -> None:
+        created_test(make_recipe([ALPHA, http_step(10)], name="Ids Refusal"))
+
+        result = author().amend_test_from_recipe(
+            "Ids Refusal",
+            make_recipe(
+                [INSERTED, ALPHA, http_step({"expr": "missing_var * 10"})], name="Ids Refusal"
+            ),
+        )
+
+        assert result["amended"] is False
+        assert find_finding(result["findings"], "UNDECLARED_VARIABLE")["step"] == "flow[2]"
+
+
+def http_step(timeout: Any) -> dict[str, Any]:
+    return {
+        "block": "http-client",
+        "settings": {"url": "http://shop.local", "method": "GET", "timeout": timeout},
+    }
 
 
 class TestAmendRefusesInexpressibleTarget:
@@ -2534,8 +2861,7 @@ class TestSecretFileReferences:
     def test_value_from_file_without_a_configured_root_names_the_deployment(
         self, monkeypatch: Any, isolated_config: Any
     ) -> None:
-        """An unconfigured deployment is not a missing file: saying 'not found'
-        sent authors hunting for a file they could never have placed."""
+        """An unconfigured deployment is not a missing file."""
         monkeypatch.delenv("WAVE_MCP_SECRETS_DIR", raising=False)
         isolated_config.set("security.secrets_input_dir", "", validate=False)
         recipe = make_recipe(
@@ -2575,8 +2901,7 @@ API_KEY_ACTION_ITEM = {
 
 
 class TestCaptureFilledSecretsOweNothing:
-    """A secret a capture fills is written by the run, so no person owes its value;
-    a declare-empty secret nothing writes still does (REQ-5.2.7.3)."""
+    """A secret a capture fills is written by the run, so no person owes its value (REQ-5.2.7.3)."""
 
     @pytest.mark.parametrize("example_name", ["06-k8s-smoke", "07-helm-lifecycle"])
     def test_creating_a_served_example_owes_no_session_secret(self, example_name: str) -> None:
@@ -2650,8 +2975,7 @@ class TestCaptureFilledSecretsOweNothing:
 
 
 class TestMarkedCapturePromotesADeclaredVariable:
-    """A create through a recipe makes a plain variable a marked output fills secret, warns,
-    and owes no value for it (SECUI-12, REQ-3.1.2.9)."""
+    """A marked output makes a plain variable secret, with a warning (SECUI-12)."""
 
     def test_the_created_test_stores_it_secret_with_the_warning(self) -> None:
         from wavecore.api.services.tests import service as test_service
@@ -2677,8 +3001,7 @@ class TestMarkedCapturePromotesADeclaredVariable:
 
 
 class TestAmendStalenessGuard:
-    """A readback carries the version it was taken from; amending from a
-    superseded one is refused."""
+    """A readback carries the version it was taken from."""
 
     def test_readback_carries_the_version(self) -> None:
         author().create_test_from_recipe(simple_recipe("Stale Readback Source"))
@@ -2711,9 +3034,7 @@ class TestAmendStalenessGuard:
 
 
 class TestSecretsInputDirectoryConfiguration:
-    """The secrets input directory is a deployment setting, so it is configurable
-    like every other one, and an unconfigured deployment says so plainly instead
-    of blaming the caller's file name."""
+    """The secrets input directory is a deployment setting."""
 
     def test_root_comes_from_configuration_not_only_the_environment(
         self, monkeypatch: Any, tmp_path: Path, isolated_config: Any
@@ -3017,8 +3338,7 @@ class TestNewSSHBlocksGetTheDefaultHostKeyAction:
 
 
 class TestConstructStepsGetTheirCreationValues:
-    """A construct step created through MCP holds its control's choice-list and true / false
-    values, like any Block (FIELD-8, REQ-5.2.7.3)."""
+    """A construct step holds its choice-list values (FIELD-8, REQ-5.2.7.3)."""
 
     def _stored_values(self, recipe: str) -> dict[str, dict[str, Any]]:
         from wavecore.api.services.tests import service as test_service
@@ -3433,8 +3753,7 @@ def choice_inputs_recipe(name: str) -> str:
 
 
 class TestChoiceValuesReadBack:
-    """A readback lists every stored choice value, so a choice the recipe left out reads
-    back written (FIELD-8, REQ-5.2.7.6)."""
+    """A readback lists every stored choice value (FIELD-8, REQ-5.2.7.6)."""
 
     def test_a_choice_left_out_of_the_recipe_reads_back_written(self) -> None:
         step = {"block": "http-client", "settings": {"url": "http://shop.local"}}
@@ -3522,3 +3841,324 @@ class TestRecipeHoldingTextUtf8CannotWrite:
 
         assert result["created"] is True, result["findings"]
         assert test_service.get_test(result["test_id"])["name"] == "Ok 😀"
+
+
+def ping_recipe(name: str, **settings: Any) -> str:
+    step = {"block": "ping", "settings": {"host": "gateway.local", **settings}}
+    return make_recipe([step], name=name)
+
+
+PING_ABOVE_COUNT = {
+    "step": "flow[0]",
+    "code": "SETTING_ABOVE_MAXIMUM",
+    "severity": "error",
+    "problem": (
+        "Setting 'min_replies' of block 'ping' must be at most the value of setting 'count' "
+        "(4), got 5"
+    ),
+    "fix": "Provide a value of at most 4",
+}
+
+
+class TestPingMinimumRepliesCeilingOnRecipeTools:
+    """REQ-3.4.2.2: every recipe tool returns the save's Ping ceiling finding at the step path."""
+
+    def test_validate_returns_the_finding(self) -> None:
+        recipe = ping_recipe("Ping Over", pass_when="min_replies", count=4, min_replies=5)
+
+        result = author().validate_recipe(recipe)
+
+        assert result["valid"] is False
+        assert find_finding(result["findings"], "SETTING_ABOVE_MAXIMUM") == PING_ABOVE_COUNT
+
+    def test_validate_compares_an_unset_count_with_four(self) -> None:
+        result = author().validate_recipe(
+            ping_recipe("Ping Default Count", pass_when="min_replies", min_replies=5)
+        )
+
+        assert find_finding(result["findings"], "SETTING_ABOVE_MAXIMUM") == PING_ABOVE_COUNT
+
+    def test_validate_keeps_the_fix_for_a_ping_inside_a_local_function(self) -> None:
+        ping = {
+            "block": "ping",
+            "settings": {
+                "host": "gateway.local",
+                "pass_when": "min_replies",
+                "count": 2,
+                "min_replies": 3,
+            },
+        }
+        functions = [{"name": "pinger", "flow": [ping]}]
+        recipe = make_recipe([{"function": "pinger"}], name="Ping In Function", functions=functions)
+
+        result = author().validate_recipe(recipe)
+
+        assert find_finding(result["findings"], "SETTING_ABOVE_MAXIMUM") == {
+            **PING_ABOVE_COUNT,
+            "step": "functions[pinger].flow[0]",
+            "problem": (
+                "Setting 'min_replies' of block 'ping' must be at most the value of setting "
+                "'count' (2), got 3"
+            ),
+            "fix": "Provide a value of at most 2",
+        }
+
+    def test_validate_accepts_minimum_replies_equal_to_count(self) -> None:
+        recipe = ping_recipe("Ping Equal", pass_when="min_replies", count=4, min_replies=4)
+
+        assert author().validate_recipe(recipe)["valid"] is True
+
+    def test_create_refuses_it_and_stores_nothing(self) -> None:
+        before = stored_test_ids()
+        recipe = ping_recipe("Ping Over Create", pass_when="min_replies", count=4, min_replies=5)
+
+        result = author().create_test_from_recipe(recipe)
+
+        assert result["created"] is False
+        assert find_finding(result["findings"], "SETTING_ABOVE_MAXIMUM") == PING_ABOVE_COUNT
+        assert stored_test_ids() == before
+
+    def test_amend_refuses_it_and_keeps_the_test(self) -> None:
+        from wavecore.api.services.tests import service as test_service
+
+        name = "Ping Over Amend"
+        test_id = created_test(ping_recipe(name, pass_when="min_replies", count=4, min_replies=4))
+
+        result = author().amend_test_from_recipe(
+            test_id, ping_recipe(name, pass_when="min_replies", count=4, min_replies=5)
+        )
+
+        assert result["amended"] is False
+        assert find_finding(result["findings"], "SETTING_ABOVE_MAXIMUM") == PING_ABOVE_COUNT
+        stored = test_service.get_test(test_id)
+        assert stored is not None
+        assert stored["version"] == "1.0.0"
+
+
+PARSER_GUIDE_TEXT = (
+    "The JSON Parser and the XML Parser declare outputs through `queries` while "
+    "`output_mode` is `individual`: each query name is an output, typed by its "
+    "`query_output_types` entry, or string when that entry is unset or the query is an "
+    "expression, and `results` is not an output then. Capture a query only into the variable "
+    "of the same name, as `<query>: <query>`. In `combined` mode, capture `results`."
+)
+
+
+class TestParserOutputsInTheGuide:
+    """REQ-5.2.7.3, REQ-5.2.7.7: the guide and example 13 show parser declared outputs."""
+
+    def test_the_declared_outputs_paragraph_holds_the_parser_text(self) -> None:
+        paragraph = guide_paragraphs(
+            "### Blocks (plugins and controls)", "The JSON Parser and the XML Parser"
+        )
+
+        assert PARSER_GUIDE_TEXT in paragraph
+        assert "declares_outputs" in paragraph
+        assert "13-json-parser-individual" in paragraph
+
+    def _example(self) -> dict[str, Any]:
+        document: dict[str, Any] = yaml.safe_load(example_recipe("13-json-parser-individual"))
+        return document
+
+    def test_example_13_parses_a_literal_document_in_individual_mode(self) -> None:
+        steps = [step for step in self._example()["flow"] if step.get("block") == "json-parser"]
+
+        assert len(steps) == 1
+        settings = steps[0]["settings"]
+        assert settings["output_mode"] == "individual"
+        assert isinstance(settings["json_content"], str)
+        assert set(settings["queries"]) == {"order_id", "status"}
+        assert steps[0]["capture"] == {"order_id": "order_id", "status": "status"}
+
+    def test_example_13_declares_order_id_integer_and_status_string(self) -> None:
+        from wavecore.core.recipes.compiler import compile_recipe
+
+        result = compile_recipe(example_recipe("13-json-parser-individual"))
+
+        assert [f for f in result["findings"] if f["severity"] == "error"] == []
+        variables = result["test_data"]["variables"]
+        assert variables["order_id"]["type"] == "integer"
+        assert variables["status"]["type"] == "string"
+
+    def test_example_13_validates_clean(self) -> None:
+        result = author().validate_recipe(example_recipe("13-json-parser-individual"))
+
+        assert result["valid"] is True, result["findings"]
+
+
+def json_parser_recipe(name: str, **extra: Any) -> str:
+    step: dict[str, Any] = {
+        "block": "json-parser",
+        "settings": {
+            "json_content": '{"id": 7, "status": "open"}',
+            "queries": {"order_id": "$.id", "status": "$.status"},
+            "output_mode": "individual",
+            "query_output_types": {"order_id": "integer"},
+        },
+        "capture": {"order_id": "order_id", "status": "status"},
+        **extra,
+    }
+    return make_recipe([step], name=name)
+
+
+class TestIndividualParserOnRecipeTools:
+    """REQ-5.2.7.3: a self-bound Individual parser validates, stores its query types, amends."""
+
+    def test_validate_accepts_it(self) -> None:
+        result = author().validate_recipe(json_parser_recipe("Parser Validate"))
+
+        assert result == {"valid": True, "test_name": "Parser Validate", "findings": []}
+
+    def test_validate_refuses_a_query_name_written_twice(self) -> None:
+        recipe = (
+            "test:\n"
+            "  name: Parser Repeat\n"
+            "flow:\n"
+            "  - block: json-parser\n"
+            "    settings:\n"
+            "      json_content: '{\"a\": 1}'\n"
+            "      output_mode: individual\n"
+            "      queries: {q: $.a, q: $.b}\n"
+        )
+
+        result = author().validate_recipe(recipe)
+
+        assert result["valid"] is False
+        assert find_finding(result["findings"], "DUPLICATE_DECLARED_OUTPUT") == {
+            "step": "flow[0].settings.queries.q",
+            "code": "DUPLICATE_DECLARED_OUTPUT",
+            "problem": "Setting 'queries' of block 'json-parser' declares 'q' more than once",
+            "fix": "Remove the repeated name",
+            "severity": "error",
+        }
+
+    def test_create_stores_the_captures_and_types_the_variables(self) -> None:
+        from wavecore.api.services.tests import service as test_service
+
+        test_id = created_test(json_parser_recipe("Parser Create"))
+
+        stored = test_service.get_test(test_id)
+        assert stored is not None
+        (node,) = stored["workflow"]["nodes"]
+        assert node["data"]["config"]["outputBindings"] == {
+            "order_id": "order_id",
+            "status": "status",
+        }
+        assert stored["variables"]["order_id"]["type"] == "integer"
+        assert stored["variables"]["status"]["type"] == "string"
+
+    def test_amend_changes_it(self) -> None:
+        test_id = created_test(json_parser_recipe("Parser Amend"))
+        revised = make_recipe(
+            [
+                yaml.safe_load(json_parser_recipe("Parser Amend"))["flow"][0],
+                log_step("After the parse"),
+            ],
+            name="Parser Amend",
+        )
+
+        workflow = amended_workflow(test_id, revised)
+
+        assert len(workflow["nodes"]) == 2
+
+
+def library_function_flow(name: str) -> list[dict[str, Any]]:
+    return [{"function": name, "version": "1.0.0", "settings": {}}]
+
+
+class TestSharedFunctionBlockLibraryName:
+    """REQ-3.1.1.5: a recipe-made or amended Shared Function Block stores its library name."""
+
+    def test_create_stores_the_library_name(self) -> None:
+        create_library_function("lib_probe")
+        test_id = created_test(make_recipe(library_function_flow("lib_probe"), name="Lib Create"))
+
+        (node,) = stored_workflow(test_id)["nodes"]
+
+        assert node["data"].get("originalLibraryName") == "lib_probe"
+
+    def test_amend_restamps_a_block_that_lost_it(self) -> None:
+        from wavecore.core.recipes.compiler import compile_recipe
+
+        create_library_function("lib_restamp")
+        flow = library_function_flow("lib_restamp")
+        compiled = compile_recipe(make_recipe(flow, name="Lib Amend"))["test_data"]
+        for node in compiled["workflow"]["nodes"]:
+            node["data"].pop("originalLibraryName", None)
+        test_id = _write_test_with_workflow("Lib Amend", compiled["workflow"])
+
+        workflow = amended_workflow(
+            test_id, make_recipe([*flow, log_step("After the Function")], name="Lib Amend")
+        )
+
+        (function_node,) = [n for n in workflow["nodes"] if n["data"]["elementType"] == "function"]
+        assert function_node["data"].get("originalLibraryName") == "lib_restamp"
+
+
+FOUR_LINE_NOTE = "one\ntwo\nthree\nfour"
+EIGHT_LINE_NOTE = "\n".join(f"line {index}" for index in range(1, 9))
+# Lines x 22.75 + 18 + 33, rounded up.
+NOTE_HEIGHTS = {FOUR_LINE_NOTE: 142, EIGHT_LINE_NOTE: 233}
+
+
+def is_note(node: dict[str, Any]) -> bool:
+    return bool(node["data"]["elementType"] == "note")
+
+
+def note_recipe(name: str, text: str, *tail: dict[str, Any]) -> str:
+    return make_recipe([ALPHA, {"note": text}, BRAVO, *tail], name=name)
+
+
+def gap_below_note(workflow: dict[str, Any], note_height: float) -> float:
+    (note,) = [node for node in workflow["nodes"] if is_note(node)]
+    (bravo,) = [node for node in workflow["nodes"] if node["data"]["label"] == BRAVO_LABEL]
+    return float(bravo["position"]["y"] - (note["position"]["y"] + note_height))
+
+
+class TestAmendKeepsNoteSizes:
+    """REQ-5.2.7.4: an amend keeps a Note's size, and the next Block never crowds it."""
+
+    @pytest.mark.parametrize(
+        "size", [{"width": 160, "height": 90}, {"width": 300, "height": 200}], ids=["160", "300"]
+    )
+    def test_a_resized_note_keeps_its_size_through_an_amend(self, size: dict[str, int]) -> None:
+        name = f"Note Size {size['width']}"
+        test_id = created_test(note_recipe(name, "Read me"))
+        store_geometry(test_id, is_note, **size)
+
+        workflow = amended_workflow(test_id, note_recipe(name, "Read me", CHARLIE))
+
+        (note,) = [node for node in workflow["nodes"] if is_note(node)]
+        assert (note.get("width"), note.get("height")) == (size["width"], size["height"])
+
+    @pytest.mark.parametrize("text", [FOUR_LINE_NOTE, EIGHT_LINE_NOTE], ids=["four", "eight"])
+    def test_the_block_after_a_wired_note_starts_32_px_below_it_on_create(self, text: str) -> None:
+        test_id = created_test(note_recipe(f"Note Gap {len(text)}", text))
+
+        assert gap_below_note(stored_workflow(test_id), NOTE_HEIGHTS[text]) >= 32
+
+    @pytest.mark.parametrize("text", [FOUR_LINE_NOTE, EIGHT_LINE_NOTE], ids=["four", "eight"])
+    def test_the_block_after_a_wired_note_starts_32_px_below_it_after_an_amend(
+        self, text: str
+    ) -> None:
+        name = f"Note Amend Gap {len(text)}"
+        test_id = created_test(note_recipe(name, text))
+
+        workflow = amended_workflow(test_id, note_recipe(name, text, CHARLIE))
+
+        assert gap_below_note(workflow, NOTE_HEIGHTS[text]) >= 32
+
+
+def test_a_dry_run_that_compiled_nothing_is_not_checked_further() -> None:
+    from unittest.mock import patch
+
+    from wavecore.mcp.tools import author
+
+    with (
+        patch.object(author, "decompile_test_data", return_value={"expressible": True}),
+        patch.object(author.test_service, "validate_test_data_for_update") as validate,
+    ):
+        findings = author._amend_dry_run_findings({"test_data": None, "step_map": {}}, {"id": "t"})
+
+    assert findings == []
+    validate.assert_not_called()

@@ -14,22 +14,19 @@ and comprehensive response handling without automatic parsing.
 import asyncio
 import base64
 import datetime
-import os
 import socket
 import time
-import urllib.parse
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Collection, Iterator
 from dataclasses import dataclass, field, replace
-from email.message import Message
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 import aiofiles
 import httpcore
 import httpx
 
 from wavecore.connectivity import proxy, run_log, tls_capabilities, trust_store
+from wavecore.connectivity.tls_context import located
 from wavecore.connectivity.web_address import (
     HOST,
     PORT,
@@ -41,22 +38,31 @@ from wavecore.connectivity.web_address import (
     typed_reason,
 )
 from wavecore.core.artifacts import store
+from wavecore.core.execution.field_checks import multipart_part_problem
 from wavecore.core.execution.plugin_executor import check_entry_nulls
 from wavecore.core.number_rule import is_number_value
 from wavecore.core.secrets.masking import structural_mask
 from wavecore.core.ssh.session_registry import SSHSessionRegistry
+from wavecore.plugins import _http_core as http_core
 from wavecore.plugins import http_tls
 from wavecore.plugins._content_types import content_type_for
 from wavecore.plugins._executor_base import validate_enum_from_schema
-from wavecore.plugins._file_paths import plain_path, resolve_plugin_path
+from wavecore.plugins._file_paths import (
+    NoHomeFolderError,
+    has_plugin_scheme,
+    resolve_plugin_path,
+    with_tls_files,
+)
 from wavecore.plugins._shared_params import gate
 from wavecore.plugins._ssh_session import resolve_tunnel
-from wavecore.plugins._tls_material import is_pem, read_pem
+from wavecore.plugins._tls_material import (
+    CA_CERTIFICATE,
+    CLIENT_CERTIFICATE,
+    CLIENT_KEY,
+    read_pem,
+)
 from wavecore.plugins._verb_bridge import log_via
 from wavecore.plugins.base import PluginBase
-
-# Binary content types that should be base64-encoded in responses
-_BINARY_CONTENT_MARKERS = ("image", "octet-stream", "application/pdf")
 
 # HTTP methods the client accepts; others are rejected defensively.
 _ALLOWED_METHODS = frozenset({"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"})
@@ -75,7 +81,6 @@ _URL_REFUSALS = {
     PORT: "URL port must be between 1 and 65535",
 }
 
-_FORM_CONTENT_TYPE = "application/x-www-form-urlencoded"
 _OCTET_STREAM_CONTENT_TYPE = "application/octet-stream"
 _FILE_CONTENT_TYPES = [
     "auto",
@@ -87,11 +92,19 @@ _FILE_CONTENT_TYPES = [
     _OCTET_STREAM_CONTENT_TYPE,
 ]
 
-_DEFAULT_BODY_CAP = 1048576
 _STREAM_CHUNK = 65536
-_FALLBACK_DOWNLOAD_NAME = "response"
 
 _AUTH_SECRET_FIELDS = {"basic": "auth_password", "bearer": "auth_token", "api_key": "auth_key"}
+_CREDENTIAL_HEADERS = (
+    "authorization",
+    "proxy-authorization",
+    "cookie",
+    "set-cookie",
+    "x-api-key",
+    "x-auth-token",
+    "x-csrf-token",
+    "x-xsrf-token",
+)
 _AUTH_ON = gate("auth_enabled", "true")
 
 _TLS_VERSION_CHOICES = ["1.0", "1.1", "1.2", "1.3"]
@@ -121,10 +134,9 @@ def _name_proxy(endpoint: proxy.ProxyEndpoint) -> None:
     run_log.log_once("DEBUG", f"Using the proxy {endpoint.display}")
 
 
-async def _pem_text(material: str) -> str:
+async def _pem_text(material: str, label: str = CA_CERTIFICATE) -> str:
     """Certificate material as PEM text; a relative path starts from the WAVE user's home."""
-    source = material if is_pem(material) else str(plain_path(material))
-    return await asyncio.to_thread(read_pem, source)
+    return await asyncio.to_thread(read_pem, located(material), label)
 
 
 class _NegotiatedTLS:
@@ -158,6 +170,9 @@ class _TlsStream(httpcore.AsyncNetworkStream):
         return await asyncio.to_thread(self._read, max_bytes, timeout)
 
     def _read(self, max_bytes: int, timeout: float | None) -> bytes:
+        if self._sock.fileno() == -1:
+            # A closed socket (abrupt end or failed write) reads as EOF.
+            return b""
         self._sock.settimeout(timeout)
         try:
             # The engine sets ignoreAbruptClose, so a missing close_notify is a
@@ -172,6 +187,9 @@ class _TlsStream(httpcore.AsyncNetworkStream):
         await asyncio.to_thread(self._write, buffer, timeout)
 
     def _write(self, buffer: bytes, timeout: float | None) -> None:
+        if not buffer:
+            # An empty record to a server that already replied and closed would drop its reply.
+            return
         self._sock.settimeout(timeout)
         try:
             self._conn.write(bytes(buffer))
@@ -197,7 +215,7 @@ class _TlsStream(httpcore.AsyncNetworkStream):
 
 
 class _PlainStream(httpcore.AsyncNetworkStream):
-    """A raw TCP stream whose start_tls upgrades via the pure-Python engine."""
+    """A raw TCP stream whose start_tls upgrades via WAVE's own TLS engine."""
 
     def __init__(
         self,
@@ -252,7 +270,8 @@ class _PlainStream(httpcore.AsyncNetworkStream):
                 # Read on the loop thread at each connection, so the trust line reaches the console.
                 anchors = trust_store.anchors_pem(trust_store.active_spec())
                 config = replace(config, anchors_pem=anchors)
-            name = self._server_name or server_hostname
+            # A proxied IPv6 target reaches the tunnel in brackets; the certificate names it bare.
+            name = (self._server_name or server_hostname or "").strip("[]")
             result = await asyncio.to_thread(self._handshake, config, name, timeout)
         except BaseException:
             # httpcore drops a stream whose upgrade failed without closing it.
@@ -279,7 +298,7 @@ class _PlainStream(httpcore.AsyncNetworkStream):
 
 
 class _TlsliteBackend(httpcore.AsyncNetworkBackend):
-    """httpcore backend whose sockets do TLS via the pure-Python engine."""
+    """httpcore backend whose sockets do TLS via WAVE's own TLS engine."""
 
     def __init__(
         self,
@@ -330,7 +349,24 @@ def _proxied_transport(endpoint: proxy.ProxyEndpoint) -> httpx.AsyncHTTPTranspor
     headers = {}
     if endpoint.username:
         headers["Proxy-Authorization"] = basic_authorization(endpoint.username, endpoint.password)
-    return _http_transport(httpx.Proxy(f"http://{endpoint.display}", headers=headers))
+    # SonarQube exclusion: SQ-HTTP-001
+    transport = _http_transport(httpx.Proxy(f"http://{endpoint.display}", headers=headers))
+    _bracket_targets(transport._pool)
+    return transport
+
+
+def _bracket_targets(pool: Any) -> None:
+    """The proxy reads an IPv6 target in brackets: CONNECT, its Host, the request line."""
+    forward = pool.handle_async_request
+
+    async def handle(request: httpcore.Request) -> httpcore.Response:
+        url = request.url
+        host = bracketed(url.host.decode("ascii")).encode("ascii")
+        request.url = httpcore.URL(scheme=url.scheme, host=host, port=url.port, target=url.target)
+        response: httpcore.Response = await forward(request)
+        return response
+
+    pool.handle_async_request = handle
 
 
 class _ProxyRoutingTransport(httpx.AsyncBaseTransport):
@@ -345,7 +381,7 @@ class _ProxyRoutingTransport(httpx.AsyncBaseTransport):
     def install_backend(
         self, config: http_tls.TLSClientConfig, tunnels: SSHSessionRegistry | None
     ) -> None:
-        """Put the pure-Python TLS backend under the direct pool and every proxied pool."""
+        """Put WAVE's own TLS backend under the direct pool and every proxied pool."""
         self._direct._pool._network_backend = _TlsliteBackend(config, tunnels=tunnels)
         for endpoint, transport in self._proxied.items():
             transport._pool._network_backend = _TlsliteBackend(config, endpoint)
@@ -429,6 +465,99 @@ class HTTPRequestConfig:
     ssh_session_registry: SSHSessionRegistry | None = None
 
 
+def _file_source(source: str, artifacts_dir: str | None, testdata_dirs: list[str] | None) -> Path:
+    """An artifact:// / testdata:// / plain file source as the real file it names."""
+    try:
+        resolved = resolve_plugin_path(source, artifacts_dir, testdata_dirs, read_only_ok=True)
+    except NoHomeFolderError:
+        raise
+    except (FileNotFoundError, ValueError):
+        # A missing scheme root or an absent testdata candidate reads as "not found" here.
+        raise FileNotFoundError(f"File not found: {source}") from None
+    if not resolved.is_file():
+        raise FileNotFoundError(f"File not found: {source}")
+    return resolved
+
+
+def _wave_side_bytes(
+    source: str, artifacts_dir: str | None, testdata_dirs: list[str] | None
+) -> tuple[str, str]:
+    """A WAVE-side file's name and its bytes in base64, for a request a remote host sends."""
+    path = _file_source(source, artifacts_dir, testdata_dirs)
+    return path.name, base64.b64encode(path.read_bytes()).decode("ascii")
+
+
+def remote_request(
+    params: dict[str, Any], artifacts_dir: str | None, testdata_dirs: list[str] | None
+) -> dict[str, Any]:
+    """The remote request: a testdata:// or artifact:// file source read on WAVE (HTTP-11)."""
+    request = dict(params)
+    mode = params.get("body_mode")
+    source = str(params.get("file_source") or "")
+    if mode == "file" and has_plugin_scheme(source):
+        _name, request["file_source_base64"] = _wave_side_bytes(
+            source, artifacts_dir, testdata_dirs
+        )
+    if mode == "multipart":
+        parts = []
+        for part in params.get("parts") or []:
+            part_source = str(part.get("source") or "")
+            if part.get("kind") == "file" and has_plugin_scheme(part_source):
+                name, data = _wave_side_bytes(part_source, artifacts_dir, testdata_dirs)
+                part = {**part, "filename": name, "data_base64": data}
+            parts.append(part)
+        request["parts"] = parts
+    return request
+
+
+def _reveals_auth_header(auth_mode: str, reveal: Collection[str]) -> bool:
+    """Whether the block reveals the secret field its Auth header is made from."""
+    return _AUTH_SECRET_FIELDS.get(auth_mode, "auth_password") in reveal
+
+
+def _mask_hop_credentials(
+    exchanges: list[dict[str, Any]],
+    reveal: Collection[str],
+    register_secret: Any,
+    *,
+    register_all: bool,
+) -> None:
+    """Register, then mask by name, each hop's credential header values, both ways (HTTP-15).
+
+    ``register_all`` registers every hop header value: the headers or trace output is secret.
+    """
+    headers = [
+        header
+        for exchange in exchanges
+        for side in ("request", "response")
+        for header in exchange[side]["headers"]
+    ]
+    for header in headers:
+        name = header[0].lower()
+        credential = name in _CREDENTIAL_HEADERS
+        if callable(register_secret) and (credential or register_all):
+            register_secret(header[1], name in reveal)
+        if credential and name not in reveal:
+            header[1] = structural_mask(header[1])
+
+
+def mask_remote_trace(
+    trace: dict[str, Any],
+    params: dict[str, Any],
+    unmasked_secret_fields: Collection[str],
+    register_secret: Any,
+    *,
+    register_all: bool,
+) -> None:
+    """The trace a remote host returned, masked as a request sent from WAVE masks its own."""
+    reveal = {name.lower() for name in unmasked_secret_fields}
+    mode = params.get("auth_mode", "basic")
+    if params.get("auth_enabled") and _reveals_auth_header(mode, reveal):
+        named = params.get("auth_header_name") or "X-API-Key"
+        reveal.add(str(named).lower() if mode == "api_key" else "authorization")
+    _mask_hop_credentials(trace["hops"], reveal, register_secret, register_all=register_all)
+
+
 def _validate_positive_number(params: dict[str, Any], name: str, label: str) -> None:
     """Validate that a parameter, if present, is a positive number."""
     if name not in params:
@@ -445,27 +574,6 @@ def _coerce_str(value: Any) -> str:
     return "" if value is None else str(value)
 
 
-def _is_binary_content(content_type: str) -> bool:
-    """Check if a content type indicates binary content."""
-    return any(marker in content_type for marker in _BINARY_CONTENT_MARKERS)
-
-
-def _humanize_size(num: int) -> str:
-    """Render a byte count like '1.0 MB' / '1.0 KB' / '512 B'."""
-    if num >= 1048576:
-        return f"{num / 1048576:.1f} MB"
-    if num >= 1024:
-        return f"{num / 1024:.1f} KB"
-    return f"{num} B"
-
-
-def _charset_from_content_type(content_type: str) -> str:
-    """Extract the charset parameter of a Content-Type value, defaulting to utf-8."""
-    message = Message()
-    message["content-type"] = content_type
-    return message.get_content_charset() or "utf-8"
-
-
 async def _stream_file(path: Path) -> AsyncIterator[bytes]:
     """Stream a file's bytes in chunks (request-body streaming)."""
     async with aiofiles.open(path, "rb") as fh:
@@ -474,6 +582,16 @@ async def _stream_file(path: Path) -> AsyncIterator[bytes]:
             if not chunk:
                 break
             yield chunk
+
+
+class _FileBody:
+    """A file request body that each attempt, retries included, streams again whole."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+
+    def __aiter__(self) -> AsyncIterator[bytes]:
+        return _stream_file(self._path)
 
 
 def _iter_chunks(data: bytes) -> Iterator[bytes]:
@@ -494,6 +612,7 @@ class _TraceCollector:
         self.connect_port: int | None = None
         self._opening_tunnel = False
 
+    # SonarQube exclusion: SQ-ASYNC-001
     async def on_event(self, name: str, info: dict[str, Any]) -> None:
         request = info.get("request")
         if request is not None:
@@ -587,8 +706,8 @@ class HTTPClientPlugin(PluginBase):
     Executes HTTP/HTTPS requests with support for all standard methods,
     request body modes (text, form, multipart, file), response body or
     file-download capture, retry logic, mutual TLS, proxy modes, and a
-    wire-level evidence trace. TLS is provided by a bundled pure-Python
-    client, so protocol-version and cipher choices are OS-independent.
+    wire-level evidence trace. TLS is provided by WAVE's own client, so
+    protocol-version and cipher choices are OS-independent.
     """
 
     def __init__(self) -> None:
@@ -608,7 +727,7 @@ class HTTPClientPlugin(PluginBase):
             "description": (
                 "Executes HTTP/HTTPS requests with support for all standard methods, "
                 "body modes, response capture or file download, retry logic, "
-                "mutual TLS, and proxy modes. TLS is a bundled pure-Python client, so "
+                "mutual TLS, and proxy modes. TLS is WAVE's own client, so "
                 "protocol-version and cipher choices are OS-independent and reproducible. "
                 "Responses are returned as raw strings without automatic parsing."
             ),
@@ -746,10 +865,14 @@ class HTTPClientPlugin(PluginBase):
                 {
                     "name": "parts",
                     "type": "array",
+                    "multipart_parts": True,
                     "required": False,
                     "description": (
-                        "Multipart form-data parts (multipart body mode); a text part "
-                        "whose value is null sends an empty field."
+                        "Multipart form-data parts (multipart body mode), each "
+                        '{"kind": "text", "name": <field>, "value": <text>} or '
+                        '{"kind": "file", "name": <field>, "source": <file>}; a file source is '
+                        "artifact://, testdata://, or an absolute or relative path; "
+                        "a text part whose value is null sends an empty field."
                     ),
                 },
                 {
@@ -812,7 +935,8 @@ class HTTPClientPlugin(PluginBase):
                         "Where to save the download (file response mode): artifact:// or an "
                         "absolute or relative path where the block runs, replacing an "
                         "existing file; "
-                        "empty names it after the response inside the run's artifacts"
+                        "empty names it after the response inside the run's artifacts, "
+                        "or in the SSH user's home folder inside a Remote Execution body"
                     ),
                 },
                 {
@@ -847,22 +971,32 @@ class HTTPClientPlugin(PluginBase):
                     "type": "string",
                     "required": False,
                     "description": (
-                        "CA certificate (file path, variable reference, or PEM string); when set, "
-                        "it is the only certificate this block trusts"
+                        "CA certificate: a path, a testdata:// or artifact:// file, a variable "
+                        "reference or PEM text; a relative path starts at the home folder of the "
+                        "account the block runs as. When set, it is the only certificate this "
+                        "block trusts"
                     ),
                 },
                 {
                     "name": "client_cert",
                     "type": "string",
                     "required": False,
-                    "description": "Client certificate for mutual TLS (path, variable, or PEM)",
+                    "description": (
+                        "Client certificate for mutual TLS: a path, a testdata:// or artifact:// "
+                        "file, a variable reference or PEM text; a relative path starts at the "
+                        "home folder of the account the block runs as"
+                    ),
                 },
                 {
                     "name": "client_key",
                     "type": "string",
                     "required": False,
                     "secret": True,
-                    "description": "Client private key for mutual TLS (path, variable, or PEM)",
+                    "description": (
+                        "Private key for the client certificate: a path, a testdata:// or "
+                        "artifact:// file or PEM text; a relative path starts at the home folder "
+                        "of the account the block runs as"
+                    ),
                 },
                 {
                     "name": "tls_min_version",
@@ -960,16 +1094,7 @@ class HTTPClientPlugin(PluginBase):
                 {"name": "sha256", "type": "string"},
                 {"name": "trace", "type": "map"},
             ],
-            "secret_mask_fields": [
-                "authorization",
-                "proxy-authorization",
-                "cookie",
-                "set-cookie",
-                "x-api-key",
-                "x-auth-token",
-                "x-csrf-token",
-                "x-xsrf-token",
-            ],
+            "secret_mask_fields": list(_CREDENTIAL_HEADERS),
             "author": "WAVE Framework",
             "tags": ["http", "https", "network", "api", "rest"],
         }
@@ -1054,6 +1179,11 @@ class HTTPClientPlugin(PluginBase):
 
         if params.get("body_mode") == "file" and not params.get("file_source"):
             raise ValueError("Missing required parameter: file_source")
+        if params.get("body_mode") == "multipart" and isinstance(params.get("parts"), list):
+            for index, part in enumerate(params["parts"]):
+                problem = multipart_part_problem(index, part, literal_value=False)
+                if problem is not None:
+                    raise ValueError(problem)
 
     @staticmethod
     def _validate_string_dict(value: Any, param_name: str, item_label: str) -> None:
@@ -1113,7 +1243,9 @@ class HTTPClientPlugin(PluginBase):
         Raises:
             Exception: On execution failure
         """
-        params = context["parameters"]
+        params = with_tls_files(
+            context["parameters"], context.get("artifacts_dir"), context.get("testdata_dirs")
+        )
         variables = context.get("variables", {})
         reveal = {f.lower() for f in context.get("unmasked_secret_fields", [])}
         output_secret = {f.lower() for f in context.get("output_secret_fields", [])}
@@ -1244,7 +1376,7 @@ class HTTPClientPlugin(PluginBase):
         for key in [k for k in req.headers if k.lower() == name.lower()]:
             del req.headers[key]
         req.headers[name] = value
-        revealed = _AUTH_SECRET_FIELDS.get(req.auth_mode, "auth_password") in req.reveal_fields
+        revealed = _reveals_auth_header(req.auth_mode, req.reveal_fields)
         if revealed:
             req.reveal_fields.add(name.lower())
         if callable(req.register_secret):
@@ -1268,7 +1400,7 @@ class HTTPClientPlugin(PluginBase):
             cls._delete_content_type_rows(req)
         elif req.body_auto_headers and req.body_mode == "form":
             cls._delete_content_type_rows(req)
-            req.headers["Content-Type"] = _FORM_CONTENT_TYPE
+            req.headers["Content-Type"] = http_core.FORM_CONTENT_TYPE
         elif req.body_auto_headers and req.body_mode == "file":
             cls._delete_content_type_rows(req)
             req.headers["Content-Type"] = cls._file_body_content_type(req)
@@ -1281,9 +1413,7 @@ class HTTPClientPlugin(PluginBase):
     @staticmethod
     def _file_body_content_type(req: HTTPRequestConfig) -> str:
         """The explicit file_content_type, or extension detection on 'auto'."""
-        if req.file_content_type != "auto":
-            return req.file_content_type
-        return content_type_for(PurePosixPath(req.file_source or "").name)
+        return http_core.file_content_type(req.file_content_type, req.file_source or "")
 
     def _register_request_credentials(
         self, headers: dict[str, str], register_secret: Any, reveal: set[str] | None = None
@@ -1314,53 +1444,14 @@ class HTTPClientPlugin(PluginBase):
             if key.lower() in catalog:
                 register_secret(value, key.lower() in reveal)
 
-    def _register_hop_credentials(
-        self, exchanges: list[dict[str, Any]], req: HTTPRequestConfig
-    ) -> None:
-        """Register every hop's catalog-keyed header values BEFORE any log line renders them.
-
-        A user-marked-secret ``headers`` or ``trace`` output extends this to
-        every hop header value (the same byte-forms the post-execute output
-        registration covers, moved ahead of the emission-time scrub).
-        """
-        if not callable(req.register_secret):
-            return
-        catalog = set(self.metadata["secret_mask_fields"])
-        register_all = req.headers_output_secret or req.trace_output_secret
-        for exchange in exchanges:
-            for name, value in exchange["request"]["headers"]:
-                if name.lower() in catalog or register_all:
-                    req.register_secret(value, name.lower() in req.reveal_fields)
-            for name, value in exchange["response"]["headers"]:
-                if name.lower() in catalog or register_all:
-                    req.register_secret(value, name.lower() in req.reveal_fields)
-
-    def _mask_hop_credentials(
-        self, exchanges: list[dict[str, Any]], req: HTTPRequestConfig
-    ) -> None:
-        """Mask catalog-keyed header values by NAME in the hop structure itself.
-
-        Runs AFTER registration (which needs the raw values); the reveal
-        contract keeps this block's revealed names raw.
-        """
-        catalog = set(self.metadata["secret_mask_fields"])
-        for exchange in exchanges:
-            for headers in (exchange["request"]["headers"], exchange["response"]["headers"]):
-                for header in headers:
-                    lowered = header[0].lower()
-                    if lowered in catalog and lowered not in req.reveal_fields:
-                        header[1] = structural_mask(header[1])
-
     def _log_request(self, req: HTTPRequestConfig) -> None:
         """Log request details at INFO and DEBUG levels."""
         if not req.logger:
             return
 
-        url_display = req.url
-        if req.query_params:
-            qs = "&".join(f"{k}={v}" for k, v in req.query_params.items())
-            url_display = f"{req.url}?{qs}"
-        req.logger.info(f"HTTP {req.method} {url_display} (timeout: {req.timeout_seconds}s)")
+        req.logger.info(
+            http_core.request_line(req.method, req.url, req.query_params, req.timeout_seconds)
+        )
 
         if not hasattr(req.logger, "debug"):
             return
@@ -1430,15 +1521,17 @@ class HTTPClientPlugin(PluginBase):
             cipher_names=req.cipher_suites,
             verify=req.verify_ssl,
             anchors_pem=anchors,
-            client_cert_pem=await _pem_text(req.client_cert) if req.client_cert else None,
-            client_key_pem=await _pem_text(req.client_key) if req.client_key else None,
+            client_cert_pem=(
+                await _pem_text(req.client_cert, CLIENT_CERTIFICATE) if req.client_cert else None
+            ),
+            client_key_pem=await _pem_text(req.client_key, CLIENT_KEY) if req.client_key else None,
         )
 
     @staticmethod
     def _install_tls_backend(
         client: Any, tls_config: http_tls.TLSClientConfig, tunnels: SSHSessionRegistry | None
     ) -> None:
-        """Swap the pure-Python TLS backend under httpx's pools (direct and proxied)."""
+        """Swap WAVE's own TLS backend under httpx's pools (direct and proxied)."""
         if not isinstance(client, _ASYNC_CLIENT_TYPE):
             return
         transport: Any = client._transport
@@ -1449,16 +1542,7 @@ class HTTPClientPlugin(PluginBase):
 
     def _resolve_file_source(self, source: str, req: HTTPRequestConfig) -> Path:
         """Resolve an artifact:// / testdata:// / plain file source to a real file."""
-        try:
-            resolved = resolve_plugin_path(
-                source, req.artifacts_dir, req.testdata_dirs, read_only_ok=True
-            )
-        except (FileNotFoundError, ValueError):
-            # A missing scheme root or an absent testdata candidate reads as "not found" here.
-            raise FileNotFoundError(f"File not found: {source}") from None
-        if not resolved.is_file():
-            raise FileNotFoundError(f"File not found: {source}")
-        return resolved
+        return _file_source(source, req.artifacts_dir, req.testdata_dirs)
 
     def _build_body(
         self, req: HTTPRequestConfig, run: _RequestRun
@@ -1466,7 +1550,7 @@ class HTTPClientPlugin(PluginBase):
         """Build the body-mode request kwargs: (kwargs, opened file handles)."""
         if req.body_mode == "form":
             fields = dict(req.form_fields or {})
-            run.request_body_size = len(urllib.parse.urlencode(fields).encode())
+            run.request_body_size = len(http_core.form_body(fields))
             return {"content": None, "data": fields or None}, []
 
         if req.body_mode == "multipart":
@@ -1475,7 +1559,9 @@ class HTTPClientPlugin(PluginBase):
         if req.body_mode == "file":
             path = self._resolve_file_source(req.file_source or "", req)
             run.request_body_size = path.stat().st_size
-            return {"content": _stream_file(path)}, []
+            # The length goes ahead of the streamed file, so the server gets no chunked body.
+            req.headers["Content-Length"] = str(run.request_body_size)
+            return {"content": _FileBody(path)}, []
 
         body = req.body or None
         run.request_body_size = len(req.body.encode()) if req.body else 0
@@ -1523,7 +1609,7 @@ class HTTPClientPlugin(PluginBase):
     def _build_client_kwargs(req: HTTPRequestConfig) -> dict[str, Any]:
         """Build httpx.AsyncClient kwargs: redirects, timeout, proxy route (HTTP/1.1 only).
 
-        verify is off at the httpx layer - the pure-Python backend performs
+        verify is off at the httpx layer - WAVE's own TLS backend performs
         certificate verification itself against the configured trust anchors.
         """
         kwargs: dict[str, Any] = {
@@ -1547,8 +1633,7 @@ class HTTPClientPlugin(PluginBase):
         retry_backoff_factor: int | float,
     ) -> None:
         """Calculate and sleep for retry backoff delay."""
-        delay = retry_delay * (retry_backoff_factor**attempt)
-        await asyncio.sleep(delay)
+        await asyncio.sleep(http_core.backoff_delay(attempt, retry_delay, retry_backoff_factor))
 
     def _should_retry_status(
         self,
@@ -1559,15 +1644,13 @@ class HTTPClientPlugin(PluginBase):
         logger: Any,
     ) -> bool:
         """Check if response status code warrants a retry."""
-        if str(response.status_code) not in retryable_status_codes:
-            return False
-        if attempt >= retry_count:
+        warning = http_core.retry_status_warning(
+            response.status_code, retryable_status_codes, attempt, retry_count
+        )
+        if warning is None:
             return False
         if logger:
-            logger.warning(
-                f"Retryable status code {response.status_code}, "
-                f"retrying ({attempt + 1}/{retry_count})"
-            )
+            logger.warning(warning)
         return True
 
     async def _retry_loop(
@@ -1589,8 +1672,12 @@ class HTTPClientPlugin(PluginBase):
                 exchanges = self._exchanges_from(response)
                 if exchanges:
                     run.attempts.append(exchanges)
-                    self._register_hop_credentials(exchanges, req)
-                    self._mask_hop_credentials(exchanges, req)
+                    _mask_hop_credentials(
+                        exchanges,
+                        req.reveal_fields,
+                        req.register_secret,
+                        register_all=req.headers_output_secret or req.trace_output_secret,
+                    )
                 self._log_response(
                     req.logger, response, response_time, len(response.content), req.url
                 )
@@ -1610,9 +1697,7 @@ class HTTPClientPlugin(PluginBase):
                 if attempt >= req.retry_count:
                     raise
                 if req.logger:
-                    req.logger.warning(
-                        f"Request failed: {e}, retrying ({attempt + 1}/{req.retry_count})"
-                    )
+                    req.logger.warning(http_core.retry_failure_warning(e, attempt, req.retry_count))
                 attempt += 1
                 await self._wait_before_retry(
                     attempt - 1, req.retry_delay, req.retry_backoff_factor
@@ -1657,13 +1742,10 @@ class HTTPClientPlugin(PluginBase):
         self, req: HTTPRequestConfig, response: Any, response_time: float, run: _RequestRun
     ) -> dict[str, Any]:
         """Build the result dictionary, applying the size cap and response mode."""
-        content: bytes = response.content
-        run.response_size = len(content)
-        cap = req.max_size or (_DEFAULT_BODY_CAP if req.response_mode != "file" else None)
-        if cap is not None and len(content) > cap:
-            content = content[:cap]
-            if req.logger:
-                req.logger.warning(f"Response size exceeded {_humanize_size(cap)} - truncated")
+        run.response_size = len(response.content)
+        content, warning = http_core.capped(response.content, req.max_size, req.response_mode)
+        if warning is not None and req.logger:
+            req.logger.warning(warning)
 
         content_type = response.headers.get("Content-Type", "")
         result: dict[str, Any] = {
@@ -1678,10 +1760,7 @@ class HTTPClientPlugin(PluginBase):
         if req.response_mode == "file":
             result.update(self._write_download(req, response, content))
         else:
-            if _is_binary_content(content_type):
-                body = base64.b64encode(content).decode("ascii")
-            else:
-                body = content.decode(_charset_from_content_type(content_type), errors="replace")
+            body = http_core.body_text(content, content_type)
             result.update({"body": body, "size": len(content), "sha256": ""})
         return result
 
@@ -1716,44 +1795,22 @@ class HTTPClientPlugin(PluginBase):
     def _resolve_download_name(response: Any) -> str:
         """Naming precedence for an empty File Path: Content-Disposition > URL basename."""
         disposition = response.headers.get("Content-Disposition", "")
-        if disposition:
-            message = Message()
-            message["content-disposition"] = disposition
-            filename = message.get_filename()
-            if filename:
-                return PurePosixPath(filename).name
-        basename = PurePosixPath(urlparse(str(response.url)).path).name
-        return basename or _FALLBACK_DOWNLOAD_NAME
+        return http_core.download_name(disposition, str(response.url))
 
     @staticmethod
     def _uniquify_name(directory: Path, name: str) -> str:
         """Uniquify a colliding name with a numeric suffix before the extension."""
-        if not (directory / name).exists():
-            return name
-        stem, ext = os.path.splitext(name)
-        counter = 2
-        while (directory / f"{stem}-{counter}{ext}").exists():
-            counter += 1
-        return f"{stem}-{counter}{ext}"
+        return http_core.unique_name(str(directory), name)
 
     def _build_trace(self, run: _RequestRun) -> dict[str, Any]:
         """Assemble the structured trace output: tls, timing, hops, sizes."""
-        hops: list[dict[str, Any]] = []
-        for attempt_index, exchanges in enumerate(run.attempts):
-            for exchange_index, exchange in enumerate(exchanges):
-                if exchange_index < len(exchanges) - 1:
-                    kind = "redirect"
-                elif attempt_index < len(run.attempts) - 1:
-                    kind = "retry"
-                else:
-                    kind = "final"
-                hops.append({"kind": kind, **exchange})
-        return {
-            "tls": run.collector.tls,
-            "timing": run.collector.timing(),
-            "hops": hops,
-            "sizes": {"request_body": run.request_body_size, "response": run.response_size},
-        }
+        return http_core.trace(
+            run.attempts,
+            run.collector.tls,
+            run.collector.timing(),
+            run.request_body_size,
+            run.response_size,
+        )
 
     def _emit_trace_entries(
         self, req: HTTPRequestConfig, run: _RequestRun, trace: dict[str, Any]
@@ -1777,11 +1834,13 @@ class HTTPClientPlugin(PluginBase):
         lines = [f"Connected to {collector.connect_host}:{collector.connect_port}"]
         tls = collector.tls
         if tls:
-            lines.append(f"TLS {tls['protocol']}, cipher {tls['cipher']}")
-            lines.append(f"Peer {tls['peer_subject']} (issuer {tls['peer_issuer']})")
-            lines.append(
-                f"Valid {tls['not_before']} - {tls['not_after']} "
-                f"({tls['days_to_expiry']} days to expiry)"
+            lines.extend(
+                [
+                    f"TLS {tls['protocol']}, cipher {tls['cipher']}",
+                    f"Peer {tls['peer_subject']} (issuer {tls['peer_issuer']})",
+                    f"Valid {tls['not_before']} - {tls['not_after']} "
+                    f"({tls['days_to_expiry']} days to expiry)",
+                ]
             )
         return "\n".join(lines)
 
@@ -1819,15 +1878,12 @@ class HTTPClientPlugin(PluginBase):
         if not logger:
             return
 
-        response_ms = int(response_time * 1000)
         body_size = len(response_body) if isinstance(response_body, str) else response_body
-        size_display = f"{body_size / 1024:.1f} KB" if body_size >= 1024 else f"{body_size} B"
         content_type = response.headers.get("Content-Type", "")
-        ct = content_type or "no content-type"
-
         logger.info(
-            f"HTTP {response.status_code} {response.reason_phrase} "
-            f"({response_ms}ms, {size_display}, {ct})"
+            http_core.response_line(
+                response.status_code, response.reason_phrase, response_time, body_size, content_type
+            )
         )
         if str(response.url) != original_url:
             logger.info(f"Redirected to: {response.url}")

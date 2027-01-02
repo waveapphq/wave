@@ -6,8 +6,9 @@ outputs for that operation and raises the exact execution messages. run
 dispatches one request against raw paths, refuses a WAVE-side scheme and
 normalizes every path before touching the disk, applies the block's defaults,
 logs through the callable it is handed and answers the result envelope the
-bundle materializes. Standard library only, and no name the remote interpreter
-floor lacks.
+bundle materializes. A name byte that is not UTF-8 shows as \\xNN in every name,
+path and message, and a path row reads \\xNN back as that byte (REQ-4.6.9).
+Standard library only, and no name the remote interpreter floor lacks.
 """
 
 import hashlib
@@ -19,9 +20,18 @@ from datetime import datetime, timezone
 from typing import Any
 
 Log = Callable[[str, str], None]
+# Compiles the List pattern to what its search runs on; WAVE gives one of its own.
+MatcherOf = Callable[[str], Any]
 
 _DIGEST_CHUNK = 1 << 20
 _WAVE_SCHEMES = ("testdata://", "artifact://")
+# os decodes a name byte that is not UTF-8 to a lone surrogate (surrogateescape).
+_ESCAPED_BYTE = re.compile("[\udc80-\udcff]")
+_SHOWN_BYTE = re.compile(r"\\x([89a-fA-F][0-9a-fA-F])")
+# The served description of every path row that reads the shown form back (REQ-4.6.9).
+NAME_BYTES_SENTENCE = (
+    "A name byte that is not UTF-8 shows as \\xNN, and \\xNN here reads back as that byte."
+)
 _PATH_ROWS = {
     "read": ("path",),
     "write": ("path",),
@@ -47,6 +57,16 @@ _LIST_COLUMNS = [
 ]
 
 
+def shown(text: str) -> str:
+    """The text with each name byte that is not UTF-8 written as \\x and two lowercase hex."""
+    return _ESCAPED_BYTE.sub(lambda match: f"\\x{ord(match.group()) - 0xDC00:02x}", text)
+
+
+def from_shown(text: str) -> str:
+    """A path row's text with each \\x and two hex digits from 80 to ff read as that one byte."""
+    return _SHOWN_BYTE.sub(lambda match: chr(0xDC00 + int(match.group(1), 16)), text)
+
+
 def refuse_wave_scheme(path: str) -> None:
     """A WAVE-side scheme names nothing on the remote host, so it is refused untouched."""
     for scheme in _WAVE_SCHEMES:
@@ -58,8 +78,10 @@ def refuse_wave_scheme(path: str) -> None:
 
 
 def local_path(path: str) -> str:
-    """The path made absolute with `..` collapsed, as on WAVE; a WAVE scheme is refused."""
+    """The path made absolute, `~` as home, `..` collapsed, as on WAVE; WAVE schemes are refused."""
     refuse_wave_scheme(path)
+    if path == "~" or path.startswith("~/"):
+        path = os.path.expanduser(path)
     return os.path.abspath(path)
 
 
@@ -90,44 +112,47 @@ def _ensure_parent(path: str) -> None:
 
 def _copy_tree(source: str, destination: str) -> None:
     """Merge ``source`` into ``destination``; files are replaced, other entries kept."""
-    with os.scandir(source) as entries:
-        children = list(entries)
-    os.makedirs(destination, exist_ok=True)
-    for entry in children:
-        target = os.path.join(destination, entry.name)
-        if entry.is_dir():
-            _copy_tree(entry.path, target)
-        else:
-            shutil.copyfile(entry.path, target)
+    waiting = [(source, destination)]
+    while waiting:
+        folder, copied = waiting.pop()
+        with os.scandir(folder) as entries:
+            children = list(entries)
+        os.makedirs(copied, exist_ok=True)
+        for entry in children:
+            target = os.path.join(copied, entry.name)
+            if entry.is_dir():
+                waiting.append((entry.path, target))
+            else:
+                shutil.copyfile(entry.path, target)
 
 
 def _check_transfer(source: str, destination: str, if_exists: str) -> None:
     if not os.path.exists(source):
-        raise FileNotFoundError(f"Source not found: {source}")
+        raise FileNotFoundError(shown(f"Source not found: {source}"))
     if os.path.isdir(destination) and not os.path.isdir(source):
-        raise IsADirectoryError(f"Destination is a folder: {destination}")
+        raise IsADirectoryError(shown(f"Destination is a folder: {destination}"))
     if if_exists == "fail" and os.path.exists(destination):
-        raise FileExistsError(f"Destination exists and if_exists=fail: {destination}")
+        raise FileExistsError(shown(f"Destination exists and if_exists=fail: {destination}"))
 
 
 def read(path: str) -> dict[str, Any]:
     """The file's text as UTF-8, a leading byte-order mark dropped."""
     if not os.path.isfile(path):
-        raise FileNotFoundError(f"File not found: {path}")
+        raise FileNotFoundError(shown(f"File not found: {path}"))
     with open(path, "rb") as handle:
         raw = handle.read()
     try:
         return {"content": raw.decode("utf-8-sig")}
     except UnicodeDecodeError as error:
-        raise ValueError(f"File is not UTF-8 text: {path}") from error
+        raise ValueError(shown(f"File is not UTF-8 text: {path}")) from error
 
 
 def write(path: str, content: str, if_exists: str) -> dict[str, Any]:
     """Write UTF-8 text, creating missing parents; replace, append or fail on an existing file."""
     if os.path.isdir(path):
-        raise IsADirectoryError(f"Destination is a folder: {path}")
+        raise IsADirectoryError(shown(f"Destination is a folder: {path}"))
     if if_exists == "fail" and os.path.exists(path):
-        raise FileExistsError(f"File exists and if_exists=fail: {path}")
+        raise FileExistsError(shown(f"File exists and if_exists=fail: {path}"))
     _ensure_parent(path)
     mode = "a" if if_exists == "append" else "w"
     with open(path, mode, encoding="utf-8", newline="") as handle:
@@ -165,24 +190,26 @@ def delete(path: str, missing_ok: bool) -> dict[str, Any]:
     elif os.path.lexists(path):
         os.remove(path)
     elif not missing_ok:
-        raise FileNotFoundError(f"Nothing to delete: {path}")
+        raise FileNotFoundError(shown(f"Nothing to delete: {path}"))
     return {}
 
 
 def _folder_size(folder: str) -> int:
     """Bytes of every file below a folder, at every depth; unreadable entries count as nothing."""
     total = 0
-    try:
-        with os.scandir(folder) as entries:
-            for entry in entries:
-                if entry.is_symlink():
-                    continue
-                if entry.is_dir():
-                    total += _folder_size(entry.path)
-                else:
-                    total += entry.stat().st_size
-    except OSError:
-        return total
+    waiting = [folder]
+    while waiting:
+        try:
+            with os.scandir(waiting.pop()) as entries:
+                for entry in entries:
+                    if entry.is_symlink():
+                        continue
+                    if entry.is_dir():
+                        waiting.append(entry.path)
+                    else:
+                        total += entry.stat().st_size
+        except OSError:
+            continue
     return total
 
 
@@ -222,24 +249,27 @@ def stats(path: str, size: bool, checksum: str, output_format: str) -> dict[str,
 
 def _walk(folder: str, prefix: str, recursive: bool) -> Iterator[tuple[os.DirEntry[str], str]]:
     """Every listable entry below ``folder`` with its posix path relative to the listed root."""
-    with os.scandir(folder) as entries:
-        for entry in entries:
-            if entry.is_symlink():
-                continue
-            is_dir = entry.is_dir()
-            if is_dir and entry.name.startswith("."):
-                continue
-            relative = prefix + entry.name
-            yield entry, relative
-            if is_dir and recursive:
-                yield from _walk(entry.path, relative + "/", recursive)
+    waiting = [(folder, prefix)]
+    while waiting:
+        folder, prefix = waiting.pop()
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if entry.is_symlink():
+                    continue
+                is_dir = entry.is_dir()
+                if is_dir and entry.name.startswith("."):
+                    continue
+                relative = prefix + entry.name
+                yield entry, relative
+                if is_dir and recursive:
+                    waiting.append((entry.path, relative + "/"))
 
 
 def _entry_row(entry: os.DirEntry[str], relative: str, size: bool) -> list[Any]:
     is_dir = entry.is_dir()
     row: list[Any] = [
-        entry.name,
-        relative,
+        shown(entry.name),
+        shown(relative),
         "folder" if is_dir else "file",
         iso_modified(entry.stat().st_mtime),
     ]
@@ -248,15 +278,21 @@ def _entry_row(entry: os.DirEntry[str], relative: str, size: bool) -> list[Any]:
     return row
 
 
-def list_entries(path: str, pattern: str, recursive: bool, size: bool) -> dict[str, Any]:
+def list_entries(
+    path: str,
+    pattern: str,
+    recursive: bool,
+    size: bool,
+    matcher: MatcherOf = re.compile,
+) -> dict[str, Any]:
     """The folder's entries as a table sorted by path, plus their count."""
     if not os.path.isdir(path):
-        raise FileNotFoundError(f"Folder not found: {path}")
-    matcher = re.compile(pattern)
+        raise FileNotFoundError(shown(f"Folder not found: {path}"))
+    wanted = matcher(pattern) if pattern else None
     rows = [
         _entry_row(entry, relative, size)
         for entry, relative in _walk(path, "", recursive)
-        if matcher.search(entry.name)
+        if wanted is None or wanted.search(entry.name)
     ]
     rows.sort(key=lambda row: row[1])
     columns = list(_LIST_COLUMNS)
@@ -268,7 +304,7 @@ def list_entries(path: str, pattern: str, recursive: bool, size: bool) -> dict[s
 def create_folder(path: str) -> dict[str, Any]:
     """Make the folder and its missing parents; an existing folder is not an error."""
     if os.path.lexists(path) and not os.path.isdir(path):
-        raise NotADirectoryError(f"Not a folder: {path}")
+        raise NotADirectoryError(shown(f"Not a folder: {path}"))
     os.makedirs(path, exist_ok=True)
     return {}
 
@@ -322,13 +358,14 @@ def _run_stats(params: dict[str, Any], log: Log) -> dict[str, Any]:
     return outputs
 
 
-def _run_list(params: dict[str, Any], log: Log) -> dict[str, Any]:
+def _run_list(params: dict[str, Any], log: Log, matcher: MatcherOf = re.compile) -> dict[str, Any]:
     path = params["path"]
     outputs = list_entries(
         path,
         params.get("pattern") or "",
         bool(params.get("recursive")),
         bool(params.get("size")),
+        matcher,
     )
     log("INFO", f"Listed {outputs['count']} entries in {path}")
     return outputs
@@ -349,15 +386,27 @@ _RUNNERS: dict[str, Callable[[dict[str, Any], Log], dict[str, Any]]] = {
     "move": _run_move,
     "delete": _run_delete,
     "stats": _run_stats,
-    "list": _run_list,
     "create_folder": _run_create_folder,
 }
 
 
+def run_resolved(
+    params: dict[str, Any], log: Log, matcher: MatcherOf = re.compile
+) -> dict[str, Any]:
+    """One request on paths already read and resolved, answered as the result envelope."""
+
+    def shown_log(level: str, message: str) -> None:
+        log(level, shown(message))
+
+    if params["operation"] == "list":
+        outputs = _run_list(params, shown_log, matcher)
+    else:
+        outputs = _RUNNERS[params["operation"]](params, shown_log)
+    return {"__wave_type": "result", "outputs": outputs, "secrets": []}
+
+
 def run(params: dict[str, Any], log: Log) -> dict[str, Any]:
     """Worker entry: one request on raw paths, answered as the result envelope."""
-    operation = params["operation"]
-    # On WAVE every path arrives resolved, so this only changes anything on the remote host.
-    paths = {name: local_path(params[name]) for name in _PATH_ROWS[operation]}
-    outputs = _RUNNERS[operation]({**params, **paths}, log)
-    return {"__wave_type": "result", "outputs": outputs, "secrets": []}
+    rows = _PATH_ROWS[params["operation"]]
+    paths = {name: local_path(from_shown(params[name])) for name in rows}
+    return run_resolved({**params, **paths}, log)

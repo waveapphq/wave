@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { ArtifactDrillPage } from '@/features/artifacts/detail/artifact-drill-page'
@@ -121,6 +121,7 @@ describe('ArtifactDrillPage - header', () => {
   it('navigates back to the artifacts list', async () => {
     const user = userEvent.setup()
     renderDrill()
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/artifacts')
 
     await user.click(screen.getByTestId('detail-back-btn'))
 
@@ -333,6 +334,8 @@ describe('ArtifactDrillPage - deleting an artifact', () => {
     mockUseArtifactDrill.mockReturnValue(state)
     renderDrill()
 
+    const filesView = within(screen.getByRole('group', { name: 'Files view' }))
+    await user.click(filesView.getByRole('button', { name: 'Tree' }))
     await user.click(screen.getByRole('button', { name: 'Delete output' }))
 
     expect(await screen.findByRole('alertdialog')).toHaveTextContent(

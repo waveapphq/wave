@@ -11,6 +11,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { ImportDialog, type ImportDialogProps } from '@/components/shared/dialogs/import-dialog'
 import type { ValidateImportResult, ImportResult, ValidationItemResult } from '@/types/import-export'
+import { expectBusyButton } from '../../../utils/busy-button'
 
 const mockValidateResult: ValidateImportResult = {
   items: [
@@ -86,7 +87,7 @@ describe('ImportDialog (Shared)', () => {
       expect(screen.getByTestId('validate-button')).toBeEnabled()
     })
 
-    it('shows loading state during validation', async () => {
+    it('keeps the word Validate beside a spinner during validation', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
@@ -100,7 +101,7 @@ describe('ImportDialog (Shared)', () => {
       await user.upload(screen.getByTestId('file-input'), file)
       await user.click(screen.getByTestId('validate-button'))
 
-      expect(screen.getByTestId('validate-button')).toHaveTextContent('Validating…')
+      expectBusyButton(screen.getByTestId('validate-button'), 'Validate')
 
       await act(async () => {
         resolveValidation(mockValidateResult)
@@ -149,24 +150,25 @@ describe('ImportDialog (Shared)', () => {
       expect(screen.getByText('Item Two')).toBeInTheDocument()
     })
 
-    it('shows conflict resolution dropdown for conflicts', async () => {
+    it.each([
+      ['shows conflict resolution dropdown for conflicts', 'resolution-Item Two'],
+      ['shows Import button', 'import-button'],
+      ['shows Back button', 'back-button'],
+    ])('%s', async (_name, testId) => {
       await goToReviewStep()
-      expect(screen.getByTestId('resolution-Item Two')).toBeInTheDocument()
+      expect(screen.getByTestId(testId)).toBeInTheDocument()
+    })
+
+    it('keeps the word Import beside a spinner during the import', async () => {
+      const user = await goToReviewStep({ onImport: vi.fn().mockReturnValue(new Promise(() => {})) })
+      await user.click(screen.getByTestId('import-button'))
+
+      expectBusyButton(screen.getByTestId('import-button'), 'Import')
     })
 
     it('shows import summary', async () => {
       await goToReviewStep()
       expect(screen.getByTestId('import-summary')).toHaveTextContent('2 importable, 0 blocked')
-    })
-
-    it('shows Import button', async () => {
-      await goToReviewStep()
-      expect(screen.getByTestId('import-button')).toBeInTheDocument()
-    })
-
-    it('shows Back button', async () => {
-      await goToReviewStep()
-      expect(screen.getByTestId('back-button')).toBeInTheDocument()
     })
 
     it('Back button returns to upload step', async () => {

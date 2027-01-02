@@ -17,7 +17,7 @@ versions:
       - "On error: Fail the block, or Record and continue with Success, Error and Reason"
 ---
 
-The Netcat plugin works like `nc`. It checks whether ports on a host accept a connection, or it connects to a port, sends a payload and captures what the port sends back. It runs on the WAVE server, on a remote host inside a Remote Execution body, and through the run's SSH tunnels. It has no listen mode and no TLS.
+The Netcat plugin works like `nc`. It checks whether ports on a host accept a connection, or it connects to a port, sends a payload and captures what the port sends back. It runs on the WAVE host, on a remote host inside a Remote Execution body, and through the run's SSH tunnels. It has no listen mode and no TLS.
 
 **Use Cases:**
 - Check that a service's port is open before a test talks to it
@@ -46,7 +46,7 @@ The Netcat plugin works like `nc`. It checks whether ports on a host accept a co
 - A reply ends when the server closes its side over TCP, once the server has been silent for Timeout seconds after the send is over, or when it reaches Max reply size (bytes). At that size reading stops, the rest is not read, and a WARN line says `Reply from port {port} stopped at {n} bytes`. Over UDP the reply datagrams are joined in the order they arrive
 - A reply becomes text as UTF-8. Bytes that are not valid UTF-8 appear as the replacement character U+FFFD
 - CRLF line endings sends every line ending in the payload as carriage return plus line feed, whatever the payload's source. Close after sending shuts down the sending side once the payload is sent, so a server that waits for the end of its input answers at once. It is TCP only; with Send Nothing it shuts the sending side right after connecting
-- On the WAVE server, when Host is `127.0.0.1` or `localhost` and a port is the Local Port of one of this run's open SSH tunnels, Netcat does not test the local listener. It opens a channel to the tunnel's far host and port through the tunnel's own SSH connection, so the state is the far port's real state, and in Talk the payload and the reply travel through that channel. The run console shows `SSH tunnel detected on local port {p}: testing {far_host}:{far_port} from {ssh_host}` for each such port
+- On the WAVE host, when Host is `127.0.0.1` or `localhost` and a port is the Local Port of one of this run's open SSH tunnels, Netcat does not test the local listener. It opens a channel to the tunnel's far host and port through the tunnel's own SSH connection, so the state is the far port's real state, and in Talk the payload and the reply travel through that channel. The run console shows `SSH tunnel detected on local port {p}: testing {far_host}:{far_port} from {ssh_host}` for each such port
 - SSH tunnels carry TCP only, so UDP to a tunnel's Local Port fails the block with `SSH tunnel detected on local port {p}: SSH tunnels carry TCP only, so UDP cannot go through one` before any port is dialed, and Results stays empty
 - Inside a Remote Execution body the block runs on the remote host, so the ports are dialed from there. Validation still runs on WAVE before the request leaves. Browse is not offered, and no tunnel lookup happens, because `127.0.0.1` there is the remote host itself
 - Only the settings the sheet shows are checked and used. For example, Send left at Nothing with Protocol UDP is ignored while Mode is Check; in Talk the block refuses it with `Parameter 'send' cannot be 'nothing' when protocol is 'udp'`

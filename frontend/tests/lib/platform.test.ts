@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Platform Detection Utility Tests
  *

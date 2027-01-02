@@ -188,7 +188,7 @@ class TestPatch:
                 "name": "WAVE Lab Root",
                 "organization": "WAVE Lab",
                 "type": "Root",
-                "expires": "2036-06-30",
+                "expires": "2036-06-30T23:59:59+00:00",
             }
         ]
         assert client.get(BASE).json() == response.json()

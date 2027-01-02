@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests Export/Import API Tests
  *
@@ -45,7 +46,7 @@ describe('Tests Export/Import API', () => {
     vi.resetAllMocks()
     vi.mocked(getApiBaseUrl).mockReturnValue('http://localhost:8000')
     fetchMock = vi.fn()
-    global.fetch = fetchMock
+    global.fetch = fetchMock as unknown as typeof fetch
     xhr = installFakeXhr()
   })
 

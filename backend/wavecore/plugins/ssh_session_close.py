@@ -8,7 +8,7 @@ SSHSessionRegistry, cascading to every descendant session; idempotent.
 
 from typing import Any
 
-from wavecore.plugins._ssh_session import session_id_param
+from wavecore.plugins._ssh_session import require_handle, session_id_param
 from wavecore.plugins.base import PluginBase
 
 
@@ -48,8 +48,7 @@ class SSHSessionClosePlugin(PluginBase):
 
     async def validate(self, params: dict[str, Any]) -> None:
         """Validate required params."""
-        if not params.get("session_id"):
-            raise ValueError("Missing required parameter: session_id")
+        require_handle(params.get("session_id"))
 
     async def execute(self, context: dict[str, Any]) -> dict[str, Any]:
         """Close the named session (cascade to descendants); no-op when absent."""

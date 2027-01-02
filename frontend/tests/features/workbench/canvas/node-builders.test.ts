@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Node builders shared by palette drop and Quick Add: auto-naming, the values
  * a new Block holds from creation (every choice list and true / false field,
@@ -169,6 +170,7 @@ describe('buildPaletteNode - plugins and controls', () => {
       id: 'node-1',
       type: 'workflowNode',
       position: POS,
+      width: 240,
       data: {
         label: 'Log',
         elementType: 'log',
@@ -376,6 +378,7 @@ describe('SSH Session Open placement stamp (REQ-4.5.14)', () => {
         id: 'node-1',
         type: 'workflowNode',
         position: POS,
+        width: 240,
         data: {
           label: 'SSH Session Open',
           elementType: 'ssh-session-open',
@@ -449,6 +452,7 @@ describe('buildLocalFunctionNode', () => {
       id: 'fn-1',
       type: 'workflowNode',
       position: POS,
+      width: 240,
       data: {
         label: 'Function',
         elementType: 'function',
@@ -483,6 +487,7 @@ describe('buildPublishedFunctionNode', () => {
       id: 'fn-1',
       type: 'workflowNode',
       position: POS,
+      width: 240,
       data: {
         label: 'fetch_user',
         elementType: 'function',
@@ -754,9 +759,16 @@ describe('connectFromFirstFreeEgress', () => {
     expect(addEdge).not.toHaveBeenCalled()
   })
 
-  it('picks the first free handle of a for-loop anchor', () => {
+  it.each([
+    ['picks the first free handle of a for-loop anchor', 'for'],
+    // The canvas draws body + then lanes for every loop type. A While left out of
+    // the handle list connects with no sourceHandle, and Break / Continue only
+    // count a loop whose body edge carries 'body', so the While goes undetected.
+    ['picks the first free handle of a while anchor (body then then)', 'while'],
+    ['picks the first free handle of a remote-execution anchor (body then then)', 'remote-execution'],
+  ])('%s', (_title, anchorType) => {
     const { connected, addEdge } = run({
-      nodes: [makeNode('a', 'for'), makeNode('b', 'log')],
+      nodes: [makeNode('a', anchorType), makeNode('b', 'log')],
       edges: [{ id: 'edge-a-b', source: 'a', target: 'b', sourceHandle: 'body' }],
     })
     expect(connected).toBe(true)
@@ -779,22 +791,6 @@ describe('connectFromFirstFreeEgress', () => {
     expect(addEdge).not.toHaveBeenCalled()
   })
 
-  // The canvas draws body + then lanes for every loop type. A While left out of
-  // the handle list connects with no sourceHandle, and Break / Continue only
-  // count a loop whose body edge carries 'body', so the While goes undetected.
-  it('picks the first free handle of a while anchor (body then then)', () => {
-    const { connected, addEdge } = run({
-      nodes: [makeNode('a', 'while'), makeNode('b', 'log')],
-      edges: [{ id: 'edge-a-b', source: 'a', target: 'b', sourceHandle: 'body' }],
-    })
-    expect(connected).toBe(true)
-    expect(addEdge.mock.calls[0][0]).toMatchObject({
-      source: 'a',
-      target: 'new-1',
-      sourceHandle: 'then',
-    })
-  })
-
   it('links the first block under a while onto the body lane', () => {
     const { connected, addEdge } = run({ nodes: [makeNode('a', 'while')] })
     expect(connected).toBe(true)
@@ -802,19 +798,6 @@ describe('connectFromFirstFreeEgress', () => {
       source: 'a',
       target: 'new-1',
       sourceHandle: 'body',
-    })
-  })
-
-  it('picks the first free handle of a remote-execution anchor (body then then)', () => {
-    const { connected, addEdge } = run({
-      nodes: [makeNode('a', 'remote-execution'), makeNode('b', 'log')],
-      edges: [{ id: 'edge-a-b', source: 'a', target: 'b', sourceHandle: 'body' }],
-    })
-    expect(connected).toBe(true)
-    expect(addEdge.mock.calls[0][0]).toMatchObject({
-      source: 'a',
-      target: 'new-1',
-      sourceHandle: 'then',
     })
   })
 
@@ -939,5 +922,20 @@ describe('getNodeOutputHandles - no element type', () => {
   it('has the single default egress for a node with no data or no element type', () => {
     expect(getNodeOutputHandles({ id: 'n-1' })).toBeNull()
     expect(getNodeOutputHandles({ id: 'n-2', data: {} })).toBeNull()
+  })
+})
+
+describe('creation width of a hand-placed Block (REQ-3.1.1.1)', () => {
+  it.each([
+    ['a palette plugin', () => buildPaletteNode('n1', POS, { id: 'log', name: 'Log', type: 'plugin' }, [])],
+    ['a palette control', () => buildPaletteNode('n1', POS, { id: 'if-else', name: 'If / Else', type: 'control' }, [])],
+    ['a long-named plugin', () => buildPaletteNode('n1', POS, { id: 'helm-upgrade', name: 'Helm Upgrade', type: 'plugin' }, [])],
+    ['a new Local Function', () => buildLocalFunctionNode('fn-1', POS, [])],
+    ['a Function Library Block', () => buildPublishedFunctionNode('fn-1', POS, { functionId: 'f-1', name: 'fetch_user', version: '1.0.0' }, [])],
+  ])('stores 240 px on %s', (_name, build) => {
+    const node = build()
+    expect(node.type).toBe('workflowNode')
+
+    expect(node.width).toBe(240)
   })
 })

@@ -48,9 +48,9 @@ export function getEnvironmentsColumns(callbacks: EnvironmentsColumnCallbacks): 
         <DataTableColumnHeader column={column} label="Description" />
       ),
       cell: ({ row }) => (
-        <ConditionalTooltip content={row.original.description ?? undefined} wide>
+        <ConditionalTooltip content={row.original.description || undefined} wide>
           <span data-testid="environment-description" className="truncate max-w-xs block">
-            {row.original.description ?? '-'}
+            {row.original.description || '-'}
           </span>
         </ConditionalTooltip>
       ),

@@ -314,17 +314,36 @@ describe('Validation - empty alias', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Name is required')
   })
 
-  it('shows the alias error eagerly before the field is touched (VMGR-91)', () => {
+  it('keeps the empty alias quiet before the field is left (FIELDERR-3)', () => {
     renderEditor()
-    // VMGR-91: a blocking alias error surfaces immediately so a disabled Save always
-    // has a visible culprit - no touch/blur required.
+    expect(screen.getByTestId('xml-query-alias-0')).toHaveValue('')
+
     const alerts = screen.queryAllByRole('alert')
-    expect(alerts.filter((a) => a.textContent === 'Name is required')).toHaveLength(1)
+    expect(alerts.filter((a) => a.textContent === 'Name is required')).toHaveLength(0)
   })
 
-  it('outlines the empty alias input red eagerly (VMGR-91)', () => {
+  it('leaves the empty alias input unmarked before the field is left (FIELDERR-3)', () => {
     renderEditor()
-    expect(screen.getByTestId('xml-query-alias-0').className).toContain('border-destructive')
+    expect(screen.getByTestId('xml-query-alias-0')).toHaveValue('')
+
+    expect(screen.getByTestId('xml-query-alias-0').className).not.toContain('border-destructive')
+  })
+
+  it('keeps a just-added query row quiet until its alias is left (FIELDERR-3)', async () => {
+    const user = userEvent.setup({ delay: null })
+    renderEditor({
+      queries: { status: '//status' },
+      queryOutputTypes: { status: 'string' },
+    })
+    expect(screen.queryAllByRole('alert')).toHaveLength(0)
+
+    await user.click(screen.getByTestId('xml-query-add-button'))
+
+    expect(screen.getByTestId('xml-query-alias-1')).toHaveValue('')
+    expect(screen.queryByText('Name is required')).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('xml-query-alias-1'))
+    await user.tab()
+    expect(screen.getByText('Name is required')).toBeInTheDocument()
   })
 })
 
@@ -430,6 +449,56 @@ describe('Validation - invalid alias pattern', () => {
     expect(
       screen.getByText('Must start with a letter or underscore, contain only letters, numbers, and underscores')
     ).toBeInTheDocument()
+  })
+})
+
+// Validation: errors named on their field
+
+describe('Validation - errors named on their field', () => {
+  it('marks the Assign to field invalid and described by its error only while the error shows', async () => {
+    const user = userEvent.setup({ delay: null })
+    renderEditor()
+    const alias = screen.getByTestId('xml-query-alias-0')
+    expect(alias).not.toHaveAttribute('aria-invalid')
+    expect(alias).not.toHaveAttribute('aria-describedby')
+
+    await user.click(alias)
+    await user.tab()
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Name is required')
+    expect(alias).toHaveAttribute('aria-invalid', 'true')
+    expect(alias).toHaveAccessibleDescription('Name is required')
+
+    await user.type(alias, 'status')
+
+    expect(screen.queryByText('Name is required')).not.toBeInTheDocument()
+    expect(alias).not.toHaveAttribute('aria-invalid')
+    expect(alias).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('marks the path field invalid and described by its error only while the error shows', () => {
+    renderEditor({
+      queries: { status: '//status' },
+      queryOutputTypes: { status: 'string' },
+    })
+    const pathInput = screen.getByTestId('xml-query-xpath-0')
+    expect(pathInput).toHaveValue('//status')
+    expect(pathInput).not.toHaveAttribute('aria-invalid')
+    expect(pathInput).not.toHaveAttribute('aria-describedby')
+
+    mockValidateXPathSyntax.mockReturnValue('Invalid XPath expression')
+    fireEvent.change(pathInput, { target: { value: '///invalid[' } })
+
+    expect(screen.getByText('Invalid XPath expression')).toBeInTheDocument()
+    expect(pathInput).toHaveAttribute('aria-invalid', 'true')
+    expect(pathInput).toHaveAccessibleDescription('Invalid XPath expression')
+
+    mockValidateXPathSyntax.mockReturnValue(null)
+    fireEvent.change(pathInput, { target: { value: '//status' } })
+
+    expect(screen.queryByText('Invalid XPath expression')).not.toBeInTheDocument()
+    expect(pathInput).not.toHaveAttribute('aria-invalid')
+    expect(pathInput).not.toHaveAttribute('aria-describedby')
   })
 })
 

@@ -30,7 +30,7 @@
  * The workflow store and enriched-variables hook are mocked so this stays a
  * pure state-logic test with no store or API dependency.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 
 vi.mock('@/features/workbench/stores/workflow-store', () => ({
@@ -249,7 +249,7 @@ describe('outputParameters resolved type (K8SREAD-6)', () => {
     return result.current.outputParameters.find((o) => o.name === 'result')!.type
   }
 
-  it('follows Output Format and Search by on the Result row', () => {
+  it('follows Output Format and Select by on the Result row', () => {
     expect(resultType({})).toBe('map')
     expect(resultType({ output_format: 'table' })).toBe('table')
     expect(resultType({ output_format: 'yaml' })).toBe('string')
@@ -888,12 +888,12 @@ describe('useConfigModalState wait-until state (REQ-3.5.4.3)', () => {
     expect(renderWait().result.current.values).not.toHaveProperty('conditions')
   })
 
-  it('saves Retry and fail current scope off for a wait whose choices the person never touched', () => {
+  it('saves Retry and fail current scope on for a wait whose choices the person never touched', () => {
     const { save } = renderSaving('wait-until', { timeout: 30000, conditions: savedConditions })
 
     const values = save().values
     expect(values.mode).toBe('retry')
-    expect(values.fail_current_scope).toBe(false)
+    expect(values.fail_current_scope).toBe(true)
   })
 
   it('holds the stored mode in values', () => {
@@ -2096,13 +2096,13 @@ describe('rows from the shared Block field lookup', () => {
   ]
   const FUNCTION_OUTPUTS = [{ name: 'report', label: 'report', type: 'map' }]
 
-  function renderFunctionBlock(overrides: Partial<ElementData> = {}) {
+  function renderFunctionBlock(overrides: Partial<ElementData> = {}, onSave = vi.fn()) {
     blockFields.inputs = FUNCTION_INPUTS
     blockFields.outputs = FUNCTION_OUTPUTS
     return renderHook(() =>
       useConfigModalState(
         makeElement({ elementType: 'function', name: 'enrich', parameters: [], outputs: [], ...overrides }),
-        vi.fn(),
+        onSave,
         vi.fn(),
       ),
     )
@@ -2133,6 +2133,20 @@ describe('rows from the shared Block field lookup', () => {
 
     expect(result.current.outputErrors.report).toBe('Type mismatch: "summary" is string, expected map')
     expect(result.current.isFormValid).toBe(false)
+  })
+
+  it('does not call onSave while an output binding is wrong', () => {
+    mockEnrichedVariables.current = [{ id: 'v1', name: 'summary', value: '', type: 'string' }]
+    const onSave = vi.fn()
+    const { result } = renderFunctionBlock(
+      { currentValues: { region: 'eu-west-1' }, outputBindings: { report: 'summary' } },
+      onSave,
+    )
+    expect(result.current.outputErrors.report).toBe('Type mismatch: "summary" is string, expected map')
+
+    act(() => result.current.handleSave())
+
+    expect(onSave).not.toHaveBeenCalled()
   })
 
   it('seeds the Secret box of a secret output the lookup gives (REQ-3.1.2.9)', () => {
@@ -2273,5 +2287,84 @@ describe('a reset counts as a change for the Save', () => {
     const saved = onSave.mock.calls[0][0] as SaveData
     expect(saved.values).toEqual({})
     expect(saved.expressionFields).toEqual([])
+  })
+})
+
+describe('useConfigModalState Oracle dsn Driver option (SQL-8, REQ-3.4.1.19)', () => {
+  const DSN = '(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=db.lab)(PORT=2484))(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))'
+  const ORACLE_ROWS = { database_type: 'oracle', username: 'wave', sql: 'select 1 from dual' }
+
+  it('holds the Save of an Oracle block with no Host, Database or dsn', () => {
+    const { result } = renderControl('sql-client', ORACLE_ROWS)
+    expect(result.current.isFormValid).toBe(false)
+  })
+
+  it('lets the Save through once Host and Database are filled', () => {
+    const { result } = renderControl('sql-client', { ...ORACLE_ROWS, host: 'db.lab', database: 'FREEPDB1' })
+    expect(result.current.isFormValid).toBe(true)
+  })
+
+  it('lets the Save through with a dsn and no Host or Database', () => {
+    const { result } = renderControl('sql-client', ORACLE_ROWS)
+    expect(result.current.isFormValid).toBe(false)
+
+    const withDsn = renderControl('sql-client', { ...ORACLE_ROWS, driver_options: { dsn: DSN } })
+    expect(withDsn.result.current.isFormValid).toBe(true)
+  })
+
+  it('holds the Save with a blank dsn', () => {
+    const { result } = renderControl('sql-client', { ...ORACLE_ROWS, driver_options: { dsn: '  ' } })
+    expect(result.current.isFormValid).toBe(false)
+  })
+
+  it('holds the Save of a PostgreSQL block with a dsn and no Host or Database', () => {
+    const { result } = renderControl('sql-client', {
+      ...ORACLE_ROWS,
+      database_type: 'postgresql',
+      driver_options: { dsn: DSN },
+    })
+    expect(result.current.isFormValid).toBe(false)
+  })
+})
+
+describe('the cursor after Keep Editing', () => {
+  const closeButton = document.createElement('button')
+  const field = document.createElement('input')
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    document.body.append(closeButton, field)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    closeButton.remove()
+    field.remove()
+  })
+
+  /** Asks about the unsaved changes from the Close button, then answers Keep Editing as the question closes. */
+  function keepEditing() {
+    const { result } = renderControl('http-client')
+    closeButton.focus()
+    act(() => result.current.tryClose(true))
+    expect(result.current.showUnsavedDialog).toBe(true)
+    closeButton.blur()
+    act(() => result.current.handleKeepEditing())
+    expect(result.current.showUnsavedDialog).toBe(false)
+  }
+
+  it('stays in the field the person clicked right after', () => {
+    keepEditing()
+    field.focus()
+    act(() => vi.advanceTimersByTime(1000))
+
+    expect(field).toHaveFocus()
+  })
+
+  it('goes back to the button that asked when nobody moved it', () => {
+    keepEditing()
+    act(() => vi.advanceTimersByTime(1000))
+
+    expect(closeButton).toHaveFocus()
   })
 })

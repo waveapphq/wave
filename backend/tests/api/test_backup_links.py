@@ -442,3 +442,9 @@ class TestRemapRegression:
         assert history == history_before
         assert remapped == _regression_document(["here-1"], metadata={"cloned_from": "suite-1"})
         assert rows == [_history_row("1.1.0", ["here-1"], changes="Added suite suite-1")]
+
+
+def test_a_profile_without_environments_gets_none() -> None:
+    from wavecore.api.services.backup import links
+
+    assert links.remap_profile({"name": "P"}, environment_ids={"a": "b"}) == {"name": "P"}

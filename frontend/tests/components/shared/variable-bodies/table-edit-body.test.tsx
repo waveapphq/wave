@@ -19,7 +19,7 @@
  */
 
 import { useState } from 'react'
-import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -318,7 +318,7 @@ describe('TableEditBody - resizable columns', () => {
 })
 
 describe('TableEditBody - auto-fit columns', () => {
-  beforeAll(() => {
+  beforeEach(() => {
     // jsdom has no canvas text metrics; stub measureText (width = chars * 8) so
     // the auto-fit path runs (other tests use the no-metrics fallback width).
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
@@ -326,7 +326,7 @@ describe('TableEditBody - auto-fit columns', () => {
       measureText: (text: string) => ({ width: text.length * 8 }),
     } as unknown as CanvasRenderingContext2D)
   })
-  afterAll(() => {
+  afterEach(() => {
     vi.restoreAllMocks()
   })
 

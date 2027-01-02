@@ -15,6 +15,7 @@ import type { ProfileBinding } from './dialogs/profile-binding-modal'
 import type { Parameter, SaveData, EnrichedVariable } from './types'
 import type { ElementTypes } from '@/lib/variable-validation'
 import { wireNumber, type NumberType } from '@/lib/number-rule'
+import { foldNested, nothingInside, withValueAt } from '@/lib/nested-walk'
 import { canonicalEqual } from '@/features/workbench/lib/canonical-workflow'
 
 export interface SaveContext {
@@ -164,31 +165,18 @@ function storedSetting(ctx: SaveContext, name: string, value: unknown): unknown 
 
 /** The items with each operator-hidden compare value dropped, at every depth; the same list when nothing goes. */
 function withoutHiddenCompareValues(items: readonly AssertionItem[]): readonly AssertionItem[] {
-  let changed = false
-  const cleaned = items.map((item) => {
-    let next = item
-    if (item.type === 'literal') next = dropUnusedCompareTo(item)
-    else if (item.type === 'group' && Array.isArray(item.items)) {
-      const inner = withoutHiddenCompareValues(item.items)
-      if (inner !== item.items) next = { ...item, items: [...inner] }
-    }
-    changed ||= next !== item
-    return next
-  })
-  return changed ? cleaned : items
-}
-
-/** The value with `value` written at a dotted place of lists and records, copying only along the way. */
-function withAtPlace(target: unknown, place: readonly string[], value: unknown): unknown {
-  if (place.length === 0) return value
-  const [key, ...rest] = place
-  if (Array.isArray(target)) {
-    const copy = [...target]
-    copy[Number(key)] = withAtPlace(target[Number(key)], rest, value)
-    return copy
-  }
-  const record = target as Record<string, unknown>
-  return { ...record, [key]: withAtPlace(record[key], rest, value) }
+  const cleaned = items.map((root) =>
+    foldNested<AssertionItem, AssertionItem>(
+      root,
+      (item) => (item.type === 'group' && Array.isArray(item.items) ? item.items : nothingInside()),
+      (item, inner) => {
+        if (item.type === 'literal') return dropUnusedCompareTo(item)
+        const changed = item.type === 'group' && inner.some((next, index) => next !== item.items[index])
+        return changed ? { ...item, items: inner } : item
+      },
+    ),
+  )
+  return cleaned.some((item, index) => item !== items[index]) ? cleaned : items
 }
 
 /** Every condition list of a Block with the compare values their operators hide dropped (REQ-3.5.1.5). */
@@ -200,7 +188,7 @@ export function normalizeConditionLists(
   for (const { items, place } of conditionListsOf(elementType, values)) {
     const cleaned = withoutHiddenCompareValues(items)
     if (cleaned !== items) {
-      normalized = withAtPlace(normalized, place.split('.'), cleaned) as Record<string, unknown>
+      normalized = withValueAt(normalized, place.split('.'), cleaned) as Record<string, unknown>
     }
   }
   return normalized
@@ -445,7 +433,6 @@ function jsonDiffers(a: unknown, b: unknown): boolean {
 
 /** Check scalar field changes (version, name, description) */
 function hasScalarChanges(ctx: HasChangesContext): boolean {
-  /* v8 ignore next - COV-BRANCH-072 */
   if (ctx.selectedVersion !== ctx.elementVersion) return true
   if ((ctx.name ?? '').trim() !== (ctx.elementName ?? '').trim()) return true
   if ((ctx.description || '') !== (ctx.elementDescription ?? '')) return true
@@ -455,11 +442,9 @@ function hasScalarChanges(ctx: HasChangesContext): boolean {
 /** Check structured data changes: values (control fields and Setter rows included), bindings, flag lists */
 function hasStructuredChanges(ctx: HasChangesContext): boolean {
   if (jsonDiffers(ctx.values, ctx.elementCurrentValues)) return true
-  /* v8 ignore next - COV-BRANCH-073 */
   if (jsonDiffers(ctx.outputBindings, ctx.elementOutputBindings)) return true
   if (jsonDiffers(ctx.profileBindings, ctx.elementProfileBindings ?? [])) return true
   if (jsonDiffers(ctx.expressionFields, ctx.elementExpressionFields ?? [])) return true
-  /* v8 ignore next - COV-BRANCH-099 */
   if (jsonDiffers(ctx.templateFields, ctx.elementTemplateFields ?? [])) return true
   if (jsonDiffers(ctx.secretFields, ctx.elementSecretFields ?? [])) return true
   if (jsonDiffers(ctx.outputSecretFields, ctx.elementOutputSecretFields ?? [])) return true

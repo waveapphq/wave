@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * K8s Events plugin parameter schema tests (REQ-5.1.1, K8SREAD-6, 8, 9, 10, 11).
  *
@@ -1018,6 +1019,12 @@ describe('outputs', () => {
     )
     expect(outputs.reason.description).toBe(
       'The cluster reason for the failure, like NotFound or Forbidden; empty when the operation succeeded',
+    )
+  })
+
+  it('carries the exact Result output copy for the (i) tooltip', () => {
+    expect(outputsByName('k8s-events').result.description).toBe(
+      'The events that passed the filters, newest first. Its type follows Output Format: the parsed list for Array, a table for Table, text for JSON and YAML.',
     )
   })
 

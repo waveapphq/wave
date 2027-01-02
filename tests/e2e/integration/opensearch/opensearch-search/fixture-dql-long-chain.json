@@ -1,0 +1,144 @@
+{
+  "name": "V-OPENSEARCH-DQL-LONG-CHAIN",
+  "version": "1.0.0",
+  "description": "A DQL query of 1,000 or terms runs on a seeded index and returns its hits.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "974ad83c-bc46-516b-adbb-46a80a1bc71f",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "Long or chain",
+          "elementType": "opensearch",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Long or chain",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "https://127.0.0.1:9477",
+              "index": "wave-e2e-__TOKEN__-chain",
+              "from": "2026-09-25T10:00:00Z",
+              "to": "2026-09-25T10:04:59Z",
+              "query_language": "dql",
+              "query": "__CHAIN__",
+              "mode": "search",
+              "fields": [
+                {
+                  "value": "id"
+                }
+              ],
+              "max_results": 100,
+              "timeout": 60,
+              "username": "wave",
+              "password": "",
+              "api_key": "",
+              "bearer_token": "",
+              "verify_ssl": true,
+              "ca_cert": "",
+              "client_cert": "",
+              "client_key": "",
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "chain_ok",
+              "total_results": "chain_total",
+              "results": "chain_rows",
+              "error": "chain_error",
+              "reason": "chain_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "f4b74d23-30a9-5129-887a-9395df64dafa",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Log the outcome, then the bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'dqlchain ok={chain_ok} total={chain_total} reason={chain_reason} dqlchain-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "d6f913f4-a27d-50c2-9317-d85b758439a0",
+        "source": "start-node",
+        "target": "974ad83c-bc46-516b-adbb-46a80a1bc71f"
+      },
+      {
+        "id": "c3e4d99f-e807-5105-a90c-e587ee20ea9f",
+        "source": "974ad83c-bc46-516b-adbb-46a80a1bc71f",
+        "target": "f4b74d23-30a9-5129-887a-9395df64dafa"
+      }
+    ]
+  },
+  "variables": {
+    "chain_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "chain_total": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "chain_rows": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "chain_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "chain_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

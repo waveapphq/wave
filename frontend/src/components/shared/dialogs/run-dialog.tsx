@@ -1,27 +1,35 @@
 /**
  * RunDialog Component
  *
- * Shared dialog for running Tests, Suites, and Regressions.
+ * Shared dialog for runs, and the Workbench's Environment window (REQ-5.2.1.28).
  *
  * REQ-5.2.1.37: Regression management screen (list, create, edit, version control)
  * REQ-5.2.1.36: Suite management screen (list, create, edit, organize tests)
  * REQ-5.2.1.35: Test management screen (list, create, edit, organize in suites)
  *
  * Layout:
- * - Tests: Single column (environment selector only) - 400px
- * - Suites/Regressions: Two columns (env selector | test list) - 800px, resizable
+ * - Tests and the Workbench: Single column (Environment list only) - 400px
+ * - Suites/Regressions: Two columns (env selector | test list) - 960px, with a line between them to drag
  */
 
-import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
-import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { useEffect, useState, useMemo, useRef, useLayoutEffect, type ReactNode, type RefObject } from 'react'
+import type { PanelImperativeHandle } from 'react-resizable-panels'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { SearchInput } from '@/components/ui/search-input'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Check, ChevronDown, ChevronRight, GripVertical, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { alreadyReported } from '@/lib/already-reported'
 import { DuplicateTestBadge } from '@/components/shared/duplicate-test-badge'
+import { EnvironmentList } from '@/components/shared/environment-list'
+import { useRunWindowStore } from '@/components/shared/dialogs/run-window-store'
+import { useKeptPanelSize } from '@/hooks/use-kept-panel-size'
+import { useRunInProgress } from '@/hooks/use-run-in-progress'
+import { TruncatedName } from '@/components/shared/truncated-name'
 
 // ============================================================================
 // Types
@@ -53,12 +61,22 @@ export interface RegressionSuites {
   suites: RegressionSuite[]
 }
 
+/** What the window does with the picked Environment; `select` starts nothing and has no footer. */
+export type RunDialogAction = 'run' | 'debug' | 'select'
+
+/** Why a start failed, for the window to show; nothing when it went through. */
+export type StartFailure = string | undefined
+
 export interface RunDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Reads the Environments again at each opening; a failed read keeps the list there is. */
+  onOpened: () => void | Promise<unknown>
+  action?: RunDialogAction
   entityType: 'test' | 'suite' | 'regression'
+  /** The window's subtitle; empty for a Test never saved, which shows none. */
   entityName: string
-  entityId: string
+  entityId?: string
   // For suite: flat test list
   suiteTests?: SuiteTests
   // For regression: grouped by suite
@@ -90,105 +108,58 @@ export interface RunDialogProps {
   selectedEnvironmentId: string | null
   onEnvironmentSelect: (envId: string) => void
   // Actions
-  onRun: () => void
+  /** A start that answers with its failure has it shown beside the buttons (REQ-5.2.7.10). */
+  onRun?: () => void | Promise<StartFailure>
   onCancel: () => void
+  /** A start is under way. */
   isRunning?: boolean
 }
 
-// ============================================================================
-// Environment Selector Component
-// ============================================================================
+// Test selection search: picks stay and Select All acts on shown tests (REQ-5.2.1.37)
 
-function EnvironmentSelector({
-  environments,
-  recentEnvironments,
-  selectedEnvironmentId,
-  onEnvironmentSelect,
-  searchQuery,
-  onSearchChange,
-}: Readonly<{
-  environments: Environment[]
-  recentEnvironments: Environment[]
-  selectedEnvironmentId: string | null
-  onEnvironmentSelect: (envId: string) => void
-  searchQuery: string
-  onSearchChange: (query: string) => void
-}>) {
-  // Filter environments by search
-  const filteredEnvironments = useMemo(() => {
-    if (!searchQuery) return environments
-    const query = searchQuery.toLowerCase()
-    return environments.filter((env) => env.name.toLowerCase().includes(query))
-  }, [environments, searchQuery])
+type SelectAllState = 'checked' | 'unchecked' | 'indeterminate'
 
-  const filteredRecentEnvironments = useMemo(() => {
-    if (!searchQuery) return recentEnvironments
-    const query = searchQuery.toLowerCase()
-    return recentEnvironments.filter((env) => env.name.toLowerCase().includes(query))
-  }, [recentEnvironments, searchQuery])
+function selectionState(selected: number, total: number): SelectAllState {
+  if (selected === 0) return 'unchecked'
+  if (selected === total) return 'checked'
+  return 'indeterminate'
+}
 
-  const renderEnvironmentItem = (env: Environment, prefix: string = 'environment-item') => {
-    const isSelected = selectedEnvironmentId === env.id
-    return (
-      <button
-        type="button"
-        key={env.id}
-        data-testid={prefix}
-        data-env-id={env.id}
-        aria-current={isSelected ? 'true' : undefined}
-        onClick={() => onEnvironmentSelect(env.id)}
-        className={cn(
-          'flex w-full cursor-pointer items-center justify-between rounded px-2 py-1.5 text-sm transition-colors text-left bg-transparent border-0',
-          isSelected ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'
-        )}
-      >
-        <span className="truncate">{env.name}</span>
-        {isSelected && <Check data-testid="checkmark-icon" className="ml-2 h-4 w-4 flex-shrink-0" />}
-      </button>
-    )
-  }
-
+function HiddenPicksLine({ count }: Readonly<{ count: number }>) {
+  let text = ''
+  if (count === 1) text = '1 selected test is hidden by the search'
+  else if (count > 1) text = `${count} selected tests are hidden by the search`
   return (
-    <div className="flex h-full flex-col">
-      <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Environment
-      </h3>
+    <p
+      data-testid="run-dialog-hidden-picks"
+      aria-live="polite"
+      className={cn('text-xs text-muted-foreground', text && 'mb-2')}
+    >
+      {text}
+    </p>
+  )
+}
 
-      <Input
-        type="search"
-        data-testid="run-dialog-env-search"
-        placeholder="Search…"
-        aria-label="Search environments"
-        value={searchQuery}
-        onChange={(e) => onSearchChange(e.target.value)}
-        className="mb-2 h-8 text-sm"
+function SelectAllRow({
+  id,
+  searching,
+  state,
+  onToggle,
+}: Readonly<{ id: string; searching: boolean; state: SelectAllState; onToggle: () => void }>) {
+  const label = searching ? 'Select all shown' : 'Select All'
+  return (
+    <div data-testid="run-dialog-select-all" className="mb-2 flex items-center gap-2 border-b pb-2">
+      <Checkbox
+        id={id}
+        aria-label={label}
+        checked={state === 'checked'}
+        data-state={state}
+        onCheckedChange={onToggle}
+        className="h-4 w-4"
       />
-
-      <ScrollArea data-testid="environments-scroll-area" className="flex-1 -mr-2 pr-2">
-        {filteredRecentEnvironments.length > 0 && (
-          <div data-testid="recent-environments" className="mb-3">
-            <div data-testid="run-dialog-recent-header" className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">
-              Recent
-            </div>
-            <div className="space-y-0.5">
-              {filteredRecentEnvironments.map((env) =>
-                renderEnvironmentItem(env, 'run-dialog-recent-env')
-              )}
-            </div>
-          </div>
-        )}
-
-        <div data-testid="all-environments">
-          <div data-testid="run-dialog-all-envs-header" className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">
-            ALL ENVIRONMENTS
-          </div>
-          <div className="space-y-0.5">
-            {filteredEnvironments.map((env) =>
-              renderEnvironmentItem(env, 'run-dialog-all-env')
-            )}
-          </div>
-        </div>
-      </ScrollArea>
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
     </div>
   )
 }
@@ -221,14 +192,19 @@ function SuiteTestSelector({
     return { selectedCount, totalCount: suiteTests.tests.length }
   }, [suiteTests])
 
-  const selectAllState = useMemo(() => {
-    if (selectedCount === 0) return 'unchecked'
-    if (selectedCount === totalCount) return 'checked'
-    return 'indeterminate'
-  }, [selectedCount, totalCount])
+  const searching = searchQuery !== ''
+  const shownSelected = filteredTests.filter((t) => t.selected).length
+  const selectAllState = searching
+    ? selectionState(shownSelected, filteredTests.length)
+    : selectionState(selectedCount, totalCount)
 
   const handleSelectAll = () => {
-    onSelectAll?.(selectAllState !== 'checked')
+    const select = selectAllState !== 'checked'
+    if (!searching) {
+      onSelectAll?.(select)
+      return
+    }
+    for (const test of filteredTests) onTestSelectionChange?.(test.id, select)
   }
 
   return (
@@ -242,30 +218,19 @@ function SuiteTestSelector({
         </span>
       </div>
 
-      <Input
-        type="search"
+      <SearchInput
         placeholder="Search tests…"
         aria-label="Search tests"
+        className="mb-2 w-full"
         value={searchQuery}
         onChange={(e) => onSearchChange(e.target.value)}
-        className="mb-2 h-8 text-sm"
       />
 
-      <div data-testid="run-dialog-select-all" className="mb-2 flex items-center gap-2 border-b pb-2">
-        <Checkbox
-          id="select-all-suite"
-          aria-label="Select All"
-          checked={selectAllState === 'checked'}
-          data-state={selectAllState}
-          onCheckedChange={handleSelectAll}
-          className="h-4 w-4"
-        />
-        <label htmlFor="select-all-suite" className="text-sm font-medium">
-          Select All
-        </label>
-      </div>
+      <HiddenPicksLine count={selectedCount - shownSelected} />
 
-      <ScrollArea data-testid="run-dialog-test-scroll-area" className="flex-1 -mr-2 pr-2">
+      <SelectAllRow id="select-all-suite" searching={searching} state={selectAllState} onToggle={handleSelectAll} />
+
+      <ScrollArea horizontal data-testid="run-dialog-test-scroll-area" className="flex-1 -mr-2.5 pr-2.5">
         <div data-testid="suite-tests-list" className="space-y-0.5">
           {filteredTests.map((test) => (
             <div
@@ -284,7 +249,7 @@ function SuiteTestSelector({
               />
               <label
                 htmlFor={`test-${test.id}`}
-                className="flex-1 cursor-pointer truncate text-sm"
+                className="flex-1 cursor-pointer whitespace-nowrap text-sm"
               >
                 {test.name}
               </label>
@@ -342,15 +307,14 @@ function RegressionTestSelector({
   const filteredSuites = useMemo(() => {
     if (!searchQuery) return regressionSuites.suites
     const query = searchQuery.toLowerCase()
+    // A suite whose name matches shows with all its tests; any other only with its matching ones.
     return regressionSuites.suites
-      .map((suite) => ({
-        ...suite,
-        tests: suite.tests.filter((t) => t.name.toLowerCase().includes(query)),
-      }))
-      .filter(
-        (suite) =>
-          suite.name.toLowerCase().includes(query) || suite.tests.length > 0
+      .map((suite) =>
+        suite.name.toLowerCase().includes(query)
+          ? suite
+          : { ...suite, tests: suite.tests.filter((t) => t.name.toLowerCase().includes(query)) }
       )
+      .filter((suite) => suite.tests.length > 0 || suite.name.toLowerCase().includes(query))
   }, [regressionSuites.suites, searchQuery])
 
   const { selectedCount, totalCount, suiteCount } = useMemo(() => {
@@ -365,14 +329,20 @@ function RegressionTestSelector({
     return { selectedCount, totalCount, suiteCount: regressionSuites.suites.length }
   }, [regressionSuites])
 
-  const selectAllState = useMemo(() => {
-    if (selectedCount === 0) return 'unchecked'
-    if (selectedCount === totalCount) return 'checked'
-    return 'indeterminate'
-  }, [selectedCount, totalCount])
+  const searching = searchQuery !== ''
+  const shownTests = filteredSuites.flatMap((suite) => suite.tests.map((test) => ({ suiteId: suite.id, test })))
+  const shownSelected = shownTests.filter(({ test }) => test.selected).length
+  const selectAllState = searching
+    ? selectionState(shownSelected, shownTests.length)
+    : selectionState(selectedCount, totalCount)
 
   const handleSelectAll = () => {
-    onSelectAll?.(selectAllState !== 'checked')
+    const select = selectAllState !== 'checked'
+    if (!searching) {
+      onSelectAll?.(select)
+      return
+    }
+    for (const { suiteId, test } of shownTests) onRegressionTestSelectionChange?.(suiteId, test.id, select)
   }
 
   const getSuiteCheckboxState = (suite: RegressionSuite) => {
@@ -382,13 +352,6 @@ function RegressionTestSelector({
     return 'indeterminate'
   }
 
-  const handleSuiteCheckboxClick = (suiteId: string) => {
-    const suite = regressionSuites.suites.find((s) => s.id === suiteId)
-    if (suite) {
-      const currentState = getSuiteCheckboxState(suite)
-      onSuiteSelectionChange?.(suiteId, currentState !== 'checked')
-    }
-  }
 
   return (
     <div className="flex h-full flex-col">
@@ -401,38 +364,25 @@ function RegressionTestSelector({
         </span>
       </div>
 
-      <Input
-        type="search"
+      <SearchInput
         placeholder="Search suites or tests…"
         aria-label="Search suites and tests"
+        className="mb-2 w-full"
         value={searchQuery}
         onChange={(e) => onSearchChange(e.target.value)}
-        className="mb-2 h-8 text-sm"
       />
 
-      <div data-testid="run-dialog-select-all" className="mb-2 flex items-center gap-2 border-b pb-2">
-        <Checkbox
-          id="select-all-regression"
-          aria-label="Select All"
-          checked={selectAllState === 'checked'}
-          data-state={selectAllState}
-          onCheckedChange={handleSelectAll}
-          className="h-4 w-4"
-        />
-        <label htmlFor="select-all-regression" className="text-sm font-medium">
-          Select All
-        </label>
-      </div>
+      <HiddenPicksLine count={selectedCount - shownSelected} />
 
-      <ScrollArea data-testid="run-dialog-test-scroll-area" className="flex-1 -mr-2 pr-2">
+      <SelectAllRow id="select-all-regression" searching={searching} state={selectAllState} onToggle={handleSelectAll} />
+
+      <ScrollArea horizontal data-testid="run-dialog-test-scroll-area" className="flex-1 -mr-2.5 pr-2.5">
         <div className="space-y-1">
           {filteredSuites.map((suite) => {
-            const originalSuite = regressionSuites.suites.find(s => s.id === suite.id)
-            /* v8 ignore start - COV-BRANCH-030 */
-            const suiteState = originalSuite ? getSuiteCheckboxState(originalSuite) : 'unchecked'
-            const selectedInSuite = originalSuite?.tests.filter((t) => t.selected).length ?? 0
-            const totalInSuite = originalSuite?.tests.length ?? 0
-            /* v8 ignore stop */
+            const originalSuite = regressionSuites.suites.find(s => s.id === suite.id)!
+            const suiteState = getSuiteCheckboxState(originalSuite)
+            const selectedInSuite = originalSuite.tests.filter((t) => t.selected).length
+            const totalInSuite = originalSuite.tests.length
             return (
               <Collapsible
                 key={suite.id}
@@ -448,6 +398,7 @@ function RegressionTestSelector({
                   <CollapsibleTrigger asChild>
                     <button
                       data-testid="suite-group-chevron"
+                      aria-label={`Show Tests of ${suite.name}`}
                       className="flex h-5 w-5 items-center justify-center rounded hover:bg-muted"
                     >
                       {suite.expanded ? (
@@ -459,13 +410,14 @@ function RegressionTestSelector({
                   </CollapsibleTrigger>
                   <Checkbox
                     data-testid="suite-group-checkbox"
+                    aria-label={suite.name}
                     checked={suiteState === 'checked'}
                     data-state={suiteState}
-                    onCheckedChange={() => handleSuiteCheckboxClick(suite.id)}
+                    onCheckedChange={() => onSuiteSelectionChange?.(suite.id, suiteState !== 'checked')}
                     disabled={totalInSuite === 0}
                     className="h-4 w-4"
                   />
-                  <span data-testid="suite-group-name" className="flex-1 truncate text-sm font-medium">{suite.name}</span>
+                  <span data-testid="suite-group-name" className="flex-1 whitespace-nowrap text-sm font-medium">{suite.name}</span>
                   <span data-testid="suite-group-counter" className="text-xs text-muted-foreground tabular-nums">
                     {selectedInSuite}/{totalInSuite}
                   </span>
@@ -473,12 +425,10 @@ function RegressionTestSelector({
                 <CollapsibleContent>
                   <div className="ml-6 border-l border-muted pl-2 py-0.5">
                     {suite.tests.map((test) => {
-                      const originalTest = originalSuite?.tests.find(t => t.id === test.id)
                       const dupSuiteIds = duplicateTests?.[test.id] ?? []
                       const dupSuites = dupSuiteIds.map((id) => ({
                         id,
-                        /* v8 ignore next - COV-BRANCH-029: defensive ?? fallback */
-                        name: suiteNameById[id] ?? id,
+                        name: suiteNameById[id],
                       }))
                       return (
                         <div
@@ -489,8 +439,7 @@ function RegressionTestSelector({
                           <Checkbox
                             id={`test-${suite.id}-${test.id}`}
                             aria-label={test.name}
-                            /* v8 ignore next - COV-BRANCH-029 */
-                            checked={originalTest?.selected ?? false}
+                            checked={test.selected}
                             onCheckedChange={(checked) =>
                               onRegressionTestSelectionChange?.(suite.id, test.id, !!checked)
                             }
@@ -498,7 +447,7 @@ function RegressionTestSelector({
                           />
                           <label
                             htmlFor={`test-${suite.id}-${test.id}`}
-                            className="flex-1 cursor-pointer truncate text-sm"
+                            className="flex-1 cursor-pointer whitespace-nowrap text-sm"
                           >
                             {test.name}
                           </label>
@@ -533,67 +482,158 @@ function RegressionTestSelector({
 }
 
 // ============================================================================
-// Resize Handle Component
-// ============================================================================
-
-function ResizeHandle({
-  onResizeStart,
-  onResizeMove,
-  onResizeEnd,
-}: Readonly<{
-  onResizeStart: () => { width: number; height: number }
-  onResizeMove: (width: number, height: number) => void
-  onResizeEnd: () => void
-}>) {
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      e.preventDefault()
-      const startX = e.clientX
-      const startY = e.clientY
-      const startSize = onResizeStart()
-
-      const handleMouseMove = (moveEvent: MouseEvent) => {
-        const deltaX = moveEvent.clientX - startX
-        const deltaY = moveEvent.clientY - startY
-        onResizeMove(startSize.width + deltaX, startSize.height + deltaY)
-      }
-
-      const handleMouseUp = () => {
-        document.removeEventListener('mousemove', handleMouseMove)
-        document.removeEventListener('mouseup', handleMouseUp)
-        onResizeEnd()
-      }
-
-      document.addEventListener('mousemove', handleMouseMove)
-      document.addEventListener('mouseup', handleMouseUp)
-    },
-    [onResizeStart, onResizeMove, onResizeEnd]
-  )
-
-  return (
-    <button
-      type="button"
-      data-testid="resize-handle-se"
-      aria-label="Resize dialog"
-      onMouseDown={handleMouseDown}
-      className="absolute bottom-0 right-0 z-10 flex h-4 w-4 cursor-se-resize items-center justify-center opacity-30 transition-opacity hover:opacity-70"
-      style={{ all: 'unset', position: 'absolute', bottom: 0, right: 0, zIndex: 10, display: 'flex', width: '1rem', height: '1rem', cursor: 'se-resize', alignItems: 'center', justifyContent: 'center', opacity: 0.3 }}
-    >
-      <GripVertical className="h-3 w-3 rotate-45 text-muted-foreground" />
-    </button>
-  )
-}
-
-// ============================================================================
 // Main Component
 // ============================================================================
 
-export function RunDialog({
-  open,
+const PICK_MAX_HEIGHT = 566
+const TEST_MAX_HEIGHT = 624
+const TEST_MIN_HEIGHT = 360
+const TEST_WIDTH = 400
+const SIDEWAYS_BAR_HEIGHT = 10
+const SELECTION_SIZE = { width: 960, height: 680 }
+const ENVIRONMENT_PANEL_ID = 'run-window-environments'
+const ENVIRONMENT_WIDTH = 280
+const ENVIRONMENT_MIN_WIDTH = 200
+const TESTS_MIN_WIDTH = 320
+
+const ENTITY_TITLES = { test: 'Run Test', suite: 'Run Suite', regression: 'Run Regression' } as const
+
+function windowTitle(action: RunDialogAction, entityType: RunDialogProps['entityType']): string {
+  if (action === 'select') return 'Select Environment'
+  if (action === 'debug') return 'Debug Test'
+  return ENTITY_TITLES[entityType]
+}
+
+/** A suite or regression needs a picked test; a single test always runs. */
+function hasTestsToRun(suiteTests?: SuiteTests, regressionSuites?: RegressionSuites): boolean {
+  if (suiteTests) return suiteTests.tests.some((t) => t.selected)
+  if (regressionSuites) return regressionSuites.suites.some((s) => s.tests.some((t) => t.selected))
+  return true
+}
+
+/** The server's own text of the refusal, so the strip reads the same before and after a press. */
+const ANOTHER_RUN = 'Another run is in progress.'
+
+interface Reason {
+  role: 'alert' | 'status'
+  text: string
+}
+
+/** The one reason the window shows: another run first, then what is not picked, then why the last start failed. */
+function reasonToShow(
+  inProgress: boolean,
+  hasEnvironment: boolean,
+  hasTests: boolean,
+  startFailure: StartFailure,
+): Reason | null {
+  if (inProgress) return { role: 'alert', text: ANOTHER_RUN }
+  if (!hasEnvironment && !hasTests) return { role: 'status', text: 'Select an Environment and at least one Test.' }
+  if (!hasEnvironment) return { role: 'status', text: 'Select an Environment.' }
+  if (!hasTests) return { role: 'status', text: 'Select at least one Test.' }
+  return startFailure ? { role: 'alert', text: startFailure } : null
+}
+
+/** Cut with an ellipsis when it does not fit beside the buttons, whole on hover and in its name. */
+function ReasonStrip({ role, text }: Readonly<Reason>) {
+  return (
+    <div
+      role={role}
+      aria-label={text}
+      className={cn(
+        'mt-2 min-w-0 rounded-md px-3 py-1.5 text-sm sm:mr-4 sm:mt-0 sm:flex-1',
+        role === 'alert' ? 'bg-destructive/10 text-destructive' : 'bg-warning/10 text-warning',
+      )}
+    >
+      <TruncatedName value={text} className="max-w-none" textClassName="font-normal" />
+    </div>
+  )
+}
+
+/** Escape in a search box with text only clears it. */
+function keepOpenToClearSearch(event: KeyboardEvent): void {
+  const { target } = event
+  if (target instanceof HTMLInputElement && target.type === 'search' && target.value !== '') event.preventDefault()
+}
+
+/** The two columns of a Suite or Regression and the line between them, which keeps its place for the browser session. */
+function RunColumns({ environments, tests }: Readonly<{ environments: ReactNode; tests: ReactNode }>) {
+  const width = useRunWindowStore((state) => state.environmentWidth)
+  const setWidth = useRunWindowStore((state) => state.setEnvironmentWidth)
+  // Read once: a changed defaultSize makes the panel register again, which ends a drag.
+  const [startWidth] = useState(width ?? ENVIRONMENT_WIDTH)
+  const panelRef = useRef<PanelImperativeHandle>(null)
+  const keptSize = useKeptPanelSize({
+    panelId: ENVIRONMENT_PANEL_ID,
+    panelRef,
+    orientation: 'horizontal',
+    minSize: ENVIRONMENT_MIN_WIDTH,
+    size: width ?? ENVIRONMENT_WIDTH,
+    onKeep: setWidth,
+  })
+
+  return (
+    <ResizablePanelGroup orientation="horizontal" {...keptSize.groupProps}>
+      <ResizablePanel
+        id={ENVIRONMENT_PANEL_ID}
+        panelRef={panelRef}
+        defaultSize={startWidth}
+        minSize={ENVIRONMENT_MIN_WIDTH}
+        onResize={(_size, _id, previous) => {
+          if (previous !== undefined) keptSize.followArea()
+        }}
+      >
+        <div className="flex h-full flex-col p-3">{environments}</div>
+      </ResizablePanel>
+      <ResizableHandle aria-label="Resize Environment column" {...keptSize.handleProps} />
+      <ResizablePanel minSize={TESTS_MIN_WIDTH}>
+        <div className="flex h-full min-w-0 flex-col p-3">{tests}</div>
+      </ResizablePanel>
+    </ResizablePanelGroup>
+  )
+}
+
+export function RunDialog(props: Readonly<RunDialogProps>) {
+  if (!props.open) return null
+  return (
+    <Dialog open onOpenChange={props.onOpenChange}>
+      <RunDialogWindow {...props} />
+    </Dialog>
+  )
+}
+
+/** The one column of a Test's window, which opens as high as its list needs; a search never changes it. */
+function EnvironmentColumn({
+  listRef,
+  environmentCount,
+  maxHeight,
+  onHeight,
+  children,
+}: Readonly<{
+  listRef: RefObject<HTMLDivElement | null>
+  environmentCount: number
+  maxHeight: number
+  onHeight: (height: number) => void
+  children: ReactNode
+}>) {
+  useLayoutEffect(() => {
+    const list = listRef.current!
+    const shown = list.closest<HTMLElement>('[data-radix-scroll-area-viewport]')!
+    const dialog = list.closest<HTMLElement>('[role="dialog"]')!
+    // The area holds the strip of the sideways bar, which is drawn only after this.
+    const strip = shown.scrollWidth > shown.clientWidth ? SIDEWAYS_BAR_HEIGHT : 0
+    const needed = dialog.offsetHeight - shown.parentElement!.clientHeight + list.offsetHeight + strip
+    onHeight(Math.min(maxHeight, Math.max(TEST_MIN_HEIGHT, needed)))
+  }, [listRef, environmentCount, maxHeight, onHeight])
+  return <div className="flex w-full flex-col p-4">{children}</div>
+}
+
+/** Mounted per opening, so its searches and order start anew each time. */
+function RunDialogWindow({
   onOpenChange,
+  onOpened,
+  action = 'run',
   entityType,
   entityName,
-  entityId: _entityId,
   suiteTests,
   regressionSuites,
   onTestSelectionChange,
@@ -610,210 +650,169 @@ export function RunDialog({
   onCancel,
   isRunning = false,
 }: Readonly<RunDialogProps>) {
-  const [envSearchQuery, setEnvSearchQuery] = useState('')
   const [testSearchQuery, setTestSearchQuery] = useState('')
-  const contentRef = useRef<HTMLDivElement>(null)
+  const [startFailure, setStartFailure] = useState<StartFailure>()
+  const searchRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const [opener] = useState(() => document.activeElement as HTMLElement)
 
   // Determine if we show test selection (horizontal layout)
   const showTestSelection = entityType === 'suite' || entityType === 'regression'
+  const testMaxHeight = action === 'select' ? PICK_MAX_HEIGHT : TEST_MAX_HEIGHT
+  const [testHeight, setTestHeight] = useState(testMaxHeight)
 
-  // Dialog dimensions - resizable
-  const minWidth = showTestSelection ? 600 : 360
-  const minHeight = 400
-  const defaultWidth = showTestSelection ? 800 : 400
-  const defaultHeight = showTestSelection ? 560 : 480
-
-  const [size, setSize] = useState({ width: defaultWidth, height: defaultHeight })
-
-  // Reset size when dialog opens or entity type changes
-  useEffect(() => {
-    if (open) {
-      setSize({ width: defaultWidth, height: defaultHeight })
-      setEnvSearchQuery('')
-      setTestSearchQuery('')
-    }
-  }, [open, defaultWidth, defaultHeight])
-
-  // Max size is 90% of viewport
-  /* v8 ignore start - COV-SSR-010 */
-  const maxWidth = globalThis.window === undefined ? 1200 : globalThis.window.innerWidth * 0.9
-  const maxHeight = globalThis.window === undefined ? 800 : globalThis.window.innerHeight * 0.9
-  /* v8 ignore stop */
-
-  const handleResizeStart = useCallback(() => {
-    return { width: size.width, height: size.height }
-  }, [size.width, size.height])
-
-  const handleResizeMove = useCallback(
-    (newWidth: number, newHeight: number) => {
-      setSize({
-        width: Math.min(maxWidth, Math.max(minWidth, newWidth)),
-        height: Math.min(maxHeight, Math.max(minHeight, newHeight)),
-      })
-    },
-    [minWidth, minHeight, maxWidth, maxHeight]
+  const { inProgress, reportInProgress } = useRunInProgress(action !== 'select')
+  const hasTests = hasTestsToRun(
+    entityType === 'suite' ? suiteTests : undefined,
+    entityType === 'regression' ? regressionSuites : undefined,
   )
+  const reason = reasonToShow(inProgress, Boolean(selectedEnvironmentId), hasTests, startFailure)
 
-  const handleResizeEnd = useCallback(() => {
-    // Could save preference here if needed
+  const openedRef = useRef(onOpened)
+  useEffect(() => {
+    // A failed read keeps the list there is, and says nothing.
+    Promise.resolve(openedRef.current()).catch(() => undefined)
   }, [])
 
-  // Get entity title based on type. Default keeps a non-empty title so
-  // Radix's Dialog accessibility check never sees an empty Title even if
-  // a caller passes an unexpected entityType (e.g. during the transient
-  // moment an execution record's entity_type is still loading).
-  const entityTitle = useMemo(() => {
-    switch (entityType) {
-      case 'test':
-        return 'Run Test'
-      case 'suite':
-        return 'Run Suite'
-      case 'regression':
-        return 'Run Regression'
-      /* v8 ignore next 2 - COV-BRANCH-029 */
-      default:
-        return 'Run'
-    }
-  }, [entityType])
+  const handleRun = async () => {
+    setStartFailure(undefined)
+    const failure = await onRun?.()
+    if (failure === ANOTHER_RUN) reportInProgress()
+    else if (failure) setStartFailure(failure)
+  }
 
-  // Check if any tests are selected (for suite/regression)
-  const hasSelectedTests = useMemo(() => {
-    if (entityType === 'test') return true // Single test always runs
-    if (entityType === 'suite' && suiteTests) {
-      return suiteTests.tests.some((t) => t.selected)
+  /** A change of the choices takes the failure of the last start away. */
+  function changing<A extends unknown[]>(change: ((...args: A) => void) | undefined) {
+    return (...args: A): void => {
+      setStartFailure(undefined)
+      change?.(...args)
     }
-    if (entityType === 'regression' && regressionSuites) {
-      return regressionSuites.suites.some((s) => s.tests.some((t) => t.selected))
-    }
-    return true
-  }, [entityType, suiteTests, regressionSuites])
+  }
 
-  if (!open) return null
+  const title = windowTitle(action, entityType)
+  const environmentList = (
+    <EnvironmentList
+      environments={environments}
+      recentEnvironments={recentEnvironments}
+      selectedEnvironmentId={selectedEnvironmentId}
+      onSelect={changing(onEnvironmentSelect)}
+      onClose={() => onOpenChange(false)}
+      searchRef={searchRef}
+      listRef={listRef}
+    />
+  )
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay data-testid="dialog-overlay" className="fixed inset-0 z-50 bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
-        <DialogPrimitive.Content
-          ref={contentRef}
-          data-testid="run-dialog-content"
-          aria-modal="true"
-          style={{ width: size.width, height: size.height }}
-          className="fixed left-[50%] top-[50%] z-50 flex translate-x-[-50%] translate-y-[-50%] flex-col overflow-hidden border bg-background shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg"
-        >
-          {/* Title first so it registers with Radix's Dialog context before
-              any sibling paints - prevents the accessibility warning when
-              this dialog is mounted conditionally (e.g. Re-run from the
-              Execution Detail toolbar). Visually it still appears in the
-              header row below thanks to flex ordering. */}
-          <DialogPrimitive.Title data-testid="run-dialog-title" className="sr-only">
-            {entityTitle}
-          </DialogPrimitive.Title>
-          <DialogPrimitive.Description data-testid="run-dialog-subtitle-sr" className="sr-only">
+    <DialogContent
+      hideCloseButton
+      data-testid="run-dialog-content"
+      {...(entityName ? {} : { 'aria-describedby': undefined })}
+      style={showTestSelection ? SELECTION_SIZE : { width: TEST_WIDTH, height: testHeight }}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault()
+        searchRef.current!.focus()
+      }}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault()
+        opener.focus()
+      }}
+      onEscapeKeyDown={keepOpenToClearSearch}
+      className="flex max-h-[90vh] max-w-[90vw] flex-col gap-0 overflow-hidden p-0"
+    >
+      {/* Title first so it registers with Radix's Dialog context before any
+          sibling paints; the visible header row below mirrors it. */}
+      <DialogTitle data-testid="run-dialog-title" className="sr-only">
+        {title}
+      </DialogTitle>
+      {entityName && (
+        <DialogDescription data-testid="run-dialog-subtitle-sr" className="sr-only">
+          {entityName}
+        </DialogDescription>
+      )}
+
+      {/* Visible header row: the visible mirrors for sighted users. */}
+      <div className="relative flex flex-col space-y-1.5 text-left flex-shrink-0 border-b px-4 py-3">
+        <h2 aria-hidden="true" data-testid="run-dialog-title-visible" className="text-base font-semibold leading-none tracking-tight">{title}</h2>
+        {entityName && (
+          <p aria-hidden="true" data-testid="run-dialog-subtitle" className="text-sm text-muted-foreground">
             {entityName}
-          </DialogPrimitive.Description>
+          </p>
+        )}
+        <button
+          data-testid="run-dialog-close"
+          type="button"
+          onClick={onCancel}
+          className="absolute right-3 top-3 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+          aria-label="Close"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
 
-          {/* Resize handle */}
-          <ResizeHandle
-            onResizeStart={handleResizeStart}
-            onResizeMove={handleResizeMove}
-            onResizeEnd={handleResizeEnd}
-          />
-
-          {/* Visible header row. Title/Description above already satisfy the
-              Radix Dialog accessibility contract; these are the visible
-              mirrors for sighted users. */}
-          <div className="relative flex flex-col space-y-1.5 text-left flex-shrink-0 border-b px-4 py-3">
-            <h2 aria-hidden="true" data-testid="run-dialog-title-visible" className="text-base font-semibold leading-none tracking-tight">{entityTitle}</h2>
-            <p aria-hidden="true" data-testid="run-dialog-subtitle" className="text-sm text-muted-foreground">
-              {entityName}
-            </p>
-            <button
-              data-testid="run-dialog-close"
-              type="button"
-              onClick={onCancel}
-              className="absolute right-3 top-3 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-              aria-label="Close"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          {/* Main content area */}
-          <div className="flex min-h-0 flex-1">
-            {showTestSelection ? (
+      {/* Main content area */}
+      <div className="flex min-h-0 flex-1">
+        {showTestSelection ? (
+          <RunColumns
+            environments={environmentList}
+            tests={
               <>
-                {/* Left side: Environment selector */}
-                <div className="flex w-[220px] flex-shrink-0 flex-col border-r p-3">
-                  <EnvironmentSelector
-                    environments={environments}
-                    recentEnvironments={recentEnvironments}
-                    selectedEnvironmentId={selectedEnvironmentId}
-                    onEnvironmentSelect={onEnvironmentSelect}
-                    searchQuery={envSearchQuery}
-                    onSearchChange={setEnvSearchQuery}
+                {entityType === 'suite' && suiteTests && (
+                  <SuiteTestSelector
+                    suiteTests={suiteTests}
+                    searchQuery={testSearchQuery}
+                    onSearchChange={setTestSearchQuery}
+                    onTestSelectionChange={changing(onTestSelectionChange)}
+                    onSelectAll={changing(onSelectAll)}
                   />
-                </div>
-
-                {/* Right side: Test selector */}
-                <div className="flex min-w-0 flex-1 flex-col p-3">
-                  {entityType === 'suite' && suiteTests && (
-                    <SuiteTestSelector
-                      suiteTests={suiteTests}
-                      searchQuery={testSearchQuery}
-                      onSearchChange={setTestSearchQuery}
-                      onTestSelectionChange={onTestSelectionChange}
-                      onSelectAll={onSelectAll}
-                    />
-                  )}
-                  {entityType === 'regression' && regressionSuites && (
-                    <RegressionTestSelector
-                      regressionSuites={regressionSuites}
-                      searchQuery={testSearchQuery}
-                      onSearchChange={setTestSearchQuery}
-                      onRegressionTestSelectionChange={onRegressionTestSelectionChange}
-                      onSuiteSelectionChange={onSuiteSelectionChange}
-                      onSelectAll={onSelectAll}
-                      onSuiteExpandToggle={onSuiteExpandToggle}
-                      duplicateTests={duplicateTests}
-                    />
-                  )}
-                </div>
+                )}
+                {entityType === 'regression' && regressionSuites && (
+                  <RegressionTestSelector
+                    regressionSuites={regressionSuites}
+                    searchQuery={testSearchQuery}
+                    onSearchChange={setTestSearchQuery}
+                    onRegressionTestSelectionChange={changing(onRegressionTestSelectionChange)}
+                    onSuiteSelectionChange={changing(onSuiteSelectionChange)}
+                    onSelectAll={changing(onSelectAll)}
+                    onSuiteExpandToggle={onSuiteExpandToggle}
+                    duplicateTests={duplicateTests}
+                  />
+                )}
               </>
-            ) : (
-              /* Tests: Single column - environment selector only */
-              <div className="flex w-full flex-col p-4">
-                <EnvironmentSelector
-                  environments={environments}
-                  recentEnvironments={recentEnvironments}
-                  selectedEnvironmentId={selectedEnvironmentId}
-                  onEnvironmentSelect={onEnvironmentSelect}
-                  searchQuery={envSearchQuery}
-                  onSearchChange={setEnvSearchQuery}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Footer - compact */}
-          <div
-            data-testid="run-dialog-footer"
-            className="flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 flex-shrink-0 border-t px-4 py-3"
+            }
+          />
+        ) : (
+          <EnvironmentColumn
+            listRef={listRef}
+            environmentCount={environments.length}
+            maxHeight={testMaxHeight}
+            onHeight={setTestHeight}
           >
-            <Button data-testid="run-dialog-cancel" variant="outline" size="sm" onClick={onCancel}>
-              Cancel
-            </Button>
-            <Button
-              data-testid="run-dialog-run"
-              size="sm"
-              onClick={onRun}
-              disabled={!selectedEnvironmentId || !hasSelectedTests || isRunning}
-            >
-              {isRunning ? 'Running…' : 'Run'}
-            </Button>
-          </div>
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+            {environmentList}
+          </EnvironmentColumn>
+        )}
+      </div>
+
+      {/* Footer - compact; a window that starts nothing has none */}
+      {action !== 'select' && (
+        <div
+          data-testid="run-dialog-footer"
+          className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end sm:space-x-2 flex-shrink-0 border-t px-4 py-3"
+        >
+          {reason && <ReasonStrip {...reason} />}
+          <Button data-testid="run-dialog-cancel" variant="outline" size="sm" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button
+            data-testid="run-dialog-run"
+            size="sm"
+            onClick={() => { handleRun().catch(alreadyReported) }}
+            disabled={inProgress || !selectedEnvironmentId || !hasTests}
+            loading={isRunning}
+          >
+            {action === 'debug' ? 'Debug' : 'Run'}
+          </Button>
+        </div>
+      )}
+    </DialogContent>
   )
 }

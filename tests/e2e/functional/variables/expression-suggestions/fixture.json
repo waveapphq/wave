@@ -1,0 +1,65 @@
+{
+  "name": "Expression suggestions",
+  "version": "1.0.0",
+  "description": "One Log whose message is an expression, beside a string, an integer, a table that declares its columns, a table of row objects, a table with no value, an Expression variable and a Template variable, so the suggestion list can be typed against every kind of name.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "803c63f2-c8d6-4a8e-8476-23ab6c827249",
+        "type": "workflowNode",
+        "position": { "x": 400, "y": 200 },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Message expression",
+          "hasNewerVersion": false,
+          "expressionFields": ["message"],
+          "templateFields": [],
+          "config": {
+            "values": { "message": "name", "level": "INFO" },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": { "width": 120, "height": 62 }
+      }
+    ],
+    "edges": [
+      { "id": "e1", "source": "start-node", "target": "803c63f2-c8d6-4a8e-8476-23ab6c827249", "type": "default" }
+    ]
+  },
+  "variables": {
+    "name": { "value": "Alice", "type": "string", "scope": "test" },
+    "count": { "value": 1, "type": "integer", "scope": "test" },
+    "customers": {
+      "value": {
+        "columns": [
+          { "name": "id", "type": "integer" },
+          { "name": "email", "type": "string" },
+          { "name": "city", "type": "string" }
+        ],
+        "rows": [
+          [1, "a@example.com", "Paris"],
+          [2, "b@example.com", "Rome"]
+        ]
+      },
+      "type": "table",
+      "scope": "test"
+    },
+    "orders": {
+      "value": [
+        { "sku": "A1", "qty": 2 },
+        { "sku": "B7", "qty": 5 }
+      ],
+      "type": "table",
+      "scope": "test"
+    },
+    "pending": { "value": null, "type": "table", "scope": "test" },
+    "greeting": { "value": "name + \"!\"", "type": "string", "scope": "test", "isExpression": true },
+    "banner": { "value": "Hi {{ name }}", "type": "string", "scope": "test", "isTemplate": true }
+  },
+  "metadata": {}
+}

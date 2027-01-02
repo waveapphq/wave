@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Regressions CRUD API Tests
  *
@@ -26,6 +27,7 @@ import {
   createRegression,
   updateRegression,
   deleteRegression,
+  transformApiRegression,
 } from '@/features/regressions/api/crud'
 import type {
   RegressionDetailApiResponse,
@@ -123,6 +125,30 @@ describe('Regressions CRUD API', () => {
       expect(result.suites[1].avgDuration).toBeNull()
       expect(result.suites[1].tags).toEqual([])
     })
+
+    it('falls back to empty suites, null last run, empty tags and empty variables when the detail omits them', async () => {
+      const { suites: _suites, last_run: _lastRun, tags: _tags, variables: _variables, ...rest } = mockDetail
+      const detailWithoutOptionalFields = rest as unknown as RegressionDetailApiResponse
+      vi.mocked(apiClient.get)
+        .mockResolvedValueOnce({
+          data: detailWithoutOptionalFields,
+          meta: { requestId: '' },
+          status: 200,
+        })
+        .mockResolvedValueOnce({
+          data: [],
+          meta: { requestId: '' },
+          status: 200,
+        })
+
+      const result = await fetchRegressionDetail('reg-1')
+
+      expect(result.regression.suiteIds).toEqual([])
+      expect(result.regression.lastRun).toBeNull()
+      expect(result.regression.tags).toEqual([])
+      expect(result.regression.variables).toEqual({})
+      expect(result.suites).toEqual([])
+    })
   })
 
   describe('createRegression', () => {
@@ -193,5 +219,30 @@ describe('Regressions CRUD API', () => {
 
       await expect(deleteRegression('reg-1')).rejects.toThrow('Conflict')
     })
+  })
+})
+
+describe('answers that carry no tags', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('gives a suite of a regression no tags', async () => {
+    const { tags: _tags, ...bare } = mockSuites[0]
+    vi.mocked(apiClient.get).mockImplementation((async (path: string) => ({
+      data: path.endsWith('/suites') ? [bare] : mockDetail,
+      meta: { requestId: '' },
+      status: 200,
+    })) as never)
+
+    const { suites } = await fetchRegressionDetail('reg-1')
+
+    expect(suites.map((suite) => suite.tags)).toEqual([[]])
+  })
+
+  it('gives a regression of the list no tags', () => {
+    const { tags: _tags, ...bare } = mockDetail
+
+    expect(transformApiRegression({ ...bare, version: '1.0.0' } as never).tags).toEqual([])
   })
 })

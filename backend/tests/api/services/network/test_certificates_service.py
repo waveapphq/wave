@@ -20,6 +20,7 @@ import pytest
 import yaml
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.utils import CryptographyDeprecationWarning
 from cryptography.x509.oid import NameOID
 
 from tests.plugins.http.tls_material import Credential, make_credential
@@ -133,7 +134,7 @@ def _root_row(chain: _Chain) -> dict[str, str]:
         "name": "WAVE Lab Root",
         "organization": "WAVE Lab",
         "type": "Root",
-        "expires": "2036-06-30",
+        "expires": "2036-06-30T23:59:59+00:00",
     }
 
 
@@ -143,7 +144,7 @@ def _intermediate_row(chain: _Chain) -> dict[str, str]:
         "name": "WAVE Lab Issuing CA",
         "organization": "WAVE Lab",
         "type": "Intermediate",
-        "expires": "2036-06-30",
+        "expires": "2036-06-30T23:59:59+00:00",
     }
 
 
@@ -217,17 +218,25 @@ def _deny_writes(monkeypatch: pytest.MonkeyPatch, path: Path, denied: list[Any])
     monkeypatch.setattr(os, "access", access)
 
 
+NON_POSITIVE_SERIAL = (
+    r"^Parsed a serial number which wasn't positive \(i\.e\., it was negative or zero\), which"
+    r" is disallowed by RFC 5280\. Loading this certificate will cause an exception in a future"
+    r" release of cryptography\.$"
+)
+
+
 def _bundle() -> list[x509.Certificate]:
-    # certifi ships a root with a non-positive serial that cryptography warns about.
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        return x509.load_pem_x509_certificates(Path(certifi.where()).read_bytes())
+    # certifi ships a root with a non-positive serial, and cryptography warns about it.
+    pem = Path(certifi.where()).read_bytes()
+    with pytest.warns(CryptographyDeprecationWarning, match=NON_POSITIVE_SERIAL):
+        return x509.load_pem_x509_certificates(pem)
 
 
 def _load_error(block: str) -> str:
     """What cryptography says when it refuses ``block``."""
+    encoded = block.encode("utf-8")
     with pytest.raises(ValueError) as refused:
-        x509.load_pem_x509_certificate(block.encode("utf-8"))
+        x509.load_pem_x509_certificate(encoded)
     return str(refused.value)
 
 
@@ -363,6 +372,19 @@ class TestBuiltin:
 
         for cert in _bundle():
             assert names[cert.fingerprint(hashes.SHA256()).hex()] == _expected_name(cert)
+
+    def test_the_bundle_load_raises_no_cryptography_deprecation_warning(self) -> None:
+        certificates._builtin_certificates.cache_clear()
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            rows = certificates.builtin_rows()
+
+        assert [w for w in caught if issubclass(w.category, CryptographyDeprecationWarning)] == []
+        assert len(rows) == BUILTIN_COUNT
+        assert {row["id"] for row in rows} == {
+            cert.fingerprint(hashes.SHA256()).hex() for cert in _bundle()
+        }
 
     @pytest.mark.usefixtures("certifi_june_2026")
     def test_an_unreadable_authority_is_left_out_and_logged(
@@ -502,8 +524,9 @@ class TestApplyChanges:
     def test_an_addition_that_is_not_one_pem_certificate(
         self, chain: _Chain, make_text: Callable[[_Chain], str]
     ) -> None:
+        text = make_text(chain)
         with pytest.raises(ValidationException, match=r"^Addition 1: not a PEM certificate$"):
-            certificates.apply_changes(None, [make_text(chain)], [])
+            certificates.apply_changes(None, [text], [])
 
     def test_additions_are_numbered_in_request_order(self, chain: _Chain) -> None:
         with pytest.raises(ValidationException, match=r"^Addition 2: not a PEM certificate$"):
@@ -538,9 +561,11 @@ class TestApplyChanges:
         certificates.apply_changes(None, [chain.root.cert_pem, chain.intermediate.cert_pem], [])
         before = store_file.read_bytes()
         writes.clear()
+        additions = make_additions(chain)
+        removals = [_id(chain.root)]
 
         with pytest.raises(ValidationException):
-            certificates.apply_changes(source, make_additions(chain), [_id(chain.root)])
+            certificates.apply_changes(source, additions, removals)
 
         assert store_file.read_bytes() == before
         assert writes == []
@@ -710,9 +735,10 @@ class TestTwoStoreSave:
         data_before = store_file.read_bytes()
         config_before = config_file.read_bytes()
         writes.clear()
+        removals = [_id(chain.root)]
 
         with pytest.raises(ValidationException, match=r"^Addition 1: not a CA certificate$"):
-            certificates.apply_changes("host", [chain.leaf.cert_pem], [_id(chain.root)])
+            certificates.apply_changes("host", [chain.leaf.cert_pem], removals)
 
         assert config_file.read_bytes() == config_before
         assert store_file.read_bytes() == data_before
@@ -888,7 +914,7 @@ class TestParse:
             "id": _id(chain.root),
             "name": "WAVE Lab Root",
             "type": "Root",
-            "expires": "2036-06-30",
+            "expires": "2036-06-30T23:59:59+00:00",
             "expired": False,
             "pem": chain.root.cert_pem,
         }
@@ -984,9 +1010,10 @@ class TestCertificateDetail:
         certificates.apply_changes(None, [chain.intermediate.cert_pem], [])
         certificates.apply_changes(None, [], [_id(chain.intermediate)])
         message = rf"^Certificate with ID '{_id(chain.intermediate)}' not found$"
+        removed_id = _id(chain.intermediate)
 
         with pytest.raises(NotFoundException, match=message):
-            certificates.certificate_detail(_id(chain.intermediate))
+            certificates.certificate_detail(removed_id)
 
 
 @pytest.mark.usefixtures("certifi_june_2026")
@@ -1241,3 +1268,19 @@ class TestRestoreCertificates:
 
         assert config_file.read_bytes() == before
         assert certificates.get_view()["settings"]["public_source"] == "host"
+
+
+def test_the_detail_is_of_the_certificate_asked_for() -> None:
+    from unittest.mock import patch
+
+    from wavecore.api.services.network import certificates
+
+    entries = [{"id": "other"}, {"id": "wanted"}]
+    with (
+        patch.object(certificates, "_load", return_value=entries),
+        patch.object(certificates, "_stored_certificate", side_effect=lambda entry: entry),
+        patch.object(
+            certificates.certificate_facts, "detail_of", side_effect=lambda cert, _now: cert
+        ),
+    ):
+        assert certificates.certificate_detail("wanted") == {"id": "wanted"}

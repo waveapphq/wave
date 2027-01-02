@@ -8,13 +8,24 @@
  * list describing the server-paged Functions half.
  */
 
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, type Mock } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 vi.mock('@/features/functions/api/functions-api', () => ({
   listFunctions: vi.fn(() => new Promise(() => {})),
 }))
+
+// The real sheet renders unless a test takes it out of the page.
+const sheet = vi.hoisted(() => ({ hidden: false }))
+vi.mock('@/components/shared/draggable-sheet', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/shared/draggable-sheet')>()
+  return {
+    ...actual,
+    DraggableSheet: (props: React.ComponentProps<typeof actual.DraggableSheet>) =>
+      sheet.hidden ? null : <actual.DraggableSheet {...props} />,
+  }
+})
 
 import { QuickAddPopover } from '@/features/workbench/common/canvas/quick-add/quick-add-popover'
 import type { QuickAddFunctionsState } from '@/features/workbench/common/canvas/quick-add/use-quick-add-functions'
@@ -173,8 +184,8 @@ interface RenderOptions {
   hasSelection?: boolean
   items?: QuickAddItem[]
   functions?: QuickAddFunctionsState
-  onInsert?: ReturnType<typeof vi.fn>
-  onOpenChange?: ReturnType<typeof vi.fn>
+  onInsert?: Mock<React.ComponentProps<typeof QuickAddPopover>['onInsert']>
+  onOpenChange?: Mock<React.ComponentProps<typeof QuickAddPopover>['onOpenChange']>
 }
 
 function renderPopover(options: RenderOptions = {}) {
@@ -237,6 +248,16 @@ function makeDataTransfer() {
 }
 
 describe('Quick Insert - window shell', () => {
+  it('keeps no caret while its sheet is not in the page', () => {
+    sheet.hidden = true
+    try {
+      renderPopover()
+      expect(screen.queryByTestId('quick-add-popover')).not.toBeInTheDocument()
+    } finally {
+      sheet.hidden = false
+    }
+  })
+
   it('renders nothing when closed', () => {
     renderPopover({ open: false })
     expect(screen.queryByTestId('quick-add-popover')).not.toBeInTheDocument()
@@ -582,6 +603,7 @@ describe('Quick Insert - revealing the moved highlight', () => {
     const { onInsert } = renderPopover({ items: LONG_ITEMS })
     getItem('plugin-10').remove()
     const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
+    spy.mockClear()
 
     fireEvent.keyDown(getInput(), { key: 'PageDown' })
 
@@ -719,13 +741,17 @@ describe('Quick Insert - the page step follows the list', () => {
     spy.mockRestore()
   })
 
-  it('steps ten rows when the list reports no height', () => {
+  it.each([
+    ['steps ten rows when the list reports no height', 0, 50, 'plugin-10'],
+    ['moves one row when the rows report no height', 300, 0, 'plugin-1'],
+    ['still moves one row when the list is shorter than a single row', 20, 50, 'plugin-1'],
+  ])('%s', (_title, viewport, rowHeight, expected) => {
     renderPopover({ items: LONG_ITEMS })
-    layOutList({ viewport: 0, rowHeight: 50 })
+    layOutList({ viewport, rowHeight })
 
     fireEvent.keyDown(getInput(), { key: 'PageDown' })
 
-    expect(highlightedId()).toBe('plugin-10')
+    expect(highlightedId()).toBe(expected)
   })
 
   it('steps ten rows back when the list reports no height', () => {
@@ -836,15 +862,6 @@ describe('Quick Insert - the page step follows the list', () => {
     expect(highlightedId()).toBe('plugin-0')
   })
 
-  it('moves one row when the rows report no height', () => {
-    renderPopover({ items: LONG_ITEMS })
-    layOutList({ viewport: 300, rowHeight: 0 })
-
-    fireEvent.keyDown(getInput(), { key: 'PageDown' })
-
-    expect(highlightedId()).toBe('plugin-1')
-  })
-
   it('moves one row back when the rows report no height', () => {
     renderPopover({ items: LONG_ITEMS })
     fireEvent.keyDown(getInput(), { key: 'ArrowDown' })
@@ -853,15 +870,6 @@ describe('Quick Insert - the page step follows the list', () => {
     fireEvent.keyDown(getInput(), { key: 'PageUp' })
 
     expect(highlightedId()).toBe('plugin-0')
-  })
-
-  it('still moves one row when the list is shorter than a single row', () => {
-    renderPopover({ items: LONG_ITEMS })
-    layOutList({ viewport: 20, rowHeight: 50 })
-
-    fireEvent.keyDown(getInput(), { key: 'PageDown' })
-
-    expect(highlightedId()).toBe('plugin-1')
   })
 
   it('still moves in both directions when only one row fits the box', () => {
@@ -1077,7 +1085,7 @@ describe('Quick Insert - footer hints', () => {
     expect(hint.querySelector('svg')).toBeInTheDocument()
   })
 
-  it('no longer advertises Alt+Enter', () => {
+  it('does not advertise Alt+Enter', () => {
     renderPopover({ hasSelection: true })
 
     expect(screen.queryByText(/alt\+enter/i)).not.toBeInTheDocument()
@@ -1162,6 +1170,19 @@ describe('Quick Insert - drag sources (CANVAS-226)', () => {
     expect(JSON.parse(dt.getData('application/wave-block'))).toMatchObject({
       type: 'function-new-local',
     })
+  })
+
+  it('closes on the first dragover after a row drag starts, and only then', () => {
+    const { onOpenChange } = renderPopover()
+
+    fireEvent.dragStart(getItem('log'), { dataTransfer: makeDataTransfer() })
+    expect(onOpenChange).not.toHaveBeenCalled()
+
+    fireEvent.dragOver(document)
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+
+    fireEvent.dragOver(document)
+    expect(onOpenChange).toHaveBeenCalledTimes(1)
   })
 })
 

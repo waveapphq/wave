@@ -2,7 +2,7 @@
 
 Verify the New input parameter and New output parameter windows
 (VMGR-97, VMGR-98, VMGR-100, VMGR-103, VMGR-104, VMGR-112, VMGR-113).
-Spec: `tests/e2e/visual/canvas/v-vmgr-create-03.spec.ts`.
+Spec: `tests/e2e/visual/variables/v-vmgr-create-03.spec.ts`.
 
 ## Prerequisites
 

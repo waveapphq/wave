@@ -41,6 +41,9 @@ export interface PythonCompletionRequest {
 
 export interface PythonRenameRequest extends PythonCompletionRequest {
   new_name: string
+  /** The Block's Input Variable and Variable Export names, whose rows take only an ASCII name. */
+  input_variable_names?: string[]
+  export_names?: string[]
 }
 
 export interface PythonRenameEdit {

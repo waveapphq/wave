@@ -1,12 +1,9 @@
-/**
- * Execution state styling maps for workflow nodes.
- * Design reference: V-CANVAS-04 / REQ-3.2.2.16
- */
+/** Run-state ring styling for workflow nodes, drawn outside the card (REQ-3.2.2.16, V-CANVAS-04, CANVAS-81). */
 
 import type { ExecutionStatus } from '@/features/workbench/stores/execution-store'
 
-/** Border class for each execution status */
-const EXECUTION_BORDER_MAP: Record<ExecutionStatus, string> = {
+/** Ring color for each execution status */
+const EXECUTION_RING_COLOR_MAP: Record<ExecutionStatus, string> = {
   pending: 'border-[#A1A1AA] dark:border-[#3F3F46]',
   running: 'border-[#3B82F6] animate-execution-pulse',
   success: 'border-[#22C55E]',
@@ -16,21 +13,25 @@ const EXECUTION_BORDER_MAP: Record<ExecutionStatus, string> = {
   stopped: 'border-[#F59E0B]',
 }
 
-/** Background tint for each execution status (kept empty - execution is communicated through the colored outline only) */
-const EXECUTION_BG_MAP: Record<ExecutionStatus, string> = {
-  pending: '',
-  running: '',
-  success: '',
-  warning: '',
-  failed: '',
-  skipped: '',
-  stopped: '',
+// Ring radius is the card's rounded-lg radius plus the ring width, so the curves meet.
+const STATUS_RING = 'border-2 -inset-[2px] rounded-[calc(var(--radius-lg)+2px)]'
+const PAUSED_RING = 'border-[3px] -inset-[3px] rounded-[calc(var(--radius-lg)+3px)] border-amber-500'
+const MIRROR_RING = 'border -inset-px rounded-[calc(var(--radius-lg)+1px)] border-violet-500'
+const RESULT_SKIP_COLOR = 'border-[#F59E0B]'
+
+export interface RunRingState {
+  executionStatus: ExecutionStatus | undefined
+  resultSkipped: boolean
+  isPaused: boolean
+  isMirrorActive: boolean
 }
 
-export function getExecutionBorderClass(status: ExecutionStatus | undefined): string | undefined {
-  return status ? EXECUTION_BORDER_MAP[status] : undefined
-}
-
-export function getExecutionBgClass(status: ExecutionStatus | undefined): string | undefined {
-  return status ? EXECUTION_BG_MAP[status] : undefined
+/** The ring's width, place and color classes, or undefined when the Block shows no run state. */
+export function getRunRingClass(state: RunRingState): string | undefined {
+  if (state.isPaused) return PAUSED_RING
+  if (state.isMirrorActive) return MIRROR_RING
+  if (!state.executionStatus) return undefined
+  // A result-skip shows the amber skip ring; a structural 'skipped' keeps the neutral gray.
+  const color = state.resultSkipped ? RESULT_SKIP_COLOR : EXECUTION_RING_COLOR_MAP[state.executionStatus]
+  return `${STATUS_RING} ${color}`
 }

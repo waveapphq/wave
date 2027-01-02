@@ -89,28 +89,40 @@ class TestConcurrentLanes:
 
     async def test_a_lane_function_scope_does_not_reach_a_sibling_lane(self) -> None:
         seen: dict[str, tuple[str | None, str | None]] = {}
+        entered = {"left": asyncio.Event(), "right": asyncio.Event()}
 
-        async def lane(name: str, types: dict[str, str]) -> None:
+        async def lane(name: str, sibling: str, types: dict[str, str]) -> None:
             with declared_type_scope(types):
-                await asyncio.sleep(0.01)
+                entered[name].set()
+                await entered[sibling].wait()
+                assert entered[sibling].is_set()
                 seen[name] = (declared_type("a"), declared_type("b"))
 
         with declared_type_scope({"c": "integer"}):
             await asyncio.gather(
-                asyncio.create_task(lane("left", {"a": "integer"})),
-                asyncio.create_task(lane("right", {"b": "table"})),
+                asyncio.create_task(lane("left", "right", {"a": "integer"})),
+                asyncio.create_task(lane("right", "left", {"b": "table"})),
             )
 
         assert seen["left"] == ("integer", None)
         assert seen["right"] == (None, "table")
 
     async def test_a_lane_scope_does_not_reach_the_run_that_forked_it(self) -> None:
+        entered = asyncio.Event()
+        released = asyncio.Event()
+
         async def lane() -> None:
             with declared_type_scope({"n": "float"}):
-                await asyncio.sleep(0.01)
+                entered.set()
+                await released.wait()
 
         with declared_type_scope({"c": "integer"}):
-            await asyncio.gather(asyncio.create_task(lane()))
+            forked = asyncio.create_task(lane())
+            await entered.wait()
+            assert entered.is_set()
+            assert declared_type("n") is None
+            released.set()
+            await forked
 
             assert declared_type("c") == "integer"
             assert declared_type("n") is None

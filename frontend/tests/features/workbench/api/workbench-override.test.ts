@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * workbenchApi.setVariableOverride tests (REQ-3.2.1.6).
  *

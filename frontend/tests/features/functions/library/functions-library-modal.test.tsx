@@ -5,12 +5,13 @@
  * tests in `functions-library-modal-populated.test.tsx`. The concerns covered
  * here are the shell behavior only:
  *   - closed state (`isOpen={false}`) renders nothing
- *   - open state renders the title, the empty-state copy, and the close button
+ *   - open state renders the title, the empty-state copy after an empty first read, and the close button
  *   - Escape and X both invoke `onClose`
  *   - the header acts as a pointer-drag handle and updates the modal's offset
+ *   - a moved or widened window reopens at the height it was left at while its Functions load
  */
 
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act as domAct } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { act } from 'react'
@@ -37,11 +38,15 @@ vi.mock('@/features/functions/api/functions-api', async () => {
           pagination: { page: number; per_page: number; total: number; total_pages: number }
         }>(() => {}),
     ),
+    listFunctionTags: vi.fn(async () => []),
   }
 })
 
 import * as functionsApi from '@/features/functions/api/functions-api'
+import type { FunctionListResponse } from '@/features/functions/api/types'
 import { FunctionsLibraryModal } from '@/features/functions/library/functions-library-modal'
+import { useLayoutSessionStore } from '@/stores/layout-session-store'
+import { layOutSheets } from '../../../utils/sheet-layout'
 
 const EMPTY_COPY =
   'No published Functions yet. Build one in the canvas, then Publish it.'
@@ -59,9 +64,13 @@ describe('FunctionsLibraryModal - open (empty library)', () => {
     expect(screen.getByRole('heading', { name: /functions library/i })).toBeInTheDocument()
   })
 
-  it('renders the empty-state copy verbatim', () => {
+  it('renders the empty-state copy verbatim once the first read finds nothing', async () => {
+    vi.spyOn(functionsApi, 'listFunctions').mockResolvedValueOnce({
+      functions: [],
+      pagination: { page: 1, per_page: 25, total: 0, total_pages: 0 },
+    })
     render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
-    expect(screen.getByText(EMPTY_COPY)).toBeInTheDocument()
+    expect(await screen.findByText(EMPTY_COPY)).toBeInTheDocument()
   })
 
   it('exposes a close button with an accessible name', () => {
@@ -223,7 +232,7 @@ describe('FunctionsLibraryModal - listFunctions failure', () => {
 
     listSpy.mockResolvedValueOnce({
       functions: [],
-      pagination: { page: 1, per_page: 100, total: 0, total_pages: 0 },
+      pagination: { page: 1, per_page: 25, total: 0, total_pages: 0 },
     })
     await user.click(screen.getByRole('button', { name: 'Try Again' }))
 
@@ -426,7 +435,7 @@ describe('FunctionsLibraryModal - viewport-clamp edge cases', () => {
 })
 
 describe('FunctionsLibraryModal - width resize handle (FN-LC-6)', () => {
-  it('renders the shared resize handle after the DraggableSheet migration', () => {
+  it('renders the shared DraggableSheet resize handle', () => {
     render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
     expect(screen.getByTestId('dialog-resize-handle')).toBeInTheDocument()
   })
@@ -445,5 +454,136 @@ describe('FunctionsLibraryModal - width resize handle (FN-LC-6)', () => {
     fireEvent.mouseMove(document, { clientX: -10000 })
     fireEvent.mouseUp(document)
     expect(root.style.width).toBe('520px')
+  })
+})
+
+describe('FunctionsLibraryModal - reopened while its Functions load (REQ-5.2.1.38, REQ-5.2.1.50)', () => {
+  const LOADED: FunctionListResponse = {
+    functions: ['Check login', 'Create order'].map((name) => ({
+      id: name,
+      name,
+      description: 'A library Function.',
+      tags: [],
+      created_at: '2026-05-25T00:00:00Z',
+      updated_at: '2026-05-25T00:00:00Z',
+      latest_version: '1.0.0',
+    })),
+    pagination: { page: 1, per_page: 25, total: 2, total_pages: 1 },
+  }
+
+  beforeEach(() => {
+    window.innerWidth = 1280
+    window.innerHeight = 800
+    useLayoutSessionStore.setState({ values: {} })
+  })
+
+  afterEach(() => {
+    useLayoutSessionStore.setState({ values: {} })
+  })
+
+  const library = () => screen.getByRole('dialog', { name: 'Functions Library' })
+  const box = () => ({ transform: library().style.transform, width: library().style.width, height: library().offsetHeight })
+
+  function move() {
+    const handle = screen.getByTestId('functions-library-drag-handle')
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 60, clientY: 140 })
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 60, clientY: 140 })
+  }
+
+  function drag(grip: string) {
+    fireEvent.mouseDown(screen.getByTestId(grip), { clientX: 0, clientY: 0 })
+    fireEvent.mouseMove(document, { clientX: 50, clientY: 100 })
+    fireEvent.mouseUp(document)
+  }
+
+  /** Leaves the loaded window at 226 px after `adjust`, then opens it again with the read held back. */
+  async function reopenWithReadHeld(adjust: () => void) {
+    const layout = layOutSheets(226)
+    const read = vi.spyOn(functionsApi, 'listFunctions').mockResolvedValueOnce(LOADED)
+    const { rerender } = render(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
+    await screen.findByText('Check login')
+    adjust()
+    layout.settle()
+    const left = box()
+    rerender(<FunctionsLibraryModal isOpen={false} onClose={() => {}} />)
+    expect(screen.queryByTestId('functions-library')).not.toBeInTheDocument()
+
+    let settleRead!: { resolve: (list: FunctionListResponse) => void; reject: (reason: Error) => void }
+    read.mockReturnValueOnce(new Promise((resolve, reject) => { settleRead = { resolve, reject } }))
+    layout.contentHeight(761)
+    rerender(<FunctionsLibraryModal isOpen={true} onClose={() => {}} />)
+    layout.settle()
+    expect(library().querySelector('[aria-busy="true"]')).toBeInTheDocument()
+    expect(screen.queryByText('Check login')).not.toBeInTheDocument()
+
+    const endRead = async (height: number, failure?: Error) => {
+      layout.contentHeight(height)
+      await act(async () => {
+        if (failure) settleRead.reject(failure)
+        else settleRead.resolve(LOADED)
+      })
+      layout.settle()
+      expect(library().querySelector('[aria-busy="true"]')).not.toBeInTheDocument()
+    }
+    return { left, endRead }
+  }
+
+  const MOVED = { transform: 'translate(calc(-50% + -40px), calc(-50% + 40px))', width: '640px', height: 226 }
+  const WIDENED = { transform: 'translate(calc(-50% + 0px), calc(-50% + 0px))', width: '740px', height: 226 }
+
+  it.each([
+    ['moved', move, MOVED],
+    ['widened', () => drag('dialog-resize-handle'), WIDENED],
+  ])('a %s window keeps its left height until the Functions are read, then fits them', async (_change, adjust, expected) => {
+    const { left, endRead } = await reopenWithReadHeld(adjust)
+    expect(left).toEqual(expected)
+    expect(library().style.height).toBe('226px')
+    expect(box()).toEqual(expected)
+
+    await endRead(440)
+    expect(screen.getByText('Check login')).toBeInTheDocument()
+    expect(library().style.height).toBe('')
+    expect(box()).toEqual({ ...expected, height: 440 })
+  })
+
+  it('a moved window keeps its left height until the read fails, then fits the error', async () => {
+    const { left, endRead } = await reopenWithReadHeld(move)
+    expect(left).toEqual(MOVED)
+    expect(library().style.height).toBe('226px')
+
+    await endRead(300, new Error('network down'))
+    expect(screen.getByTestId('functions-library-error')).toBeInTheDocument()
+    expect(library().style.height).toBe('')
+    expect(box()).toEqual({ ...MOVED, height: 300 })
+  })
+
+  it('a moved window cuts its placeholder cards with no scroll bar (CANVAS-206)', async () => {
+    const { endRead } = await reopenWithReadHeld(move)
+    const scrolls = () => getComputedStyle(screen.getByTestId('functions-library-grid')).overflowY
+    expect(screen.getByTestId('functions-library-grid').children).toHaveLength(12)
+    expect(scrolls()).not.toMatch(/auto|scroll/)
+
+    await endRead(440)
+    expect(scrolls()).toBe('auto')
+  })
+
+  it('a window resized by its corner has its own height while loading and after', async () => {
+    const { left, endRead } = await reopenWithReadHeld(() => drag('dialog-resize-corner'))
+    // 226 + 100 * 2.
+    expect(left.height).toBe(426)
+    expect(library().style.height).toBe('426px')
+
+    await endRead(440)
+    expect(library().style.height).toBe('426px')
+  })
+
+  it('a window never moved fits its content while loading and after', async () => {
+    const { left, endRead } = await reopenWithReadHeld(() => {})
+    expect(left).toEqual({ ...WIDENED, width: '640px' })
+    expect(library().style.height).toBe('')
+
+    await endRead(440)
+    expect(library().style.height).toBe('')
   })
 })

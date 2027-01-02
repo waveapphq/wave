@@ -9,6 +9,7 @@
  * REQ-3.2.2.18: Live variable values display
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // The live-value refresh reports a failed read through the toast API; the provider lives in the app shell.
@@ -38,6 +39,7 @@ vi.mock('@/features/tests/api/crud', async (importOriginal) => ({
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { useVirtualizer } from '@tanstack/react-virtual'
 
 vi.mock('@uiw/react-codemirror', () => ({
   default: ({ value }: { value: string }) => (
@@ -54,33 +56,22 @@ import type {
   Variable,
   VariableManagerContentProps,
 } from '@/features/workbench/common/variables/variable-manager-content/types'
+import { INLINE_VARIABLE_ROW_HEIGHT } from '@/features/workbench/common/variables/variable-manager-content/types'
 
 // ---------------------------------------------------------------------------
-// Mock the heavy editor-modal dispatcher so unit tests don't pull CodeMirror
-// or the lazy-loaded array/map/table editors. The dispatcher's surface is
-// covered by its own test file.
+// Pass-through spy on the shared virtualizer; rows stay real (REQ-5.2.1.18).
 // ---------------------------------------------------------------------------
-vi.mock(
-  '@/features/workbench/common/variables/variable-manager-content/variable-editor-modals',
-  () => ({
-    VariableEditorModals: () => null,
-  }),
-)
+const { useVirtualizerSpy } = vi.hoisted(() => ({ useVirtualizerSpy: vi.fn() }))
 
-// ---------------------------------------------------------------------------
-// Pass-through spy on the real VirtualizedList so the props the panel hands
-// it (slot pitch, window height) can be asserted while the rows stay real.
-// ---------------------------------------------------------------------------
-const { virtualizedListPropsSpy } = vi.hoisted(() => ({ virtualizedListPropsSpy: vi.fn() }))
-
-vi.mock('@/components/ui/virtualized-list', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/ui/virtualized-list')>()
-  const ActualVirtualizedList = actual.VirtualizedList
-  function SpiedVirtualizedList(props: VirtualizedListProps<Variable>) {
-    virtualizedListPropsSpy(props)
-    return <ActualVirtualizedList {...props} />
+vi.mock('@tanstack/react-virtual', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-virtual')>()
+  return {
+    ...actual,
+    useVirtualizer: ((options: Parameters<typeof actual.useVirtualizer>[0]) => {
+      useVirtualizerSpy(options)
+      return actual.useVirtualizer(options)
+    }) as typeof actual.useVirtualizer,
   }
-  return { ...actual, VirtualizedList: SpiedVirtualizedList }
 })
 
 // ---------------------------------------------------------------------------
@@ -104,17 +95,12 @@ vi.mock('@/components/shared/draggable-sheet', async (importOriginal) => {
 })
 
 import type { DraggableSheetProps } from '@/components/shared/draggable-sheet'
-import type { VirtualizedListProps } from '@/components/ui/virtualized-list'
-import { VARIABLE_LIST_FALLBACK_HEIGHT, INLINE_VARIABLE_ROW_HEIGHT } from '@/features/workbench/common/variables/variable-manager-content/types'
 import { NULL_LOOK_CLASS } from '@/lib/variable-format'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { usePendingCurrentEdits } from '@/features/workbench/live/pending-current-edits'
 import { workbenchApi } from '@/features/workbench/api/workbench'
 import { scopedVariableKey } from '@/features/workbench/lib/variable-scope-key'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
-
-// Height the jsdom ResizeObserver mock reports for an element with no inline height.
-const MEASURED_BODY_HEIGHT = 200
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -217,14 +203,14 @@ describe('VariableManagerContent - header', () => {
     }
   })
 
-  it('does NOT render the legacy Watch List section', () => {
+  it('does NOT render a Watch List section', () => {
     render(<VariableManagerContent {...baseProps} />)
     expect(
       screen.queryByRole('region', { name: /watch list/i }),
     ).not.toBeInTheDocument()
   })
 
-  it('does NOT render the legacy "All Variables" scope group header', () => {
+  it('does NOT render an "All Variables" scope group header', () => {
     const variables = [createVariable({ id: 'v1', name: 'a' })]
     render(<VariableManagerContent {...baseProps} variables={variables} />)
     expect(
@@ -389,67 +375,29 @@ describe('VariableManagerContent - virtualization', () => {
   const sixtyVariables = Array.from({ length: 60 }, (_, i) =>
     createVariable({ id: `v${i}`, name: `var_${String(i).padStart(3, '0')}` }),
   )
-  // measured window / 63px rows = visible slots, plus the list's 5 overscan
-  const LAST_VISIBLE_INDEX = Math.ceil(MEASURED_BODY_HEIGHT / INLINE_VARIABLE_ROW_HEIGHT) + 5
 
-  it('renders the virtualized list above the threshold (>50 variables)', () => {
+  it('windows the list with the shared virtualizer above the threshold (>50 variables)', () => {
     render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
 
-    expect(screen.getByTestId('virtualized-list')).toBeInTheDocument()
+    expect(useVirtualizerSpy).toHaveBeenCalledWith(expect.objectContaining({ count: 60 }))
   })
 
-  it('draws every row of the visible window with its own name, not only the first slot', () => {
+  it('names its scroll region Variables for assistive tech, with the drawn rows inside it', () => {
     render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
 
-    for (let i = 0; i <= LAST_VISIBLE_INDEX; i++) {
+    const region = screen.getByRole('group', { name: 'Variables' })
+    expect(within(region).getByTestId('variable-row-v0')).toBeInTheDocument()
+  })
+
+  it('draws the first rows with their own names and leaves the far end undrawn', () => {
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+
+    for (let i = 0; i <= 2; i++) {
       expect(screen.getByTestId(`variable-name-v${i}`)).toHaveTextContent(
         `var_${String(i).padStart(3, '0')}`,
       )
     }
-    expect(screen.queryByTestId(`variable-name-v${LAST_VISIBLE_INDEX + 1}`)).not.toBeInTheDocument()
     expect(screen.queryByTestId('variable-name-v59')).not.toBeInTheDocument()
-  })
-
-  it('sizes the virtualized window to the measured panel body, not a fixed window', () => {
-    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
-
-    const settled = virtualizedListPropsSpy.mock.calls.at(-1)?.[0]
-    expect(settled).toEqual(expect.objectContaining({ containerHeight: MEASURED_BODY_HEIGHT }))
-    expect(MEASURED_BODY_HEIGHT).not.toBe(VARIABLE_LIST_FALLBACK_HEIGHT)
-  })
-
-  it('falls back to the bounded window while the panel body is unmeasured', () => {
-    const observe = vi.spyOn(window.ResizeObserver.prototype, 'observe').mockImplementation(() => {})
-    try {
-      render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
-
-      expect(virtualizedListPropsSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ containerHeight: VARIABLE_LIST_FALLBACK_HEIGHT }),
-      )
-    } finally {
-      observe.mockRestore()
-    }
-  })
-
-  it('hands the shared inline row height to the virtualized list as the slot pitch', () => {
-    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
-
-    expect(virtualizedListPropsSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        itemHeight: INLINE_VARIABLE_ROW_HEIGHT,
-        containerHeight: MEASURED_BODY_HEIGHT,
-      }),
-    )
-
-    const slot = screen.getByTestId('v1')
-    expect(slot).toHaveAttribute('data-offset', String(INLINE_VARIABLE_ROW_HEIGHT))
-    expect(slot.style.height).toBe(`${INLINE_VARIABLE_ROW_HEIGHT}px`)
-    expect(slot).toContainElement(screen.getByTestId('variable-row-v1'))
-
-    const spacer = screen
-      .getByTestId('virtualized-list')
-      .querySelector<HTMLElement>('[data-virtualized-spacer]')
-    expect(spacer?.style.height).toBe(`${60 * INLINE_VARIABLE_ROW_HEIGHT}px`)
   })
 
   it('moves focus to the next drawn row on ArrowDown inside the virtualized list', async () => {
@@ -460,6 +408,271 @@ describe('VariableManagerContent - virtualization', () => {
     await user.keyboard('{ArrowDown}')
 
     expect(screen.getByTestId('variable-row-v1')).toHaveFocus()
+  })
+
+  it('draws and focuses the last row on End and the first row on Home', async () => {
+    const user = userEvent.setup()
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+
+    screen.getByTestId('variable-row-v0').focus()
+    await user.keyboard('{End}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v59')).toHaveFocus())
+
+    await user.keyboard('{Home}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v0')).toHaveFocus())
+  })
+
+  it('moves focus to the previous row on ArrowUp inside the virtualized list', async () => {
+    const user = userEvent.setup()
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+
+    screen.getByTestId('variable-row-v1').focus()
+    await user.keyboard('{ArrowUp}')
+
+    expect(screen.getByTestId('variable-row-v0')).toHaveFocus()
+  })
+
+  it('keeps focus on the first row on ArrowUp', async () => {
+    const user = userEvent.setup()
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+
+    screen.getByTestId('variable-row-v0').focus()
+    await user.keyboard('{ArrowUp}')
+
+    expect(screen.getByTestId('variable-row-v0')).toHaveFocus()
+    expect(screen.getByTestId('virtualized-list').scrollTop).toBe(0)
+  })
+
+  it('moves focus a page of ten rows on PageDown and back on PageUp', async () => {
+    const user = userEvent.setup()
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+
+    screen.getByTestId('variable-row-v0').focus()
+    await user.keyboard('{PageDown}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v10')).toHaveFocus())
+
+    await user.keyboard('{PageDown}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v20')).toHaveFocus())
+
+    await user.keyboard('{PageUp}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v10')).toHaveFocus())
+  })
+
+  it('hands focus to the nearest row when the focused row leaves the list', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+    screen.getByTestId('variable-row-v0').focus()
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}')
+    expect(screen.getByTestId('variable-row-v3')).toHaveFocus()
+
+    rerender(
+      <VariableManagerContent {...baseProps} variables={sixtyVariables.filter((v) => v.id !== 'v3')} />,
+    )
+
+    expect(screen.queryByTestId('variable-row-v3')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('variable-row-v4')).toHaveFocus())
+  })
+
+  it('hands focus to the new last row when the focused last row leaves the list', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+    screen.getByTestId('variable-row-v0').focus()
+    await user.keyboard('{End}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v59')).toHaveFocus())
+
+    rerender(
+      <VariableManagerContent {...baseProps} variables={sixtyVariables.filter((v) => v.id !== 'v59')} />,
+    )
+
+    await waitFor(() => expect(screen.getByTestId('variable-row-v58')).toHaveFocus())
+  })
+
+  it('keeps focus on the focused row when the list changes but still holds that row', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+    screen.getByTestId('variable-row-v0').focus()
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}')
+    expect(screen.getByTestId('variable-row-v3')).toHaveFocus()
+    const list = screen.getByTestId('virtualized-list')
+    const scrollBefore = list.scrollTop
+
+    const changedValue = sixtyVariables.map((v) => (v.id === 'v5' ? { ...v, value: 'changed' } : v))
+    rerender(<VariableManagerContent {...baseProps} variables={changedValue} />)
+    expect(screen.getByTestId('variable-row-v3')).toHaveFocus()
+
+    const oneAdded = [...changedValue, createVariable({ id: 'v60', name: 'var_060' })]
+    rerender(<VariableManagerContent {...baseProps} variables={oneAdded} />)
+    expect(screen.getByTestId('variable-row-v3')).toHaveFocus()
+
+    const anotherRemoved = oneAdded.filter((v) => v.id !== 'v1')
+    rerender(<VariableManagerContent {...baseProps} variables={anotherRemoved} />)
+    expect(screen.getByTestId('variable-row-v3')).toHaveFocus()
+    expect(screen.queryByTestId('variable-row-v4')).not.toHaveFocus()
+    expect(list.scrollTop).toBe(scrollBefore)
+  })
+
+  it('moves focus from the list box itself to the first row on ArrowDown and to the last row on End', async () => {
+    const user = userEvent.setup()
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+    const list = screen.getByTestId('virtualized-list')
+    expect(list).toHaveAttribute('tabindex', '0')
+    act(() => list.focus())
+    expect(list).toHaveFocus()
+
+    await user.keyboard('{ArrowDown}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v0')).toHaveFocus())
+
+    act(() => list.focus())
+    await user.keyboard('{End}')
+    await waitFor(() => expect(screen.getByTestId('variable-row-v59')).toHaveFocus())
+  })
+
+  it('keeps the remembered row when focus lands on the list box, so ArrowDown goes on from that row', async () => {
+    const user = userEvent.setup()
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+    screen.getByTestId('variable-row-v0').focus()
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}')
+    expect(screen.getByTestId('variable-row-v3')).toHaveFocus()
+    const list = screen.getByTestId('virtualized-list')
+    act(() => list.focus())
+    expect(list).toHaveFocus()
+
+    await user.keyboard('{ArrowDown}')
+
+    await waitFor(() => expect(screen.getByTestId('variable-row-v4')).toHaveFocus())
+  })
+
+  it('leaves focus on the list box when no row was focused and a variable leaves the list', () => {
+    const { rerender } = render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+    const list = screen.getByTestId('virtualized-list')
+    act(() => list.focus())
+    expect(list).toHaveFocus()
+
+    rerender(
+      <VariableManagerContent {...baseProps} variables={sixtyVariables.filter((v) => v.id !== 'v5')} />,
+    )
+
+    expect(screen.queryByTestId('variable-row-v5')).not.toBeInTheDocument()
+    expect(list).toHaveFocus()
+    expect(list.scrollTop).toBe(0)
+  })
+
+  it('keeps focus in the filter and takes every letter when the typing hides the last focused row', async () => {
+    const user = userEvent.setup()
+    const variables = [createVariable({ id: 'b', name: 'beta' }), ...sixtyVariables]
+    render(<VariableManagerContent {...baseProps} variables={variables} />)
+    screen.getByTestId('variable-row-b').focus()
+    expect(screen.getByTestId('variable-row-b')).toHaveFocus()
+    const filter = screen.getByRole('searchbox', { name: 'Filter variables' })
+
+    await user.click(filter)
+    expect(filter).toHaveFocus()
+    await user.keyboard('var')
+
+    expect(filter).toHaveValue('var')
+    expect(filter).toHaveFocus()
+    expect(screen.queryByTestId('variable-row-b')).not.toBeInTheDocument()
+    expect(screen.getByTestId('virtualized-list')).toBeInTheDocument()
+  })
+
+  it('leaves focus, scroll and the key alone for a key that is not a navigation key', () => {
+    render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+    const row = screen.getByTestId('variable-row-v0')
+    act(() => row.focus())
+    expect(row).toHaveFocus()
+
+    const notPrevented = fireEvent.keyDown(row, { key: 'a' })
+
+    expect(notPrevented).toBe(true)
+    expect(row).toHaveFocus()
+    expect(screen.getByTestId('virtualized-list').scrollTop).toBe(0)
+  })
+
+  it('takes the focus after a render that did not draw it yet', () => {
+    let reportScroll: () => void = () => {}
+    useVirtualizerSpy.mockImplementation((options: Parameters<typeof useVirtualizer>[0]) => {
+      options.observeElementOffset = (instance, report) => {
+        reportScroll = () => report(instance.scrollElement!.scrollTop, false)
+        report(0, false)
+        return () => {}
+      }
+    })
+    try {
+      const { rerender } = render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+      const row = screen.getByTestId('variable-row-v0')
+      act(() => row.focus())
+      fireEvent.keyDown(row, { key: 'End' })
+      rerender(<VariableManagerContent {...baseProps} variables={sixtyVariables} runtimeValues={new Map([['var_000', 'x']])} />)
+      expect(screen.queryByTestId('variable-row-v59')).not.toBeInTheDocument()
+
+      act(() => reportScroll())
+
+      expect(screen.getByTestId('variable-row-v59')).toHaveFocus()
+    } finally {
+      useVirtualizerSpy.mockReset()
+    }
+  })
+
+  describe('a row drawn one render after the key that targets it', () => {
+    beforeEach(() => {
+      useVirtualizerSpy.mockImplementation((options: { useFlushSync?: boolean }) => {
+        options.useFlushSync = false
+      })
+    })
+
+    afterEach(() => {
+      useVirtualizerSpy.mockReset()
+    })
+
+    it('takes focus once it is drawn', async () => {
+      const user = userEvent.setup()
+      render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+      screen.getByTestId('variable-row-v0').focus()
+      expect(screen.queryByTestId('variable-row-v59')).not.toBeInTheDocument()
+
+      await user.keyboard('{End}')
+
+      await waitFor(() => expect(screen.getByTestId('variable-row-v59')).toHaveFocus())
+    })
+
+    it('does not pull focus back from the filter when focus moved there before the row was drawn', async () => {
+      render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+      const row = screen.getByTestId('variable-row-v0')
+      act(() => row.focus())
+      const filter = screen.getByRole('searchbox', { name: 'Filter variables' })
+
+      act(() => {
+        row.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }))
+        filter.focus()
+      })
+
+      await waitFor(() => expect(screen.getByTestId('variable-row-v59')).toBeInTheDocument())
+      expect(filter).toHaveFocus()
+    })
+
+    it('scrolls back and focuses the row now at the removed row position once it is drawn', async () => {
+      const user = userEvent.setup()
+      const { rerender } = render(<VariableManagerContent {...baseProps} variables={sixtyVariables} />)
+      screen.getByTestId('variable-row-v0').focus()
+      await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}')
+      expect(screen.getByTestId('variable-row-v3')).toHaveFocus()
+      const list = screen.getByTestId('virtualized-list')
+
+      act(() => {
+        list.scrollTop = 45 * INLINE_VARIABLE_ROW_HEIGHT
+        list.dispatchEvent(new Event('scroll'))
+      })
+      await waitFor(() => expect(screen.queryByTestId('variable-row-v3')).not.toBeInTheDocument())
+      expect(screen.queryByTestId('variable-row-v4')).not.toBeInTheDocument()
+      expect(document.body).toHaveFocus()
+
+      rerender(
+        <VariableManagerContent {...baseProps} variables={sixtyVariables.filter((v) => v.id !== 'v3')} />,
+      )
+
+      await waitFor(() => expect(screen.getByTestId('variable-row-v4')).toHaveFocus())
+      expect(list.scrollTop).toBeLessThanOrEqual(3 * INLINE_VARIABLE_ROW_HEIGHT)
+    })
   })
 })
 
@@ -742,6 +955,13 @@ describe('VariableManagerContent - loading state', () => {
     render(<VariableManagerContent {...baseProps} isLoading />)
     expect(screen.getByTestId('variable-manager-skeleton')).toBeInTheDocument()
   })
+
+  it('says Loading variables politely to a screen reader (REQ-5.2.1.6)', () => {
+    render(<VariableManagerContent {...baseProps} isLoading />)
+    expect(screen.getByTestId('variable-manager-skeleton')).toBeInTheDocument()
+
+    expect(screen.getByText('Loading variables').closest('[role="status"], [aria-live="polite"], output')).not.toBeNull()
+  })
 })
 
 // ===========================================================================
@@ -779,6 +999,21 @@ describe('VariableManagerContent - keyboard navigation', () => {
     await user.keyboard('{ArrowUp}')
 
     expect(document.activeElement).toBe(screen.getByTestId('variable-row-v1'))
+  })
+
+  it('leaves focus and the key alone for any other key', () => {
+    const variables = [
+      createVariable({ id: 'v1', name: 'alpha' }),
+      createVariable({ id: 'v2', name: 'beta' }),
+    ]
+    render(<VariableManagerContent {...baseProps} variables={variables} />)
+    const second = screen.getByTestId('variable-row-v2')
+    act(() => second.focus())
+
+    const notPrevented = fireEvent.keyDown(second, { key: 'a' })
+
+    expect(notPrevented).toBe(true)
+    expect(second).toHaveFocus()
   })
 })
 
@@ -906,6 +1141,36 @@ describe('VariableManagerContent - variable inspect modal', () => {
     expect(screen.queryByTestId('variable-inspect-modal-s1')).not.toBeInTheDocument()
     expect(screen.queryByTestId('variable-inspect-modal-s2')).not.toBeInTheDocument()
     expect(screen.getByTestId('variable-inspect-modal-p1')).toBeInTheDocument()
+  })
+
+  it('keeps a restored watcher of an unsaved secret edit closed and drops it once the reveal is known; its expand button opens it again', async () => {
+    const user = userEvent.setup()
+    useMaskingSettingsStore.setState({ hydrated: false })
+    localStorage.setItem('var-mgr.open-inspectors', JSON.stringify({ testId: 'test-1', names: ['token'] }))
+    const variables = [createVariable({ id: 's1', name: 'token', isSecret: true, value: 'sk-draft-edit' })]
+
+    render(
+      <VariableManagerContent
+        {...baseProps}
+        variables={variables}
+        unsavedSecretIds={new Set(['token'])}
+        persistenceKey="test-1"
+      />,
+    )
+    expect(screen.getByTestId('variable-row-s1')).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('var-mgr.open-inspectors')!)).toEqual({ testId: 'test-1', names: ['token'] })
+
+    expect(screen.queryByTestId('variable-inspect-modal-s1')).not.toBeInTheDocument()
+
+    act(() => {
+      useMaskingSettingsStore.setState({ hydrated: true })
+    })
+    expect(JSON.parse(localStorage.getItem('var-mgr.open-inspectors')!)).toEqual({ testId: 'test-1', names: [] })
+    expect(screen.queryByTestId('variable-inspect-modal-s1')).not.toBeInTheDocument()
+
+    await user.click(screen.getByTestId('expand-button-s1'))
+
+    expect(screen.getByTestId('variable-inspect-modal-s1')).toBeInTheDocument()
   })
 
   it('keeps the watcher of a secret holding no value open, so its Current value can be set (REQ-3.1.2.10)', async () => {
@@ -2657,6 +2922,20 @@ describe("VariableManagerContent - an Edit window saves through the panel's hand
     expect(onVariableEdit).toHaveBeenCalledTimes(1)
     expect(onVariableEdit).toHaveBeenCalledWith(row, expect.objectContaining({ name: 'salutation' }), undefined)
     expect(screen.queryByTestId('variable-create-modal')).not.toBeInTheDocument()
+  })
+
+  it('finds no cycle in a saved expression when no cycle check is given', async () => {
+    const user = userEvent.setup()
+    const row = createVariable({ id: 'v1', name: 'api_url', value: "'https://' + host", type: 'string', isExpression: true })
+    const onVariableEdit = vi.fn(() => ({ success: true }))
+    render(<VariableManagerContent {...baseProps} variables={[row]} onVariableEdit={onVariableEdit} />)
+
+    await user.click(screen.getByTestId('edit-button-v1'))
+    expect(within(editWindow()).queryByTestId('create-cycle-error')).not.toBeInTheDocument()
+    fireEvent.change(within(editWindow()).getByTestId('create-variable-name'), { target: { value: 'base_url' } })
+    await user.click(within(editWindow()).getByRole('button', { name: 'Save' }))
+
+    expect(onVariableEdit).toHaveBeenCalledExactlyOnceWith(row, expect.objectContaining({ name: 'base_url' }), undefined)
   })
 
   it('writes a Current value of a Function local through the Current handler with the Function the window was opened in', async () => {

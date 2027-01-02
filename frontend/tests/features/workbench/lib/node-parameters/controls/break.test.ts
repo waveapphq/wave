@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Break Control Parameter Schema Tests
  *

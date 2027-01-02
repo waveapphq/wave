@@ -1689,8 +1689,8 @@ class TestUpdateSuiteNamingConflict:
             )
 
 
-class TestComputedVariableValidation:
-    """Test suite for computed variable expression validation (REQ-5.2.4.4)."""
+class TestExpressionVariables:
+    """Suite variables whose value is an expression (REQ-5.2.4.4)."""
 
     @pytest.fixture
     def client(self) -> TestClient:
@@ -1699,40 +1699,26 @@ class TestComputedVariableValidation:
 
         return TestClient(app)
 
-    def test_create_suite_validates_computed_variable_expression(self, client: TestClient) -> None:
-        """Test that POST /suites validates computed variable expressions."""
+    def test_create_suite_reads_no_computed_expression(self, client: TestClient) -> None:
+        """A `computed` key has no meaning, so its expression is stored unchecked."""
+        variable = {"type": "string", "computed": True, "expression": "{{ unclosed"}
+
         response = client.post(
-            "/suites",
-            json={
-                "name": "Suite with Computed Vars",
-                "variables": {
-                    "computed_value": {
-                        "type": "string",
-                        "computed": True,
-                        "expression": "invalid {{ syntax",
-                    },
-                },
-            },
+            "/suites", json={"name": "Unchecked Computed", "variables": {"total": variable}}
         )
 
-        assert response.status_code == 400
-        data = response.json()
-        assert data["success"] is False
-        assert re.match(
-            r"^Invalid expression syntax for computed variable 'computed_value': unclosed template "
-            r"tag$",
-            data["error"]["message"],
-        )
+        assert response.status_code == 201, response.text
+        assert response.json()["data"]["variables"] == {"total": variable}
 
-    def test_create_suite_accepts_valid_computed_variable(self, client: TestClient) -> None:
-        """Test that POST /suites accepts valid computed variable expressions."""
+    def test_create_suite_accepts_an_expression_variable(self, client: TestClient) -> None:
+        """Test that POST /suites accepts expression variables."""
         suite_id = str(uuid.uuid4())
         now = datetime.now(UTC).isoformat()
 
         with patch("wavecore.api.routes.suites.routes.suite_service.create_suite") as mock_create:
             mock_create.return_value = {
                 "id": suite_id,
-                "name": "Suite with Computed Vars",
+                "name": "Suite with Expression Vars",
                 "version": "1.0.0",
                 "description": "",
                 "tests": [],
@@ -1740,8 +1726,8 @@ class TestComputedVariableValidation:
                     "base_url": {"type": "string", "value": "http://api.example.com"},
                     "full_url": {
                         "type": "string",
-                        "computed": True,
-                        "expression": "{{ base_url }}/v1",
+                        "isExpression": True,
+                        "value": "f'{base_url}/v1'",
                     },
                 },
                 "metadata": {},
@@ -1752,13 +1738,13 @@ class TestComputedVariableValidation:
             response = client.post(
                 "/suites",
                 json={
-                    "name": "Suite with Computed Vars",
+                    "name": "Suite with Expression Vars",
                     "variables": {
                         "base_url": {"type": "string", "value": "http://api.example.com"},
                         "full_url": {
                             "type": "string",
-                            "computed": True,
-                            "expression": "{{ base_url }}/v1",
+                            "isExpression": True,
+                            "value": "f'{base_url}/v1'",
                         },
                     },
                 },
@@ -1767,7 +1753,7 @@ class TestComputedVariableValidation:
             assert response.status_code == 201
             data = response.json()
             assert data["success"] is True
-            assert data["data"]["variables"]["full_url"]["computed"] is True
+            assert data["data"]["variables"]["full_url"]["isExpression"] is True
 
 
 class TestSuiteEndpointInvalidUUIDErrors:

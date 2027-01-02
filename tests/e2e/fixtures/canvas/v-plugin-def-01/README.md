@@ -39,17 +39,18 @@ Verify the plugin palette displays all 40 built-in plugins with correct categori
 | Case | Covers |
 |---|---|
 | V-PLUGIN-DEF-01-S1 | Collapsed flyout lists all 40 plugins in a grid |
-| V-PLUGIN-DEF-01-S2 | Six category headers with their color classes |
+| V-PLUGIN-DEF-01-S2 | Seven category headers with their color classes |
 | V-PLUGIN-DEF-01-S3 | Network icons are blue |
 | V-PLUGIN-DEF-01-S3b | Remote icons are cyan |
 | V-PLUGIN-DEF-01-S4 | Database icons are purple |
 | V-PLUGIN-DEF-01-S5 | System icons are red |
 | V-PLUGIN-DEF-01-S6 | Kubernetes icons are sky, all twelve blocks |
+| V-PLUGIN-DEF-01-S6b | Helm icons are indigo, all six blocks |
 | V-PLUGIN-DEF-01-S7 | Data icons are emerald |
 | V-PLUGIN-DEF-01-S8 | The flyout drops an empty group entirely |
 | V-PLUGIN-DEF-01-S9 | Plugins are draggable and carry an aria-label |
-| V-PLUGIN-DEF-01-S10 | Expanded palette shows 6 plugin subcategories |
-| V-PLUGIN-DEF-01-S11 | Subcategory counts: 3, 8, 2, 5, 12, 4 |
+| V-PLUGIN-DEF-01-S10 | Expanded palette shows 7 plugin subcategories |
+| V-PLUGIN-DEF-01-S11 | Subcategory counts: 3, 8, 2, 5, 12, 6, 4 |
 | V-PLUGIN-DEF-01-S12 | A subcategory reveals its items when clicked; SFTP sits under Remote, not Network |
 | V-PLUGIN-DEF-01-S13 | An empty group is absent from the expanded panel; seven groups render |
 | V-PLUGIN-DEF-01-S14 | Kubernetes subcategory order: connect, get, events, logs, top, apply, delete, scale, rollout, exec, script, copy |

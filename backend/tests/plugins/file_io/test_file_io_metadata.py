@@ -10,6 +10,9 @@ import pytest
 
 from wavecore.plugins.file_io import FileIOPlugin
 
+# The sentence every path row that reads a name back adds (REQ-4.6.9).
+NAME_BYTES = "A name byte that is not UTF-8 shows as \\xNN, and \\xNN here reads back as that byte."
+
 OPERATIONS = [
     "read",
     "write",
@@ -144,6 +147,12 @@ class TestFileIOInputDescriptors:
     @pytest.mark.parametrize("name", EXPECTED_PARAM_ORDER)
     def test_every_parameter_describes_itself(self, name: str) -> None:
         assert _parameters()[name]["description"]
+
+    @pytest.mark.parametrize("name", ["path", "source", "destination"])
+    def test_every_path_row_says_how_a_name_byte_that_is_not_utf8_reads(self, name: str) -> None:
+        description = _parameters()[name]["description"]
+
+        assert description.endswith(f" {NAME_BYTES}")
 
     @pytest.mark.parametrize("name", STRING_PARAMS)
     def test_string_parameter_types(self, name: str) -> None:

@@ -12,7 +12,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from tests.mcp.conftest import free_port
+from tests.mcp.network_support import free_port
 from wavecore.core.secrets.cipher import ENVELOPE_PREFIX
 
 SETTINGS_KEYS = {

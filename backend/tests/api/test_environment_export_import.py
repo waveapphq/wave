@@ -789,3 +789,72 @@ class TestExportKeepsTheWholeFileName:
         response = client.post("/environments/export", json={"environment_ids": [environment_id]})
 
         assert_whole_name(response, f"{EXPORT_STEM}.yaml")
+
+
+class TestExportAndValidateThroughTheStore:
+    """The export and the import check of stored environments, end to end (REQ-5.2.4.9)."""
+
+    @pytest.fixture
+    def client(self) -> TestClient:
+        from wavecore.api.app import app
+
+        return TestClient(app)
+
+    def _created(self, client: TestClient, name: str) -> str:
+        response = client.post(
+            "/environments",
+            json={"name": name, "description": "For export testing", "tags": ["prod", "us-east"]},
+        )
+        assert response.status_code == 201, response.text
+        return str(response.json()["data"]["id"])
+
+    def test_a_yaml_export_is_an_attachment_with_the_environment(self, client: TestClient) -> None:
+        env_id = self._created(client, "Export Test Env")
+
+        response = client.get(f"/environments/{env_id}/export?format=yaml")
+
+        assert response.status_code == 200
+        assert "yaml" in response.headers["content-type"]
+        assert "attachment" in response.headers["content-disposition"]
+        assert ".yaml" in response.headers["content-disposition"]
+        assert "Export Test Env" in response.text
+        assert "For export testing" in response.text
+
+    def test_a_json_export_is_an_attachment_with_the_environment(self, client: TestClient) -> None:
+        env_id = self._created(client, "Export Test Env")
+
+        response = client.get(f"/environments/{env_id}/export?format=json")
+
+        assert response.status_code == 200
+        assert "json" in response.headers["content-type"]
+        assert "attachment" in response.headers["content-disposition"]
+        assert ".json" in response.headers["content-disposition"]
+        parsed = json.loads(response.text)
+        assert parsed["name"] == "Export Test Env"
+        assert parsed["description"] == "For export testing"
+        assert "masked" not in parsed
+
+    def test_a_bulk_export_of_two_is_a_zip(self, client: TestClient) -> None:
+        ids = [self._created(client, "Bulk Env A"), self._created(client, "Bulk Env B")]
+
+        response = client.post(
+            "/environments/export", json={"environment_ids": ids, "format": "yaml"}
+        )
+
+        assert response.status_code == 200
+        assert "zip" in response.headers["content-type"]
+        assert "environments-export.zip" in response.headers["content-disposition"]
+        assert response.content[:2] == b"PK"
+
+    def test_the_check_of_a_new_name_is_ok(self, client: TestClient) -> None:
+        content = b'name: "Validate Env Test"\ndescription: "Imported environment"\ntags: []\n'
+
+        response = client.post(
+            "/environments/import/validate",
+            files={"file": ("validate-env.yaml", content, "application/x-yaml")},
+        )
+
+        assert response.status_code == 200, response.text
+        data = response.json()["data"]
+        assert data["total"] >= 1
+        assert data["environments"][0]["status"] == "ok"

@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { CheckboxIndicator } from '@/components/ui/checkbox'
+import { getStatusLabel } from '@/components/shared/tables/table-utils'
 import { Badge } from '@/components/ui/badge'
 import { SearchInput } from '@/components/ui/search-input'
 import { Icon, ChevronDownIcon, CheckIcon } from '@/components/ui/icon'
@@ -28,6 +29,7 @@ import {
 } from '@/components/ui/command'
 import { Loader2, X, RefreshCw } from 'lucide-react'
 import { ListErrorState } from '@/components/shared/list-page-states'
+import { LoadingPill } from '@/components/shared/loading-pill'
 
 const PER_PAGE = 25
 // Distance (px) from the bottom of the list that triggers the next-page load.
@@ -36,12 +38,6 @@ const SCROLL_THRESHOLD = 100
 function formatTagLabel(count: number): string {
   if (count === 0) return 'Tags'
   return `${count} tag${count === 1 ? '' : 's'}`
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  passed: 'Passed',
-  failed: 'Failed',
-  never_run: 'Never Run',
 }
 
 const STATUS_VARIANT: Record<string, 'success' | 'error' | 'default'> = {
@@ -148,12 +144,15 @@ export function EntityPickerModal({
 
   const excludeSet = useRef(new Set<string>())
   excludeSet.current = new Set(excludeIds)
+  // Only the newest read may write, so a late answer never replaces a newer one.
+  const readSeq = useRef(0)
 
   // Nothing here can await, so the read carries its own reporting catch: a
   // failed item or tag read lands in the picker's own error state.
   const loadPage = useCallback(
     (pageNum: number, append: boolean, query: PickerQuery, withTags: boolean): void => {
       setStatus(append ? 'loading-more' : 'loading')
+      const seq = ++readSeq.current
       const params: PickerFetchParams = { page: pageNum, perPage: PER_PAGE }
       if (query.search) params.search = query.search
       if (query.tags.length > 0) params.tags = query.tags
@@ -169,12 +168,14 @@ export function EntityPickerModal({
         if (result.status === 'rejected') throw result.reason
         if (tags.status === 'rejected') throw tags.reason
         if (tags.value !== null) setAllTags(tags.value)
+        if (seq !== readSeq.current) return
         setTotal(result.value.total)
         setPage(pageNum)
         setItems(prev => (append ? [...prev, ...result.value.items] : result.value.items))
         setStatus('ready')
       }
       read().catch(() => {
+        if (seq !== readSeq.current) return
         setFailedLabel(failedReadLabel(itemsFailed, tagsFailed, entityNamePlural))
         setStatus(append ? 'load-more-error' : 'error')
       })
@@ -307,7 +308,7 @@ export function EntityPickerModal({
                   ))}
                   {item.status && (
                     <Badge variant={STATUS_VARIANT[item.status] ?? 'default'} className="text-xs shrink-0">
-                      {STATUS_LABEL[item.status] ?? 'Never Run'}
+                      {getStatusLabel(item.status)}
                     </Badge>
                   )}
                 </>
@@ -320,7 +321,7 @@ export function EntityPickerModal({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose() }}>
+    <Dialog open={open} onOpenChange={() => onClose()}>
       <DialogContent
         data-testid={`${testId}-modal`}
         className="sm:max-w-2xl flex flex-col max-h-[80vh]"
@@ -400,10 +401,7 @@ export function EntityPickerModal({
           {/* Bottom-center pill: shows while a next page loads or after it fails. */}
           {status === 'loading-more' && (
             <div aria-hidden="true" className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none select-none">
-              <div className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground shadow-lg">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                Loading…
-              </div>
+              <LoadingPill />
             </div>
           )}
           {status === 'load-more-error' && (

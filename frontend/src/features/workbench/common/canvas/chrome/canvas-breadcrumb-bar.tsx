@@ -12,12 +12,11 @@
  *   - Reset link (hidden in history mode via showReset=false)
  *   - Status pill
  *
- * The overflow cascade is driven by the internal `useBreadcrumbOverflow` hook,
- * which measures the rendered path against the available width via
- * ResizeObserver and trips the collapse threshold.
+ * The shared `useOverflow` hook drives the overflow cascade.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { Archive, ArrowLeft, FolderOpen, Loader2, MoreHorizontal, RotateCcw } from 'lucide-react'
 import { Separator } from '@/components/ui/separator'
 import { Button } from '@/components/ui/button'
@@ -34,7 +33,9 @@ import { TruncatedName } from '@/components/shared/truncated-name'
 import { EntityListPopover } from '@/components/shared/entity-list-popover'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { BreadcrumbSegment } from '@/features/workbench/hooks/use-breadcrumb-context'
+import { isPlainClick } from '@/lib/route-utils'
 import { cn } from '@/lib/utils'
+import { useOverflow } from '@/hooks/use-overflow'
 
 export type WorkflowStatus =
   | 'idle'
@@ -54,6 +55,8 @@ export interface CanvasBreadcrumbBarProps {
   status?: WorkflowStatus
   /** Whether to render the Reset link (hidden in history mode). */
   showReset?: boolean
+  /** Lines or Block states of a run are left although the status is Idle, so Reset has something to clear. */
+  hasRunRemains?: boolean
   /** Session artifact count driving the chip badge (badge hidden at 0). */
   artifactsCount?: number
   /**
@@ -62,7 +65,7 @@ export interface CanvasBreadcrumbBarProps {
    * doesn't pop when async fetches resolve.
    */
   pendingParents?: ReadonlyArray<{ type: BreadcrumbSegmentType }>
-  /** Fires when back arrow is clicked. */
+  /** Answers the back arrow in place of the link to `backHref`. */
   onBack?: () => void
   /** Fires when the Reset link is clicked (confirmation is the caller's concern). */
   onReset?: () => void
@@ -74,7 +77,7 @@ export interface CanvasBreadcrumbBarProps {
   testDataUploading?: boolean
   /** At least one upload did not finish and nobody has dismissed it (TDATA-16). */
   testDataInterrupted?: boolean
-  /** Fires when an intermediate segment is clicked (passes the segment's href). */
+  /** Fires on a plain click on an intermediate segment (passes the segment's href). */
   onNavigate?: (href: string) => void
 }
 
@@ -137,44 +140,10 @@ function TestDataChipState({ uploading, interrupted }: Readonly<TestDataStatePro
   )
 }
 
-/**
- * Measures whether the rendered breadcrumb path overflows its container.
- * The path collapses to state B (`...` parents + leaf) the moment scrollWidth
- * exceeds clientWidth with a 1px slack.
- *
- * Re-measures whenever the path content changes (segments grow, leaf label
- * resolves, parent skeletons swap in) AND whenever the ol element resizes
- * (parent grows / shrinks). useLayoutEffect ensures the measurement runs
- * after every layout pass so the cascade keeps up with the actual DOM.
- */
-function useBreadcrumbOverflow(
-  navRef: React.RefObject<HTMLElement | null>,
-  contentToken: string,
-): boolean {
-  const [shouldCollapse, setShouldCollapse] = useState(false)
-  useLayoutEffect(() => {
-    const nav = navRef.current
-    /* v8 ignore next - COV-V8-003: ref guard for SSR / unmount race */
-    if (!nav) return
-    const measure = () => {
-      setShouldCollapse(nav.scrollWidth > nav.clientWidth + 1)
-    }
-    measure()
-    /* v8 ignore next 4 - COV-V8-003: ResizeObserver path exercised at runtime */
-    if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(measure)
-      observer.observe(nav)
-      return () => observer.disconnect()
-    }
-  }, [navRef, contentToken])
-  return shouldCollapse
-}
-
 function SegmentLink({
   segment,
   onNavigate,
 }: Readonly<{ segment: BreadcrumbSegment; onNavigate?: (href: string) => void }>) {
-  /* v8 ignore next - COV-V8-003: defensive href guard - only called when href is set */
   const href = segment.href ?? '#'
   // Parent labels are plain spans at natural width (no per-segment truncate cap).
   // The cascade collapses parents to `...` once the row would overflow - then
@@ -185,6 +154,7 @@ function SegmentLink({
       href={href}
       className={SEGMENT_LINK_CLASS}
       onClick={(e) => {
+        if (!isPlainClick(e)) return
         e.preventDefault()
         onNavigate?.(href)
       }}
@@ -204,6 +174,7 @@ export function CanvasBreadcrumbBar({
   backHref,
   status = 'idle',
   showReset = true,
+  hasRunRemains = false,
   artifactsCount = 0,
   pendingParents,
   onBack,
@@ -215,6 +186,7 @@ export function CanvasBreadcrumbBar({
   onNavigate,
 }: Readonly<CanvasBreadcrumbBarProps>): ReactNode {
   const statusConfig = STATUS_CONFIG[status]
+  const canReset = statusConfig.canReset || (status === 'idle' && hasRunRemains)
 
   const navRef = useRef<HTMLOListElement | null>(null)
   // Token whose change re-triggers the overflow measurement (path content
@@ -229,7 +201,7 @@ export function CanvasBreadcrumbBar({
         .join('|'),
     [path, pendingParents],
   )
-  const detectedOverflow = useBreadcrumbOverflow(navRef, contentToken)
+  const detectedOverflow = useOverflow(navRef, contentToken)
   // Stable cascade state: once we decide to collapse parents for a given
   // content set, stay collapsed even if the resulting layout no longer
   // overflows. Collapsing increases room for the leaf which would otherwise
@@ -248,15 +220,17 @@ export function CanvasBreadcrumbBar({
     if (isTruncated) setShouldCollapse(true)
   }, [])
 
-  const showBackArrow = backHref !== null
+  const backArrow = (
+    <>
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+      <span className="sr-only">Go back</span>
+    </>
+  )
 
   // Partition path into parents + leaf for collapse rendering.
   const { parents, leaf } = useMemo(() => {
-    /* v8 ignore next - COV-V8-003: empty-path guard, hook always returns at least 1 segment */
-    if (path.length === 0) return { parents: [] as BreadcrumbSegment[], leaf: null }
     return {
       parents: path.slice(0, -1),
-      /* v8 ignore next - COV-V8-003: `?? null` fallback - path is non-empty here per the guard above */
       leaf: path.at(-1) ?? null,
     }
   }, [path])
@@ -268,16 +242,16 @@ export function CanvasBreadcrumbBar({
     >
       {/* Left side: back arrow + path */}
       <div className="flex items-center gap-2 min-w-0 flex-1">
-        {showBackArrow && (
+        {backHref !== null && (
           <Button
             data-testid="breadcrumb-back-arrow"
             variant="ghost"
-            size="sm"
+            size="icon-xs"
             onClick={onBack}
-            className="h-7 w-7 p-0 shrink-0"
+            className="shrink-0"
+            asChild={!onBack}
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span className="sr-only">Go back</span>
+            {onBack ? backArrow : <Link to={backHref}>{backArrow}</Link>}
           </Button>
         )}
         <Breadcrumb data-testid="breadcrumb-path" className="min-w-0 flex-1 py-0 overflow-hidden">
@@ -298,14 +272,12 @@ export function CanvasBreadcrumbBar({
                   </span>
                 </BreadcrumbItemWithSeparator>
               ))}
-            {/* v8 ignore start - COV-V8-003: id fallback chain (segment.id ?? segment.href ?? segment.label) inside map callback */}
             {!shouldCollapse &&
               parents.map((segment) => (
                 <BreadcrumbItemWithSeparator key={`${segment.type}:${segment.id ?? segment.href ?? segment.label}`}>
                   <SegmentLink segment={segment} onNavigate={onNavigate} />
                 </BreadcrumbItemWithSeparator>
               ))}
-            {/* v8 ignore stop */}
             {shouldCollapse && parents.length > 0 && (
               <BreadcrumbItemWithSeparator>
                 <EntityListPopover
@@ -315,14 +287,12 @@ export function CanvasBreadcrumbBar({
                           count parity without exposing parent labels
                           in the inline path while collapsed. */}
                       <span className="hidden" aria-hidden="true">
-                        {/* v8 ignore start - COV-V8-003: id fallback chain inside map callback */}
                         {parents.map((segment) => (
                           <BreadcrumbSegmentIcon
                             key={`hidden-${segment.id ?? segment.href ?? segment.label}`}
                             type={segment.type}
                           />
                         ))}
-                        {/* v8 ignore stop */}
                       </span>
                       <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                     </>
@@ -333,13 +303,12 @@ export function CanvasBreadcrumbBar({
                   triggerAriaLabel="Show parent path"
                   label="Parent path"
                   entities={parents.map((segment) => ({
-                    /* v8 ignore next - COV-V8-003: id fallback chain */
                     id: segment.id ?? segment.href ?? segment.label,
                     name: segment.label,
                     href: segment.href,
                     icon: <BreadcrumbSegmentIcon type={segment.type} />,
+                    onSelect: onNavigate && segment.href ? () => onNavigate(segment.href!) : undefined,
                   }))}
-                  onNavigate={onNavigate}
                 />
               </BreadcrumbItemWithSeparator>
             )}
@@ -348,7 +317,10 @@ export function CanvasBreadcrumbBar({
                 <BreadcrumbPage className={SEGMENT_PAGE_CLASS}>
                   <BreadcrumbSegmentIcon type={leaf.type} />
                   {leaf.isPending ? (
-                    <Skeleton className="h-4 w-32" />
+                    <>
+                      <Skeleton width="8rem" />
+                      <span className="sr-only">Loading test…</span>
+                    </>
                   ) : (
                     <TruncatedName
                       value={leaf.label}
@@ -409,10 +381,10 @@ export function CanvasBreadcrumbBar({
               data-testid="breadcrumb-reset-link"
               type="button"
               onClick={onReset}
-              disabled={!statusConfig.canReset}
+              disabled={!canReset}
               className={cn(
                 'flex items-center gap-1 text-sm',
-                statusConfig.canReset
+                canReset
                   ? 'text-muted-foreground hover:text-foreground'
                   : 'text-muted-foreground/50 cursor-not-allowed',
               )}

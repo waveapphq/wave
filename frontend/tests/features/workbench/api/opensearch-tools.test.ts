@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * OpenSearch tools API client: the wire shapes of the check, suggest and Get fields calls.
  *

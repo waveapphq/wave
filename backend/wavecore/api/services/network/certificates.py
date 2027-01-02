@@ -4,12 +4,14 @@ import dataclasses
 import datetime
 import functools
 import logging
+import warnings
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import yaml
 from cryptography import x509
+from cryptography.utils import CryptographyDeprecationWarning
 
 from wavecore.api.config import get_config
 from wavecore.api.config.instance_settings import PUBLIC_SOURCES
@@ -55,7 +57,10 @@ def _builtin_certificates(pem: str) -> tuple[x509.Certificate, ...]:
     readable = []
     for number, block in enumerate(certificate_facts.pem_blocks(pem), start=1):
         try:
-            readable.append(x509.load_pem_x509_certificate(block.encode("utf-8")))
+            # The bundle holds an authority with a non-positive serial; it stays listed.
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", CryptographyDeprecationWarning)
+                readable.append(x509.load_pem_x509_certificate(block.encode("utf-8")))
         except ValueError as exc:
             logger.warning(
                 "Built-in certificate %d cannot be read and is left out: %s", number, exc

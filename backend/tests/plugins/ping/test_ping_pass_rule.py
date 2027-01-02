@@ -302,4 +302,4 @@ class TestMeasurementSurvivesFailure:
     ) -> None:
         await assert_fails(monkeypatch, clock, log, {}, NO_REPLY, "NoReply", on_error=disposition)
         assert log.at("INFO")[-2] == STATS_HEADER
-        assert log.at("INFO")[-1].startswith("4 packets transmitted, 0 received, 100.0% packet")
+        assert log.at("INFO")[-1].startswith("4 packets transmitted, 0 received, 100% packet")

@@ -7,7 +7,7 @@ from wavecore.core.number_rule import is_integer_value
 from wavecore.core.remote_exec.materialize import materialize
 from wavecore.core.ssh.session_registry import SSHSessionRegistry
 from wavecore.plugins import _netcat_core
-from wavecore.plugins._file_paths import resolve_plugin_path
+from wavecore.plugins._file_paths import NoHomeFolderError, resolve_plugin_path
 from wavecore.plugins._netcat_core import (
     Dial,
     Log,
@@ -87,6 +87,8 @@ def read_wave_payload(
     """A File payload read on WAVE; a failure names the value as written (NETCAT-19)."""
     try:
         resolved = resolve_plugin_path(path, artifacts_dir, testdata_dirs, read_only_ok=True)
+    except NoHomeFolderError as exc:
+        raise NetcatFailure(str(exc), "StartFailed") from exc
     except (ValueError, FileNotFoundError) as exc:
         raise NetcatFailure(f"Payload file not found: {path}", "StartFailed") from exc
     except OSError as exc:

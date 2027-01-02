@@ -1,14 +1,8 @@
-/**
- * LiveBreadcrumbBar Tests
- *
- * The live wrapper consumes useBreadcrumbContext() and forwards
- * { segments, backHref } onto CanvasBreadcrumbBar. Tests verify the
- * wiring: hook output flows through, status comes from props, and the
- * back-arrow / segments visible in the DOM reflect the hook's response.
- */
+// LiveBreadcrumbBar: the hook's output, status, reset, back arrow, segments, Function drill and Test Data chip.
 
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
 interface MockSegment {
@@ -117,7 +111,7 @@ describe('LiveBreadcrumbBar', () => {
     expect(screen.getByTestId('breadcrumb-reset-link')).not.toBeDisabled()
   })
 
-  it('navigates to backHref when the back arrow is clicked', async () => {
+  it('the back arrow is a link when it leaves the page (REQ-5.2.1.5)', async () => {
     const user = (await import('@testing-library/user-event')).default.setup()
     mockContext.segments = [
       { type: 'suite', label: 'Healthchecks', href: '/suites/s1' },
@@ -126,8 +120,9 @@ describe('LiveBreadcrumbBar', () => {
     mockContext.backHref = '/suites/s1'
     renderBar({ status: 'idle' })
     const backBtn = screen.getByTestId('breadcrumb-back-arrow')
-    await user.click(backBtn)
     expect(backBtn).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go back' })).toHaveAttribute('href', '/suites/s1')
+    await user.click(backBtn)
   })
 
   it('navigates to a segment href when a segment is clicked', async () => {
@@ -155,6 +150,7 @@ describe('LiveBreadcrumbBar - drill behavior', () => {
     ]
     mockContext.backHref = '/tests'
     renderBar({ status: 'idle' })
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeInTheDocument()
     await user.click(screen.getByTestId('breadcrumb-back-arrow'))
     expect(mockStore.popDrillOne).toHaveBeenCalledTimes(1)
   })
@@ -170,7 +166,7 @@ describe('LiveBreadcrumbBar - drill behavior', () => {
     mockStore.popDrillTo = vi.fn()
     mockContext.segments = [
       { type: 'test', label: 'API Health 200' },
-      { type: 'function', label: 'Function_1', id: '1', href: '#drill-1' },
+      { type: 'function', label: 'Function_1', id: '1', href: '/workbench?editTest=test-1&function=fn-1' },
       { type: 'function', label: 'Helper_2', id: '2' },
     ]
     mockContext.backHref = '/tests'
@@ -179,14 +175,14 @@ describe('LiveBreadcrumbBar - drill behavior', () => {
     expect(mockStore.popDrillTo).toHaveBeenCalledWith(1)
   })
 
-  it('dispatches popDrillTo(0) when the previously-leaf Test segment is clicked (#drill-0 href)', async () => {
+  it('dispatches popDrillTo(0) when the previously-leaf Test segment is clicked', async () => {
     // The Test segment becomes intermediate when drilled. Clicking it
     // truncates drillPath to length 0 - back to Test root.
     const user = (await import('@testing-library/user-event')).default.setup()
     mockStore.drillPath = [{ nodeId: 'fn-1', label: 'Function_1' }]
     mockStore.popDrillTo = vi.fn()
     mockContext.segments = [
-      { type: 'test', label: 'API Health 200', href: '#drill-0' },
+      { type: 'test', label: 'API Health 200', href: '/workbench?editTest=test-1' },
       { type: 'function', label: 'Function_1', id: '1' },
     ]
     mockContext.backHref = '/tests'
@@ -317,5 +313,27 @@ describe('LiveBreadcrumbBar - Test Data chip forwarding', () => {
     renderBar({ status: 'idle' })
 
     expect(screen.queryByTestId('breadcrumb-testdata-chip')).not.toBeInTheDocument()
+  })
+})
+
+describe('LiveBreadcrumbBar - a function segment with no drill address', () => {
+  it.each([
+    ['its address', { type: 'function' as const, label: 'Clicked', href: '/functions/f1', id: '2' }, '3'],
+    ['its id', { type: 'suite' as const, label: 'Clicked', href: '2' }, '2'],
+  ])('drills to the depth of the segment found by %s', async (_by, clicked, otherId) => {
+    const user = userEvent.setup()
+    mockStore.popDrillTo.mockClear()
+    mockContext.segments = [
+      { type: 'regression', label: 'Smoke', href: '/regressions/r1' },
+      clicked,
+      { type: 'function', label: 'Function_A', href: '/functions/f9', id: otherId },
+      { type: 'test', label: 'API Health 200' },
+    ]
+    mockContext.backHref = null
+    renderBar()
+
+    await user.click(screen.getByText('Clicked'))
+
+    expect(mockStore.popDrillTo).toHaveBeenCalledExactlyOnceWith(2)
   })
 })

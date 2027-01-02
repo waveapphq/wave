@@ -6,6 +6,7 @@
  * outputs, then the WAIT MODE radio with Fail Current Scope beneath it.
  *
  * Design decisions WAIT-1, WAIT-2, WAIT-3, WAIT-4, WAIT-6.
+ * REQ-3.5.4.3
  */
 
 import { describe, it, expect, vi } from 'vitest'
@@ -66,6 +67,9 @@ vi.mock('@/features/workbench/common/element-config/loop-target-selector', () =>
 import { ConfigModalBody } from '@/features/workbench/common/element-config/config-modal-body'
 
 type BodyProps = React.ComponentProps<typeof ConfigModalBody>
+
+const RETRY_DESCRIPTION =
+  'Two outputs - a retry branch that runs on every round to try to make the condition true, and the exit the flow continues down. A Block that fails in the retry branch ends the wait at once. To keep retrying, set its On error to Record and continue, or put it in a Try/Catch.'
 
 const WAIT_PARAMETERS = [
   { name: 'timeout', type: 'integer' as const, required: true, description: 'Deadline' },
@@ -251,12 +255,34 @@ describe('ConfigModalBody - Wait Until', () => {
     it('forwards a Fail Current Scope toggle to values.fail_current_scope through handleInputChange', async () => {
       const user = userEvent.setup()
       const handleInputChange = vi.fn()
-      renderWait({ handleInputChange })
+      renderWait({ handleInputChange, values: { fail_current_scope: false } })
 
       await user.click(screen.getByLabelText('Fail Current Scope'))
 
       expect(handleInputChange).toHaveBeenCalledWith('fail_current_scope', true)
     })
+
+    it('ticks Fail Current Scope for a new Wait Until that stores no value', () => {
+      renderWait({ values: {} })
+
+      expect(screen.getByRole('checkbox', { name: 'Fail Current Scope' })).toBeChecked()
+    })
+
+    it('keeps Fail Current Scope off for a saved Wait Until that stores it off', () => {
+      renderWait({ values: { fail_current_scope: false } })
+
+      expect(screen.getByRole('checkbox', { name: 'Fail Current Scope' })).not.toBeChecked()
+    })
+
+    it.each([['retry'], ['watch']])(
+      'says under Retry that a failing Block in the retry branch ends the wait, in %s mode',
+      (mode) => {
+        renderWait({ values: { mode } })
+        expect(screen.getByRole('radio', { name: mode === 'retry' ? 'Retry' : 'Watch' })).toBeChecked()
+
+        expect(screen.getByText(RETRY_DESCRIPTION)).toBeInTheDocument()
+      },
+    )
 
     it('places the Wait Mode section after the Output Variables section', () => {
       // WAIT-4: the wireframe order is parameters, conditions, outputs,

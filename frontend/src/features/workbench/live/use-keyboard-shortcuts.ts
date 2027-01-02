@@ -15,7 +15,8 @@ export interface KeyboardShortcutsResult {
   handleRedo: () => void
 }
 
-export function useKeyboardShortcuts(): KeyboardShortcutsResult {
+/** `editingLocked` while a run goes or the tab watches: no key changes the canvas. */
+export function useKeyboardShortcuts(editingLocked = false): KeyboardShortcutsResult {
   const canUndo = useWorkflowStore((state) => state.canUndo())
   const canRedo = useWorkflowStore((state) => state.canRedo())
   const undo = useWorkflowStore((state) => state.undo)
@@ -31,7 +32,6 @@ export function useKeyboardShortcuts(): KeyboardShortcutsResult {
   const selectedNodeIds = useWorkflowStore((state) => state.selectedNodeIds)
   const selectedEdgeIds = useWorkflowStore((state) => state.selectedEdgeIds)
 
-  /* v8 ignore start - COV-CONTAINER-002 */
   const handleUndo = useCallback(function triggerUndo() {
     undo()
   }, [undo])
@@ -39,7 +39,6 @@ export function useKeyboardShortcuts(): KeyboardShortcutsResult {
   const handleRedo = useCallback(function triggerRedo() {
     redo()
   }, [redo])
-  /* v8 ignore stop */
 
   useUndoRedoShortcuts({ onUndo: handleUndo, onRedo: handleRedo, canUndo, canRedo })
 
@@ -55,6 +54,7 @@ export function useKeyboardShortcuts(): KeyboardShortcutsResult {
     onDisconnect: disconnectSelected,
     hasSelection,
     hasClipboard,
+    editingLocked,
   })
 
   return { handleUndo, handleRedo }

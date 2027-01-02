@@ -5,7 +5,6 @@ Re-exports helpers, routes, and service references for the dashboard namespace.
 
 from wavecore.api.routes.dashboard.helpers import (  # noqa: F401
     _add_type_specific_fields,
-    _compute_regression_test_counts,
     _compute_suite_test_counts,
     _extract_entity_timestamp,
     _get_entity_lister,

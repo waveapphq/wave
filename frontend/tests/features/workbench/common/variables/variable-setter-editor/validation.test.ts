@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** Tests for the Variable Setter row checks: name (VARSET-8) and value (REQ-3.4.3.8, REQ-3.1.3.21). */
 
 import { describe, it, expect } from 'vitest'

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import {
   validateVariableValue,
@@ -18,6 +19,7 @@ import {
   overCapNumberLines,
   inferStoredElementType,
   serializeComplexForCode,
+  extractBareExpressions,
 } from '@/lib/variable-validation'
 import type { VariableRow } from '@/lib/variable-types'
 import { MASK_PLACEHOLDER, SECRET_ENVELOPE_PREFIX } from '@/lib/secret-envelope'
@@ -51,8 +53,8 @@ describe('variable-validation - serialize / parse / validate edge branches', () 
     expect(serializeTableForCode([{}], [])).toBe('[\n  {}\n]')
   })
 
-  it('renders a non-string nested array element as JSON', () => {
-    expect(serializeArrayForCode([['a']], ['array'])).toBe('[\n  ["a"]\n]')
+  it('renders a non-string nested array element as JSON, indented at its depth', () => {
+    expect(serializeArrayForCode([['a']], ['array'])).toBe('[\n  [\n    "a"\n  ]\n]')
   })
 
   it('renders a non-numeric value in a numeric column without treating it as a number', () => {
@@ -733,6 +735,10 @@ describe('inferColumnType', () => {
     expect(inferColumnType('hello')).toBe('string')
     expect(inferColumnType('   ')).toBe('string')
   })
+
+  it('infers string for an object', () => {
+    expect(inferColumnType({ id: 1 })).toBe('string')
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -864,8 +870,8 @@ describe('serializeArrayForCode / serializeMapForCode / serializeTableForCode - 
     )
   })
 
-  it('keeps a nested list or map compact in the pretty layout', () => {
-    expect(serializeArrayForCode([{ stat: 'count' }], ['map'])).toBe('[\n  {"stat":"count"}\n]')
+  it('indents a nested list or map at its depth in the pretty layout', () => {
+    expect(serializeArrayForCode([{ stat: 'count' }], ['map'])).toBe('[\n  {\n    "stat": "count"\n  }\n]')
   })
 
   it('writes an empty list as []', () => {
@@ -960,5 +966,21 @@ describe('serializeArrayForCode - items held as {x}', () => {
     expect(serializeArrayForCode(['a', 'n'], ['string', 'string'], 'pretty', new Set([1]))).toBe(
       '[\n  "a",\n  {{ n }}\n]',
     )
+  })
+})
+
+describe('overCapNumberLines - broken JSON', () => {
+  it('names no slot after a top-level string that no colon follows', () => {
+    const lines = overCapNumberLines('{\n  "a": 1,\n  "b" 12345678901234567890\n}')
+
+    expect([...lines]).toEqual([['a', 3]])
+  })
+})
+
+describe('extractBareExpressions', () => {
+  it('ends at the outer close when it holds a nested {{ }} pair', () => {
+    const { exprs } = extractBareExpressions('{"a": {{ pick({{ b }}, 1) }}, "c": "d"}')
+
+    expect(exprs).toEqual(['pick({{ b }}, 1)'])
   })
 })

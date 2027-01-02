@@ -10,21 +10,22 @@ from typing import Any
 
 import pytest
 
-from tests.api.reports.conftest import (
+from tests.api.reports.group_support import make_regression_execution, make_suite_execution
+from tests.api.reports.record_support import (
     REGRESSION_EXEC_NAME,
     SUITE_EXEC_NAME,
     TEST_EXEC_NAME,
-    control_node,
     iso,
     log_entry,
+    ts,
+)
+from tests.api.reports.workflow_support import (
+    control_node,
     make_function_test_execution,
-    make_regression_execution,
-    make_suite_execution,
     make_test_execution,
     make_workflow_execution,
     note_node,
     plugin_node,
-    ts,
     wire,
 )
 from wavecore.api.exceptions import NotFoundException
@@ -669,6 +670,45 @@ class TestBlockPathsFollowContainers:
         ]
 
 
+class TestFailureReportReason:
+    """A failed Block's reason in the failure report (REQ-3.5.1.13)."""
+
+    def test_an_assert_stopped_by_an_expression_error_gives_its_system_line(self) -> None:
+        from wavecore.api.services.reports import builder
+
+        reason = (
+            "Block 'Check_Values' failed: A value is empty (null), "
+            "so '>' cannot compare it: t.cell(1, 'x') > 3"
+        )
+        logs = [
+            log_entry(
+                "ERROR", "  - Expression: t.cell(1, 'x') > 3", "Assert", block_id="check", at=0.2
+            ),
+            log_entry("ERROR", "    t: [{'x': null}]", "Assert", block_id="check", at=0.3),
+            log_entry("ERROR", reason, block_id="check", at=0.4),
+        ]
+        execution_id = make_workflow_execution(
+            {
+                "nodes": [control_node("check", "Check_Values", "assert", mode="single")],
+                "edges": [wire("start-node", "check")],
+            },
+            {"check": "failed"},
+            logs,
+            status="failed",
+        )
+
+        failed_test = builder.build_failure_report(execution_id)["failed_tests"][0]
+
+        assert [(entry["source"], entry["message"]) for entry in failed_test["log_excerpt"]] == [
+            ("Assert", "  - Expression: t.cell(1, 'x') > 3"),
+            ("Assert", "    t: [{'x': null}]"),
+            ("SYSTEM", reason),
+        ]
+        assert [(block["label"], block["error"]) for block in failed_test["failed_blocks"]] == [
+            ("Check_Values", reason)
+        ]
+
+
 class TestBlockOrder:
     """REQ-3.7.2.3: rows follow the flow, and a Block where branches rejoin comes
     after every branch."""
@@ -1041,3 +1081,23 @@ class TestSessionModel:
         assert error["block_path"] == "node-b"
         assert error["timestamp"] == ts(1.7)
         assert "context" not in error
+
+
+class TestBuilderGuards:
+    """The other side of two guards of the report data."""
+
+    def test_a_test_that_never_ran_has_no_run(self) -> None:
+        from wavecore.api.services.reports import builder
+
+        tests = [{"id": "t-1"}, {"id": "t-2", "run_id": "r-2", "name": "Two"}]
+        composition = {"suites": [{"id": "s-1", "name": "S", "tests": tests}]}
+
+        assert set(builder._composition_run_meta(composition)) == {"r-2"}
+
+    def test_a_session_of_another_status_counts_only_in_the_total(self) -> None:
+        from wavecore.api.services.reports import builder
+
+        counts = builder._session_counts("running")
+
+        assert counts["total"] == 1
+        assert sum(counts.values()) == 1

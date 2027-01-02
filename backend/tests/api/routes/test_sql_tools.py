@@ -674,6 +674,33 @@ class TestCatalogRefusals:
         assert catalog_jobs._JOBS == {}
 
     @pytest.mark.parametrize(
+        "rows",
+        [
+            pytest.param(connection(username=""), id="postgresql"),
+            pytest.param(connection(database_type="mssql", username="  "), id="sql-server-spaces"),
+            pytest.param(
+                connection(
+                    database_type="oracle",
+                    host="",
+                    database="",
+                    username="",
+                    driver_options={"dsn": "db1:1521/FREEPDB1"},
+                ),
+                id="oracle-dsn",
+            ),
+        ],
+    )
+    def test_a_blank_username_is_refused_as_the_declared_rule_requires(
+        self, client: TestClient, rows: dict[str, Any]
+    ) -> None:
+        response = start(client, catalog_request(rows))
+
+        assert_error(
+            response, status_code=422, code="UNPROCESSABLE_ENTITY", message="Username is required"
+        )
+        assert catalog_jobs._JOBS == {}
+
+    @pytest.mark.parametrize(
         ("row", "label", "extra"),
         [("password", "Password", {}), ("client_key", "Client Key", {"tls": True})],
     )
@@ -1077,6 +1104,31 @@ class TestCatalogResolution:
 
         assert_error(response, status_code=422, code="UNPROCESSABLE_ENTITY", message=expected)
         assert catalog_jobs._JOBS == {}
+
+    def test_port_text_that_is_not_an_integer_is_refused_by_its_label(
+        self, client: TestClient, pull: Callable[..., SteppedPull]
+    ) -> None:
+        pull(stepped=False)
+
+        response = start(client, catalog_request(connection(port="54x32")))
+
+        assert_error(
+            response,
+            status_code=422,
+            code="UNPROCESSABLE_ENTITY",
+            message="Cannot resolve Port: Setting 'port' is not a valid integer",
+        )
+        assert catalog_jobs._JOBS == {}
+
+    def test_port_written_as_digit_text_starts_the_pull(
+        self, client: TestClient, pull: Callable[..., SteppedPull]
+    ) -> None:
+        pull(stepped=False)
+
+        response = start(client, catalog_request(connection(port="5432")))
+
+        assert response.status_code < 300, response.text
+        assert response.json()["data"]["job_id"]
 
     def test_a_template_row_that_cannot_be_rendered_is_refused_by_its_label(
         self, client: TestClient, pull: Callable[..., SteppedPull]

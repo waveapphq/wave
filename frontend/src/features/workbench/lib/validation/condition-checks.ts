@@ -9,7 +9,8 @@ import {
   type LiteralAssertion,
 } from '@/features/workbench/common/config/assertion-builder/types'
 import { numberValueProblem, type NumberProblem, type NumberType } from '@/lib/number-rule'
-import { literalNumberProblem } from './number-bounds'
+import { nestedItems, nothingInside } from '@/lib/nested-walk'
+import { literalNumberProblem } from '@/lib/number-bounds'
 
 export type CompareType = NumberType | 'string'
 
@@ -60,15 +61,25 @@ export interface ConditionRowProblem {
   message: string
 }
 
+const CONDITION_REQUIRED = 'Condition is required'
+const CHOOSE_VARIABLE = 'Choose a variable.'
+const VALUE_REQUIRED = 'Value is required'
+const EMPTY_FIELD_MESSAGES: ReadonlySet<string> = new Set([CONDITION_REQUIRED, CHOOSE_VARIABLE, VALUE_REQUIRED])
+
+/** A message that says a field is empty waits until the field is left or Save; a wrong number shows at once (FIELDERR-3). */
+export function problemWaitsForLeave(problem: ConditionRowProblem | null): boolean {
+  return problem !== null && EMPTY_FIELD_MESSAGES.has(problem.message)
+}
+
 /** One problem per row, the variable first; a group and an AND / OR item have none of their own. */
 export function conditionRowProblem(row: AssertionItem): ConditionRowProblem | null {
   if (row.type === 'expression') {
-    return isUnfilled(row.expression) ? { field: 'expression', message: 'Condition is required' } : null
+    return isUnfilled(row.expression) ? { field: 'expression', message: CONDITION_REQUIRED } : null
   }
   if (row.type !== 'literal') return null
-  if (isUnfilled(row.variable)) return { field: 'variable', message: 'Choose a variable.' }
+  if (isUnfilled(row.variable)) return { field: 'variable', message: CHOOSE_VARIABLE }
   const state = compareValueState(row)
-  if (state.kind === 'missing' || state.kind === 'empty') return { field: 'value', message: 'Value is required' }
+  if (state.kind === 'missing' || state.kind === 'empty') return { field: 'value', message: VALUE_REQUIRED }
   if (state.kind !== 'number') return null
   return { field: 'value', message: literalNumberProblem(state.type, row.reference_value, false) as string }
 }
@@ -98,14 +109,16 @@ function rowsOf(items: readonly AssertionItem[]): ConditionRow[] {
   return items.filter((item): item is ConditionRow => item.type !== 'operator')
 }
 
-function rowComplete(row: ConditionRow): boolean {
-  return row.type === 'group' ? conditionListComplete(row.items) : conditionRowProblem(row) === null
-}
-
 /** At least one row, no row problem at any depth and no empty group. */
 export function conditionListComplete(items: readonly AssertionItem[]): boolean {
+  const rowsIn = (row: ConditionRow) => (row.type === 'group' ? rowsOf(row.items) : nothingInside())
   const rows = rowsOf(items)
-  return rows.length > 0 && rows.every(rowComplete)
+  if (rows.length === 0) return false
+  for (const row of nestedItems(rows, rowsIn)) {
+    const complete = row.type === 'group' ? rowsIn(row).length > 0 : conditionRowProblem(row) === null
+    if (!complete) return false
+  }
+  return true
 }
 
 /** One condition list of a Block: its items, its place under `config.values`, and whether it tests a filter cell. */

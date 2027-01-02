@@ -18,12 +18,23 @@ const TLS_VERSION_LABELS: Record<string, string> = {
   '1.3': 'TLS 1.3',
 }
 
-const [VERIFY_SSL, SHARED_CA_CERT, CLIENT_CERT, CLIENT_KEY] = tlsTrustInputs('TLS / Certificates')
+const [VERIFY_SSL, SHARED_CA_CERT, SHARED_CLIENT_CERT, SHARED_CLIENT_KEY] = tlsTrustInputs('TLS / Certificates')
 
 // The K8s path takes the CA as PEM text only; it never reads a file.
 const CA_CERT: InputParam = {
   ...SHARED_CA_CERT,
   description: 'CA certificate (variable reference or PEM string); when set, it is the only certificate this block trusts',
+}
+
+// The relative path clause of the shared rows holds for HTTP, SQL and OpenSearch only (REQ-3.4.3.12).
+const CLIENT_CERT: InputParam = {
+  ...SHARED_CLIENT_CERT,
+  description: 'Client certificate for mutual TLS (file path, variable reference, or PEM string)',
+}
+
+const CLIENT_KEY: InputParam = {
+  ...SHARED_CLIENT_KEY,
+  description: 'Private key for the client certificate (file path or PEM string)',
 }
 
 const RUN_TOKEN_ON = { field: 'acquire_run_token', values: ['true'] }

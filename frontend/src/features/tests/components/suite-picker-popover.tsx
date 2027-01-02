@@ -49,10 +49,8 @@ export function SuitePickerPopover({
   }, [suites, search])
 
   const handleSelect = (suiteId: string) => {
-    if (!disabled) {
-      setPopoverOpen(false)
-      onSelect(suiteId)
-    }
+    setPopoverOpen(false)
+    onSelect(suiteId)
   }
 
   const disabledClass = disabled ? 'text-muted' : ''

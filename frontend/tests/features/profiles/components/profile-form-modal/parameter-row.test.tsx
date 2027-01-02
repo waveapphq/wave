@@ -6,7 +6,7 @@
  * A wrong value carries its message under the field (FIELDERR-1, REQ-4.7.5).
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { ParameterRow } from '@/features/profiles/components/profile-form-modal/parameter-row'
 import type { Parameter } from '@/features/profiles/components/profile-form-modal/types'
@@ -16,6 +16,11 @@ vi.mock('@/hooks/use-viewport', () => ({
   useViewport: () => ({ isTouchDevice: false, width: 1024, height: 768, breakpoint: 'lg' }),
 }))
 
+// The stand-in calls onSave with only the arguments each case needs.
+type SheetStandInProps = Omit<React.ComponentProps<typeof import('@/features/workbench/common/variables/variable-inspect-modal/value-editor-sheet').ValueEditorSheet>, 'onSave'> & {
+  onSave: (...args: unknown[]) => void
+}
+
 // The shared "Edit value" sheet mounted by the row for string + complex
 // values - a stand-in exposing its props/wiring so the row's orchestration
 // (which type opens, allowTemplate, save routing) can be asserted. sheet-save
@@ -23,7 +28,7 @@ vi.mock('@/hooks/use-viewport', () => ({
 vi.mock('@/features/workbench/common/variables/variable-inspect-modal/value-editor-sheet', async () => {
   const { createPortal } = await import('react-dom')
   return {
-    ValueEditorSheet: ({ type, value, allowTemplate, allowedFormats, captureEsc, elementTypes, onSave, onClose }: any) =>
+    ValueEditorSheet: ({ type, value, allowTemplate, allowedFormats, captureEsc, elementTypes, onSave, onClose }: SheetStandInProps) =>
       createPortal(
         <div
           data-testid="value-editor-sheet"
@@ -83,7 +88,7 @@ const scalarBody = vi.hoisted(() => ({ real: false }))
 vi.mock('@/components/shared/variable-bodies/scalar-edit-body', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/shared/variable-bodies/scalar-edit-body')>()
   return {
-    ScalarEditBody: (props: any) =>
+    ScalarEditBody: (props: React.ComponentProps<typeof import('@/components/shared/variable-bodies/scalar-edit-body').ScalarEditBody>) =>
       scalarBody.real ? (
         <actual.ScalarEditBody {...props} />
       ) : (
@@ -111,15 +116,17 @@ function makeParameter(overrides: Partial<Parameter> = {}): Parameter {
   }
 }
 
+type ParameterRowProps = React.ComponentProps<typeof ParameterRow>
+
 interface RenderRowProps {
   parameter?: Parameter
   environmentId?: string
   plainText?: boolean
   disabled?: boolean
   valueError?: string | null
-  onUpdate?: ReturnType<typeof vi.fn>
-  onUpdateValue?: ReturnType<typeof vi.fn>
-  onDelete?: ReturnType<typeof vi.fn>
+  onUpdate?: Mock<ParameterRowProps['onUpdate']>
+  onUpdateValue?: Mock<ParameterRowProps['onUpdateValue']>
+  onDelete?: Mock<ParameterRowProps['onDelete']>
 }
 
 function renderRow(props: RenderRowProps = {}) {
@@ -220,11 +227,31 @@ describe('ParameterRow', () => {
       expect(screen.getByRole('textbox', { name: 'Parameter name' })).toBeDisabled()
     })
 
-    it('marks an empty name invalid and describes the field by its message', () => {
+    it('keeps an empty name quiet until the field is left (FIELDERR-3)', () => {
       renderRow({ parameter: makeParameter({ name: '' }) })
       const nameInput = screen.getByRole('textbox', { name: 'Parameter name' })
+      expect(nameInput).toHaveValue('')
+
+      expect(nameInput).not.toHaveAttribute('aria-invalid', 'true')
+      expect(screen.queryByText('Name is required')).not.toBeInTheDocument()
+    })
+
+    it('marks an empty name invalid once the field is left and describes the field by its message', () => {
+      renderRow({ parameter: makeParameter({ name: '' }) })
+      const nameInput = screen.getByRole('textbox', { name: 'Parameter name' })
+
+      fireEvent.focus(nameInput)
+      fireEvent.blur(nameInput)
+
       expect(nameInput).toHaveAttribute('aria-invalid', 'true')
       expect(nameInput).toHaveAccessibleDescription(/^Name is required$/)
+    })
+
+    it('marks a wrong typed name invalid at once, before the field is left', () => {
+      renderRow({ parameter: makeParameter({ name: '1bad' }) })
+      const nameInput = screen.getByRole('textbox', { name: 'Parameter name' })
+
+      expect(nameInput).toHaveAttribute('aria-invalid', 'true')
     })
 
     it('describes a valid name by nothing', () => {
@@ -514,7 +541,7 @@ describe('ParameterRow', () => {
   })
 
   // ==========================================================================
-  // Shared Field Primitives Migration
+  // Shared Field Primitives
   //
   // Parameter names are profile-internal keys (not entity names), so they get
   // <TextField> (single-line overflow contract, no maxLength cap).
@@ -549,12 +576,12 @@ describe('ParameterRow', () => {
   })
 
   // ==========================================================================
-  // Value-editor migration: inline ScalarEditBody (int/float/boolean), the
+  // Value editor: inline ScalarEditBody (int/float/boolean), the
   // shared "Edit value" sheet (string + array/map/table) opened via an Edit
   // button, a uniform masked secret affordance, and per-row trash delete.
   // Mirrors the Variable Setter. The shared bodies/sheet are mocked above.
   // ==========================================================================
-  describe('value-editor migration', () => {
+  describe('value editor', () => {
     describe('inline scalar bodies (integer / float / boolean)', () => {
       it('renders the shared ScalarEditBody inline for an integer parameter', () => {
         renderRow({ parameter: makeParameter({ type: 'integer', values: { 'env-1': '7' } }) })

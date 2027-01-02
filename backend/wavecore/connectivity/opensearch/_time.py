@@ -2,7 +2,7 @@
 
 import calendar
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -30,6 +30,12 @@ _SPANS = {
 # How many of year, month, day, hour, minute, second a unit keeps when rounding.
 _KEPT = {"y": 1, "M": 2, "w": 3, "d": 3, "h": 4, "H": 4, "m": 5, "s": 6}
 _FLOOR = (0, 1, 1, 0, 0, 0)
+# The last millisecond of year 9999, the last date OpenSearch can search.
+_LAST_MS = 253402300799999
+
+
+class _PastLastYear(Exception):
+    """A From or To that resolves past year 9999."""
 
 
 @dataclass(frozen=True)
@@ -38,6 +44,9 @@ class TimeSpec:
 
     ms: int | None = None
     steps: tuple[tuple[str, int, str], ...] = ()
+    # The row and the value as written, for a refusal that names them.
+    label: str = field(default="", compare=False)
+    text: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True)
@@ -57,15 +66,15 @@ def parse_time(label: str, value: Any) -> TimeSpec:
                 "for seconds, multiply by 1000",
                 VALIDATION,
             )
-        return TimeSpec(ms=int(text))
+        return TimeSpec(ms=int(text), label=label, text=text)
     spec = (_date_math(text) or _timestamp(text)) if isinstance(value, str) else None
-    if spec is None:
-        raise OpenSearchFailure(
-            f"{label} is not a time: '{cut(text, 50)}'. Use a timestamp such as "
-            "2026-09-25T10:42:05Z, epoch milliseconds, or relative time such as now-15m",
-            VALIDATION,
-        )
-    return spec
+    if spec is not None:
+        return TimeSpec(spec.ms, spec.steps, label, text)
+    raise OpenSearchFailure(
+        f"{label} is not a time: '{cut(text, 50)}'. Use a timestamp such as "
+        "2026-09-25T10:42:05Z, epoch milliseconds, or relative time such as now-15m",
+        VALIDATION,
+    )
 
 
 def window(from_spec: TimeSpec, to_spec: TimeSpec, now: datetime) -> Window:
@@ -118,6 +127,20 @@ def _millis(moment: datetime) -> int:
 
 
 def _resolved(spec: TimeSpec, now: datetime, up: bool) -> int:
+    try:
+        ms = _moment_ms(spec, now, up)
+        if ms > _LAST_MS:
+            raise _PastLastYear
+    except _PastLastYear:
+        raise OpenSearchFailure(
+            f"{spec.label} '{spec.text}' is past the year 9999, the last date OpenSearch can "
+            "search: use a nearer time",
+            VALIDATION,
+        ) from None
+    return ms
+
+
+def _moment_ms(spec: TimeSpec, now: datetime, up: bool) -> int:
     if spec.ms is not None:
         return spec.ms
     moment = now
@@ -130,6 +153,15 @@ def _resolved(spec: TimeSpec, now: datetime, up: bool) -> int:
 
 
 def _shifted(moment: datetime, amount: int, unit: str) -> datetime:
+    try:
+        return _shift(moment, amount, unit)
+    except (OverflowError, ValueError):
+        if amount > 0:
+            raise _PastLastYear from None
+        raise
+
+
+def _shift(moment: datetime, amount: int, unit: str) -> datetime:
     if unit not in _MONTHS:
         return moment + amount * _SPANS[unit]
     index = moment.year * 12 + moment.month - 1 + amount * _MONTHS[unit]

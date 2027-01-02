@@ -16,27 +16,26 @@
  * - AccidentalCloseGuard for preventing accidental page close
  */
 
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { ThemeProvider } from '@/design-system/theme-provider'
 import { ToastProvider, ToastContainer, useToast } from '@/components/ui/toast'
 import { ErrorBoundary } from '@/components/ui/error-boundary'
 import { ConnectionStatusBanner } from '@/components/connection-status-banner'
 import { SessionContinuity } from '@/features/workbench/session-continuity'
-import { startMaskingSettingsHydration } from '@/stores/masking-settings-store'
-import { startSshHostPolicyHydration } from '@/stores/ssh-host-policy-store'
+import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { startMaskingSettingsHydration, useMaskingSettingsStore } from '@/stores/masking-settings-store'
+import { startSshHostPolicyHydration, useSshHostPolicyStore } from '@/stores/ssh-host-policy-store'
+import { startWorkbenchDefaultsHydration, useWorkbenchDefaultsStore } from '@/stores/workbench-defaults-store'
+import { useDataEpoch } from '@/services/connection-monitor'
 import { AppRouterProvider } from './router'
 
-/**
- * Prevents accidental page close.
- * Shows a browser-native confirmation dialog on any close/refresh attempt.
- */
+/** Asks before a close or refresh only while the Workbench has unsaved changes (REQ-5.2.1.22). */
 function AccidentalCloseGuard() {
   useEffect(() => {
-    /* v8 ignore start - COV-JSDOM-008 */
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
+      const { isDirty, dirtyConfigNodeIds } = useWorkflowStore.getState()
+      if (isDirty || dirtyConfigNodeIds.length > 0) e.preventDefault()
     }
-    /* v8 ignore stop */
 
     globalThis.addEventListener('beforeunload', handleBeforeUnload)
     return () => globalThis.removeEventListener('beforeunload', handleBeforeUnload)
@@ -45,21 +44,49 @@ function AccidentalCloseGuard() {
   return null
 }
 
-/**
- * Hydrates, once on app init, the settings the canvas reads without visiting
- * Settings: the secret-reveal flags and the SSH host key policy.
- */
+/** Loads at startup the settings the canvas reads: secret-reveal flags, the host key policy and the Workbench defaults. */
 function SettingsHydration() {
   const { error: toastError } = useToast()
+  const dataEpoch = useDataEpoch()
 
-  useEffect(() => {
-    startMaskingSettingsHydration((reason) => {
+  const reportMasking = useCallback(
+    (reason: string) => {
       toastError(reason, 'Could Not Load Masking Settings')
-    })
-    startSshHostPolicyHydration((reason) => {
+    },
+    [toastError],
+  )
+
+  // REQ-3.1.3.17: after a failed read, the masking settings are read again each time the connection to WAVE comes back.
+  useEffect(() => {
+    if (dataEpoch > 0 && useMaskingSettingsStore.getState().loadError === undefined) return
+    startMaskingSettingsHydration(reportMasking)
+  }, [dataEpoch, reportMasking])
+
+  const reportPolicy = useCallback(
+    (reason: string) => {
       toastError(reason, 'Could Not Load Host Key Policy')
-    })
-  }, [toastError])
+    },
+    [toastError],
+  )
+
+  // REQ-4.5.14: after a failed read, the policy is read again each time the connection to WAVE comes back.
+  useEffect(() => {
+    if (dataEpoch > 0 && useSshHostPolicyStore.getState().loadError === undefined) return
+    startSshHostPolicyHydration(reportPolicy)
+  }, [dataEpoch, reportPolicy])
+
+  const reportDefaults = useCallback(
+    (reason: string) => {
+      toastError(reason, 'Could Not Load Workbench Defaults')
+    },
+    [toastError],
+  )
+
+  // REQ-4.7.17: after a failed read, the defaults are read again each time the connection to WAVE comes back.
+  useEffect(() => {
+    if (dataEpoch > 0 && useWorkbenchDefaultsStore.getState().loadError === undefined) return
+    startWorkbenchDefaultsHydration(reportDefaults)
+  }, [dataEpoch, reportDefaults])
 
   return null
 }
@@ -70,12 +97,12 @@ function App() {
       <ToastProvider>
         <SettingsHydration />
         <ConnectionStatusBanner />
-        <ErrorBoundary level="root">
+        <ErrorBoundary>
           <AccidentalCloseGuard />
           <SessionContinuity />
           <AppRouterProvider />
         </ErrorBoundary>
-        <ToastContainer position="bottom-right" />
+        <ToastContainer />
       </ToastProvider>
     </ThemeProvider>
   )

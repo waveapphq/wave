@@ -29,8 +29,7 @@ router = APIRouter(tags=["Regressions"])
 async def get_regression_suites(regression_id: str) -> dict[str, Any]:
     """Get suites belonging to a regression with their tests.
 
-    Returns suites either from the regression's suites array or from suites
-    with parent_regression metadata matching this regression's name.
+    Returns the suites of the regression's suites array.
 
     Args:
         regression_id: Regression UUID

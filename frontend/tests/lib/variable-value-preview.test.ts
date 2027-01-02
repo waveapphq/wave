@@ -1,3 +1,4 @@
+// @vitest-environment node
 // REQ-3.1.3.20: the Edit-value button preview reads null for a null value of every type (VMGR-93).
 
 import { describe, it, expect } from 'vitest'

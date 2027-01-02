@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** SFTP descriptor tests (REQ-3.4.1.8, REQ-3.4.2.2; SFTP-2, SFTP-4, SFTP-5, SFTP-6, SFTP-8, SFTP-9). */
 
 import { describe, it, expect } from 'vitest'
@@ -69,13 +70,17 @@ const SESSION_ID_DESCRIPTION =
 const OPERATION_DESCRIPTION =
   'What to do. Upload and Download move files between WAVE and the server; List, Stats, Delete, Move and Create folder work on the server.'
 
+/** The sentence the server-side path rows of Download, Move, List, Stats, Delete and Create folder add (REQ-4.6.9). */
+const NAME_BYTE_HELP = String.raw`A name byte that is not UTF-8 shows as \xNN, and \xNN here reads back as that byte.`
+
 const SOURCE_UPLOAD_DESCRIPTION =
   'File or folder on WAVE to upload. Pick a Test Data or Artifact entry with Browse, or type testdata://, artifact:// or an absolute or relative path. A folder goes with everything inside it; *, ? and [...] match several files.'
 
 const SOURCE_DOWNLOAD_DESCRIPTION =
-  'File or folder on the server to download. A folder comes with everything inside it; *, ? and [...] match several files.'
+  `File or folder on the server to download. A folder comes with everything inside it; *, ? and [...] match several files. ${NAME_BYTE_HELP}`
 
-const SOURCE_MOVE_DESCRIPTION = 'File or folder on the server to move or rename.'
+const SOURCE_MOVE_DESCRIPTION =
+  `File or folder on the server to move or rename. A path that names the account's home, a folder above it or the server root is refused. ${NAME_BYTE_HELP}`
 
 const DESTINATION_UPLOAD_DESCRIPTION =
   'Where it goes on the server. An existing folder or a path ending in / keeps the names; any other path is the new name, for one file only. Missing folders are created.'
@@ -84,19 +89,21 @@ const DESTINATION_DOWNLOAD_DESCRIPTION =
   "Where it lands on WAVE: artifact:// or an absolute or relative path; testdata:// is read-only. Empty puts it in the run's artifacts under its own name. An existing folder or a path ending in / keeps the names; any other path is the new name, for one file only."
 
 const DESTINATION_MOVE_DESCRIPTION =
-  'The new path on the server. An existing folder or a path ending in / keeps the name.'
+  `The new path on the server. An existing folder or a path ending in / keeps the name. ${NAME_BYTE_HELP}`
 
 const PATH_LIST_DESCRIPTION =
-  'Folder on the server to list, or a pattern: *, ? and [...] list only the matching entries. No match gives no entries and a Count of 0.'
+  `Folder on the server to list, or a pattern: *, ? and [...] list only the matching entries. No match gives no entries and a Count of 0. ${NAME_BYTE_HELP}`
 
 const PATH_STATS_DESCRIPTION =
-  'File or folder on the server to report on. A missing path is not an error: Exists is false.'
+  `File or folder on the server to report on. A missing path is not an error: Exists is false. ${NAME_BYTE_HELP}`
 
 const PATH_DELETE_DESCRIPTION =
-  "File or folder on the server to delete; a folder goes with everything inside it, and *, ? and [...] delete every match. A path that names the account's home or the server root (empty, ., ~ or /) is refused."
+  `File or folder on the server to delete; a folder goes with everything inside it, and *, ? and [...] delete every match. A path that names the account's home, a folder above it or the server root (such as empty, ., .., ~ or /) is refused. ${NAME_BYTE_HELP}`
+
+const UPLOAD_SOURCE_HINT = 'testdata://…, artifact://…, or a path'
 
 const PATH_CREATE_FOLDER_DESCRIPTION =
-  'Folder to create on the server, including its name. Missing parent folders are created.'
+  `Folder to create on the server, including its name. Missing parent folders are created. ${NAME_BYTE_HELP}`
 
 const IF_EXISTS_DESCRIPTION =
   'What happens when a file is already at the destination: Replace it overwrites it; Fail the block stops before anything is written.'
@@ -178,7 +185,7 @@ const EXPECTED: InputParam[] = [
     defaultValue: 'upload',
     noExpression: true,
   },
-  pathRow('source', 'Source', true, UPLOAD, SOURCE_UPLOAD_DESCRIPTION, 'file-or-folder'),
+  { ...pathRow('source', 'Source', true, UPLOAD, SOURCE_UPLOAD_DESCRIPTION, 'file-or-folder'), placeholder: UPLOAD_SOURCE_HINT },
   pathRow('source', 'Source', true, DOWNLOAD, SOURCE_DOWNLOAD_DESCRIPTION),
   pathRow('source', 'Source', true, MOVE, SOURCE_MOVE_DESCRIPTION),
   pathRow('destination', 'Destination', true, UPLOAD, DESTINATION_UPLOAD_DESCRIPTION),
@@ -287,7 +294,6 @@ const NEVER_DECLARED_KEYS: (keyof InputParam)[] = [
   'requiredWhenAll',
   'showWhenAll',
   'showWhenAny',
-  'placeholder',
   'maximum',
   'note',
 ]
@@ -390,7 +396,7 @@ function switchOperation(from: string, to: string) {
 }
 
 // ---------------------------------------------------------------------------
-// The sheet per Operation, as the approved wireframes show it
+// The sheet per Operation, as the wireframes show it
 // ---------------------------------------------------------------------------
 
 interface OperationState {
@@ -484,7 +490,7 @@ describe('registration', () => {
   })
 
   it('registers the inputs, outputs and groups the sftp module exports', async () => {
-    // The global afterEach resets modules, so load the registry and the module from the same graph.
+    // Load the registry and the module from the same module graph.
     const registry = (await import(/* @vite-ignore */ REGISTRY_MODULE)) as {
       PLUGIN_INPUTS: typeof PLUGIN_INPUTS
       PLUGIN_OUTPUTS: typeof PLUGIN_OUTPUTS
@@ -612,6 +618,10 @@ describe('schema surface (SFTP-2)', () => {
     }
   })
 
+  it('hints the read forms on the Upload Source and on no other row (REQ-3.4.2.2)', () => {
+    expect(column('placeholder')).toEqual(expectedColumn('placeholder'))
+  })
+
   it('declares none of the keys a one-visible-descriptor pair never needs', () => {
     expect(inputs()).toHaveLength(19)
     for (const p of inputs()) {
@@ -628,6 +638,18 @@ describe('schema surface (SFTP-2)', () => {
 
   it('declares every descriptor exactly', () => {
     expect(inputs()).toEqual(EXPECTED)
+  })
+
+  it('names .. and folders above home among the paths Delete refuses (SFTP-5)', () => {
+    const deletePath = inputs().find((p) => p.name === 'path' && p.showWhen?.values[0] === 'delete')
+
+    expect(deletePath?.description).toBe(PATH_DELETE_DESCRIPTION)
+  })
+
+  it('names the paths Move refuses on its Source (SFTP-5)', () => {
+    const moveSource = inputs().find((p) => p.name === 'source' && p.showWhen?.values[0] === 'move')
+
+    expect(moveSource?.description).toBe(SOURCE_MOVE_DESCRIPTION)
   })
 })
 
@@ -886,5 +908,32 @@ describe('outputs (SFTP-9)', () => {
       'error',
       'reason',
     ])
+  })
+})
+
+describe('names that are not UTF-8 on the server-side path rows (REQ-4.6.9)', () => {
+  const descriptionOf = (operation: string, name: string): string =>
+    visibleRows({ operation }).find((p) => p.name === name)?.description ?? ''
+
+  it.each([
+    ['download', 'source'],
+    ['move', 'source'],
+    ['move', 'destination'],
+    ['list', 'path'],
+    ['stats', 'path'],
+    ['delete', 'path'],
+    ['create_folder', 'path'],
+  ])('says on the %s %s row how such a name shows and reads back', (operation, name) => {
+    expect(descriptionOf(operation, name)).not.toBe('')
+    expect(descriptionOf(operation, name)).toContain(NAME_BYTE_HELP)
+  })
+
+  it.each([
+    ['upload', 'source'],
+    ['upload', 'destination'],
+    ['download', 'destination'],
+  ])('keeps the %s %s row as it reads today', (operation, name) => {
+    expect(descriptionOf(operation, name)).not.toBe('')
+    expect(descriptionOf(operation, name)).not.toContain(String.raw`\xNN`)
   })
 })

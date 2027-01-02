@@ -24,7 +24,6 @@ export interface TestsBulkActionsProps {
   selectionModeActive: boolean
   /** Suite IDs from all selected tests (union) - used to filter Remove picker */
   selectedTestSuiteIds?: string[]
-  onRun: () => void
   onExport: () => void
   onDuplicate: () => void
   onAddToSuite: (suiteId: string) => void
@@ -40,7 +39,6 @@ export function TestsBulkActions({
   totalCount,
   selectionModeActive,
   selectedTestSuiteIds = [],
-  onRun,
   onExport,
   onDuplicate,
   onAddToSuite,
@@ -114,7 +112,6 @@ export function TestsBulkActions({
     >
       <BulkActionMenuItems
         isDisabled={isDisabled}
-        onRun={onRun}
         onExport={onExport}
         onDuplicate={onDuplicate}
         onDelete={onDelete}

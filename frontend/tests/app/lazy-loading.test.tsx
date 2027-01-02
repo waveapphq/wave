@@ -5,14 +5,25 @@
  * route components are loaded on demand with proper loading states and error handling.
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from 'vitest'
 import { render, screen, waitFor, act, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider, Outlet } from 'react-router-dom'
+import { createMemoryRouter, MemoryRouter, RouterProvider, Outlet } from 'react-router-dom'
 import { Suspense, lazy } from 'react'
 import { routeConfig } from '../../src/app/router'
 import { RouteLoadingFallback, RouteErrorBoundary } from '../../src/app/route-boundaries'
+import '@/features/settings/container/container'
 import { preloadMockSpies, navigationPatternSpies } from '../setup'
+import { caughtErrorReport } from '../utils/caught-error-log'
+
+/** The RouteErrorBoundary's own log of the error it caught. */
+function routeErrorLog(message: string): unknown[] {
+  return [
+    'Route error:',
+    expect.objectContaining({ message }),
+    expect.objectContaining({ componentStack: expect.any(String) }),
+  ]
+}
 
 // Lazy-loaded route containers depend on useToast. These tests render routes
 // via RouterProvider directly, bypassing the App-level ToastProvider wiring.
@@ -31,8 +42,6 @@ vi.mock('@/components/ui/toast', async () => {
       warning: vi.fn(),
       info: vi.fn(),
       dismiss: vi.fn(),
-      dismissAll: vi.fn(),
-      maxToasts: 3,
     }),
   }
 })
@@ -54,6 +63,16 @@ vi.mock('@/features/settings/api/environments/crud', () => ({
     per_page: 100,
     pages: 1,
   }),
+}))
+
+vi.mock('@/features/settings/api/admin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/settings/api/admin')>()),
+  fetchLogLevel: vi.fn(async () => 'INFO'),
+  fetchMaskingSettings: vi.fn(async () => ({
+    run_output: false,
+    test_variables: false,
+    shared_variables: false,
+  })),
 }))
 
 vi.mock('@/features/tests/api/crud', () => ({
@@ -88,6 +107,22 @@ vi.mock('@/features/executions/api/executions', () => ({
     pagination: { total: 0, page: 1, per_page: 25, total_pages: 1 },
   }),
 }))
+
+function prefersReducedMotion(reduced: boolean) {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query: string) =>
+      ({
+        matches: reduced && query === '(prefers-reduced-motion: reduce)',
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(() => true),
+      }) as unknown as MediaQueryList,
+  )
+}
 
 describe('Route-Based Lazy Loading', () => {
   // Use fake timers to prevent memory accumulation from setTimeout
@@ -202,7 +237,7 @@ describe('Route-Based Lazy Loading', () => {
 
       // First navigation
       await act(async () => {
-        router.navigate('/lazy')
+        await router.navigate('/lazy')
         await Promise.resolve()
       })
       expect(screen.getByText('Tracked Component')).toBeInTheDocument()
@@ -210,14 +245,14 @@ describe('Route-Based Lazy Loading', () => {
 
       // Navigate away
       await act(async () => {
-        router.navigate('/')
+        await router.navigate('/')
         await Promise.resolve()
       })
       expect(screen.getByText('Home')).toBeInTheDocument()
 
       // Navigate back - should use cached component
       await act(async () => {
-        router.navigate('/lazy')
+        await router.navigate('/lazy')
         await Promise.resolve()
       })
       expect(screen.getByText('Tracked Component')).toBeInTheDocument()
@@ -316,6 +351,32 @@ describe('Route-Based Lazy Loading', () => {
       ).toBe(true)
     })
 
+    it('treats a matchMedia that answers nothing as no preference', () => {
+      const originalMatchMedia = window.matchMedia
+      window.matchMedia = (() => undefined) as unknown as typeof window.matchMedia
+      try {
+        render(<RouteLoadingFallback />)
+
+        const spinner = screen.getByTestId('loading-spinner')
+        expect(window.getComputedStyle(spinner).animationDuration).toBe('1000ms')
+      } finally {
+        window.matchMedia = originalMatchMedia
+      }
+    })
+
+    it('shows no animation when the user prefers reduced motion, the 300ms fade-in and the 1000ms turn when not', () => {
+      prefersReducedMotion(true)
+      const { unmount } = render(<RouteLoadingFallback />)
+      expect(screen.getByTestId('route-loading').style.animation).toBe('none')
+      expect(screen.getByTestId('loading-spinner').style.animationDuration).toBe('0.01ms')
+      unmount()
+
+      prefersReducedMotion(false)
+      render(<RouteLoadingFallback />)
+      expect(screen.getByTestId('route-loading').style.animation).toBe('fadeIn 300ms ease-in-out')
+      expect(screen.getByTestId('loading-spinner').style.animationDuration).toBe('1000ms')
+    })
+
     it('handles missing matchMedia gracefully', () => {
       // Store original matchMedia
       const originalMatchMedia = window.matchMedia
@@ -363,9 +424,10 @@ describe('Route-Based Lazy Loading', () => {
   })
 
   describe('RouteErrorBoundary Component', () => {
-    // Suppress console.error for error boundary tests
+    // React and the boundary report each caught error; each test asserts the reports.
+    let consoleError: MockInstance<typeof console.error>
     beforeEach(() => {
-      vi.spyOn(console, 'error').mockImplementation(() => {})
+      consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     })
 
     afterEach(() => {
@@ -380,6 +442,8 @@ describe('Route-Based Lazy Loading', () => {
       )
 
       expect(screen.getByText('Normal Content')).toBeInTheDocument()
+
+      expect(consoleError).not.toHaveBeenCalled()
     })
 
     it('catches and displays route loading errors', async () => {
@@ -413,6 +477,10 @@ describe('Route-Based Lazy Loading', () => {
       })
 
       expect(screen.getByText(/something went wrong/i)).toBeInTheDocument()
+      expect(consoleError.mock.calls).toEqual([
+        caughtErrorReport('Failed to load module', 'RouteErrorBoundary'),
+        routeErrorLog('Failed to load module'),
+      ])
     })
 
     it('provides retry functionality on error', async () => {
@@ -459,6 +527,52 @@ describe('Route-Based Lazy Loading', () => {
       await waitFor(() => {
         expect(screen.getByText('Success')).toBeInTheDocument()
       })
+      expect(consoleError.mock.calls).toEqual([
+        caughtErrorReport('Temporary failure', 'RouteErrorBoundary'),
+        routeErrorLog('Temporary failure'),
+      ])
+    })
+
+    /** A lazy page whose code loads but whose render throws while `broken` is set. */
+    async function showBrokenPage() {
+      vi.useRealTimers()
+      const page = { broken: true }
+      function Page() {
+        if (page.broken) throw new Error('Render failed')
+        return <div>Page content</div>
+      }
+      const load = vi.fn(async () => ({ default: Page }))
+      const LazyPage = lazy(load)
+      render(
+        <MemoryRouter>
+          <RouteErrorBoundary>
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <LazyPage />
+            </Suspense>
+          </RouteErrorBoundary>
+        </MemoryRouter>,
+      )
+      expect(await screen.findByText('Render failed')).toBeInTheDocument()
+      const retry = () => userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+      return { page, load, retry }
+    }
+
+    it('shows a page again on Retry without loading its code a second time when only its render failed', async () => {
+      const { page, load, retry } = await showBrokenPage()
+      page.broken = false
+      await retry()
+      expect(await screen.findByText('Page content')).toBeInTheDocument()
+      expect(load).toHaveBeenCalledTimes(1)
+    })
+
+    it('loads no code again on a Retry that fails in the render once more', async () => {
+      const { page, load, retry } = await showBrokenPage()
+      await retry()
+      expect(await screen.findByText('Render failed')).toBeInTheDocument()
+      page.broken = false
+      await retry()
+      expect(await screen.findByText('Page content')).toBeInTheDocument()
+      expect(load).toHaveBeenCalledTimes(1)
     })
 
     it('clears a caught error when the route path changes', async () => {
@@ -474,7 +588,7 @@ describe('Route-Based Lazy Loading', () => {
         )
       }
 
-      const { rerender } = render(<Harness pathname="/workbench" />)
+      const { rerender } = render(<Harness pathname="/workbench" />, { wrapper: MemoryRouter })
 
       expect(screen.getByText(/something went wrong/i)).toBeInTheDocument()
 
@@ -486,6 +600,10 @@ describe('Route-Based Lazy Loading', () => {
         expect(screen.getByText('Dashboard Content')).toBeInTheDocument()
       })
       expect(screen.queryByText(/something went wrong/i)).not.toBeInTheDocument()
+      expect(consoleError.mock.calls).toEqual([
+        caughtErrorReport('Name "m1" already exists in this scope', 'RouteErrorBoundary', 'Boom'),
+        routeErrorLog('Name "m1" already exists in this scope'),
+      ])
     })
 
     it('keeps the error visible while the route path is unchanged', () => {
@@ -496,7 +614,8 @@ describe('Route-Based Lazy Loading', () => {
       const { rerender } = render(
         <RouteErrorBoundary pathname="/workbench">
           <Boom />
-        </RouteErrorBoundary>
+        </RouteErrorBoundary>,
+        { wrapper: MemoryRouter }
       )
 
       expect(screen.getByText(/something went wrong/i)).toBeInTheDocument()
@@ -508,6 +627,10 @@ describe('Route-Based Lazy Loading', () => {
       )
 
       expect(screen.getByText(/something went wrong/i)).toBeInTheDocument()
+      expect(consoleError.mock.calls).toEqual([
+        caughtErrorReport('boom', 'RouteErrorBoundary', 'Boom'),
+        routeErrorLog('boom'),
+      ])
     })
 
     it('handles retry gracefully with non-element children', async () => {
@@ -565,6 +688,99 @@ describe('Route-Based Lazy Loading', () => {
       await waitFor(() => {
         expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
       })
+      // The first load and the retry each fail and are each reported.
+      expect(consoleError.mock.calls).toEqual([
+        caughtErrorReport('Always fails', 'RouteErrorBoundary'),
+        routeErrorLog('Always fails'),
+        caughtErrorReport('Always fails', 'RouteErrorBoundary'),
+        routeErrorLog('Always fails'),
+      ])
+    })
+
+    describe('Lazy pages in an earlier state', () => {
+      beforeEach(() => {
+        vi.useRealTimers()
+      })
+
+      it('shows a page that is already loaded', async () => {
+        const load = vi.fn(async () => ({ default: () => <div>Loaded page</div> }))
+        const LoadedPage = lazy(load)
+        const page = (
+          <RouteErrorBoundary>
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <LoadedPage />
+            </Suspense>
+          </RouteErrorBoundary>
+        )
+        const first = render(page, { wrapper: MemoryRouter })
+        expect(await screen.findByText('Loaded page')).toBeInTheDocument()
+        first.unmount()
+
+        await act(async () => {
+          render(page, { wrapper: MemoryRouter })
+        })
+
+        expect(screen.getByText('Loaded page')).toBeInTheDocument()
+        expect(load).toHaveBeenCalledTimes(1)
+        expect(consoleError).not.toHaveBeenCalled()
+      })
+
+      it('retries a loaded page whose component threw without loading it again', async () => {
+        const user = userEvent.setup()
+        let broken = true
+        function Page() {
+          if (broken) throw new Error('No data yet')
+          return <div>Recovered page</div>
+        }
+        const load = vi.fn(async () => ({ default: Page }))
+        const LoadedPage = lazy(load)
+        render(
+          <RouteErrorBoundary>
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <LoadedPage />
+            </Suspense>
+          </RouteErrorBoundary>,
+          { wrapper: MemoryRouter }
+        )
+        expect(await screen.findByText('No data yet')).toBeInTheDocument()
+
+        broken = false
+        await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+        expect(await screen.findByText('Recovered page')).toBeInTheDocument()
+        expect(load).toHaveBeenCalledTimes(1)
+      })
+
+      it('keeps the error of a page that failed before this boundary showed it', async () => {
+        const user = userEvent.setup()
+        const load = vi.fn(() => Promise.reject(new Error('Chunk is missing')))
+        const FailedPage = lazy(load)
+        // The boundary caches the loaders of the pages among its own children only
+        function Section() {
+          return <FailedPage />
+        }
+        const first = render(
+          <RouteErrorBoundary>
+            <Section />
+          </RouteErrorBoundary>,
+          { wrapper: MemoryRouter }
+        )
+        expect(await screen.findByText('Chunk is missing')).toBeInTheDocument()
+        first.unmount()
+        render(
+          <RouteErrorBoundary>
+            <FailedPage />
+          </RouteErrorBoundary>,
+          { wrapper: MemoryRouter }
+        )
+        expect(await screen.findByText('Chunk is missing')).toBeInTheDocument()
+
+        await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+        expect(await screen.findByText('Chunk is missing')).toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+        expect(load).toHaveBeenCalledTimes(1)
+      })
     })
 
     it('shows helpful error message', async () => {
@@ -598,6 +814,10 @@ describe('Route-Based Lazy Loading', () => {
       })
 
       expect(screen.getByText(/failed to load/i)).toBeInTheDocument()
+      expect(consoleError.mock.calls).toEqual([
+        caughtErrorReport('Network error', 'RouteErrorBoundary'),
+        routeErrorLog('Network error'),
+      ])
     })
 
     it('provides link to go back to dashboard', async () => {
@@ -631,6 +851,10 @@ describe('Route-Based Lazy Loading', () => {
       })
 
       expect(screen.getByRole('link', { name: /go to dashboard/i })).toBeInTheDocument()
+      expect(consoleError.mock.calls).toEqual([
+        caughtErrorReport('Failed to load', 'RouteErrorBoundary'),
+        routeErrorLog('Failed to load'),
+      ])
     })
   })
 
@@ -746,7 +970,7 @@ describe('Route-Based Lazy Loading', () => {
 
       // Navigate to record pattern
       await act(async () => {
-        router.navigate('/tests')
+        await router.navigate('/tests')
         await Promise.resolve()
       })
 
@@ -807,55 +1031,25 @@ describe('Route-Based Lazy Loading', () => {
     })
   })
 
-  describe('Code Splitting Verification', () => {
-    it('tests page is a separate chunk', async () => {
+  // The first import of a page chunk can outlast the default timeouts on a loaded host
+  describe('Code Splitting Verification', { timeout: 30000 }, () => {
+    it.each([
+      ['tests', '/tests', 'tests-page'],
+      ['suites', '/suites', 'suites-page'],
+      ['executions', '/executions', 'executions-page'],
+    ])('%s page is a separate chunk', async (_page, route, testId) => {
       // Use real timers for lazy loading with waitFor
       vi.useRealTimers()
       const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/tests'],
+        initialEntries: [route],
       })
 
       render(<RouterProvider router={router} />)
 
       // Wait for lazy-loaded component to render
-      await waitFor(() => {
-        expect(screen.getByTestId('tests-page')).toBeInTheDocument()
-      })
-    })
-
-    it('suites page is a separate chunk', async () => {
-      // Use real timers for lazy loading with waitFor
-      vi.useRealTimers()
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/suites'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      // Wait for lazy-loaded component to render
-      await waitFor(() => {
-        expect(screen.getByTestId('suites-page')).toBeInTheDocument()
-      })
-    })
-
-    it('executions page is a separate chunk', async () => {
-      // Use real timers for lazy loading with waitFor
-      vi.useRealTimers()
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/executions'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      // ExecutionsListContainer pulls in BOTH suites' and regressions'
-      // run-dialog hooks, making its lazy chunk roughly 2x heavier than
-      // any other list route. Under GitHub Actions' 4-core runners with
-      // vitest's 4 parallel workers the dynamic import has been observed
-      // past the default 5s asyncUtilTimeout. 20s keeps us well under
-      // the 30s test timeout while absorbing CI CPU contention.
       await waitFor(
         () => {
-          expect(screen.getByTestId('executions-page')).toBeInTheDocument()
+          expect(screen.getByTestId(testId)).toBeInTheDocument()
         },
         { timeout: 20000 }
       )
@@ -905,8 +1099,8 @@ describe('Route-Based Lazy Loading', () => {
       expect(screen.getByText('Dashboard')).toBeInTheDocument()
 
       // Navigate to tests
-      act(() => {
-        router.navigate('/tests')
+      await act(async () => {
+        await router.navigate('/tests')
       })
 
       // Should show loading
@@ -968,8 +1162,8 @@ describe('Route-Based Lazy Loading', () => {
       render(<RouterProvider router={router} />)
 
       // Navigate to slow page
-      act(() => {
-        router.navigate('/slow')
+      await act(async () => {
+        await router.navigate('/slow')
       })
 
       // Layout should remain visible during loading
@@ -984,8 +1178,10 @@ describe('Route-Based Lazy Loading', () => {
   })
 
   describe('Network Error Recovery', () => {
+    // React and the boundary report each caught error; each test asserts the reports.
+    let consoleError: MockInstance<typeof console.error>
     beforeEach(() => {
-      vi.spyOn(console, 'error').mockImplementation(() => {})
+      consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     })
 
     afterEach(() => {
@@ -1023,6 +1219,10 @@ describe('Route-Based Lazy Loading', () => {
       })
 
       expect(screen.getByText(/failed to load/i)).toBeInTheDocument()
+      expect(consoleError.mock.calls).toEqual([
+        caughtErrorReport('ChunkLoadError: Loading chunk failed', 'RouteErrorBoundary'),
+        routeErrorLog('ChunkLoadError: Loading chunk failed'),
+      ])
     })
 
     it('suggests page refresh on persistent load failure', async () => {
@@ -1056,6 +1256,10 @@ describe('Route-Based Lazy Loading', () => {
       })
 
       expect(screen.getByText(/try refreshing/i)).toBeInTheDocument()
+      expect(consoleError.mock.calls).toEqual([
+        caughtErrorReport('Network error', 'RouteErrorBoundary'),
+        routeErrorLog('Network error'),
+      ])
     })
   })
 })

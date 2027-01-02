@@ -148,3 +148,58 @@ class TestRunStartWarning:
             "Secret values appear in cleartext in this run's logs and reports.",
             None,
         ) in _warnings("reveal-gone")
+
+
+def test_a_function_that_calls_itself_is_searched_once() -> None:
+    from unittest.mock import patch
+
+    from wavecore.api.services.workbench import execution
+
+    node = {"data": {"nodeType": "function", "functionId": "f-1", "functionVersion": "1.0.0"}}
+    with patch.object(execution, "_library_body_nodes", return_value=[node]) as read:
+        assert execution._collect_revealing_blocks([node]) == []
+
+    read.assert_called_once()
+
+
+class TestAdhocRunsLogNoTestLine:
+    """A one-Block run ends with no line about the Test."""
+
+    @pytest.fixture
+    def lines(self, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+        from unittest.mock import AsyncMock
+
+        from wavecore.api.services.workbench import execution
+
+        written: list[Any] = []
+        monkeypatch.setattr(
+            execution, "_add_execution_log", lambda *args, **_kwargs: written.append(args)
+        )
+        monkeypatch.setattr(execution, "_broadcast_event", AsyncMock())
+        monkeypatch.setattr(execution, "_notify_terminal", lambda *_args: None)
+        return written
+
+    @staticmethod
+    def _session(**fields: Any) -> dict[str, Any]:
+        return {"_is_adhoc": True, "status": "running", "block_states": {}, **fields}
+
+    async def test_when_it_failed(self, lines: list[Any]) -> None:
+        from wavecore.api.services.workbench import execution
+
+        session = self._session(scope_failed=True)
+        await execution._broadcast_final_status(session, "s-1", "T")
+        assert (session["status"], lines) == ("failed", [])
+
+    async def test_when_the_user_stopped_it(self, lines: list[Any]) -> None:
+        from wavecore.api.services.workbench import execution
+
+        session = self._session(stop_reason="user")
+        await execution._handle_workflow_cancellation(session, "s-1", "T")
+        assert (session["status"], lines) == ("stopped", [])
+
+    async def test_when_it_broke(self, lines: list[Any]) -> None:
+        from wavecore.api.services.workbench import execution
+
+        session = self._session()
+        await execution._handle_workflow_error(session, "s-1", "T", RuntimeError("broke"))
+        assert (session["status"], session["error"], lines) == ("failed", "broke", [])

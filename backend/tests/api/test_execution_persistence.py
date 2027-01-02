@@ -24,6 +24,7 @@ from typing import Any
 
 import pytest
 
+from tests import cache_support
 from wavecore.api.exceptions import ValidationException
 from wavecore.api.services import storage_paths
 from wavecore.api.services.executions import _storage as store
@@ -455,7 +456,8 @@ class TestVariables:
         exec_id = str(uuid.uuid4())
         store._save_variables(exec_id, {"keep": 1, "drop": _FakeNS()})
         loaded = store._load_variables(exec_id)
-        assert "keep" in loaded and "drop" not in loaded
+        assert "keep" in loaded
+        assert "drop" not in loaded
 
     def test_dotted_alias_entries_dropped(self, tmp_storage: Any) -> None:
         """Leak guard: injected profile/namespace aliases carry live
@@ -624,7 +626,8 @@ class TestOrphanRecovery:
         )
         store._recover_orphaned_executions()
         loaded = store._load_execution(exec_id)
-        assert loaded is not None and loaded["status"] == "stopped"
+        assert loaded is not None
+        assert loaded["status"] == "stopped"
 
     def test_terminal_untouched(self, tmp_storage: Any) -> None:
         exec_id = str(uuid.uuid4())
@@ -658,7 +661,7 @@ class TestCacheLifecycle:
     def test_ensure_loaded_hydrates(self, tmp_storage: Any) -> None:
         exec_id = str(uuid.uuid4())
         store._save_execution({"id": exec_id, "status": "passed", "started_at": "t0"})
-        store._clear_in_memory_cache()
+        cache_support.clear_execution_cache()
         store._ensure_cache_loaded()
         assert exec_id in store._execution_storage
 
@@ -666,7 +669,7 @@ class TestCacheLifecycle:
         exec_id = str(uuid.uuid4())
         store._save_execution({"id": exec_id, "status": "passed"})
         store._execution_storage[exec_id] = {"id": exec_id}
-        store._clear_in_memory_cache()
+        cache_support.clear_execution_cache()
         assert exec_id not in store._execution_storage
         assert store._load_execution(exec_id) is not None
 
@@ -1135,7 +1138,8 @@ class TestUpdateExecutionStatus:
         store._update_execution_status(exec_id, "passed")
         ex = store._execution_storage[exec_id]
         assert ex["status"] == "passed"
-        assert "ended_at" in ex and "duration" in ex
+        assert "ended_at" in ex
+        assert "duration" in ex
 
     def test_non_terminal_status_updates_memory(self, tmp_storage: Any) -> None:
         exec_id, _ = _seed_execution()
@@ -1187,3 +1191,123 @@ class TestYamlSafeDecimal:
     def test_decimal_inside_nested_container(self) -> None:
         result = store._yaml_safe({"price": Decimal("1E+3"), "items": [Decimal("1.5")]})
         assert result == {"price": "1000", "items": ["1.5"]}
+
+
+class TestExecutionStorageGuards:
+    """The other side of each guard in the execution storage."""
+
+    @staticmethod
+    def _stored(**fields: Any) -> str:
+        execution_id = str(uuid.uuid4())
+        store._save_execution({"id": execution_id, "entity_type": "suite", **fields})
+        return execution_id
+
+    def test_the_merged_log_skips_entries_it_cannot_place(self) -> None:
+        execution_id = self._stored()
+        entries = [{"type": "test"}, {"type": "other"}, {"type": "suite", "message": "start"}]
+        for entry in entries:
+            store._append_chronology(execution_id, entry)
+
+        merged = store._load_merged_logs(execution_id)
+        tail, _cursor = store._tail_logs(execution_id, None, 10)
+
+        assert [entry["message"] for entry in merged] == ["start"]
+        assert [entry["message"] for entry in tail] == ["start"]
+
+    def test_a_run_record_without_a_status_keeps_the_status(self) -> None:
+        execution_id = self._stored()
+        store._runtime_state[execution_id] = {"runs": {"run-1": {"status": "running"}}}
+
+        store._record_run_transition(execution_id, "run-1", duration=1.5)
+
+        assert store._runtime_state[execution_id]["runs"]["run-1"] == {
+            "status": "running",
+            "duration": 1.5,
+        }
+
+    def test_deleting_the_files_of_an_unknown_execution_changes_nothing(self) -> None:
+        kept = self._stored()
+
+        store._delete_execution_files(str(uuid.uuid4()))
+
+        assert store._load_execution(kept) is not None
+
+    def test_loading_passes_over_a_file_in_the_folder(self) -> None:
+        kept = self._stored()
+        (storage_paths.get_executions_storage_path() / "note.txt").write_text("text")
+
+        assert [e["id"] for e in store._load_all_executions()] == [kept]
+
+    def test_loading_with_no_folder_finds_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(store, "_ensure_storage_dir", lambda: None)
+        monkeypatch.setattr(
+            store, "get_executions_storage_path", lambda: Path("no-such-executions-folder")
+        )
+
+        assert store._load_all_executions() == []
+
+    def test_an_orphan_with_no_start_is_stopped_with_no_duration(self) -> None:
+        orphan = self._stored(status="running")
+
+        store._recover_orphaned_executions()
+
+        stopped = store._load_execution(orphan)
+        assert stopped is not None
+        assert stopped["status"] == "stopped"
+        assert "duration" not in stopped
+
+
+def _finish_run_with_lone_surrogate(monkeypatch: pytest.MonkeyPatch) -> str:
+    """Ends a run whose variables hold a lone surrogate, through the terminal save."""
+    from wavecore.api.services.executions import service as execution_service
+    from wavecore.api.services.workbench import _common as workbench_common
+
+    exec_id = str(uuid.uuid4())
+    variables = {"path": "zz/x\udce9", "zz/x\udce9": 1, "name": "café"}
+    monkeypatch.setattr(
+        workbench_common, "get_session_snapshot", lambda _sid: {"variables": variables}
+    )
+    monkeypatch.setattr(execution_service, "_get_session_secret_registry", lambda _sid: None)
+    execution_service._persist_terminal_snapshot(exec_id, {"entity_id": "t1"}, "failed")
+    return exec_id
+
+
+class TestYamlSafeLoneSurrogate:
+    """A lone surrogate is stored as its escape text, as the run log shows it (REQ-4.6.9)."""
+
+    def test_yaml_safe_escapes_a_lone_surrogate_in_a_value_a_key_and_the_str_fallback(
+        self,
+    ) -> None:
+        class PathLike:
+            def __str__(self) -> str:
+                return "zz/x\udce9"
+
+        assert store._yaml_safe("zz/x\udce9") == "zz/x\\udce9"
+        assert store._yaml_safe({"zz/x\udce9": "zz/x\udce9"}) == {"zz/x\\udce9": "zz/x\\udce9"}
+        assert store._yaml_safe(PathLike()) == "zz/x\\udce9"
+        assert store._yaml_safe({"café": "café.txt"}) == {"café": "café.txt"}
+
+    def test_snapshot_with_a_lone_surrogate_is_saved_whole(
+        self, tmp_storage: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        exec_id = _finish_run_with_lone_surrogate(monkeypatch)
+        assert store._load_snapshot(exec_id, exec_id) == {
+            "run_id": exec_id,
+            "test_id": "t1",
+            "status": "failed",
+            "block_states": {},
+            "lanes_taken": {},
+            "variables": {"path": "zz/x\\udce9", "zz/x\\udce9": 1, "name": "café"},
+        }
+
+    def test_variables_with_a_lone_surrogate_are_saved_whole(
+        self, tmp_storage: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        exec_id = _finish_run_with_lone_surrogate(monkeypatch)
+        stored = store._get_execution_dir(exec_id) / "variables.yaml"
+        assert "path: zz/x\\udce9\n" in stored.read_text(encoding="utf-8")
+        assert store._load_variables(exec_id) == {
+            "path": "zz/x\\udce9",
+            "zz/x\\udce9": 1,
+            "name": "café",
+        }

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * TLS capabilities client: one GET against the pinned
  * /api/v1/system/tls-capabilities path, unwrapping the ApiResponse envelope.

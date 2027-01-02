@@ -20,19 +20,15 @@ import type {
   WebSocketClientConfig,
   EventHandler,
   SubscriptionOptions,
-  SendOptions,
-  AcknowledgmentResponse,
 } from './types'
 import {
   DEFAULT_RECONNECT_CONFIG,
   DEFAULT_HEARTBEAT_CONFIG,
   WS_OPEN,
-  createWebSocketError,
   isValidTopic,
 } from './utils'
 import { createClientContext, setState, sendMessage, clearTimers } from './client-context'
 import { performConnect } from './connection'
-import { randomUUID } from '@/lib/uuid'
 
 // Re-export everything for barrel consumers
 export * from './types'
@@ -89,13 +85,6 @@ export function createWebSocketClient(config: WebSocketClientConfig): WebSocketC
     async disconnect(): Promise<void> {
       ctx.isExplicitDisconnect = true
       clearTimers(ctx)
-
-      // Clear pending acks
-      ctx.pendingAcks.forEach((pending) => {
-        clearTimeout(pending.timeout)
-        pending.reject(createWebSocketError('network', 'Connection closed'))
-      })
-      ctx.pendingAcks.clear()
 
       if (ctx.ws?.readyState === WS_OPEN) {
         // Send disconnect message
@@ -159,7 +148,6 @@ export function createWebSocketClient(config: WebSocketClientConfig): WebSocketC
         sendMessage(ctx, {
           type: 'subscribe',
           topic,
-          ...(options?.acknowledgment ? { acknowledgment: true } : {}),
           ...(options?.level ? { level: options.level } : {}),
         })
       }
@@ -206,6 +194,8 @@ export function createWebSocketClient(config: WebSocketClientConfig): WebSocketC
       await new Promise<void>((resolve, reject) => {
         const timeoutId = setTimeout(() => {
           ctx.pendingSubscriptionConfirmations.delete(topic)
+          // Nobody gets this subscription, so the next one asks the server anew.
+          subscription.unsubscribe()
           reject(new Error(`Subscription confirmation timeout for topic: ${topic}`))
         }, timeout)
 
@@ -220,41 +210,6 @@ export function createWebSocketClient(config: WebSocketClientConfig): WebSocketC
 
     getSubscriptions() {
       return Array.from(ctx.subscriptions.keys())
-    },
-
-    send(
-      topic: string,
-      payload: unknown,
-      options?: SendOptions
-    ): Promise<AcknowledgmentResponse> | void {
-      if (ctx.state !== 'connected' || ctx.ws?.readyState !== WS_OPEN) {
-        throw new Error('Cannot send message: not connected')
-      }
-
-      const message: Record<string, unknown> = {
-        type: 'message',
-        topic,
-        payload,
-        timestamp: Date.now(),
-      }
-
-      if (options?.requireAck) {
-        const ackId = randomUUID()
-        message.ackId = ackId
-
-        sendMessage(ctx, message)
-
-        return new Promise((resolve, reject) => {
-          const timeout = setTimeout(() => {
-            ctx.pendingAcks.delete(ackId)
-            reject(createWebSocketError('timeout', 'Acknowledgment timeout'))
-          }, options.timeout ?? 5000)
-
-          ctx.pendingAcks.set(ackId, { resolve, reject, timeout })
-        })
-      }
-
-      sendMessage(ctx, message)
     },
 
     sendRaw(message: Record<string, unknown>): void {
@@ -279,11 +234,6 @@ export function createWebSocketClient(config: WebSocketClientConfig): WebSocketC
     onConnectionInfo(callback) {
       ctx.connectionInfoCallbacks.add(callback)
       return () => ctx.connectionInfoCallbacks.delete(callback)
-    },
-
-    onAcknowledgment(callback) {
-      ctx.acknowledgmentCallbacks.add(callback)
-      return () => ctx.acknowledgmentCallbacks.delete(callback)
     },
 
     onSequenceGap(callback) {

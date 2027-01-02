@@ -332,7 +332,12 @@ class TestFunctionsInTheArchive:
         members = _members(content)
         assert sorted(member["id"] for member in members.values()) == ["fn-0", "fn-1", "fn-2"]
         assert all(name.endswith(f".{fmt}") for name in members)
-        assert _file_names(members) == _file_names(_members(content, "environments"))
+        environments = {
+            name: member
+            for name, member in _members(content, "environments").items()
+            if member["name"] != "Local"
+        }
+        assert _file_names(members) == _file_names(environments)
 
     def test_a_member_holds_every_version(self) -> None:
         versioned = make_function(
@@ -378,7 +383,7 @@ class TestFunctionsInTheArchive:
         assert all(is_secret_envelope(value) for value in sealed)
         assert _token(member["workflow"]) == expected[0]
         assert _tokens(member["versions"]) == expected
-        assert [member] == backup_helpers._list_functions_entities(mode)
+        assert backup_helpers._list_functions_entities(mode) == [member]
 
     def test_the_manifest_counts_the_functions(self) -> None:
         two_versions = [function_version("1.1.0"), function_version("1.0.0")]
@@ -388,8 +393,9 @@ class TestFunctionsInTheArchive:
         with_functions = _manifest(backup(["environments", "functions"]))
         without_functions = _manifest(backup(["environments"]))
 
-        assert with_functions["entity_counts"] == {"environments": 0, "functions": 2}
-        assert without_functions["entity_counts"] == {"environments": 0}
+        # The built-in Local is the one Environment of an emptied WAVE.
+        assert with_functions["entity_counts"] == {"environments": 1, "functions": 2}
+        assert without_functions["entity_counts"] == {"environments": 1}
 
     def test_a_library_folder_without_an_index_is_not_backed_up(self) -> None:
         seed("functions", make_function("Kept", "fn-kept"))
@@ -562,7 +568,7 @@ class TestFunctionsRestore:
         assert _library() == {"fn-1": "Fn one", "fn-2": "Fn two", "fn-3": "Fn three"}
         after = stored("functions")
         del after["fn-3"]
-        assert (after, function_versions("fn-1"), function_versions("fn-2")) == before
+        assert before == (after, function_versions("fn-1"), function_versions("fn-2"))
 
     def test_overwrite_merges_the_versions(self) -> None:
         only_here = function_version("1.2.0", [log_block(message="only here")])

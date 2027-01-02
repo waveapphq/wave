@@ -15,7 +15,7 @@ _reset_all
 S1="c0000051-0001-0001-0001-000000000001"
 T1="b0000051-0001-0001-0001-000000000001"
 T2="b0000052-0002-0002-0002-000000000002"
-ENV1="e0000001-0000-0000-0000-000000000001"
+ENV1="00000000-0000-0000-0000-000000000001"  # the built-in Local
 EXEC_NEW="d0000051-0000-0000-0000-000000000051"
 EXEC_OLD="d0000052-0000-0000-0000-000000000052"
 
@@ -46,11 +46,9 @@ _add_test "$T1" "Recent Smoke" "" '["smoke"]' "passed"
 _add_test "$T2" "Ancient Smoke" "" '["smoke"]' "passed"
 _add_suite "$S1" "Date Range Suite" "" "[\"$T1\",\"$T2\"]"
 
-_add_environment "$ENV1" "Local"
-
 _bulk executions "[
-  {\"op\":\"add\",\"entity\":{\"id\":\"${EXEC_NEW}\",\"name\":\"Recent Run\",\"entity_type\":\"suite\",\"entity_id\":\"${S1}\",\"environment_id\":\"${ENV1}\",\"status\":\"passed\",\"progress\":100,\"started_at\":\"${TS_NEW}\",\"updated_at\":\"${END_TS_NEW}\",\"completed_at\":\"${END_TS_NEW}\",\"ended_at\":\"${END_TS_NEW}\",\"duration\":5,\"triggered_by\":\"dev\",\"tests_total\":2,\"tests_selected\":2}},
-  {\"op\":\"add\",\"entity\":{\"id\":\"${EXEC_OLD}\",\"name\":\"Ancient Run\",\"entity_type\":\"suite\",\"entity_id\":\"${S1}\",\"environment_id\":\"${ENV1}\",\"status\":\"passed\",\"progress\":100,\"started_at\":\"${TS_OLD}\",\"updated_at\":\"${END_TS_OLD}\",\"completed_at\":\"${END_TS_OLD}\",\"ended_at\":\"${END_TS_OLD}\",\"duration\":10,\"triggered_by\":\"dev\",\"tests_total\":2,\"tests_selected\":2}}
+  {\"op\":\"add\",\"entity\":{\"id\":\"${EXEC_NEW}\",\"name\":\"Recent Run\",\"entity_type\":\"suite\",\"entity_id\":\"${S1}\",\"environment_id\":\"${ENV1}\",\"status\":\"passed\",\"progress\":100,\"started_at\":\"${TS_NEW}\",\"updated_at\":\"${END_TS_NEW}\",\"ended_at\":\"${END_TS_NEW}\",\"duration\":5,\"triggered_by\":\"dev\",\"tests_total\":2,\"tests_selected\":2}},
+  {\"op\":\"add\",\"entity\":{\"id\":\"${EXEC_OLD}\",\"name\":\"Ancient Run\",\"entity_type\":\"suite\",\"entity_id\":\"${S1}\",\"environment_id\":\"${ENV1}\",\"status\":\"passed\",\"progress\":100,\"started_at\":\"${TS_OLD}\",\"updated_at\":\"${END_TS_OLD}\",\"ended_at\":\"${END_TS_OLD}\",\"duration\":10,\"triggered_by\":\"dev\",\"tests_total\":2,\"tests_selected\":2}}
 ]"
 
 echo "V-EXEC-DATE-RANGE-APPLY seeded: 1 recent run (today) + 1 old run (120 days ago)"

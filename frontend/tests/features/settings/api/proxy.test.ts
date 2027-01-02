@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Proxy API client (REQ-4.7.14, REQ-3.4.2.10).
  *

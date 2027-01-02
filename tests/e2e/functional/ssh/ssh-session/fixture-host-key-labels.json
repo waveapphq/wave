@@ -1,0 +1,61 @@
+{
+  "name": "V-PLUGIN-SSH-HOST-KEY-LABELS-FUNCTIONAL",
+  "version": "1.0.0",
+  "description": "One SSH Session Open that holds host_key_verification disabled; the spec picks each label in the sheet and reads the stored value back.",
+  "variables": {
+    "hk_session": {
+      "type": "string",
+      "value": ""
+    }
+  },
+  "workflow": {
+    "nodes": [
+      {
+        "id": "df5d54e3-35da-4f7f-8855-95478743ec72",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Host key choice",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "username": "wave",
+              "host_key_verification": "disabled"
+            },
+            "outputBindings": {
+              "session_id": "hk_session"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "64baeb8f-7306-492e-95d2-7fa22c246b30",
+        "source": "start-node",
+        "target": "df5d54e3-35da-4f7f-8855-95478743ec72"
+      }
+    ]
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

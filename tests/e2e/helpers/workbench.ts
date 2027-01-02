@@ -3,7 +3,7 @@
  * run-current functional specs (REQ-5.2.1.24).
  *
  * Centralizes the patterns those specs repeat: toolbar locators, the
- * retry-hardened node drag verified through the React Flow wrapper transform,
+ * node drag verified through the React Flow wrapper transform,
  * environment selection, run-to-terminal, context-menu node toggles, the
  * Radix pointer-events unlock, and the config-modal pinned-version probe.
  */
@@ -14,6 +14,7 @@ import {
   clickNodeKebabItem,
   dragPaletteItemToCanvas,
   dragSourceToCanvas,
+  dropGap,
   expandPalette,
   expectNodeKebabItem,
   type PaletteDragSpec,
@@ -21,7 +22,9 @@ import {
 import { leaveExpressionEditor } from './code-editor'
 import { setRowExpression } from './config-sheet'
 import { BACKEND_URL, E2E_ENV_NAME } from './config'
-import { getLogEntries, type LogEntry } from './log-reader'
+import { runEntries, type LogEntry } from './log-reader'
+import { clickRun, resetWindow, setResetChoices, type ResetChoice } from './run-windows'
+import { SWITCH_TO_EXPRESSION_TITLE, answerSwitch, switchWarning } from './value-field'
 import { openEditWindow, saveWindow, setWindowValue, variableRow, type WindowValue } from './variable-create'
 
 export const undoBtn = (page: Page): Locator =>
@@ -57,9 +60,49 @@ export interface DragResult {
   after: string
 }
 
-/** Drag a node by (dx, dy), retrying until the move registers (a synthetic
- *  drag can slide the node visually without committing under shard load).
- *  Returns the before/after transforms for undo/redo position assertions. */
+/** The Block's screen center, once no menu or dialog holds the pointer there and its box holds still. */
+async function settledNodeCenter(page: Page, nodeId: string): Promise<{ x: number; y: number }> {
+  return await page.evaluate(
+    ({ selector, timeout, stableFrames }) =>
+      new Promise<{ x: number; y: number }>((resolve, reject) => {
+        let lastBox = ''
+        let stable = 0
+        let done = false
+        let blocker = 'it was never read'
+        // requestAnimationFrame stops in a throttled page; the timer keeps the wait bounded.
+        const guard = setTimeout(() => {
+          done = true
+          reject(new Error(`${selector} is not ready to drag: ${blocker}`))
+        }, timeout)
+        const tick = () => {
+          if (done) return
+          const el = document.querySelector(selector)
+          const r = el?.getBoundingClientRect()
+          const box = r ? `${r.x},${r.y},${r.width},${r.height}` : ''
+          const center = r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : { x: 0, y: 0 }
+          blocker = ''
+          if (!el) blocker = 'it is not on the canvas'
+          else if (getComputedStyle(document.body).pointerEvents === 'none') blocker = 'a menu or dialog locks the page'
+          else if (!el.closest('.react-flow__node')?.contains(document.elementFromPoint(center.x, center.y))) {
+            blocker = 'something covers its center'
+          } else if (box !== lastBox) blocker = 'it is still moving'
+          stable = blocker ? 0 : stable + 1
+          lastBox = box
+          if (stable >= stableFrames) {
+            done = true
+            clearTimeout(guard)
+            resolve(center)
+            return
+          }
+          requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+    { selector: `[data-testid="workflow-node-${nodeId}"]`, timeout: 10_000, stableFrames: 3 },
+  )
+}
+
+/** Drag a node by (dx, dy) once; returns its transforms before and after, for undo and redo checks. */
 export async function dragNodeBy(
   page: Page,
   nodeId: string,
@@ -67,47 +110,65 @@ export async function dragNodeBy(
 ): Promise<DragResult> {
   const dx = opts.dx ?? 90
   const dy = opts.dy ?? 60
-  const node = page.locator(`[data-testid="workflow-node-${nodeId}"]`)
+  const { x: sx, y: sy } = await settledNodeCenter(page, nodeId)
   const before = await readNodeTransform(page, nodeId)
-  await expect(async () => {
-    const box = await node.boundingBox()
-    if (!box) throw new Error(`node ${nodeId} not found for drag`)
-    const sx = box.x + box.width / 2
-    const sy = box.y + box.height / 2
-    await page.mouse.move(sx, sy)
-    await page.mouse.down()
-    for (let i = 1; i <= 8; i++) await page.mouse.move(sx + (dx * i) / 8, sy + (dy * i) / 8)
-    await page.mouse.up()
-    const moved = await readNodeTransform(page, nodeId)
-    if (moved === before) throw new Error('drag did not register; retrying')
-    if (opts.confirmTestId) {
-      await expect(page.locator(`[data-testid="${opts.confirmTestId}"]`)).toBeEnabled({
-        timeout: 1500,
-      })
-    }
-  }).toPass({ timeout: 15_000 })
-  await page.waitForTimeout(200)
-  return { before, after: await readNodeTransform(page, nodeId) }
+  await page.mouse.move(sx, sy)
+  await page.mouse.down()
+  for (let i = 1; i <= 8; i++) await page.mouse.move(sx + (dx * i) / 8, sy + (dy * i) / 8)
+  await page.mouse.up()
+  await expect.poll(() => readNodeTransform(page, nodeId), 'the drag moves the Block').not.toBe(before)
+  if (opts.confirmTestId) {
+    await expect(page.locator(`[data-testid="${opts.confirmTestId}"]`)).toBeEnabled()
+  }
+  let after = await readNodeTransform(page, nodeId)
+  await expect
+    .poll(async () => {
+      const now = await readNodeTransform(page, nodeId)
+      const settled = now === after
+      after = now
+      return settled
+    }, { message: 'the Block settles after the drag' })
+    .toBe(true)
+  return { before, after }
 }
 
-/** Pick the shared E2E execution environment in the toolbar selector. */
-export async function selectEnvironment(page: Page): Promise<void> {
-  const selector = page.locator('[data-testid="environment-selector"]')
-  const popover = page.locator('[data-testid="environment-popover"]')
+/** Open the Environment window from the toolbar button; a click lost under load is retried. */
+export async function openEnvironmentWindow(page: Page): Promise<Locator> {
+  const opener = page.locator('[data-testid="environment-selector"]')
+  const win = page.locator('[data-testid="run-dialog-content"]')
   // The read-only EnvReadout reuses this testid; a click on it silently no-ops.
   await expect(
-    selector,
-    'environment-selector must be the interactive picker, not the read-only readout',
+    opener,
+    'environment-selector must be the interactive button, not the read-only readout',
   ).toBeEnabled({ timeout: 10_000 })
-  // Retry the trigger open: under container-shard load a transient canvas overlay
-  // (or a leftover Radix pointer lock from a prior menu) can swallow the first
-  // click, otherwise hitting the 15s actionability timeout.
   await expect(async () => {
-    await selector.click({ timeout: 5000 })
-    await expect(popover).toBeVisible({ timeout: 2000 })
-  }).toPass({ timeout: 30000 })
-  await popover.locator(`button:has-text("${E2E_ENV_NAME}")`).first().click()
-  await expect(popover).not.toBeVisible()
+    if (!(await win.isVisible())) await opener.click({ timeout: 3_000 })
+    await expect(win, 'the toolbar button opens the Environment window').toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 15_000 })
+  return win
+}
+
+/** Pick an Environment by its exact name in the window of the toolbar button. */
+export async function selectEnvironment(page: Page, name: string = E2E_ENV_NAME): Promise<void> {
+  const win = await openEnvironmentWindow(page)
+  await win.getByRole('searchbox', { name: 'Search environments' }).fill(name)
+  await win.getByRole('button', { name, exact: true }).click()
+  await expect(win, 'a click on a row closes the window').toBeHidden()
+  await expect(page.locator('[data-testid="environment-selector"]')).toHaveText(name)
+}
+
+/** Choose the E2E Environment as setup of a test about something else: whatever list the toolbar button opens, a click on the row picks it. */
+export async function chooseEnvironmentForSetup(page: Page): Promise<void> {
+  const opener = page.locator('[data-testid="environment-selector"]')
+  const row = page.getByRole('dialog').getByRole('button', { name: E2E_ENV_NAME, exact: true }).first()
+  await expect(opener, 'the toolbar button takes a click').toBeEnabled({ timeout: 10_000 })
+  await expect(async () => {
+    if (!(await row.isVisible())) await opener.click({ timeout: 3_000 })
+    await expect(row, 'the toolbar button lists the Environment').toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 15_000 })
+  await row.click()
+  await expect(row, 'the pick closes the list').toHaveCount(0)
+  await expect(opener, 'the Environment is chosen').toHaveText(E2E_ENV_NAME)
 }
 
 /** Re-read the run status every 25-100 ms until `matches` holds, failing at `timeout` as the status assertion after it would. */
@@ -136,7 +197,7 @@ export async function pollRunStatus(
 
 /** Click Run and wait for a terminal state (default: passed/success). */
 export async function runToTerminal(page: Page): Promise<void> {
-  await page.locator('[data-testid="run-button"]').click()
+  await clickRun(page)
   const status = page.locator('[data-testid="workflow-status"]')
   await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 60_000 })
   await expect(status).toHaveAttribute('data-status', /passed|success/, { timeout: 10_000 })
@@ -241,8 +302,22 @@ export async function saveBlockSheet(sheet: Locator): Promise<void> {
   await expect(sheet).toHaveCount(0)
 }
 
-/** Switch a Block setting to an expression (when it is not one yet), replace its text in one
- *  input so quote and bracket pairing leaves it alone, and Save the sheet. */
+/** The question a mode switch asks on Save when it would remove links out of the Block. */
+export function removeLinksDialog(page: Page): Locator {
+  return page.getByRole('alertdialog', { name: 'Remove links?' })
+}
+
+/** Save a sheet whose mode switch removes links, and answer Remove and save. */
+export async function saveBlockSheetRemovingLinks(page: Page, sheet: Locator): Promise<void> {
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click()
+  const dialog = removeLinksDialog(page)
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Remove and save', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(sheet).toHaveCount(0)
+}
+
+/** Set a Block setting's expression in one input, so bracket pairing leaves it alone. */
 export async function setBlockExpression(
   page: Page,
   blockId: string,
@@ -253,6 +328,12 @@ export async function setBlockExpression(
   const editor = sheet.locator(`[data-testid="param-input-${setting}"] .cm-content`)
   if (!(await editor.isVisible())) {
     await sheet.locator(`[data-testid="param-row-${setting}"] [data-testid="expression-toggle"]`).click()
+    const warning = switchWarning(page)
+    await expect(editor.or(warning)).toBeVisible()
+    if (await warning.isVisible()) {
+      await expect(warning).toHaveAccessibleName(SWITCH_TO_EXPRESSION_TITLE)
+      await answerSwitch(page, 'Clear')
+    }
   }
   await expect(editor).toBeVisible()
   await editor.click()
@@ -273,7 +354,7 @@ export async function canvasBlockIds(page: Page): Promise<string[]> {
     )
 }
 
-/** Drop a palette item (or a drag source such as the New Function handle) just below the
+/** Drop a palette item (or a drag source such as the New Function handle) below the
  *  visible scope's Start so it links from Start; returns the new Block id. */
 export async function dropBelowStart(
   page: Page,
@@ -282,12 +363,13 @@ export async function dropBelowStart(
   await expandPalette(page)
   const handle = page.locator('[data-testid="start-node"] .react-flow__handle').first()
   await expect(handle).toBeVisible()
+  const gap = await dropGap(page, handle)
   const dot = await handle.boundingBox()
   const canvas = await page.locator('[data-testid="workflow-canvas"]').boundingBox()
   expect(dot && canvas, 'the Start dot and the canvas have boxes').toBeTruthy()
   const point = {
     x: dot!.x + dot!.width / 2 - canvas!.x,
-    y: dot!.y + dot!.height + 24 - canvas!.y,
+    y: dot!.y + dot!.height + gap - canvas!.y,
   }
   const before = await canvasBlockIds(page)
   if (typeof source === 'string' || 'term' in source) {
@@ -320,7 +402,7 @@ const RUN_CLOSING_LINE = /^Test '.*' (completed successfully|failed: |halted wit
 export async function runToEnd(
   page: Page,
 ): Promise<{ verdict: string | null; entries: LogEntry[] }> {
-  await page.locator('[data-testid="run-button"]').click()
+  await clickRun(page)
   const status = page.locator('[data-testid="workflow-status"]')
   await pollRunStatus(
     status,
@@ -335,7 +417,7 @@ export async function runToEnd(
   await expect
     .poll(
       async () => {
-        entries = await getLogEntries(page)
+        entries = await runEntries(page)
         return entries.some((entry) => RUN_CLOSING_LINE.test(entry.message))
       },
       { timeout: 30_000, message: 'the run printed its closing console line' },
@@ -419,25 +501,17 @@ export async function openFunctionBlockSheet(page: Page, nodeId: string): Promis
   return sheet
 }
 
-/** Reset the run from the breadcrumb Reset link; a session holding artifacts confirms in the Reset Session? dialog. */
-export async function resetRun(page: Page): Promise<void> {
-  const artifactCount = await page.request
-    .get(`${BACKEND_URL}/workbench/session/artifacts`)
-    .then(async (resp) => (resp.ok() ? (((await resp.json()).items ?? []).length as number) : 0))
-    .catch(() => 0)
+/** Reset the run from the breadcrumb Reset link and answer the Reset window, with its choices as they open unless given. */
+export async function resetRun(page: Page, choices: Partial<Record<ResetChoice, boolean>> = {}): Promise<void> {
   await page.locator('[data-testid="breadcrumb-reset-link"]').click()
-  if (artifactCount > 0) {
-    const dialog = page.getByRole('alertdialog').filter({ hasText: 'Reset Session?' })
-    await expect(dialog).toBeVisible()
-    await dialog.getByRole('button', { name: 'Reset', exact: true }).click()
-    await expect(dialog).not.toBeVisible()
-  }
+  const win = resetWindow(page)
+  await expect(win, 'Reset always asks what to clear').toBeVisible()
+  await setResetChoices(page, choices)
+  await win.getByRole('button', { name: 'Reset', exact: true }).click()
+  await expect(win).toHaveCount(0)
   await expect(page.locator('[data-testid="workflow-status"]')).toHaveAttribute('data-status', 'idle', {
     timeout: 30_000,
   })
-  if (artifactCount === 0) {
-    await expect(page.getByRole('alertdialog')).toHaveCount(0)
-  }
 }
 
 /** Give a variable or Function input a Current value in its Edit window; returns its watcher, opened on Current. */
@@ -461,12 +535,15 @@ export async function setCurrentValue(page: Page, name: string, value: WindowVal
 /** Drag a library Function card from the Functions Library sheet to just below `dot` (an exit or lane dot); returns the new Block id. */
 export async function dropLibraryFunctionBelow(page: Page, name: string, dot: Locator): Promise<string> {
   await expandPalette(page)
+  const gap = await dropGap(page, dot)
   const anchor = await dot.boundingBox()
   const canvas = await page.locator('[data-testid="workflow-canvas"]').boundingBox()
   expect(anchor && canvas, 'the dot and the canvas have boxes').toBeTruthy()
   await page.locator('[data-testid="palette-blocks-library-button"]').click()
   const library = page.locator('[data-testid="functions-library"]')
   await expect(library).toBeVisible({ timeout: 10_000 })
+  // The sheet is as high as its content, so its box holds only once the cards are in.
+  await expect(library.locator('[data-testid="library-card"]').first()).toBeVisible({ timeout: 10_000 })
   // The sheet opens centered over the canvas: move it to the side away from the dot so the drop lands on the canvas.
   const sheetBox = await library.boundingBox()
   const grip = await page.locator('[data-testid="functions-library-drag-handle"]').boundingBox()
@@ -494,7 +571,7 @@ export async function dropLibraryFunctionBelow(page: Page, name: string, dot: Lo
   const before = await canvasBlockIds(page)
   await dragSourceToCanvas(page, card, {
     x: anchor!.x + anchor!.width / 2 - canvas!.x,
-    y: anchor!.y + anchor!.height + 24 - canvas!.y,
+    y: anchor!.y + anchor!.height + gap - canvas!.y,
   })
   const added = (await canvasBlockIds(page)).filter((id) => !before.includes(id))
   expect(added, 'exactly one Block was added').toHaveLength(1)
@@ -556,4 +633,14 @@ export async function publishToLibrary(page: Page, nodeId: string, name: string)
   const entry = rows.find((row) => row.name === name)
   expect(entry, `library entry ${name} exists after publish`).toBeTruthy()
   return (entry as { id: string }).id
+}
+
+/** Run `check` on every frame for `ms`: a "stays unchanged" read of the value that would change. */
+export async function holdsFor(page: Page, ms: number, check: () => Promise<void> | void): Promise<void> {
+  const deadline = Date.now() + ms
+  do {
+    await check()
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+  } while (Date.now() < deadline)
+  await check()
 }

@@ -4,7 +4,7 @@ import copy
 import json
 import uuid
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
@@ -329,10 +329,10 @@ def import_regressions(
                 skipped.append(skipped_entry)
                 record_import_fixes(fixes_applied, item_fixes, name)
                 continue
-            if imported_entry:
-                imported.append(imported_entry)
-                record_import_fixes(fixes_applied, item_fixes, imported_entry["name"])
-                continue
+            entry = cast(dict[str, Any], imported_entry)
+            imported.append(entry)
+            record_import_fixes(fixes_applied, item_fixes, entry["name"])
+            continue
 
         new_id = str(uuid.uuid4())
         regression_data = _build_import_regression_data(new_id, name, item, resolved_suites, now)

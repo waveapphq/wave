@@ -1,7 +1,7 @@
 # V-VMGR-CREATE-02: Creation Windows With Set to Null Ticked
 
 Verify the Set to null ticked field (VMGR-97, REQ-3.1.3.24) in the Variable, Function local, Input and Output windows, and the height a
-ticked window opens at. Spec: `tests/e2e/visual/canvas/v-vmgr-create-02.spec.ts`.
+ticked window opens at. Spec: `tests/e2e/visual/variables/v-vmgr-create-02.spec.ts`.
 
 ## Prerequisites
 

@@ -1,0 +1,650 @@
+{
+  "name": "V-PLUGIN-FILEIO-TILDE-FUNCTIONAL",
+  "version": "1.0.0",
+  "description": "File I/O on WAVE: ~/ and a relative path name the same file in the home folder, ~ alone is the home folder, and ~name or ./~ stay literal.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "569073a1-b98a-42bd-8a75-bb81ed279da2",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "Write home",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Write to ~/ plus the probe name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "write",
+              "path": "'~/' + probe_name",
+              "content": "tilde-probe-body",
+              "if_exists": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "41189c22-27d1-42d6-9577-adfb465fdf44",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 200
+        },
+        "data": {
+          "label": "Read relative",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Read the probe name as a relative path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "read",
+              "path": "probe_name"
+            },
+            "outputBindings": {
+              "content": "read_plain"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "a0f857e2-dc90-4687-bfac-d6e85c97c69c",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 300
+        },
+        "data": {
+          "label": "Read tilde",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Read ~/ plus the probe name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "read",
+              "path": "'~/' + probe_name"
+            },
+            "outputBindings": {
+              "content": "read_tilde"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "cd8054bb-584c-448f-9279-d37eb303fe0d",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 400
+        },
+        "data": {
+          "label": "List home",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "List ~/ for the probe name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "pattern"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "list",
+              "path": "~/",
+              "pattern": "probe_name",
+              "recursive": false,
+              "size": false
+            },
+            "outputBindings": {
+              "entries": "home_entries",
+              "count": "home_count"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "f84880ce-f202-487f-b7a3-d3a6ef9b83cd",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 500
+        },
+        "data": {
+          "label": "Stats home",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Stats ~ alone",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "stats",
+              "path": "~",
+              "output_format": "individual"
+            },
+            "outputBindings": {
+              "exists": "home_exists",
+              "type": "home_type"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "5b4421db-0a8e-45f1-8183-29b7347d6b01",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 600
+        },
+        "data": {
+          "label": "Stats tilde folder",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Stats the probe name under a folder named ~",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "stats",
+              "path": "'./~/' + probe_name",
+              "output_format": "individual"
+            },
+            "outputBindings": {
+              "exists": "literal_exists"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "e52a4fca-7835-468d-83e8-975350239184",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 700
+        },
+        "data": {
+          "label": "Write tilde name",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Write ~ plus the probe name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "write",
+              "path": "'~' + probe_name",
+              "content": "tilde-name-body",
+              "if_exists": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "4dadce8c-59d0-48df-aab6-8d5a52f78c78",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 800
+        },
+        "data": {
+          "label": "Read tilde name",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Read ./~ plus the probe name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "read",
+              "path": "'./~' + probe_name"
+            },
+            "outputBindings": {
+              "content": "read_literal_name"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "5e0644f0-0b98-4ba3-aee5-62bed770ed52",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 900
+        },
+        "data": {
+          "label": "Delete tilde name",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Delete ./~ plus the probe name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "delete",
+              "path": "'./~' + probe_name",
+              "missing_ok": false
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "3442b9de-6010-4358-917f-29af401c25ac",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 1000
+        },
+        "data": {
+          "label": "Delete home",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Delete ~/ plus the probe name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "delete",
+              "path": "'~/' + probe_name",
+              "missing_ok": false
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "61e01d8c-7e03-40f6-ae86-8aea66a483ed",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 1100
+        },
+        "data": {
+          "label": "Stats gone",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Stats the deleted probe name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "stats",
+              "path": "probe_name",
+              "output_format": "individual"
+            },
+            "outputBindings": {
+              "exists": "gone_exists"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "6baf15fe-aea7-4a37-8570-1ec2b70ac0c5",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 1200
+        },
+        "data": {
+          "label": "Stats tilde name gone",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Stats the deleted ~ name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "stats",
+              "path": "'./~' + probe_name",
+              "output_format": "individual"
+            },
+            "outputBindings": {
+              "exists": "literal_name_gone"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "fa6b397a-c44d-486f-8f0b-12d7c5e6eca4",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 1300
+        },
+        "data": {
+          "label": "Log read",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Log what the relative read gave",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [
+            "message"
+          ],
+          "config": {
+            "values": {
+              "message": "fileio-tilde-read={{ read_plain }}",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "2894a1a1-7c65-470b-bc81-a1e87efc73a8",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 1400
+        },
+        "data": {
+          "label": "Bookend",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'fileio-tilde-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "start-node",
+        "target": "569073a1-b98a-42bd-8a75-bb81ed279da2",
+        "type": "default"
+      },
+      {
+        "id": "e2",
+        "source": "569073a1-b98a-42bd-8a75-bb81ed279da2",
+        "target": "41189c22-27d1-42d6-9577-adfb465fdf44",
+        "type": "default"
+      },
+      {
+        "id": "e3",
+        "source": "41189c22-27d1-42d6-9577-adfb465fdf44",
+        "target": "a0f857e2-dc90-4687-bfac-d6e85c97c69c",
+        "type": "default"
+      },
+      {
+        "id": "e4",
+        "source": "a0f857e2-dc90-4687-bfac-d6e85c97c69c",
+        "target": "cd8054bb-584c-448f-9279-d37eb303fe0d",
+        "type": "default"
+      },
+      {
+        "id": "e5",
+        "source": "cd8054bb-584c-448f-9279-d37eb303fe0d",
+        "target": "f84880ce-f202-487f-b7a3-d3a6ef9b83cd",
+        "type": "default"
+      },
+      {
+        "id": "e6",
+        "source": "f84880ce-f202-487f-b7a3-d3a6ef9b83cd",
+        "target": "5b4421db-0a8e-45f1-8183-29b7347d6b01",
+        "type": "default"
+      },
+      {
+        "id": "e7",
+        "source": "5b4421db-0a8e-45f1-8183-29b7347d6b01",
+        "target": "e52a4fca-7835-468d-83e8-975350239184",
+        "type": "default"
+      },
+      {
+        "id": "e8",
+        "source": "e52a4fca-7835-468d-83e8-975350239184",
+        "target": "4dadce8c-59d0-48df-aab6-8d5a52f78c78",
+        "type": "default"
+      },
+      {
+        "id": "e9",
+        "source": "4dadce8c-59d0-48df-aab6-8d5a52f78c78",
+        "target": "5e0644f0-0b98-4ba3-aee5-62bed770ed52",
+        "type": "default"
+      },
+      {
+        "id": "e10",
+        "source": "5e0644f0-0b98-4ba3-aee5-62bed770ed52",
+        "target": "3442b9de-6010-4358-917f-29af401c25ac",
+        "type": "default"
+      },
+      {
+        "id": "e11",
+        "source": "3442b9de-6010-4358-917f-29af401c25ac",
+        "target": "61e01d8c-7e03-40f6-ae86-8aea66a483ed",
+        "type": "default"
+      },
+      {
+        "id": "e12",
+        "source": "61e01d8c-7e03-40f6-ae86-8aea66a483ed",
+        "target": "6baf15fe-aea7-4a37-8570-1ec2b70ac0c5",
+        "type": "default"
+      },
+      {
+        "id": "e13",
+        "source": "6baf15fe-aea7-4a37-8570-1ec2b70ac0c5",
+        "target": "fa6b397a-c44d-486f-8f0b-12d7c5e6eca4",
+        "type": "default"
+      },
+      {
+        "id": "e14",
+        "source": "fa6b397a-c44d-486f-8f0b-12d7c5e6eca4",
+        "target": "2894a1a1-7c65-470b-bc81-a1e87efc73a8",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "probe_name": {
+      "type": "string",
+      "value": "set-by-the-spec.txt",
+      "scope": "test"
+    },
+    "read_plain": {
+      "type": "string",
+      "value": "UNSET",
+      "scope": "test"
+    },
+    "read_tilde": {
+      "type": "string",
+      "value": "UNSET",
+      "scope": "test"
+    },
+    "home_entries": {
+      "type": "table",
+      "value": [],
+      "scope": "test"
+    },
+    "home_count": {
+      "type": "integer",
+      "value": -1,
+      "scope": "test"
+    },
+    "home_exists": {
+      "type": "boolean",
+      "value": false,
+      "scope": "test"
+    },
+    "home_type": {
+      "type": "string",
+      "value": "",
+      "scope": "test"
+    },
+    "literal_exists": {
+      "type": "boolean",
+      "value": true,
+      "scope": "test"
+    },
+    "read_literal_name": {
+      "type": "string",
+      "value": "UNSET",
+      "scope": "test"
+    },
+    "gone_exists": {
+      "type": "boolean",
+      "value": true,
+      "scope": "test"
+    },
+    "literal_name_gone": {
+      "type": "boolean",
+      "value": true,
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  },
+  "created_at": "2026-12-06T00:00:00.000000",
+  "updated_at": "2026-12-06T00:00:00.000000"
+}

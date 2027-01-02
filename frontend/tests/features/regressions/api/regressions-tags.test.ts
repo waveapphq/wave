@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Regressions Tags API Client Tests
  *

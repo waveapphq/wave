@@ -7,9 +7,10 @@
  * Extracted from canvas.tsx for modularity.
  */
 
-import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { use, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   type Node,
+  type NodeChange,
   type Edge,
   type OnNodesChange,
   type OnEdgesChange,
@@ -28,6 +29,20 @@ import { useFunctionDrill } from '@/features/workbench/common/canvas/workflow-no
 import { walkActiveSubtree } from '@/features/functions/canvas/inner-workflow'
 import { START_NODE_ID, ONBOARDING_NODE_ID, GHOST_EDGE_ID } from './canvas-constants'
 
+/** A move, or a resize handle writing a size; React Flow measuring a drawn node is neither. */
+function isUserNodeChange(change: NodeChange): boolean {
+  if (change.type === 'position') return Boolean(change.position)
+  // Only a resize handle's change sets the node's size attributes.
+  return change.type === 'dimensions' && Boolean(change.setAttributes)
+}
+
+/** A Block's height follows its text, so the canvas never stores one (REQ-3.1.1.1). */
+function withoutBlockHeight(node: Node): Node {
+  if (node.type !== 'workflowNode' || node.height === undefined) return node
+  const { height: _height, ...rest } = node
+  return rest
+}
+
 interface UseCanvasInteractionsParams {
   isExecuting: boolean
   reactFlowWrapperRef: React.RefObject<HTMLDivElement | null>
@@ -44,9 +59,7 @@ export function useCanvasInteractions({
   // subtree (deepest drilled Function), not the root tree. We must apply
   // the changes against the active subtree and write the result back via
   // the drill-aware setNodes/setEdges (which scope the write to the same
-  // subtree). Using `state.nodes` here was the source of the
-  // "infinite recursion" bug where moving any node inside a drilled
-  // Function overwrote the inner workflow with the root's content.
+  // subtree). state.nodes here would overwrite a drilled Function with the root.
   const rootNodes = useWorkflowStore((state) => state.nodes)
   const rootEdges = useWorkflowStore((state) => state.edges)
   const drillPath = useWorkflowStore((state) => state.drillPath)
@@ -88,13 +101,10 @@ export function useCanvasInteractions({
       })
 
       if (userChanges.length > 0) {
-        const updatedNodes = applyNodeChanges(userChanges, storeNodes as Node[])
-        // Only set dirty for position changes (user moved a node)
-        // Dimension changes from React Flow measuring nodes should not set dirty
-        const hasPositionChange = userChanges.some(
-          (change) => change.type === 'position' && 'position' in change && change.position
-        )
-        setNodes(updatedNodes as typeof storeNodes, { skipDirty: !hasPositionChange })
+        const updatedNodes = applyNodeChanges(userChanges, storeNodes as Node[]).map(withoutBlockHeight)
+        // A move or a resize handle's write is the user's; React Flow measuring a node is not.
+        const hasUserChange = userChanges.some(isUserNodeChange)
+        setNodes(updatedNodes as typeof storeNodes, { skipDirty: !hasUserChange })
       }
     },
     [storeNodes, setNodes]
@@ -148,11 +158,8 @@ export function useCanvasInteractions({
   // data-id attribute that RF puts on every node wrapper.
   // We defer chainSelect via requestAnimationFrame so it runs AFTER RF's own
   // click processing (which resets selection to just the clicked node).
-  const pendingChainSelectRef = useRef<string | null>(null)
   useEffect(() => {
-    const wrapper = reactFlowWrapperRef.current
-    /* v8 ignore next - COV-BRANCH-187 */
-    if (!wrapper) return
+    const wrapper = reactFlowWrapperRef.current as HTMLDivElement
 
     const handler = (event: PointerEvent) => {
       if (!event.shiftKey || event.button !== 0) return
@@ -162,14 +169,10 @@ export function useCanvasInteractions({
       if (!nodeId || nodeId === START_NODE_ID || nodeId === ONBOARDING_NODE_ID) return
       // Save the pre-click selection and defer chainSelect to after RF finishes
       const preClickSelection = storeApi.getState().selectedNodeIds.slice()
-      pendingChainSelectRef.current = nodeId
       requestAnimationFrame(() => {
-        if (pendingChainSelectRef.current === nodeId) {
-          // Restore pre-click selection first (RF may have cleared it)
-          storeApi.getState().setSelectedNodes(preClickSelection)
-          chainSelect(nodeId)
-          pendingChainSelectRef.current = null
-        }
+        // Restore pre-click selection first (RF may have cleared it)
+        storeApi.getState().setSelectedNodes(preClickSelection)
+        chainSelect(nodeId)
       })
     }
 
@@ -180,14 +183,10 @@ export function useCanvasInteractions({
   // Handle Shift+drag rubber-band selection (REQ-4.2.5)
   // React Flow fires onSelectionChange with the nodes inside the selection box.
   // We merge them into store selection additively.
-  /* v8 ignore start - COV-BRANCH-168 */
   const handleSelectionChange = useCallback(
     ({ nodes: selectedNodes }: { nodes: Node[] }) => {
       if (selectedNodes.length === 0) return
-      const ids = selectedNodes
-        .filter((n) => n.id !== START_NODE_ID && n.id !== ONBOARDING_NODE_ID)
-        .map((n) => n.id)
-      if (ids.length === 0) return
+      const ids = selectedNodes.map((n) => n.id)
 
       // Read fresh state to merge additively
       const current = storeApi.getState().selectedNodeIds
@@ -198,7 +197,6 @@ export function useCanvasInteractions({
     },
     [setSelectedNodes, setSelectedEdges]
   )
-  /* v8 ignore stop */
 
   // Handle pane right-click (empty area) - show canvas context menu
   const handlePaneContextMenu = useCallback(
@@ -214,9 +212,7 @@ export function useCanvasInteractions({
   const handleEdgeContextMenu = useCallback(
     (event: React.MouseEvent, edge: Edge) => {
       event.preventDefault()
-      /* v8 ignore next - COV-BRANCH-188 */
       if (isExecuting) return
-      /* v8 ignore next - COV-BRANCH-189 */
       setEdgeMenuState({ open: true, x: event.clientX, y: event.clientY, edgeId: edge.id, edgeType: edge.type ?? '' })
     },
     [isExecuting]
@@ -227,7 +223,6 @@ export function useCanvasInteractions({
     (event: React.MouseEvent, edge: Edge) => {
       const isMultiSelect = event.ctrlKey || event.metaKey
 
-      /* v8 ignore start - COV-BRANCH-145 */
       if (isMultiSelect) {
         // Read fresh state to avoid stale closure on rapid Ctrl+clicks
         const current = storeApi.getState().selectedEdgeIds
@@ -237,7 +232,6 @@ export function useCanvasInteractions({
         } else {
           setSelectedEdges([...current, edge.id])
         }
-      /* v8 ignore stop */
       } else {
         // Replace edge selection
         setSelectedEdges([edge.id])
@@ -255,7 +249,6 @@ export function useCanvasInteractions({
   // the palette block category ('control' | 'plugin'), never 'note'.
   const openConfigSheet = useCallback(
     (node: { id: string; type?: string }) => {
-      /* v8 ignore next - COV-BRANCH-146: V8 tracks each || branch separately. */
       if (node.type === 'startNode' || node.type === 'noteNode') return
       // An already-open node raises + pulses its sheet instead of duplicating.
       if (refocusOpenConfigSheet(node.id)) return
@@ -312,14 +305,11 @@ export function useCanvasInteractions({
       // Don't intercept keys when focus is in an input element
       const target = event.target as HTMLElement
       const tag = target.tagName
-      /* v8 ignore next - COV-BRANCH-190 */
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       // CodeMirror uses contenteditable divs - don't intercept those either
-      /* v8 ignore next - COV-BRANCH-191 */
       if (target.isContentEditable) return
 
       // Block destructive keyboard actions while workflow is executing
-      /* v8 ignore next - COV-BRANCH-192 */
       if (isExecuting) return
 
       const hasSelection = selectedEdgeIds.length > 0 || selectedNodeIds.length > 0

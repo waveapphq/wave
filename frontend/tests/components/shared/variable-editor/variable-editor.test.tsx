@@ -551,16 +551,16 @@ describe('VariableEditor - renderValueCell', () => {
 
     fireEvent.click(screen.getByTestId('add-variable-btn'))
     expect(onChange).toHaveBeenCalledTimes(1)
-    expect((onChange.mock.calls[0][0] as VariableRow[]).length).toBe(2)
+    expect(onChange.mock.calls[0][0] as VariableRow[]).toHaveLength(2)
 
     fireEvent.click(screen.getByTestId('variable-delete-btn'))
     expect(onChange).toHaveBeenCalledTimes(2)
-    expect((onChange.mock.calls[1][0] as VariableRow[]).length).toBe(0)
+    expect(onChange.mock.calls[1][0] as VariableRow[]).toHaveLength(0)
   })
 })
 
 // ============================================================================
-// Shared Field Primitives Migration
+// Shared Field Primitives
 // ============================================================================
 
 describe('VariableEditor - adopts shared field primitives (name field)', () => {
@@ -628,5 +628,59 @@ describe('VariableEditor - accessible names', () => {
         within(row).getByTestId('variable-type-select'),
       )
     }
+  })
+})
+
+describe('VariableEditor - selection', () => {
+  const ROWS = [makeRow({ id: '1', name: 'var_a' }), makeRow({ id: '2', name: 'var_b' })]
+
+  it('takes a deleted row out of the selection', async () => {
+    const onChange = vi.fn()
+    const onSelectionChange = vi.fn()
+    render(
+      <VariableEditor
+        rows={ROWS}
+        onChange={onChange}
+        enableSelection
+        selectedIds={new Set(['1', '2'])}
+        onSelectionChange={onSelectionChange}
+        renderValueCell={stubValueCell}
+      />,
+    )
+
+    fireEvent.click(screen.getAllByTestId('variable-delete-btn')[0])
+
+    expect(onChange).toHaveBeenCalledWith([ROWS[1]])
+    expect(onSelectionChange).toHaveBeenCalledWith(new Set(['2']))
+  })
+
+  it('selects nothing when nobody holds the selection', () => {
+    const onChange = vi.fn()
+    render(<VariableEditor rows={ROWS} onChange={onChange} enableSelection renderValueCell={stubValueCell} />)
+    const row = screen.getByRole('checkbox', { name: 'Select var_a' })
+    const all = screen.getByRole('checkbox', { name: 'Select all' })
+    expect(row).not.toBeChecked()
+
+    fireEvent.click(row)
+    fireEvent.click(all)
+
+    expect(row).not.toBeChecked()
+    expect(all).not.toBeChecked()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('names the checkbox of a row without a name', () => {
+    render(
+      <VariableEditor
+        rows={[makeRow({ id: '1', name: '' })]}
+        onChange={vi.fn()}
+        enableSelection
+        selectedIds={new Set()}
+        onSelectionChange={vi.fn()}
+        renderValueCell={stubValueCell}
+      />,
+    )
+
+    expect(screen.getByRole('checkbox', { name: 'Select variable' })).toBeInTheDocument()
   })
 })

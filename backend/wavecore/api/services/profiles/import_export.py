@@ -3,7 +3,7 @@
 import copy
 import json
 import uuid
-from typing import Any
+from typing import Any, cast
 
 import yaml
 
@@ -409,10 +409,10 @@ def import_profiles(
                 skipped.append(skipped_entry)
                 _record_fixes(fixes_applied, item_fixes, name)
                 continue
-            if imported_entry:
-                imported.append(imported_entry)
-                _record_fixes(fixes_applied, item_fixes, imported_entry["name"])
-                continue
+            entry = cast(dict[str, Any], imported_entry)
+            imported.append(entry)
+            _record_fixes(fixes_applied, item_fixes, entry["name"])
+            continue
 
         new_id = str(uuid.uuid4())
         profile_data = _build_import_profile_data(

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * SQL details page tests (REQ-3.4.1.6, REQ-3.4.1.19, REQ-5.1.4, REQ-5.1.5); SQL-1, SQL-3, SQL-6, SQL-7, SQL-8, SQL-9, SQL-10, SQL-15.
  */
@@ -418,10 +419,21 @@ describe('SQL documentation', () => {
     )
   })
 
-  it('says Get Tables connects from the WAVE host, and nowhere says WAVE server', () => {
-    const line = sectionLines('Behavior').find((text) => text.includes('Get Tables'))
+  it('says where a relative path starts on the three certificate lines (REQ-3.4.3.12)', () => {
+    expect(sectionLines('Parameters').filter((line) => /^- \*\*(CA Certificate|Client Certificate|Client Key)\*\*/.test(line))).toEqual([
+      '- **CA Certificate**: The CA certificate: a file path, a `testdata://` or `artifact://` file, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as; when set, it is the only certificate this block trusts (TLS on)',
+      '- **Client Certificate**: A client certificate for mutual TLS: a file path, a `testdata://` or `artifact://` file, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as (TLS on)',
+      '- **Client Key**: The private key of the client certificate: a file path, a `testdata://` or `artifact://` file, or a PEM string; a relative path starts at the home folder of the account the block runs as; a secret (TLS on)',
+    ])
+  })
+
+  it('says Get Tables reaches what a run reaches, and nowhere says WAVE server', () => {
+    const line = sectionLines('Behavior').find((text) => text.startsWith('- In the SQL editor, Get Tables'))
 
     expect(details()).not.toContain('WAVE server')
-    expect(line).toContain('WAVE host')
+    expect(line).toContain('reaches what a run reaches')
+    expect(line).toContain('on the Local Port of an SSH Tunnel Open block goes through that live tunnel')
+    expect(line).toContain('a block inside a Remote Execution body connects from the remote host through its live SSH session')
+    expect(line).not.toContain('WAVE host')
   })
 })

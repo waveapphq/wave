@@ -47,7 +47,7 @@ const CONTENT_TYPE_ITEMS = [
   'application/octet-stream',
 ].map((mediaType) => ({ label: mediaType, key: 'Content-Type', value: mediaType }))
 
-const FILE_SOURCE_PLACEHOLDER = 'artifact://…, testdata://…, or /abs/path on host'
+const FILE_SOURCE_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 
 const TLS_VERSION_VALUES = ['1.0', '1.1', '1.2', '1.3']
 const TLS_VERSION_LABELS: Record<string, string> = {

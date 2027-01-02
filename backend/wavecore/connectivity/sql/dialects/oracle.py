@@ -4,8 +4,18 @@ import re
 from contextlib import suppress
 from typing import TYPE_CHECKING, Any
 
-from wavecore.connectivity.sql._errors import VALIDATION, SqlFailure
-from wavecore.connectivity.sql.dialects._common import PROGRAM_NAME, tls_context
+from wavecore.connectivity.sql._errors import SqlFailure
+from wavecore.connectivity.sql.dialects._common import (
+    CHANGES_CHECK,
+    PROGRAM_NAME,
+    USES_TLS,
+    Refusal,
+    always,
+    refuse_tls_undo,
+    refused,
+    tls_context,
+    when_is,
+)
 from wavecore.connectivity.sql.dialects._common import execute as execute
 
 if TYPE_CHECKING:
@@ -27,6 +37,17 @@ _DIRECTORY = re.compile(r"ldaps?://", re.IGNORECASE)
 _TAKEN_FOR_ALIAS = "DPY-4027"
 _USE_INSTEAD = "use Host, Port and Service name, or paste the full connect descriptor"
 _SESSION_TIME_ZONE = "ALTER SESSION SET TIME_ZONE = DBTIMEZONE"
+_CHECK_OPTIONS = ("ssl_context", "wallet_location", "ssl_server_dn_match", "ssl_server_cert_dn")
+_UNDER_TLS: dict[str, Refusal] = {
+    **{name: always(CHANGES_CHECK) for name in _CHECK_OPTIONS},
+    "use_tcp_fast_open": when_is(True, "sends data before TLS starts but TLS is on: remove it"),
+}
+_WITHOUT_TLS: dict[str, Refusal] = {name: always(USES_TLS) for name in _CHECK_OPTIONS}
+# A connect descriptor or Easy Connect key that changes the certificate or name check.
+_DSN_CHECK_KEY = re.compile(
+    r"[(?&]\s*(SSL_SERVER_DN_MATCH|SSL_SERVER_CERT_DN|WALLET_LOCATION)\s*=\s*([^)&]*)",
+    re.IGNORECASE,
+)
 
 
 def placeholder(index: int) -> str:
@@ -46,7 +67,7 @@ def dsn_option(options: dict[str, Any]) -> str:
 
 def _refused(option: str, value: str, why: str) -> SqlFailure:
     """The failure of a Driver option the dialect refuses before anything is dialed."""
-    return SqlFailure(f"Oracle Driver option {option} '{value}' {why}", VALIDATION)
+    return refused(NAME, option, value, why)
 
 
 def _alias(dsn: str) -> SqlFailure:
@@ -58,8 +79,14 @@ def _plain_under_tls(option: str, value: str, hint: str) -> SqlFailure:
 
 
 def _tls_under_plain(option: str, value: str) -> SqlFailure:
-    why = "uses TLS but TLS is off: turn TLS on, so the block's certificate rows apply"
-    return _refused(option, value, why)
+    return _refused(option, value, USES_TLS)
+
+
+def _refuse_dsn_check_keys(dsn: str) -> None:
+    """A dsn key that changes the certificate or name check is named as written (REQ-3.4.1.19)."""
+    found = _DSN_CHECK_KEY.search(dsn)
+    if found:
+        raise _refused(found.group(1), found.group(2).strip(), CHANGES_CHECK)
 
 
 def _refuse_config_provider(dsn: str) -> None:
@@ -101,7 +128,25 @@ def _parsed(driver: Any, dsn: str) -> Any:
 
 def _each(value: Any) -> list[Any]:
     """One value per address; the driver answers a single address as a bare value."""
-    return [value] if value is None or isinstance(value, str) else list(value)
+    return list(value) if isinstance(value, list | tuple) else [value]
+
+
+def dsn_addresses(dsn: str) -> list[tuple[str, int]]:
+    """Each host and port a dsn names, as the driver reads it; none for a dsn WAVE refuses."""
+    if (
+        _CONFIG_PROVIDER.match(dsn)
+        or _DIRECTORY.match(dsn)
+        or not any(m in dsn for m in _DSN_MARKS)
+    ):
+        return []
+    import oracledb
+
+    try:
+        parsed = oracledb.ConnectParams()
+        parsed.parse_connect_string(dsn)
+    except Exception:
+        return []
+    return list(zip(_each(parsed.host), _each(parsed.port), strict=False))
 
 
 def _require_tls_agreement(dsn: str, protocols: list[Any], tls: bool) -> None:
@@ -149,6 +194,9 @@ def connect(rows: dict[str, Any], connect_timeout: int) -> Any:
     dsn = dsn_option(options)
     options.pop("dsn", None)
     tls = bool(rows["tls"])
+    refuse_tls_undo(NAME, options, _UNDER_TLS if tls else _WITHOUT_TLS)
+    if tls and dsn:
+        _refuse_dsn_check_keys(dsn)
     server_name = rows["server_name"]
     if dsn:
         _refuse_config_provider(dsn)
@@ -175,6 +223,9 @@ def connect(rows: dict[str, Any], connect_timeout: int) -> Any:
         "tcp_connect_timeout": connect_timeout,
         "program": PROGRAM_NAME,
     }
+    if tls:
+        # WAVE's own context checks the name it sets, so the driver's match would only differ.
+        arguments["ssl_server_dn_match"] = False
     connection = oracledb.connect(**{**arguments, **options})
     _use_database_time_zone(connection)
     return connection

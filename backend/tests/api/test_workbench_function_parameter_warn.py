@@ -74,7 +74,6 @@ def _log_node(
     node_id: str,
     message: str,
     *,
-    output_bindings: dict[str, str] | None = None,
     disabled: bool = False,
 ) -> dict[str, Any]:
     return {
@@ -89,10 +88,32 @@ def _log_node(
             "config": {
                 "values": {"message": message, "level": "INFO"},
                 "profileBindings": [],
-                "outputBindings": output_bindings or {},
+                "outputBindings": {},
             },
             "displayName": node_id,
             "expressionFields": ["message"],
+            "templateFields": [],
+        },
+    }
+
+
+def _setter_node(node_id: str, variable: str, expression: str) -> dict[str, Any]:
+    """A Variable Setter Block that writes the value of ``expression`` to ``variable``."""
+    return {
+        "id": node_id,
+        "type": "workflowNode",
+        "data": {
+            "label": node_id,
+            "elementType": "variable-setter",
+            "nodeType": "control",
+            "version": "1.0.0",
+            "config": {
+                "values": {"variables": {variable: expression}},
+                "profileBindings": [],
+                "outputBindings": {},
+            },
+            "displayName": node_id,
+            "expressionFields": [f"variables.{variable}"],
             "templateFields": [],
         },
     }
@@ -242,7 +263,7 @@ class TestPublishedPathWarning:
     async def test_written_output_emits_no_warning(self, session_id: str) -> None:
         function_def = _fmt_def(
             outputs=[{"name": "summary", "type": "string"}],
-            nodes=[_log_node("writer", "'written'", output_bindings={"line": "summary"})],
+            nodes=[_setter_node("writer", "summary", "'written'")],
         )
 
         outputs = await _run_block(session_id, _local_instance(function_def))
@@ -294,7 +315,7 @@ class TestScopedPathWarning:
 
         function_def = _fmt_def(
             outputs=[{"name": "summary", "type": "string"}],
-            nodes=[_log_node("writer", "'written'", output_bindings={"line": "summary"})],
+            nodes=[_setter_node("writer", "summary", "'written'")],
         )
 
         await _run_scope(session_id, _local_instance(function_def))
@@ -408,8 +429,9 @@ class TestWarningTiming:
             outputs=[{"name": "summary", "type": "string"}],
         )
 
+        instance = _local_instance(function_def, {"greeting": "None"})
         with pytest.raises(RuntimeError, match=r"^'greeting' is null$"):
-            await _run_block(session_id, _local_instance(function_def, {"greeting": "None"}))
+            await _run_block(session_id, instance)
 
         _assert_one_function_warn(session_id, UNUSED_INPUT_LINE)
         _assert_one_function_warn(session_id, UNWRITTEN_OUTPUT_LINE)
@@ -426,8 +448,9 @@ class TestWarningTiming:
             nodes=[_log_node("r-log", "'body ' + str(req)")],
         )
 
+        instance = _local_instance(function_def, {"req": "None"})
         with pytest.raises(RuntimeError, match=r"^'req' is null$"):
-            await _run_block(session_id, _local_instance(function_def, {"req": "None"}))
+            await _run_block(session_id, instance)
 
         assert [entry.get("message") for entry in _log(session_id)] == [
             "Entering Function 'fmt'",
@@ -443,8 +466,9 @@ class TestWarningTiming:
             nodes=[_log_node("bad", "undefined_name")],
         )
 
+        instance = _local_instance(function_def)
         with pytest.raises(RuntimeError, match=r"^Variable 'undefined_name' is not defined$"):
-            await _run_block(session_id, _local_instance(function_def))
+            await _run_block(session_id, instance)
 
         _assert_one_function_warn(session_id, UNWRITTEN_OUTPUT_LINE)
 
@@ -504,8 +528,9 @@ class TestResultLineNamesTheCause:
     ) -> None:
         function_def = _fmt_def(inputs=[{"name": "greeting", "type": "string", "required": True}])
 
+        instance = _local_instance(function_def, {"greeting": "None"})
         with pytest.raises(RuntimeError, match=r"^'greeting' is null$"):
-            await _run_block(session_id, _local_instance(function_def, {"greeting": "None"}))
+            await _run_block(session_id, instance)
 
         found = _lines(
             session_id, "Function 'fmt' completed with status failed: 'greeting' is null"

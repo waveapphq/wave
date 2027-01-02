@@ -35,9 +35,15 @@ Each entry in the SonarQube Cloud, CodeQL and backend coverage lists names one o
 |---|---|
 | Frontend coverage | `/* v8 ignore next - COV-XXX-NNN */` |
 | Backend coverage | `# pragma: no cover - BCOV-XXX-NNN` |
-| SonarQube Cloud and CodeQL, Python | `# SQ-XXX-NNN` or `# CQL-XXX-NNN` |
-| SonarQube Cloud and CodeQL, TypeScript | `// SQ-XXX-NNN` or `// CQL-XXX-NNN` |
+| SonarQube Cloud and CodeQL, Python | `# SonarQube exclusion: SQ-XXX-NNN` or `# CodeQL exclusion: CQL-XXX-NNN` |
+| SonarQube Cloud and CodeQL, TypeScript | `// SonarQube exclusion: SQ-XXX-NNN` or `// CodeQL exclusion: CQL-XXX-NNN` |
 
 ## Find a place
 
-Search the code for the ID, for example `git grep -n "BCOV-ABSTRACT-001"`. Each hit is one place that the entry covers.
+Search the code for the ID, for example `git grep -n "BCOV-XXX-NNN"`. Each hit is one place that the entry covers.
+
+## Checks
+
+Gate 03, `./scripts/gate/03-orphans.sh`, fails on an orphan ID: an ID comment in the code without its entry, or an entry with no ID in the code. It runs on your machine and on each pull request.
+
+Two required checks on each pull request, gates 13 and 14 (`./scripts/gate/13-sonar-exclusions.sh` and `./scripts/gate/14-codeql-exclusions.sh`), compare these lists with SonarQube Cloud and GitHub code scanning. `scripts/lib/check-exclusions.py --sonarqube` fails when an SQ entry has no ID comment, an ID comment has no entry, a commented line is not marked false positive, or a false positive mark has no ID comment. `scripts/lib/check-exclusions.py --codeql` fails when a dismissed CodeQL alert has no CQL entry, an open CodeQL alert has no CQL entry, a listed alert is open, or a CQL entry and its ID comments do not match. Each failure says what to mark, dismiss or document. After a maintainer marks or dismisses, re-run the failed job.

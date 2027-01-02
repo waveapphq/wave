@@ -3,7 +3,7 @@
  * Design Decisions: OS-15, K8SPROF-6, K8SPROF-7, K8SPROF-8, SECUI-9
  * REQ: REQ-4.7.3
  *
- * Runs in the no-data project list. Opens the Create Profile modal directly; the two tests that
+ * Runs in fixture-dark. Opens the Create Profile modal directly; the two tests that
  * create a profile name it uniquely and delete it in afterAll.
  *
  * Pass Criteria:
@@ -20,6 +20,7 @@
  * 6. The url field's Edit value sheet has no Format control; the username field's keeps it.
  */
 
+import { randomUUID } from 'node:crypto'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '../../helpers/playwright-fixtures'
 import { BACKEND_URL, E2E_ENV_NAME, ensureEnvironment } from '../../helpers/config'
 import { resolveEnvironmentId } from '../../helpers/k8s-run'
@@ -78,7 +79,7 @@ const secretBox = (dialog: Locator, field: OpenSearchField): Locator =>
 const createButton = (dialog: Locator): Locator => dialog.getByRole('button', { name: 'Create', exact: true })
 
 const uniqueName = (label: string): string =>
-  `V-PROF-OPENSEARCH-01 ${label} ${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  `V-PROF-OPENSEARCH-01 ${label} ${Date.now()}-${randomUUID().slice(0, 6)}`
 
 async function renderedNames(dialog: Locator): Promise<string[]> {
   return dialog
@@ -172,6 +173,10 @@ test.describe('V-PROF-OPENSEARCH-01: opensearch profile form', () => {
     await expect(table.getByText('*'), 'no required marker on any row').toHaveCount(0)
     await expect(table.locator('[aria-required="true"]'), 'no row is marked required').toHaveCount(0)
     await expect(dialog.locator('[data-testid^="param-value-error-"]'), 'no row message').toHaveCount(0)
+    await expect(createButton(dialog), 'the empty Name stays quiet until Create').toBeEnabled()
+    await createButton(dialog).click()
+    await expect(dialog.getByText('Name is required')).toBeVisible()
+    await expect(dialog.locator('[data-testid^="param-value-error-"]'), 'still no row message').toHaveCount(0)
     await expect(createButton(dialog)).toBeDisabled()
     await expect(dialog.locator('[data-testid="save-blocked-note"]')).toHaveText(CREATE_NOTE)
 

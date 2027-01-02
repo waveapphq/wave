@@ -1,14 +1,4 @@
-"""Test service layer for business logic (REQ-5.2.4.3).
-
-This module provides the service layer for test workflow operations.
-It acts as an intermediary between API routes and the storage layer,
-providing test lifecycle management, version control, workflow management,
-variable configuration, and validation.
-
-Tests are composable workflows built from blocks with sequential and parallel
-execution paths, control flow structures, and variable management, forming the
-executable units within suites and regressions.
-"""
+"""Test service layer for business logic (REQ-5.2.4.3)."""
 
 import ast
 import hashlib
@@ -42,7 +32,6 @@ from wavecore.api.services.block_node_checks import (
     RemovedByFlow,
     RemovedWire,
     block_type_registered,
-    body_members,
     error_entry,
     is_watch_wait,
     put_body_wires_on_lanes,
@@ -59,12 +48,14 @@ from wavecore.api.services.block_node_checks import (
 )
 from wavecore.api.services.block_schema import BlockSchema, block_schema
 from wavecore.api.services.entity_cache import DirectoryCache
+from wavecore.api.services.settings_file import write_text_atomic
 from wavecore.api.services.storage_paths import entity_dir, get_tests_storage_path, is_entity_id
 from wavecore.api.services.tests import testdata_service
 from wavecore.api.services.typed_numbers import store_workflow_numbers
 from wavecore.api.services.variable_service import refuse_value_problems
 from wavecore.api.services.workbench.block_source import node_type_name
 from wavecore.controls.assertion_evaluator import CHECK_OPERATORS
+from wavecore.controls.note import NOTE_NODE_TYPE
 from wavecore.core.execution.field_checks import FieldFinding, check_block_fields
 from wavecore.core.execution.row_checks import block_row_findings
 from wavecore.core.expressions.template import _TEMPLATE_PATTERN
@@ -74,9 +65,17 @@ from wavecore.core.functions.declarations import (
     declared_value_of,
 )
 from wavecore.core.functions.references import function_holders, nested_function_workflows
+from wavecore.core.logging.log_safe import log_safe
+from wavecore.core.nested_walk import Below, find_cycle, visit_in_order
 from wavecore.core.secrets import masking_settings
+from wavecore.core.secrets.masking import MASK_PLACEHOLDER
 from wavecore.core.secrets.sealing import (
+    CREDENTIAL,
+    FUNCTION_LOCAL,
+    FUNCTION_OUTPUT,
+    SETTER_ROW,
     mask_workflow_function_secrets,
+    masked_secrets,
     read_workflow_secrets,
     restore_masked_workflow_secrets,
     seal_variables,
@@ -84,8 +83,11 @@ from wavecore.core.secrets.sealing import (
     unseal_variables,
 )
 from wavecore.core.utf8_text import load_yaml
-from wavecore.core.variables.computed import extract_expression_names
-from wavecore.core.variables.declared_types import types_of_declarations
+from wavecore.core.variables.declared_types import (
+    binds_to,
+    output_binding_type_message,
+    types_of_declarations,
+)
 from wavecore.core.variables.usage import (
     NameSite,
     SiteKind,
@@ -103,21 +105,17 @@ logger = logging.getLogger(__name__)
 ETAG_MISMATCH_MESSAGE = "Precondition failed: resource has been modified"
 
 _TEST_FILENAME = "test.yaml"
+_LAST_RUN_FILENAME = "last_run.yaml"
 # Each block site naming a variable, with the block it sits in.
 _FoundSites = list[tuple[dict[str, Any], NameSite]]
 _SOURCE_KINDS = frozenset({SiteKind.EXPRESSION, SiteKind.TEMPLATE})
 
 # In-memory cache for test metadata (everything except workflow).
-# The storage directory is the record; this cache is reconciled against it on read.
 _test_cache: dict[str, dict[str, Any]] = {}
 
 
 def _node_binding_pids(node: Any) -> list[str]:
-    """Extract profile ids from a single workflow node's profileBindings.
-
-    Returns an empty list when the node shape is anything other than the
-    expected dict/data/config/profileBindings nested structure.
-    """
+    """Extract profile ids from a single workflow node's profileBindings."""
     if not isinstance(node, dict):
         return []
     data = node.get("data")
@@ -137,18 +135,8 @@ def _node_binding_pids(node: Any) -> list[str]:
 
 
 def _collect_profile_refs(test: dict[str, Any]) -> list[str]:
-    """Collect every profile id this test references (metadata + node bindings).
-
-    Returned at view-extraction time so callers in profile usage paths don't
-    have to reload the full workflow from disk. Tolerant of malformed
-    workflow shapes (e.g., nodes that aren't dicts) - those are simply skipped
-    so this can run on every saved test, including invalid ones loaded from
-    disk.
-    """
+    """Collect every profile id this test references in its node bindings."""
     refs: set[str] = set()
-    meta_pid = (test.get("metadata") or {}).get("profile_id")
-    if meta_pid:
-        refs.add(meta_pid)
     workflow = test.get("workflow") or {}
     nodes = workflow.get("nodes") if isinstance(workflow, dict) else None
     if isinstance(nodes, list):
@@ -190,11 +178,6 @@ def _read_test_document(test_id: str) -> dict[str, Any] | None:
 def _reconcile_cache() -> None:
     """Sync the in-memory cache with the storage directory, which is the record."""
     _test_directory.reconcile()
-
-
-def _clear_in_memory_cache() -> None:
-    """Clear in-memory cache without touching disk storage."""
-    _test_directory.clear()
 
 
 class SaveValidationError(Exception):
@@ -313,16 +296,7 @@ def _apply_safe_autofixes(
     reference_index: _ReferenceIndex | None = None,
     removed_body_wires: list[RemovedWire] | None = None,
 ) -> dict[str, Any]:
-    """Stage 1 of the unified write-path pipeline.
-
-    Runs save-context validation, applies structural autofixes
-    (NODE_FIX_CODES + EDGE_FIX_CODES + VARIABLE_FIX_CODES) in-place, and
-    returns the (mutated) test dict. Visible-class codes
-    (REQUIRED_PARAM_MISSING/EMPTY, INVALID_OUTPUT_BINDING_TYPE) are NOT
-    auto-fixable and remain to be surfaced by `_validate_for_persist`.
-    Deletions are recorded into `repairs` when the caller supplies a list,
-    and the wires the lane rule took out of Function bodies into `removed_body_wires`.
-    """
+    """Stage 1 of the unified write-path pipeline."""
     workflow = test.get("workflow") or {"nodes": [], "edges": []}
     nodes = workflow.get("nodes", [])
     edges = workflow.get("edges", [])
@@ -377,13 +351,9 @@ def _validate_for_persist(
     function_registry: Mapping[str, Any] | None = None,
     contract_loader: _ContractLoader | None = None,
     reference_index: _ReferenceIndex | None = None,
+    refuse_masked: bool = True,
 ) -> list[dict[str, Any]]:
-    """Stage 2 of the unified write-path pipeline.
-
-    Runs `_apply_safe_autofixes` then re-validates at save context. Returns
-    the residual user-actionable errors. The caller raises
-    `SaveValidationError(errors)` if non-empty.
-    """
+    """Stage 2 of the unified write-path pipeline."""
     removed_body_wires: list[RemovedWire] = []
     _apply_safe_autofixes(
         test,
@@ -401,7 +371,73 @@ def _validate_for_persist(
         reference_index=reference_index,
         removed_body_wires=removed_body_wires,
     )
-    return list(validation.get("errors", []))
+    errors = list(validation.get("errors", []))
+    if refuse_masked and not validation.get("fatal"):
+        errors.extend(_masked_secret_errors(test))
+    return errors
+
+
+MASKED_SECRET_CODE = "MASKED_SECRET_VALUE"
+_REENTER_SECRET_FIX = "Clear the masked value and type the secret in again"
+
+
+def _masked_variable_errors(variables: Any) -> list[dict[str, Any]]:
+    """Each secret variable held only as the mask: nothing knows its value, so it is typed again."""
+    return [
+        error_entry(
+            path=f"{_PREFIX_VARIABLES}{name}.value",
+            code=MASKED_SECRET_CODE,
+            message=f"The value of secret variable '{name}' has to be entered again",
+            fix_action=_REENTER_SECRET_FIX,
+        )
+        for name, declared in (variables.items() if isinstance(variables, dict) else ())
+        if isinstance(declared, dict)
+        and declared.get("secret")
+        and declared.get("value") == MASK_PLACEHOLDER
+    ]
+
+
+# What each kind of masked secret place is called, and what holds it.
+_FUNCTION_HOLDER = "Function Block"
+_MASKED_PLACES = {
+    FUNCTION_LOCAL: ("value of secret local", _FUNCTION_HOLDER),
+    FUNCTION_OUTPUT: ("default of secret output", _FUNCTION_HOLDER),
+    CREDENTIAL: ("value of secret field", "Block"),
+    SETTER_ROW: ("value of secret variable", "Block"),
+}
+
+
+def _masked_secret_errors(test: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Each secret a save holds only as the mask: nothing knows its value, so it is typed again."""
+    from wavecore.api.services.functions.service import secret_input_names
+
+    errors = _masked_variable_errors(test.get("variables"))
+    # Validation got past its fatal checks, so the workflow holds a list of Blocks.
+    workflow = test["workflow"]
+    nodes = workflow.get("nodes", [])
+    labels = _build_node_label_map(nodes)
+    element_types = {node.get("id"): (node.get("data") or {}).get("elementType") for node in nodes}
+    for setting in masked_secrets(workflow, secret_inputs=secret_input_names):
+        block = setting.blocks[0]
+        label = labels.get(block)
+        what, holder = _MASKED_PLACES[setting.kind]
+        errors.append(
+            error_entry(
+                path=f"nodes.{block}",
+                code=MASKED_SECRET_CODE,
+                message=(
+                    f"The {what} '{setting.name}' in {holder} '{label or block}' "
+                    "has to be entered again"
+                ),
+                fix_action=_REENTER_SECRET_FIX,
+                node_id=block,
+                node_label=label,
+                element_type=(
+                    "function" if holder == _FUNCTION_HOLDER else element_types.get(block)
+                ),
+            )
+        )
+    return errors
 
 
 def _process_variables_for_save(
@@ -433,14 +469,6 @@ def _clear_storage() -> None:
 def _get_raw_test(test_id: str) -> dict[str, Any] | None:
     """Get raw test data without masking secrets."""
     return _load_test(test_id)
-
-
-def _update_raw_test(test_id: str, updates: dict[str, Any]) -> None:
-    """Update raw test data directly without validation."""
-    test = _load_test(test_id)
-    if test:
-        test.update(updates)
-        _save_test(test)
 
 
 def _set_version_attribute(test_id: str, version: str, attr: str, value: Any) -> None:
@@ -480,9 +508,11 @@ def _drop_local_input_defaults(workflow: Any) -> None:
     """A secret input of a Function the Test holds keeps no default."""
     from wavecore.api.services.functions._storage import drop_secret_input_defaults
 
-    for holder in function_holders(workflow):
-        drop_secret_input_defaults(holder)
-        _drop_local_input_defaults(holder.get("workflow"))
+    waiting = [workflow]
+    while waiting:
+        for holder in function_holders(waiting.pop()):
+            drop_secret_input_defaults(holder)
+            waiting.append(holder.get("workflow"))
 
 
 def _declared_types(test: Mapping[str, Any]) -> dict[str, str]:
@@ -491,9 +521,8 @@ def _declared_types(test: Mapping[str, Any]) -> dict[str, str]:
     return types_of_declarations(variables) if isinstance(variables, Mapping) else {}
 
 
-def _save_test(test: dict[str, Any]) -> None:
-    """Save test to file storage and update in-memory cache."""
-    _ensure_storage_dir()
+def _seal_for_storage(test: dict[str, Any]) -> None:
+    """Put a test's variables and workflow in the form storage keeps: numbers stored, sealed."""
     if "variables" in test:
         test["variables"] = seal_variables(shared.stored_variable_values(test["variables"]))
     if isinstance(test.get("workflow"), dict):
@@ -504,6 +533,33 @@ def _save_test(test: dict[str, Any]) -> None:
         test["workflow"] = seal_workflow_node_secrets(
             test["workflow"], secret_inputs=secret_input_names
         )
+
+
+def stored_form(data: Mapping[str, Any], test_id: str | None = None) -> dict[str, Any]:
+    """The workflow and variables a save of this test would store, sealed; writes nothing."""
+    import copy
+
+    workflow = copy.deepcopy(data.get("workflow"))
+    variables = copy.deepcopy(data.get("variables") or {})
+    if test_id is not None:
+        stored = _load_test(test_id) or {}
+        workflow = restore_masked_workflow_secrets(workflow, stored.get("workflow"))
+        variables = shared.restore_masked_secrets(variables, stored.get("variables", {}))
+    test = {"workflow": workflow, "variables": _process_variables_for_save(variables)}
+    _seal_for_storage(test)
+    return test
+
+
+def served_form(data: Mapping[str, Any], test_id: str | None = None) -> dict[str, Any]:
+    """The workflow and variables a read of this test would serve once saved; writes nothing."""
+    test = stored_form(data, test_id)
+    return {"workflow": _read_workflow(test["workflow"]), "variables": _read_variables(test)}
+
+
+def _save_test(test: dict[str, Any]) -> None:
+    """Save test to file storage and update in-memory cache."""
+    _ensure_storage_dir()
+    _seal_for_storage(test)
     test_dir = _get_test_dir(test["id"])
     test_dir.mkdir(parents=True, exist_ok=True)
     test_file = test_dir / _TEST_FILENAME
@@ -542,6 +598,57 @@ def _save_versions(test_id: str, versions: list[dict[str, Any]]) -> None:
         yaml.dump(versions, f, default_flow_style=False, sort_keys=False)
 
 
+def _last_run_file(test_id: str) -> Path:
+    return _get_test_dir(test_id) / _LAST_RUN_FILENAME
+
+
+def keep_last_run(test_id: str, run: Mapping[str, Any]) -> None:
+    """Keep a Workbench run's start or end in the Test's folder, over a restart (LIST-7).
+
+    A Function's run and a deleted Test's have no such folder; a failed write stops no run.
+    """
+    path = _last_run_file(test_id)
+    if not path.with_name(_TEST_FILENAME).exists():
+        return
+    try:
+        write_text_atomic(path, yaml.safe_dump(dict(run), sort_keys=False))
+    except OSError:
+        logger.exception("Could not keep the last run of test %s", log_safe(test_id))
+
+
+def _read_last_run(test_id: str) -> dict[str, Any] | None:
+    """What the Test's folder keeps of its last Workbench run; None without a readable file."""
+    path = _last_run_file(test_id)
+    if not path.exists():
+        return None
+    try:
+        run = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if not isinstance(run, dict) or "status" not in run:
+            raise ValueError("the file does not hold a run")
+    except (OSError, ValueError, yaml.YAMLError):
+        logger.exception("Skipped the last run kept for test %s", log_safe(test_id))
+        return None
+    return run
+
+
+def load_last_runs() -> None:
+    """Read what each Test keeps of its last Workbench run, at the start of WAVE.
+
+    One that still reads running was cut off by the restart: it is stopped as of now (LIST-29).
+    """
+    from wavecore.api.services.workbench._common import WorkbenchStatus, finished_workbench_runs
+
+    now = datetime.now(UTC).isoformat()
+    for test_id in [*_test_cache]:
+        run = _read_last_run(test_id)
+        if run is None:
+            continue
+        if run["status"] == WorkbenchStatus.RUNNING.value:
+            run = {**run, "status": WorkbenchStatus.STOPPED.value, "ended_at": now}
+            keep_last_run(test_id, run)
+        finished_workbench_runs[test_id] = run
+
+
 def _list_all_tests() -> list[dict[str, Any]]:
     """List all tests from in-memory cache (metadata views, no workflow)."""
     _reconcile_cache()
@@ -549,11 +656,7 @@ def _list_all_tests() -> list[dict[str, Any]]:
 
 
 def _cached_tests() -> list[dict[str, Any]]:
-    """Test metadata views for counts derived elsewhere, with no directory scan.
-
-    The Tests list reconciles; a page that only counts references into tests
-    must not pay for that scan on top of its own.
-    """
+    """Test metadata views for counts derived elsewhere, with no directory scan."""
     _test_directory.ensure_loaded()
     return list(_test_cache.values())
 
@@ -577,14 +680,7 @@ def list_test_documents() -> list[tuple[dict[str, Any], list[dict[str, Any]]]]:
 
 
 def _generate_etag(test: dict[str, Any]) -> str:
-    """Generate ETag hash for a test based on its content.
-
-    Args:
-        test: Test data dictionary
-
-    Returns:
-        Quoted hex string ETag
-    """
+    """Generate ETag hash for a test based on its content."""
     content = f"{test.get('id')}{test.get('version')}{test.get('updated_at')}"
     return f'"{hashlib.sha256(content.encode()).hexdigest()}"'
 
@@ -595,13 +691,19 @@ def _read_workflow(workflow: Any) -> Any:
 
 
 def _reveal_or_mask_secret_variables(variables: dict[str, Any]) -> dict[str, Any]:
-    """A test's secret variable values on read: masked to the placeholder by default,
-    or unsealed to plaintext when the test-variables unmask is on - the flag governing
-    the workbench Variable Manager panel and its watchers (REQ-3.1.3.17). Encryption at
-    rest is unaffected."""
+    """A test's secret variable values on read (REQ-3.1.3.17)."""
     if masking_settings.is_test_variables_revealed():
         return unseal_variables(variables)
     return shared.mask_secret_variables(variables, flag_masked=True)
+
+
+def _read_variables(test: Mapping[str, Any]) -> dict[str, Any]:
+    """A stored test's variables as a read serves them."""
+    variables = {
+        name: dict(var_info) if isinstance(var_info, dict) else var_info
+        for name, var_info in test.get("variables", {}).items()
+    }
+    return _reveal_or_mask_secret_variables(variables)
 
 
 def _merge_metadata_from_data(data: dict[str, Any], metadata: dict[str, Any]) -> None:
@@ -645,22 +747,8 @@ def _test_matches_status(test: dict[str, Any], status_list: list[str]) -> bool:
     return False
 
 
-_STATUS_SORT_ORDER = {
-    "running": 0,
-    "passed": 1,
-    "failed": 2,
-    "stopped": 3,
-    "never_run": 4,
-}
-
-_TERMINAL_STATUSES = {"passed", "failed", "stopped"}
-
-
 def _build_latest_execution_by_test_id() -> dict[str, dict[str, Any]]:
-    """Most recent execution record keyed by `entity_id` for tests.
-
-    Single pass over the executions cache; ties broken by `started_at`.
-    """
+    """Most recent execution record keyed by `entity_id` for tests."""
     from wavecore.api.services.executions._storage import (
         _ensure_cache_loaded as _ensure_exec_cache_loaded,
     )
@@ -682,12 +770,20 @@ def _build_latest_execution_by_test_id() -> dict[str, dict[str, Any]]:
     return latest
 
 
+def _merge_finished_workbench_runs(latest_by_test_id: dict[str, dict[str, Any]]) -> None:
+    """A finished Workbench run newer than a Test's latest execution gives its row (LIST-29)."""
+    from wavecore.api.services.workbench._common import finished_workbench_runs
+
+    for test_id, run in finished_workbench_runs.copy().items():
+        execution = latest_by_test_id.get(test_id)
+        if execution is None or (run.get("started_at") or "") >= execution.get("started_at", ""):
+            latest_by_test_id[test_id] = run
+
+
 def _patch_metadata_from_latest_execution(
     test: dict[str, Any], latest_by_test_id: dict[str, dict[str, Any]]
 ) -> None:
-    """Overwrite `metadata.status` and `metadata.last_run` with values derived
-    from the most recent execution for this test. If no execution exists, the
-    existing metadata is preserved (defaults to `never_run`)."""
+    """Set `status` and `last_run` from the test's latest execution, if any."""
     test_id = test.get("id")
     if not test_id:
         return
@@ -696,20 +792,54 @@ def _patch_metadata_from_latest_execution(
         return
     metadata = test.setdefault("metadata", {})
     metadata["status"] = execution.get("status", "never_run")
-    # For terminal statuses prefer the ended_at; otherwise the started_at reflects
-    # when the live execution began.
-    last_run = execution.get("ended_at") if execution.get("status") in _TERMINAL_STATUSES else None
-    metadata["last_run"] = last_run or execution.get("started_at")
+    metadata["last_run"] = shared.execution_last_run(execution)
+
+
+def _workbench_run_starts() -> dict[str, str | None]:
+    """The start time of each Test's Workbench run that is running or paused (REQ-5.2.1.35)."""
+    from wavecore.api.services.workbench._common import WorkbenchStatus, _workbench_sessions
+
+    in_progress = {WorkbenchStatus.RUNNING.value, WorkbenchStatus.PAUSED.value}
+    return {
+        session["test_id"]: session.get("started_at")
+        for session in _workbench_sessions.copy().values()
+        if session.get("test_id")
+        and session.get("execution_id") is None
+        and session.get("status") in in_progress
+    }
+
+
+def _patch_metadata_from_workbench_run(
+    test: dict[str, Any], starts_by_test_id: dict[str, str | None]
+) -> None:
+    """A Test in a Workbench run reads running, with the run's start time (LIST-29)."""
+    test_id = test.get("id")
+    if test_id not in starts_by_test_id:
+        return
+    metadata = test.setdefault("metadata", {})
+    metadata["status"] = "running"
+    metadata["last_run"] = starts_by_test_id[test_id]
+
+
+def with_last_runs(tests: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Copies of the Tests with status and last_run of the latest run, tracked or Workbench."""
+    latest_by_test_id = _build_latest_execution_by_test_id()
+    _merge_finished_workbench_runs(latest_by_test_id)
+    workbench_starts = _workbench_run_starts()
+    # The metadata is copied too: the cached dict is shared.
+    copies = [{**test, "metadata": dict(test.get("metadata", {}))} for test in tests]
+    for test in copies:
+        _patch_metadata_from_latest_execution(test, latest_by_test_id)
+        _patch_metadata_from_workbench_run(test, workbench_starts)
+    return copies
 
 
 _SORT_KEY_FUNCS: dict[str, Any] = {
     "name": lambda t: t.get("name", "").lower(),
     "suite": lambda t: t.get("suite_count", 0),
-    "status": lambda t: _STATUS_SORT_ORDER.get(
-        t.get("metadata", {}).get("status", "never_run"), _STATUS_SORT_ORDER["never_run"]
-    ),
+    "status": lambda t: shared.last_status_sort_key(t.get("metadata", {}).get("status")),
     "lastRun": lambda t: t.get("metadata", {}).get("last_run") or "",
-    "tags": lambda t: ",".join(sorted(t.get("tags", []))).lower(),
+    "tags": lambda t: shared.tags_sort_key(t.get("metadata", {}).get("tags")),
     "createdAt": lambda t: t.get("created_at") or "",
     "updatedAt": lambda t: t.get("updated_at") or "",
 }
@@ -725,33 +855,8 @@ def list_tests(
     sort_by: str | None = None,
     sort_order: str | None = "asc",
 ) -> dict[str, Any]:
-    """List tests with filtering and pagination.
-
-    Args:
-        page: Page number (1-based)
-        per_page: Number of results per page
-        search: Text search query (searches name and description)
-        suite_ids: Filter by suite IDs (any match)
-        tags: Filter by tags (all tags must match)
-        status: Filter by execution status list (any match: passed, failed, never_run)
-        sort_by: Sort by field (name, status, lastRun)
-        sort_order: Sort order (asc, desc)
-
-    Returns:
-        Dictionary with tests list and pagination info
-    """
-    # Work on copies so metadata patching does not mutate the in-memory cache.
-    filtered_tests = [t.copy() for t in _list_all_tests()]
-    for t in filtered_tests:
-        # Copy metadata too; the cached dict is shared.
-        t["metadata"] = dict(t.get("metadata", {}))
-
-    # Derive status/last_run from the most recent execution for each test so
-    # the Tests List reflects live execution state instead of whatever was
-    # persisted to test metadata at creation time.
-    latest_by_test_id = _build_latest_execution_by_test_id()
-    for t in filtered_tests:
-        _patch_metadata_from_latest_execution(t, latest_by_test_id)
+    """List tests with filtering and pagination."""
+    filtered_tests = with_last_runs(_list_all_tests())
 
     if search:
         filtered_tests = _filter_by_search(filtered_tests, search)
@@ -799,18 +904,21 @@ def list_tests(
     }
 
 
-def create_test(data: dict[str, Any]) -> dict[str, Any]:
-    """Create a new test.
+def _kept_draft_secrets(test_id: str | None, holder_id: str | None) -> dict[str, Any]:
+    """The real secrets of the shared draft a person continues, when this save is its save."""
+    from wavecore.api.services.workbench import ownership
 
-    Args:
-        data: Test data including name, description, workflow, variables, etc.
+    return ownership.kept_draft_secrets(test_id, holder_id) or {}
 
-    Returns:
-        Created test with metadata
 
-    Raises:
-        ConflictException: If test name already exists
-    """
+def _draft_saved(test_id: str | None, holder_id: str | None) -> None:
+    from wavecore.api.services.workbench import ownership
+
+    ownership.drop_draft_secrets(test_id, holder_id)
+
+
+def create_test(data: dict[str, Any], holder_id: str | None = None) -> dict[str, Any]:
+    """Create a new test."""
     name = data.get("name", "")
     _refuse_taken_name(name)
 
@@ -823,8 +931,13 @@ def create_test(data: dict[str, Any]) -> dict[str, Any]:
     _merge_metadata_from_data(data, metadata)
 
     # Process variables: drop response-only fields, validate values
-    raw_variables = data.get("variables", {})
-    workflow = data.get("workflow", {"nodes": [], "edges": []})
+    kept = _kept_draft_secrets(None, holder_id)
+    raw_variables = shared.restore_masked_secrets(
+        data.get("variables", {}), kept.get("variables", {})
+    )
+    workflow = restore_masked_workflow_secrets(
+        data.get("workflow", {"nodes": [], "edges": []}), kept.get("workflow")
+    )
     variables = _process_variables_for_save(raw_variables)
 
     test = {
@@ -847,6 +960,7 @@ def create_test(data: dict[str, Any]) -> dict[str, Any]:
         raise SaveValidationError(residual)
 
     _save_test(stored_test)
+    _draft_saved(None, holder_id)
     test["variables"] = shared.mask_secret_variables(stored_test["variables"], flag_masked=True)
 
     # Save initial version history
@@ -873,11 +987,9 @@ def validate_test_data_for_create(
     function_registry: Mapping[str, Any] | None = None,
     contract_loader: _ContractLoader | None = None,
     reference_index: _ReferenceIndex | None = None,
+    masked_secrets_settled: bool = False,
 ) -> list[dict[str, Any]]:
-    """Dry-run the create pipeline: name-conflict scan + persist validation.
-
-    Runs on a deep copy so the caller's dict is never mutated; persists nothing.
-    """
+    """Dry-run the create pipeline: name-conflict scan + persist validation."""
     import copy
 
     errors: list[dict[str, Any]] = []
@@ -896,17 +1008,14 @@ def validate_test_data_for_create(
             function_registry=function_registry,
             contract_loader=contract_loader,
             reference_index=reference_index,
+            refuse_masked=not masked_secrets_settled,
         )
     )
     return errors
 
 
 def validate_test_data_for_update(test_id: str, data: dict[str, Any]) -> list[dict[str, Any]]:
-    """Dry-run the update pipeline: merge onto the stored test + persist validation.
-
-    Mirrors update_test's merge on a deep copy so neither the caller's dict nor
-    stored state changes; the target's own name is never flagged as a conflict.
-    """
+    """Dry-run the update pipeline: merge onto the stored test + persist validation."""
     import copy
 
     test = _load_test(test_id)
@@ -922,7 +1031,9 @@ def validate_test_data_for_update(test_id: str, data: dict[str, Any]) -> list[di
     if "description" in payload:
         merged["description"] = payload["description"]
     if "workflow" in payload:
-        merged["workflow"] = payload["workflow"]
+        merged["workflow"] = restore_masked_workflow_secrets(
+            payload["workflow"], merged.get("workflow")
+        )
 
     existing_metadata = merged.get("metadata", {})
     if "metadata" in payload:
@@ -941,11 +1052,7 @@ def _collect_suite_variables(
     membership: list[dict[str, str]],
     suite_service: Any,
 ) -> list[dict[str, str]]:
-    """Merge variable metadata (name + type) from all suites containing this test.
-
-    Types are guaranteed consistent by collision validation, so the merge is
-    simply a deduplicated union.  Returns a flat list for autocomplete.
-    """
+    """Merge variable metadata (name + type) from all suites containing this test."""
     seen: dict[str, str] = {}
     for suite_info in membership:
         suite_vars = suite_service.get_suite_variables(suite_info["id"])
@@ -963,11 +1070,7 @@ def _collect_suite_variables(
 def _collect_regression_variables(
     suite_ids: list[str],
 ) -> list[dict[str, str]]:
-    """Merge variable metadata (name + type) from all regressions containing the test's suites.
-
-    Finds all regressions that reference any of the given suite IDs, then
-    collects and deduplicates their variables into a flat list for autocomplete.
-    """
+    """Merge variable metadata (name + type) from all regressions containing the test's suites."""
     from wavecore.api.services.regressions import service as regression_service
 
     all_regressions = regression_service._list_all_regressions()
@@ -991,24 +1094,13 @@ def _collect_regression_variables(
 
 
 def get_test(test_id: str) -> dict[str, Any] | None:
-    """Get test by ID.
-
-    Args:
-        test_id: Test UUID
-
-    Returns:
-        Test data with masked secrets, or None if not found
-    """
+    """Get test by ID."""
     test = _load_test(test_id)
     if test is None:
         return None
 
     result = test.copy()
-    variables = {
-        name: dict(var_info) if isinstance(var_info, dict) else var_info
-        for name, var_info in test.get("variables", {}).items()
-    }
-    result["variables"] = _reveal_or_mask_secret_variables(variables)
+    result["variables"] = _read_variables(test)
     # The Variable Manager unmask surface also reveals plugin credential fields.
     if "workflow" in result:
         result["workflow"] = _read_workflow(result["workflow"])
@@ -1042,24 +1134,9 @@ def _refuse_taken_rename(test: Mapping[str, Any], data: Mapping[str, Any]) -> No
 
 
 def update_test(
-    test_id: str, data: dict[str, Any], etag: str | None = None
+    test_id: str, data: dict[str, Any], etag: str | None = None, holder_id: str | None = None
 ) -> dict[str, Any] | None:
-    """Update test.
-
-    Args:
-        test_id: Test UUID
-        data: Update data
-        etag: Optional ETag for concurrency control
-
-    Returns:
-        Updated test or None if not found
-
-    Raises:
-        PreconditionRequiredException: If the ETag does not match
-        ConflictException: If the new name is taken
-        ValidationException: If the stored version is not MAJOR.MINOR.PATCH
-        SaveValidationError: If validation errors remain after autofix
-    """
+    """Update test."""
     test = _load_test(test_id)
     if test is None:
         return None
@@ -1081,9 +1158,11 @@ def update_test(
         test["name"] = data["name"]
     if "description" in data:
         test["description"] = data["description"]
+    kept = _kept_draft_secrets(test_id, holder_id)
     if "workflow" in data:
         # A read masks Function secrets, so their placeholder keeps the stored value.
-        test["workflow"] = restore_masked_workflow_secrets(data["workflow"], test.get("workflow"))
+        workflow = restore_masked_workflow_secrets(data["workflow"], kept.get("workflow"))
+        test["workflow"] = restore_masked_workflow_secrets(workflow, test.get("workflow"))
 
     # Handle metadata updates (merge to preserve existing fields)
     existing_metadata = test.get("metadata", {})
@@ -1092,10 +1171,10 @@ def update_test(
     _merge_metadata_from_data(data, existing_metadata)
     test["metadata"] = existing_metadata
 
-    # Process variables through save pipeline if provided. Restore masked secrets
-    # against the stored (sealed) values so a placeholder never overwrites a secret.
+    # Process variables through save pipeline if provided.
     if "variables" in data:
-        restored = shared.restore_masked_secrets(data["variables"], test.get("variables", {}))
+        variables = shared.restore_masked_secrets(data["variables"], kept.get("variables", {}))
+        restored = shared.restore_masked_secrets(variables, test.get("variables", {}))
         test["variables"] = _process_variables_for_save(restored)
 
     test["version"] = new_version
@@ -1109,6 +1188,7 @@ def update_test(
 
     # Save updated test
     _save_test(test)
+    _draft_saved(test_id, holder_id)
 
     # Add version history
     versions = _load_versions(test_id)
@@ -1134,22 +1214,7 @@ def update_test(
 def update_test_metadata(
     test_id: str, data: dict[str, Any], etag: str | None = None
 ) -> dict[str, Any] | None:
-    """Update only test metadata (name, description, tags, suite_id).
-
-    Does NOT update workflow or increment version.
-
-    Args:
-        test_id: Test UUID
-        data: Metadata update data
-        etag: Optional ETag for concurrency control
-
-    Returns:
-        Updated test or None if not found
-
-    Raises:
-        PreconditionRequiredException: If the ETag does not match
-        ConflictException: If the new name is taken
-    """
+    """Update only test metadata (name, description, tags, suite_id)."""
     test = _load_test(test_id)
     if test is None:
         return None
@@ -1187,19 +1252,7 @@ def update_test_metadata(
 
 
 def delete_test(test_id: str) -> bool:
-    """Delete test.
-
-    Rejects with ``ConflictException`` while a tracked execution of the test,
-    a Suite or Regression execution running it, or a workbench session on it
-    is ``running`` or ``paused``. The exception carries the blocking IDs so
-    the route layer can surface them in the 409 response.
-
-    Args:
-        test_id: Test UUID
-
-    Returns:
-        True if deleted, False if not found
-    """
+    """Delete test."""
     from wavecore.api.exceptions import ConflictException
     from wavecore.api.services.relations import service as relation_service
     from wavecore.api.services.suites import version_service as suite_version_service
@@ -1211,7 +1264,7 @@ def delete_test(test_id: str) -> bool:
     blocking = testdata_service.running_holders(test_id)
     if blocking:
         raise ConflictException(
-            f"Cannot delete test '{test_id}': execution is running or paused",
+            f'Cannot delete test "{test.get("name", test_id)}": it is running',
             details={"execution_ids": blocking},
         )
 
@@ -1220,9 +1273,7 @@ def delete_test(test_id: str) -> bool:
     for suite_id in affected_suite_ids:
         suite_version_service.remove_test_from_suite(suite_id, test_id)
 
-    # Delete test files. Tracked execution records are persisted separately
-    # under the executions storage and are intentionally preserved so the
-    # Historical Test Canvas can still paint past runs of a deleted test.
+    # Execution records stay so past runs of a deleted test still paint.
     _delete_test_files(test_id)
     testdata_service.delete_for_test(test_id)
 
@@ -1230,14 +1281,7 @@ def delete_test(test_id: str) -> bool:
 
 
 def batch_create_tests(tests: list[Any]) -> dict[str, Any]:
-    """Create multiple tests in a batch.
-
-    Args:
-        tests: List of test data dictionaries
-
-    Returns:
-        Dictionary with created IDs, failed items and each created test's repairs by its ID
-    """
+    """Create multiple tests in a batch."""
     created: list[str] = []
     failed: list[dict[str, Any]] = []
     repairs: dict[str, list[dict[str, Any]]] = {}
@@ -1261,15 +1305,7 @@ def batch_create_tests(tests: list[Any]) -> dict[str, Any]:
 
 
 def batch_update_tests(updates: list[Any]) -> dict[str, Any]:
-    """Update multiple tests in a batch.
-
-    Args:
-        updates: List of dictionaries with 'id' and update fields.
-                 Supports both {id, update: {...}} and {id, metadata: {...}} formats.
-
-    Returns:
-        Dictionary with updated IDs, failed items and each updated test's repairs by its ID
-    """
+    """Update multiple tests in a batch."""
     updated: list[str] = []
     failed: list[dict[str, Any]] = []
     repairs: dict[str, list[dict[str, Any]]] = {}
@@ -1303,27 +1339,12 @@ def batch_update_tests(updates: list[Any]) -> dict[str, Any]:
 
 
 def batch_delete_tests(test_ids: list[Any]) -> dict[str, Any]:
-    """Delete multiple tests in a batch.
-
-    Args:
-        test_ids: List of test UUIDs to delete
-
-    Returns:
-        Dictionary with deleted IDs and failed items
-    """
+    """Delete multiple tests in a batch."""
     return shared.batch_delete(test_ids, delete_test, "Test")
 
 
 def add_test_version(test_id: str, data: dict[str, Any]) -> dict[str, Any] | None:
-    """Add a new version to a test.
-
-    Args:
-        test_id: Test UUID
-        data: Version data
-
-    Returns:
-        Updated test with new version or None if not found
-    """
+    """Add a new version to a test."""
     test = _load_test(test_id)
     if test is None:
         return None
@@ -1362,18 +1383,7 @@ def add_test_version(test_id: str, data: dict[str, Any]) -> dict[str, Any] | Non
 
 
 def delete_test_version(test_id: str, version: str) -> bool:
-    """Delete specific test version.
-
-    Args:
-        test_id: Test UUID
-        version: Semantic version string
-
-    Returns:
-        True if deleted, False if not found
-
-    Raises:
-        ConflictException: If version has dependencies
-    """
+    """Delete specific test version."""
     test = _load_test(test_id)
     if test is None:
         return False
@@ -1401,14 +1411,7 @@ def delete_test_version(test_id: str, version: str) -> bool:
 
 
 def get_test_workflow(test_id: str) -> dict[str, Any] | None:
-    """Get test workflow graph.
-
-    Args:
-        test_id: Test UUID
-
-    Returns:
-        Workflow graph (nodes and edges) or None if not found
-    """
+    """Get test workflow graph."""
     test = _load_test(test_id)
     if test is None:
         return None
@@ -1419,14 +1422,7 @@ def get_test_workflow(test_id: str) -> dict[str, Any] | None:
 
 
 def get_test_variables(test_id: str) -> dict[str, Any] | None:
-    """Get test variables.
-
-    Args:
-        test_id: Test UUID
-
-    Returns:
-        Variable declarations with masked secrets or None if not found
-    """
+    """Get test variables."""
     test = _load_test(test_id)
     if test is None:
         return None
@@ -1442,11 +1438,7 @@ def get_test_workflow_raw(test_id: str) -> dict[str, Any] | None:
 
 
 def get_test_variables_raw(test_id: str) -> dict[str, Any] | None:
-    """Test variables without masking, for engine injection only.
-
-    The masked getter stays the API-facing read; the run path must receive
-    real values so secret-flagged ones register with the run registry.
-    """
+    """Test variables without masking, for engine injection only."""
     test = _load_test(test_id)
     if test is None:
         return None
@@ -1455,6 +1447,15 @@ def get_test_variables_raw(test_id: str) -> dict[str, Any] | None:
         name: dict(var_info) if isinstance(var_info, dict) else var_info
         for name, var_info in test.get("variables", {}).items()
     }
+
+
+def stored_fingerprint(test_id: str) -> str | None:
+    """A digest of the test as stored, which every save that changes it changes."""
+    try:
+        stored = (_get_test_dir(test_id) / _TEST_FILENAME).read_bytes()
+    except FileNotFoundError:
+        return None
+    return hashlib.sha256(stored).hexdigest()
 
 
 def _validate_merge_type_consistency(
@@ -1473,30 +1474,6 @@ def _validate_merge_type_consistency(
             )
 
 
-def _validate_computed_expressions(
-    variables: dict[str, Any], existing_vars: dict[str, Any], merge: bool
-) -> None:
-    """Validate computed variable expressions for syntax and references."""
-    for var_name, var_info in variables.items():
-        if not isinstance(var_info, dict) or not var_info.get("computed"):
-            continue
-        expression = var_info.get("expression", "")
-
-        if " then " in expression and "if " in expression:
-            raise ValidationException(
-                f"Invalid expression syntax for computed variable '{var_name}': "
-                f"unexpected token 'then' at position {expression.index(' then ')}"
-            )
-
-        all_vars = {**existing_vars, **variables} if merge else variables
-        refs = extract_expression_names(expression)
-        for ref in refs:
-            if ref not in all_vars:
-                raise ValidationException(
-                    f"Computed variable '{var_name}' references undefined variable '{ref}'"
-                )
-
-
 def _reject_read_only_variables(variables: dict[str, Any]) -> None:
     """Refuse a variable declaration whose expression or template would change data."""
     for var_name, var_info in variables.items():
@@ -1510,33 +1487,22 @@ def _reject_read_only_variables(variables: dict[str, Any]) -> None:
 def update_test_variables(
     test_id: str, variables: dict[str, Any], merge: bool = False
 ) -> dict[str, Any] | None:
-    """Update test variables.
-
-    Args:
-        test_id: Test UUID
-        variables: New variable declarations
-        merge: If True, merge with existing variables; if False, replace
-
-    Returns:
-        Updated variable declarations or None if not found
-
-    Raises:
-        ValidationException: If type mismatch or invalid expression syntax
-    """
+    """Update test variables."""
     test = _load_test(test_id)
     if test is None:
         return None
 
     existing_vars = test.get("variables", {})
 
-    # A placeholder secret value must resolve to the stored (sealed) value, never seal
-    # the mask over the real secret.
+    # A placeholder secret value must resolve to the stored value.
     variables = shared.restore_masked_secrets(variables, existing_vars)
+    masked = _masked_variable_errors(variables)
+    if masked:
+        raise SaveValidationError(masked)
 
     if merge:
         _validate_merge_type_consistency(variables, existing_vars)
 
-    _validate_computed_expressions(variables, existing_vars, merge)
     _reject_read_only_variables(variables)
 
     refuse_value_problems(variables)
@@ -1549,23 +1515,7 @@ def update_test_variables(
 
 
 def validate_test(test_id: str, context: str = "load") -> dict[str, Any] | None:
-    """Validate test definition with two-phase validation.
-
-    Step 1 (fatal): MISSING_WORKFLOW, INVALID_NODES, CYCLE_DETECTED
-    - If any fatal error exists, returns immediately with only fatal errors.
-
-    Step 2 (fixable + warnings): all remaining validations
-    - Each fixable error includes a fix_action description.
-    - REQUIRED_PARAM_MISSING/EMPTY: warning on load, error on import/run.
-    - Disabled elements skip required param checks.
-
-    Args:
-        test_id: Test UUID
-        context: Validation context - "load", "import", or "run"
-
-    Returns:
-        Validation result dict, or None if test not found
-    """
+    """Validate test definition with two-phase validation."""
     test = _load_test(test_id)
     if test is None:
         return None
@@ -1609,6 +1559,7 @@ def _log_validation_result(result: dict[str, Any], context: str, test_name: str)
         logger.debug(
             "Validation [%s] test=%s: %d error(s), %d warning(s)%s",
             context,
+            # CodeQL exclusion: CQL-LOG-001
             test_name,
             len(errors),
             len(warnings),
@@ -1618,17 +1569,22 @@ def _log_validation_result(result: dict[str, Any], context: str, test_name: str)
             logger.debug(
                 "  ERROR  %-25s node=%-12s %s",
                 e.get("code", "?"),
+                # CodeQL exclusion: CQL-LOG-001
                 e.get("node_id") or e.get("node_label") or "-",
+                # CodeQL exclusion: CQL-LOG-001
                 e.get("message", ""),
             )
         for w in warnings:
             logger.debug(
                 "  WARN   %-25s node=%-12s %s",
                 w.get("code", "?"),
+                # CodeQL exclusion: CQL-LOG-001
                 w.get("node_id") or w.get("node_label") or "-",
+                # CodeQL exclusion: CQL-LOG-001
                 w.get("message", ""),
             )
     else:
+        # CodeQL exclusion: CQL-LOG-001
         logger.debug("Validation [%s] test=%s: clean", context, test_name)
 
 
@@ -1665,21 +1621,8 @@ def _cycle_dfs(
     path: list[str],
 ) -> str | None:
     """DFS traversal to find a cycle. Returns cycle string or None."""
-    visited.add(node)
-    rec_stack.add(node)
-    path.append(node)
-    for neighbor in adj.get(node, []):
-        if neighbor not in visited:
-            cycle_str = _cycle_dfs(neighbor, adj, visited, rec_stack, path)
-            if cycle_str:
-                return cycle_str
-        elif neighbor in rec_stack:
-            cycle_start = path.index(neighbor)
-            cycle = path[cycle_start:] + [neighbor]
-            return " -> ".join(cycle)
-    path.pop()
-    rec_stack.remove(node)
-    return None
+    cycle = find_cycle(node, lambda name: adj.get(name, []), visited, rec_stack, path)
+    return None if cycle is None else " -> ".join(cycle)
 
 
 def _check_cycle_and_append(
@@ -1725,15 +1668,7 @@ def _detect_cycles(
     nodes: list[dict[str, Any]],
     edges: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Detect cycles in the workflow graph using DFS.
-
-    Args:
-        nodes: Workflow node list
-        edges: Workflow edge list
-
-    Returns:
-        List of fatal CYCLE_DETECTED error dicts (empty if acyclic)
-    """
+    """Detect cycles in the workflow graph using DFS."""
     node_ids_for_cycle, adj = _build_cycle_adj(nodes, edges)
     visited: set[str] = set()
     rec_stack: set[str] = set()
@@ -1753,13 +1688,7 @@ def _detect_cycles(
 def _validate_fatal_checks(
     test: dict[str, Any],
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]], list[dict[str, Any]]]:
-    """Run step 1 fatal validation checks on a test.
-
-    Returns:
-        (fatal_result_or_None, nodes, edges)
-        If fatal_result is not None, validation should stop and return it.
-        Otherwise nodes and edges are extracted for step 2.
-    """
+    """Run step 1 fatal validation checks on a test."""
     workflow = test.get("workflow")
     if not workflow or not isinstance(workflow, dict):
         return (
@@ -1913,12 +1842,7 @@ def _emit_top_level_halt_scope_error(
     node_label: str | None,
     errors: list[dict[str, Any]],
 ) -> None:
-    """Reject a `function`-scope Halt at the Test top level (no enclosing Function).
-
-    The FE hides the option outside a Function; this guards the import / hand-edited
-    paths it does not cover. Body Halts are validated via the embedded-Function walk,
-    so this top-level-only check never flags a Halt inside a Function.
-    """
+    """Reject a `function`-scope Halt at the Test top level (no enclosing Function)."""
     if element_type != "halt":
         return
     scope = ((data.get("config") or {}).get("values") or {}).get("scope")
@@ -1949,11 +1873,7 @@ def _validate_all_nodes(
     library: _FunctionLibrary | None = None,
 ) -> set[str]:
     """Validate all workflow nodes. Returns set of valid node IDs."""
-    # Function nodes are neither controls nor plugins; "function" is the
-    # Function-paradigm marker elementType written by the canvas-drop path
-    # for both local ("+" handle) and shared (library card) instances. The
-    # validator must accept it or the persist-stage autofix will strip the
-    # node on save and the user silently loses their work.
+    # Function Blocks carry elementType "function"; the autofix must not strip them.
     all_known_element_types = control_ids | KNOWN_PLUGIN_IDS | {"function"}
     node_ids: set[str] = set()
 
@@ -1983,13 +1903,7 @@ def _validate_all_nodes(
                 )
             )
             continue
-        # Node ids are the load-bearing key for every per-node structure
-        # (block_states map, log blockId attribution, breakpoints, React
-        # Flow rendering, engine's node_map). Duplicates cause silent
-        # data loss at run time: dict collisions drop one node, logs are
-        # misattributed, the canvas renders the wrong state. Reject at
-        # validation time so automation that mints duplicates fails
-        # fast instead of producing corrupt executions.
+        # Node ids are the load-bearing key for every per-node structure.
         if node_id in node_ids:
             errors.append(
                 error_entry(
@@ -2006,7 +1920,7 @@ def _validate_all_nodes(
         node_ids.add(node_id)
 
         # Validate node type
-        valid_node_types = {"workflowNode", "noteNode"}
+        valid_node_types = {"workflowNode", NOTE_NODE_TYPE}
         if node_type not in valid_node_types:
             errors.append(
                 error_entry(
@@ -2077,10 +1991,7 @@ def _binding_type_mismatch_kwargs(
         "node_label": node_label,
         "element_type": element_type,
         "code": "INVALID_OUTPUT_BINDING_TYPE",
-        "message": (
-            f"Output '{param_name}' (type {param_type}) cannot bind to variable "
-            f"'{var_name}' (type {var_type})"
-        ),
+        "message": output_binding_type_message(param_name, param_type, var_name, var_type),
     }
 
 
@@ -2104,8 +2015,7 @@ def _resolve_binding_type_mismatch(
         var_type = var_info.get("type")
         if not isinstance(var_type, str):
             continue
-        compatible = _OUTPUT_TYPE_COMPAT.get(param_type, {param_type})
-        if var_type in compatible:
+        if binds_to(param_type, var_type):
             continue
         yield param_name, param_type, var_name, var_type
 
@@ -2122,11 +2032,7 @@ def _node_binding_type_mismatches(
     variables: dict[str, Any],
     library: _FunctionLibrary | None = None,
 ) -> Iterator[tuple[str, str, str, str]]:
-    """Yield one node's output bindings whose bound variable type is incompatible.
-
-    Yields nothing for a node that carries no checkable binding: disabled,
-    no binding map, or an element whose schema cannot be resolved.
-    """
+    """Yield one node's output bindings whose bound variable type is incompatible."""
     if data.get("disabled"):
         return
     bindings = (data.get("config") or {}).get("outputBindings", {})
@@ -2151,11 +2057,7 @@ def _validate_output_binding_types(
     warnings: list[dict[str, Any]],
     library: _FunctionLibrary | None = None,
 ) -> None:
-    """Emit INVALID_OUTPUT_BINDING_TYPE for output bindings whose variable type is incompatible.
-
-    On `load` context the issue is reported as a warning (visible class).
-    On every other context (save/run/import/debug) it is reported as an error.
-    """
+    """Emit INVALID_OUTPUT_BINDING_TYPE for output bindings whose variable type is incompatible."""
     for idx, node in enumerate(nodes):
         data = node.get("data") or {}
         for param_name, param_type, var_name, var_type in _node_binding_type_mismatches(
@@ -2261,8 +2163,7 @@ def _get_node_branching_max(data: dict[str, Any], control_ids: set[str]) -> int 
     from wavecore.models.enums import ControlId
 
     element_type = data.get("elementType")
-    # Remote Execution is a plugin-catalog container with For-Loop-style egress
-    # (a cyan body sub-flow + a then continuation), so it allows two outgoing edges.
+    # Remote Execution is a plugin-catalog container with For-Loop-style egress.
     if element_type == "remote-execution":
         return 2
     if not element_type or element_type not in control_ids:
@@ -2657,66 +2558,6 @@ def _validate_stale_target_handles(
             )
 
 
-_REMOTE_UNSUPPORTED_SUFFIX = "not supported inside Remote Execution"
-_REMOTE_UNSUPPORTED_BODY_MODES = {
-    "form": "Form (URL-encoded)",
-    "multipart": "Multipart (form-data)",
-    "file": "File",
-}
-
-
-def _remote_body_member_ids(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> set[str]:
-    """Node ids inside any Remote Execution body sub-flow (reached over the body handle)."""
-    members: set[str] = set()
-    return members.union(*body_members(nodes, edges, {"remote-execution"}).values())
-
-
-def _remote_unsupported_findings(
-    element_type: str, values: dict[str, Any]
-) -> Iterator[tuple[str, str]]:
-    """Yield (param, message) for HTTP capabilities the remote worker lacks."""
-    if element_type != "http-client":
-        return
-    body_label = _REMOTE_UNSUPPORTED_BODY_MODES.get(str(values.get("body_mode")))
-    if body_label:
-        yield "body_mode", f'Body mode "{body_label}" is {_REMOTE_UNSUPPORTED_SUFFIX}'
-    if values.get("response_mode") == "file":
-        yield "response_mode", f'Response mode "file" is {_REMOTE_UNSUPPORTED_SUFFIX}'
-    if values.get("max_size") not in (None, ""):
-        yield "max_size", f"Max Size is {_REMOTE_UNSUPPORTED_SUFFIX}"
-
-
-def _validate_remote_body_rules(
-    nodes: list[dict[str, Any]],
-    edges: list[dict[str, Any]],
-    errors: list[dict[str, Any]],
-) -> None:
-    """Reject the capabilities the remote worker lacks on a block inside a Remote body."""
-    members = _remote_body_member_ids(nodes, edges)
-    if not members:
-        return
-    for idx, node in enumerate(nodes):
-        node_id = node.get("id")
-        if node_id not in members:
-            continue
-        data = node.get("data") or {}
-        element_type = str(data.get("elementType") or "")
-        values = (data.get("config") or {}).get("values")
-        if not isinstance(values, dict):
-            continue
-        for name, message in _remote_unsupported_findings(element_type, values):
-            errors.append(
-                error_entry(
-                    path=f"nodes[{idx}].data.config.values.{name}",
-                    node_id=node_id,
-                    node_label=data.get("label"),
-                    element_type=element_type,
-                    code="REMOTE_UNSUPPORTED",
-                    message=message,
-                )
-            )
-
-
 def _infer_fix_action_for_undeclared(found: _FoundSites) -> str:
     """Determine fix action for an undeclared variable based on type inference."""
     inferred_types = _expected_types(found)
@@ -2764,14 +2605,7 @@ def _validate_undeclared_and_setter_targets(
     node_label_map: dict[str, str | None],
     errors: list[dict[str, Any]],
 ) -> None:
-    """Validate undeclared variable references and namespace setter targets.
-
-    UNDECLARED_VARIABLE is emitted as an error in every context. The fix is
-    user-initiated: the FE validation dialog offers Fix (adds the missing
-    variable) or Cancel (keeps the workflow as-is with a node alert). The
-    implicit save-time autofix is intentionally disabled - variables must
-    not be resurrected without the user's explicit consent.
-    """
+    """Validate undeclared variable references and namespace setter targets."""
     undeclared, namespace_binding_targets = _find_undeclared_variables(nodes, set(variables.keys()))
     for var_name, found in undeclared.items():
         fix_action = _infer_fix_action_for_undeclared(found)
@@ -2818,16 +2652,7 @@ def _validate_test_data(
     reference_index: _ReferenceIndex | None = None,
     removed_body_wires: Iterable[RemovedWire] = (),
 ) -> dict[str, Any]:
-    """Validate test data with two-phase validation.
-
-    Args:
-        test: Test data dict (loaded or in-memory)
-        context: Validation context - "load", "import", or "run"
-        removed_body_wires: The wires the save's lane rule took out of Function bodies
-
-    Returns:
-        Validation result with fatal flag, errors, and warnings
-    """
+    """Validate test data with two-phase validation."""
     from wavecore.models.enums import ControlId
 
     control_ids = {cid.value for cid in ControlId}
@@ -2869,8 +2694,7 @@ def _validate_test_data(
     # Stale targetHandle validation
     _validate_stale_target_handles(edges, node_label_map, errors)
 
-    # Remote Execution body rules (WAVE-side schemes, unsupported capabilities)
-    _validate_remote_body_rules(nodes, edges, errors)
+    # Break and Continue loop targets
     validate_loop_targets(nodes, edges, errors)
 
     # Variable-level validation
@@ -2897,8 +2721,7 @@ def _validate_test_data(
 def _local_function_node_payload(
     node: Any,
 ) -> tuple[dict[str, Any], str, str] | None:
-    """Return ``(localDefinition, outer_id, outer_label)`` for a Local Function
-    instance node, or ``None`` if the node is not a validatable Local."""
+    """A Local Function node's ``(localDefinition, outer_id, outer_label)``, else ``None``."""
     if not isinstance(node, dict):
         return None
     data = node.get("data") or {}
@@ -2915,8 +2738,7 @@ def _local_function_node_payload(
     return local_def, outer_node_id, outer_node_label
 
 
-# Defensive bound on recursive descent into nested Local Function bodies. A
-# finding's function_path trail never exceeds this depth.
+# Defensive bound on recursive descent into nested Local Function bodies.
 MAX_VALIDATION_DEPTH = 25
 
 
@@ -2951,12 +2773,7 @@ def _emit_embedded_issue(
     errors: list[dict[str, Any]],
     warnings: list[dict[str, Any]],
 ) -> None:
-    """Attach a Function-body issue to its leaf and root-to-leaf function_path.
-
-    A body-node issue's leaf is that node; the trail is the enclosing Functions
-    including this one. A Function-level issue (no node_id) makes the Function
-    instance itself the leaf; the trail is its enclosing Functions only.
-    """
+    """Attach a Function-body issue to its leaf and root-to-leaf function_path."""
     if issue.node_id:
         leaf_id = issue.node_id
         leaf_label = issue.node_label or issue.node_id
@@ -2973,6 +2790,7 @@ def _emit_embedded_issue(
             "node_id": leaf_id,
             "node_label": leaf_label,
             "function_path": function_path,
+            "fix_action": issue.fix_action,
             **_reference_fields(issue),
         },
         errors,
@@ -2986,8 +2804,7 @@ def _validate_top_level_shared_instance(
     library: _FunctionLibrary,
     errors: list[dict[str, Any]],
 ) -> None:
-    """The version-availability gate of a top-level Shared Function Block (REQ-3.1.2.4); its
-    fields are checked with every Block's (REQ-3.1.1.5)."""
+    """A top-level Shared Function Block's version gate (REQ-3.1.2.4, REQ-3.1.1.5)."""
     from wavecore.api.services.functions._storage import _shared_function_reference_issues
 
     node_id = node.get("id", "") or ""
@@ -3006,7 +2823,7 @@ def _validate_top_level_shared_instance(
         )
 
 
-def _walk_local_function(
+def _check_local_function(
     payload: tuple[dict[str, Any], str, str],
     enclosing_path: list[dict[str, Any]],
     library: _FunctionLibrary,
@@ -3015,8 +2832,8 @@ def _walk_local_function(
     warnings: list[dict[str, Any]],
     *,
     removed: RemovedByFlow,
-) -> None:
-    """Validate one Function flow (a Local body or a Shared draft) and descend into it."""
+) -> Below:
+    """Validate one Function flow (a Local body or a Shared draft); the walk of its Blocks."""
     from wavecore.api.services.functions._storage import validate_function_for_save
 
     local_def, fid, flabel = payload
@@ -3037,10 +2854,7 @@ def _walk_local_function(
             errors=errors,
             warnings=warnings,
         )
-    body_nodes = (local_def.get("workflow") or {}).get("nodes") or []
-    _walk_function_instances(
-        body_nodes, body_path, library, context, errors, warnings, removed=removed, in_body=True
-    )
+    return Below(((local_def.get("workflow") or {}).get("nodes") or [], body_path, True))
 
 
 def _maybe_validate_top_level_shared(
@@ -3079,8 +2893,7 @@ def _emit_nested_editmode_guard(
     *,
     in_body: bool,
 ) -> None:
-    """A Shared instance still in edit mode INSIDE a Function flow blocks publish (one on
-    a Test's own canvas is the normal edit flow)."""
+    """A Shared instance still in edit mode INSIDE a Function flow blocks publish."""
     # The run gate executes nested drafts; only persisting paths block.
     if context == "run" or not in_body or not data.get("editMode"):
         return
@@ -3108,8 +2921,7 @@ def _emit_self_reference_guard(
     reference_index: _ReferenceIndex,
     errors: list[dict[str, Any]],
 ) -> None:
-    """A Shared instance whose library entry references itself directly
-    or transitively is a blocking composition cycle."""
+    """A Shared instance whose library entry reaches itself is a blocking cycle."""
     from wavecore.api.services.functions._storage import detect_circular_deps
 
     cycle = detect_circular_deps(data.get("functionId", ""), reference_index)
@@ -3144,9 +2956,41 @@ def _draft_node_payload(
     return draft, node_id, label if isinstance(label, str) and label.strip() else node_id
 
 
+def _check_node(
+    node: dict[str, Any],
+    enclosing_path: list[dict[str, Any]],
+    library: _FunctionLibrary,
+    context: str,
+    errors: list[dict[str, Any]],
+    warnings: list[dict[str, Any]],
+    *,
+    removed: RemovedByFlow,
+    in_body: bool,
+) -> Iterator[Below]:
+    """Validate one Block as a Function instance; the walk of its body, if it holds one."""
+    payload = _local_function_node_payload(node)
+    if payload is not None:
+        yield _check_local_function(
+            payload, enclosing_path, library, context, errors, warnings, removed=removed
+        )
+        return
+    if not isinstance(node, dict):
+        return
+    data = node.get("data") or {}
+    if _is_shared_function_instance(data):
+        draft = _draft_node_payload(node, data)
+        if draft is not None:
+            yield _check_local_function(
+                draft, enclosing_path, library, context, errors, warnings, removed=removed
+            )
+        _emit_nested_editmode_guard(node, data, enclosing_path, context, errors, in_body=in_body)
+        _emit_self_reference_guard(node, data, enclosing_path, library.reference_index, errors)
+    if not in_body:
+        _maybe_validate_top_level_shared(node, library, errors)
+
+
 def _walk_function_instances(
     nodes: list[dict[str, Any]],
-    enclosing_path: list[dict[str, Any]],
     library: _FunctionLibrary,
     context: str,
     errors: list[dict[str, Any]],
@@ -3155,39 +2999,26 @@ def _walk_function_instances(
     removed: RemovedByFlow,
     in_body: bool = False,
 ) -> None:
-    """Validate every Function instance reachable from ``nodes``.
+    """Validate every Function instance reachable from ``nodes``."""
 
-    Local instances and Shared edit-mode drafts have their immediate body
-    validated (issues carry a root-to-leaf ``function_path``) and are descended
-    into. Shared instances at any depth are checked for a self-referential
-    composition cycle and, inside a Function flow (``in_body``), for an unresolved
-    edit-mode draft. Shared instances on a Test's own canvas additionally run the
-    version gate. Descent is bounded by MAX_VALIDATION_DEPTH.
-    """
-    if len(enclosing_path) >= MAX_VALIDATION_DEPTH:
-        return
-    for node in nodes:
-        payload = _local_function_node_payload(node)
-        if payload is not None:
-            _walk_local_function(
-                payload, enclosing_path, library, context, errors, warnings, removed=removed
+    def _step(
+        nodes: list[dict[str, Any]], enclosing_path: list[dict[str, Any]], in_body: bool
+    ) -> Iterator[Below]:
+        if len(enclosing_path) >= MAX_VALIDATION_DEPTH:
+            return
+        for node in nodes:
+            yield from _check_node(
+                node,
+                enclosing_path,
+                library,
+                context,
+                errors,
+                warnings,
+                removed=removed,
+                in_body=in_body,
             )
-            continue
-        if not isinstance(node, dict):
-            continue
-        data = node.get("data") or {}
-        if _is_shared_function_instance(data):
-            draft = _draft_node_payload(node, data)
-            if draft is not None:
-                _walk_local_function(
-                    draft, enclosing_path, library, context, errors, warnings, removed=removed
-                )
-            _emit_nested_editmode_guard(
-                node, data, enclosing_path, context, errors, in_body=in_body
-            )
-            _emit_self_reference_guard(node, data, enclosing_path, library.reference_index, errors)
-        if not in_body:
-            _maybe_validate_top_level_shared(node, library, errors)
+
+    visit_in_order(_step, nodes, [], in_body)
 
 
 def _is_function_block_data(data: Mapping[str, Any]) -> bool:
@@ -3233,12 +3064,7 @@ def _validate_embedded_function_instances(
     library: _FunctionLibrary | None = None,
     removed_body_wires: Iterable[RemovedWire] = (),
 ) -> None:
-    """Canonical Function-instance validation across the whole workflow.
-
-    Descends Local bodies and Shared edit-mode drafts to any depth attaching a path
-    trail, and gates top-level Shared instances on version availability.
-    ``removed_body_wires`` lets a body's unreached Block name the retry wire the save took out.
-    """
+    """Canonical Function-instance validation across the whole workflow."""
     if library is None:
         library = _function_library(
             nodes,
@@ -3250,7 +3076,6 @@ def _validate_embedded_function_instances(
         return
     _walk_function_instances(
         nodes,
-        [],
         library,
         context,
         errors,
@@ -3266,23 +3091,22 @@ def nested_function_errors(
     context: str,
     removed: RemovedByFlow,
 ) -> list[dict[str, Any]]:
-    """The errors of the Function Blocks a Function flow holds, each body at any depth
-    included, by the walk a Test runs under its Function bodies (REQ-3.1.2.4)."""
+    """The errors of the Function Blocks a Function flow holds (REQ-3.1.2.4)."""
     errors: list[dict[str, Any]] = []
     library = _function_library(nodes, function_registry=function_registry)
     if library is not None:
-        _walk_function_instances(
-            nodes, [], library, context, errors, [], removed=removed, in_body=True
-        )
+        _walk_function_instances(nodes, library, context, errors, [], removed=removed, in_body=True)
     return errors
 
 
 _REQUIRED_CODES = frozenset({"REQUIRED_PARAM_MISSING", "REQUIRED_PARAM_EMPTY"})
+# A Test saved before the parts check still runs; its HTTP Block fails at run time (REQ-5.2.7.3).
+_RUN_TIME_CODES = frozenset({"INVALID_MULTIPART_PART"})
 
 
 @dataclass(frozen=True)
 class _ReportSite:
-    """Where one Block's save findings go; a required one is a warning on load."""
+    """Where one Block's save findings go; a required one warns on load, a part one on run."""
 
     node_path: str
     node_id: str
@@ -3306,6 +3130,16 @@ class _ReportSite:
                     context=self.context,
                     add_error=self.add_error,
                     add_warning=self.add_warning,
+                )
+                continue
+            if finding.code in _RUN_TIME_CODES and self.context == "run":
+                self.add_warning(
+                    path=path,
+                    node_id=self.node_id,
+                    node_label=self.node_label,
+                    element_type=self.element_type,
+                    code=finding.code,
+                    message=finding.message,
                 )
                 continue
             self.add_error(
@@ -3343,8 +3177,7 @@ def _function_block_schema(
 def _validate_function_block_params(
     data: dict[str, Any], library: _FunctionLibrary | None, site: _ReportSite
 ) -> None:
-    """A Function Block's stored values against the inputs its Function declares; a Required
-    input with no value is refused by the save, and by the run when it starts (REQ-3.1.2.10)."""
+    """A Function Block's stored values against the inputs its Function declares (REQ-3.1.2.10)."""
     from wavecore.api.services.functions._storage import function_block_name
 
     schema = _function_block_schema(data, library)
@@ -3509,13 +3342,7 @@ def _blocked_key_findings(
 def _generated_key_names(
     policy: dict[str, Any], values: dict[str, Any], param_schema: list[Any]
 ) -> set[str]:
-    """Lowercase key names the saved config generates at send time.
-
-    Rules come from the plugin metadata: each matches when every `when`
-    condition's effective value (stored value, else the param default) is in
-    its allowed list; the generated name is the `key` literal or the
-    effective value of `key_param`.
-    """
+    """Lowercase key names the saved config generates at send time."""
     defaults = {str(p.get("name")): p.get("default") for p in param_schema if isinstance(p, dict)}
 
     def effective(name: str) -> Any:
@@ -3620,42 +3447,33 @@ def _report_required_param(
 
 def _has_missing_assertion_ids(items: list[Any]) -> bool:
     """Check if any assertion item (literal, expression, group) is missing an id."""
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        item_type = item.get("type")
-        if item_type == "operator":
-            continue
-        # literal, expression, group must have a non-empty string id
-        item_id = item.get("id")
-        if not item_id or not isinstance(item_id, str):
-            return True
-        # Recurse into group items
-        if item_type == "group":
-            sub_items = item.get("items", [])
-            if isinstance(sub_items, list) and _has_missing_assertion_ids(sub_items):
-                return True
-    return False
+    return any(_lacks_id(item) for item in _identified_items(items))
+
+
+def _identified_items(items: list[Any]) -> Iterator[dict[str, Any]]:
+    """Every condition item that carries an id, a group before the items in it."""
+    waiting = [items]
+    while waiting:
+        for item in waiting.pop():
+            if not isinstance(item, dict) or item.get("type") == "operator":
+                continue
+            yield item
+            sub_items = item.get("items", []) if item.get("type") == "group" else []
+            if isinstance(sub_items, list):
+                waiting.append(sub_items)
+
+
+def _lacks_id(item: dict[str, Any]) -> bool:
+    item_id = item.get("id")
+    return not item_id or not isinstance(item_id, str)
 
 
 def _fix_missing_assertion_ids(items: list[Any]) -> int:
     """Generate UUIDs for assertion items missing an id. Returns count of IDs generated."""
-    count = 0
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        item_type = item.get("type")
-        if item_type == "operator":
-            continue
-        item_id = item.get("id")
-        if not item_id or not isinstance(item_id, str):
-            item["id"] = str(uuid.uuid4())
-            count += 1
-        if item_type == "group":
-            sub_items = item.get("items", [])
-            if isinstance(sub_items, list):
-                count += _fix_missing_assertion_ids(sub_items)
-    return count
+    lacking = [item for item in _identified_items(items) if _lacks_id(item)]
+    for item in lacking:
+        item["id"] = str(uuid.uuid4())
+    return len(lacking)
 
 
 # All 40 known plugin IDs (module-level constant)
@@ -3712,17 +3530,6 @@ _ZIP_MEDIA_TYPE = "application/zip"
 _Documents = list[tuple[str, dict[str, Any]]]
 _FilesByTestId = dict[str, list[tuple[str, bytes]]]
 
-# Output param type -> set of compatible variable types (mirrors FE OUTPUT_TYPE_COMPAT).
-_OUTPUT_TYPE_COMPAT: dict[str, set[str]] = {
-    "string": {"string"},
-    "integer": {"integer"},
-    "float": {"float", "integer"},
-    "boolean": {"boolean"},
-    "map": {"map"},
-    "array": {"array"},
-    "table": {"table"},
-}
-
 
 # Where each declaration problem points inside the variable, and the fix it offers.
 _DECLARATION_FIXES: dict[str, tuple[str, str]] = {
@@ -3771,8 +3578,7 @@ def _validate_variables(
                 fix_action=problem.fix,
             )
 
-        # Cross-namespace conflict: variable name collides with a profile alias
-        # bound by some element in this test.
+        # A variable name may not collide with a profile alias bound in this test.
         if var_name in aliases:
             add_error(
                 path=var_path,
@@ -3839,11 +3645,7 @@ def _find_undeclared_variables(
     nodes: list[dict[str, Any]],
     declared: set[str],
 ) -> tuple[dict[str, _FoundSites], list[tuple[str, str]]]:
-    """Names blocks read or write with no declaration, plus output bindings into a namespace.
-
-    The second list holds (block id, target) for each output binding that targets
-    a namespace variable; such a target is never reported undeclared.
-    """
+    """Names blocks read or write with no declaration, plus output bindings into a namespace."""
     from wavecore.core.variables.reserved import RESERVED_VARIABLE_NAMES
 
     undeclared: dict[str, _FoundSites] = {}
@@ -3917,28 +3719,8 @@ def _expected_type(node: dict[str, Any], setting: str) -> str | None:
 
 
 def _rename_variable_in_expression(expr: str, old_name: str, new_name: str) -> str:
-    """Rename a variable in a Python expression using AST to avoid replacing string literals.
-
-    Uses Python's AST parser to find actual identifier (Name) nodes matching
-    old_name and replaces only those, leaving string content untouched.
-
-    Example:
-        f'my_var: {my_var}' with my_var -> new_var
-        Result: f'my_var: {new_var}'  (literal text preserved, identifier renamed)
-
-    Falls back to exact-match-only replacement if the expression can't be parsed.
-
-    Args:
-        expr: The expression string
-        old_name: Variable name to find
-        new_name: Variable name to replace with
-
-    Returns:
-        Expression with identifiers renamed
-    """
+    """Rename a variable in a Python expression using AST to avoid replacing string literals."""
     # If the entire expression is the variable name, replace directly.
-    # This handles invalid variable names (e.g., "2-used-same") that may
-    # coincidentally parse as valid Python (2 - used - same).
     if expr == old_name:
         return new_name
 
@@ -4013,6 +3795,7 @@ def _fix_assertion_ids(nodes: list[dict[str, Any]], node_id: str, code: str) -> 
     assertions = found.get("data", {}).get("config", {}).get("values", {}).get("assertions", [])
     if isinstance(assertions, list):
         fixed = _fix_missing_assertion_ids(assertions)
+        # CodeQL exclusion: CQL-LOG-001
         logger.debug("  FIX %-25s node=%s generated %d assertion IDs", code, node_id, fixed)
 
 
@@ -4021,6 +3804,7 @@ def _fix_node_position(nodes: list[dict[str, Any]], node_id: str, code: str) -> 
     found = _find_node_by_id(nodes, node_id)
     if found:
         found["position"] = {"x": 100, "y": 100}
+        # CodeQL exclusion: CQL-LOG-001
         logger.debug("  FIX %-25s set default position node=%s", code, node_id)
 
 
@@ -4040,6 +3824,7 @@ def _fix_node_label(nodes: list[dict[str, Any]], node_id: str, code: str) -> Non
     found = _find_node_by_id(nodes, node_id)
     if found:
         label = _name_after_type(found)
+        # CodeQL exclusion: CQL-LOG-001
         logger.debug("  FIX %-25s node=%s label='%s'", code, node_id, label)
 
 
@@ -4052,6 +3837,7 @@ def _fix_node_description_length(nodes: list[dict[str, Any]], node_id: str, code
     description = data.get("description")
     if isinstance(description, str) and len(description) > 64:
         data["description"] = description[:64]
+        # CodeQL exclusion: CQL-LOG-001
         logger.debug("  FIX %-25s node=%s trimmed description to 64 chars", code, node_id)
 
 
@@ -4084,6 +3870,7 @@ def _fix_node_errors(
         _fix_assertion_ids(nodes, node_id, code)
     elif code in _NODE_REMOVAL_CODES:
         nodes_to_remove.add(node_id)
+        # CodeQL exclusion: CQL-LOG-001
         logger.debug("  FIX %-25s remove node=%s", code, node_id)
     elif code in ("MISSING_POSITION", "INVALID_POSITION"):
         _fix_node_position(nodes, node_id, code)
@@ -4105,6 +3892,7 @@ def _fix_stale_handle(edges: list[dict[str, Any]], edge_id: str, code: str) -> N
     for e in edges:
         if e.get("id") == edge_id:
             old_handle = e.pop("targetHandle", None)
+            # CodeQL exclusion: CQL-LOG-001
             logger.debug("  FIX %-25s edge=%s handle '%s' -> default", code, edge_id, old_handle)
             break
 
@@ -4114,6 +3902,7 @@ def _fix_cross_scope(edges: list[dict[str, Any]], edge_id: str, code: str) -> li
     edges_before = len(edges)
     edges = [e for e in edges if e.get("id") != edge_id]
     if len(edges) < edges_before:
+        # CodeQL exclusion: CQL-LOG-001
         logger.debug("  FIX %-25s removed edge=%s", code, edge_id)
     return edges
 
@@ -4173,6 +3962,7 @@ def _fix_invalid_variable(
     found = _sites_naming(nodes, bad_name)
     if not found:
         del variables[bad_name]
+        # CodeQL exclusion: CQL-LOG-001
         logger.debug("  FIX %-25s delete unused var='%s'", code, bad_name)
         return
 
@@ -4181,6 +3971,7 @@ def _fix_invalid_variable(
     logger.debug(
         "  FIX %-25s rename var='%s' -> '%s' (%d ref(s))",
         code,
+        # CodeQL exclusion: CQL-LOG-001
         bad_name,
         fixed_name,
         len(found),
@@ -4276,6 +4067,7 @@ def _fix_invalid_variable_type(
     if var_name in variables and isinstance(variables[var_name], dict):
         old_type = variables[var_name].get("type", "?")
         variables[var_name]["type"] = "string"
+        # CodeQL exclusion: CQL-LOG-001
         logger.debug("  FIX %-25s var='%s' type '%s' -> 'string'", code, var_name, old_type)
 
 
@@ -4294,6 +4086,7 @@ def _fix_undeclared_variable(
 
     found = _sites_naming(nodes, var_name)
     if not found:
+        # CodeQL exclusion: CQL-LOG-001
         logger.debug("  FIX %-25s skip var='%s' (no usages remain)", code, var_name)
         return
 
@@ -4301,12 +4094,15 @@ def _fix_undeclared_variable(
     if len(inferred_types) <= 1:
         inferred = next(iter(inferred_types), "string")
         variables[var_name] = {"type": inferred, "scope": "test"}
+        # CodeQL exclusion: CQL-LOG-001
         logger.debug("  FIX %-25s create var='%s' type='%s'", code, var_name, inferred)
     else:
         logger.debug(
             "  FIX %-25s type conflict var='%s' types=%s, removing refs",
             code,
+            # CodeQL exclusion: CQL-LOG-001
             var_name,
+            # CodeQL exclusion: CQL-LOG-001
             inferred_types,
         )
         _remove_conflicting_bindings(found)
@@ -4356,12 +4152,7 @@ _EDGE_FIX_CODES = frozenset(
     }
 )
 
-# Error codes handled by variable-level fixer during implicit save-time autofix.
-# UNDECLARED_VARIABLE is intentionally NOT in this set: silently recreating a
-# referenced-but-undeclared variable overrides the user's explicit deletion.
-# It lives in `_ON_DEMAND_VARIABLE_FIX_CODES` instead, so the user-initiated
-# Fix button (via `fix_test`) still applies the fix while implicit save flows
-# surface the error and let the FE dialog ask for consent.
+# Save-time autofix codes; UNDECLARED_VARIABLE is on demand only, so a deletion sticks.
 _VARIABLE_FIX_CODES = frozenset(
     {
         "INVALID_VARIABLE",
@@ -4369,8 +4160,7 @@ _VARIABLE_FIX_CODES = frozenset(
     }
 )
 
-# Variable-level fixes applied only on explicit user action (the Fix button
-# in the validation dialog calls `fix_test`, which opts in to this set).
+# Variable-level fixes applied only on explicit user action.
 _ON_DEMAND_VARIABLE_FIX_CODES = frozenset(
     {
         "UNDECLARED_VARIABLE",
@@ -4386,13 +4176,7 @@ def _apply_error_fixes(
     *,
     include_on_demand: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], set[str]]:
-    """Apply fixes for all errors. Returns (nodes, edges, nodes_to_remove).
-
-    `include_on_demand` opts the user-initiated Fix path (the validation
-    dialog's Fix button -> `fix_test`) into `_ON_DEMAND_VARIABLE_FIX_CODES`.
-    Implicit save-time autofix leaves this flag off so deletions are never
-    silently reverted.
-    """
+    """Apply fixes for all errors."""
     nodes_to_remove: set[str] = set()
     variable_fix_codes = _VARIABLE_FIX_CODES
     if include_on_demand:
@@ -4461,15 +4245,7 @@ def _fix_multi_edges(
     nodes: list[dict[str, Any]],
     edges: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Remove edges for nodes whose outgoing count exceeds their structure-hint
-    max, or whose incoming count on the same handle exceeds 1.
-
-    The per-node outgoing max comes from `_compute_branching_max_edges`, which
-    reads each control's `structure_hints` (branching / scoped / looping) from
-    the registry. This is the same source the validator uses, so the auto-fix
-    no longer prunes legitimate body+then edges from for / for-each / while
-    loops just because their element types aren't in a hardcoded whitelist.
-    """
+    """Remove edges for nodes whose outgoing count exceeds their structure-hint max."""
     from wavecore.models.enums import ControlId
 
     control_ids = {cid.value for cid in ControlId}
@@ -4507,11 +4283,7 @@ def _fix_multi_edges(
 
 
 def _fix_duplicate_source_handles(edges: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Keep only the first outgoing edge on each named source handle.
-
-    First-wins matches the runtime handle-target map, which routes to the
-    first target it sees and ignores the rest.
-    """
+    """Keep only the first outgoing edge on each named source handle."""
     seen: set[tuple[str, str]] = set()
     kept: list[dict[str, Any]] = []
     dropped = 0
@@ -4553,22 +4325,7 @@ def _normalize_target_handles(edges: list[dict[str, Any]]) -> None:
 
 
 def fix_test(test_id: str) -> dict[str, Any] | None:
-    """Apply automatic fixes to a test.
-
-    Validates the test, applies all fixable fixes, saves, and returns
-    the fixed test data along with any post-fix warnings.
-
-    Args:
-        test_id: Test UUID
-
-    Returns:
-        Dict with "test" (fixed test data) and "warnings" (post-fix
-        validation warnings), or None if test not found
-
-    Raises:
-        ValidationException: If test has fatal errors that cannot be fixed
-        SaveValidationError: If edges of the test repeat an id; nothing is repaired
-    """
+    """Apply automatic fixes to a test."""
     test = _load_test(test_id)
     if test is None:
         return None
@@ -4600,9 +4357,7 @@ def fix_test(test_id: str) -> dict[str, Any] | None:
     nodes = workflow.get("nodes", [])
     edges = workflow.get("edges", [])
 
-    # Apply per-error fixes. fix_test is the explicit, user-initiated Fix
-    # path (the validation dialog's Fix button) so on-demand fixes
-    # (`_ON_DEMAND_VARIABLE_FIX_CODES`, currently UNDECLARED_VARIABLE) opt in.
+    # fix_test is the user's Fix button, so on-demand fixes opt in.
     nodes, edges, nodes_to_remove = _apply_error_fixes(
         errors,
         test,
@@ -4622,10 +4377,7 @@ def fix_test(test_id: str) -> dict[str, Any] | None:
     _save_test(test)
     logger.debug("  Fix complete: %d node(s), %d edge(s) remaining", len(nodes), len(edges))
 
-    # Re-validate after fix to detect cascading issues. On load context,
-    # visible-class issues (REQUIRED_PARAM_*, INVALID_OUTPUT_BINDING_TYPE)
-    # are surfaced as warnings (not errors); preserve them so the FE can
-    # render alert icons after the auto-fix completes.
+    # Re-validate after fix to detect cascading issues.
     post_fix_validation = _validate_test_data(test, context="load")
     post_fix_warnings = post_fix_validation.get("warnings", [])
 
@@ -4637,16 +4389,7 @@ def fix_test(test_id: str) -> dict[str, Any] | None:
 def clone_test(
     test_id: str, new_name: str, new_version: str | None = None
 ) -> dict[str, Any] | None:
-    """Clone a test with a new name no other test has.
-
-    Args:
-        test_id: Source test UUID
-        new_name: Name for the cloned test
-        new_version: Optional version for the clone
-
-    Returns:
-        Cloned test or None if source not found
-    """
+    """Clone a test with a new name no other test has."""
     source = _load_test(test_id)
     if source is None:
         return None
@@ -4685,51 +4428,8 @@ def clone_test(
     return result
 
 
-def get_test_dependency_graph(test_id: str) -> dict[str, Any] | None:
-    """Get test dependency graph.
-
-    Args:
-        test_id: Test UUID
-
-    Returns:
-        Dependency graph with nodes and edges or None if not found
-    """
-    test = _load_test(test_id)
-    if test is None:
-        return None
-
-    workflow = test.get("workflow", {})
-    nodes = workflow.get("nodes", [])
-
-    # Extract block references from workflow nodes
-    dep_nodes: list[dict[str, Any]] = []
-    dep_edges: list[dict[str, Any]] = []
-
-    for node in nodes:
-        if node.get("type") == "block":
-            block_id = node.get("block_id") or node.get("block_ref")
-            if block_id:
-                dep_nodes.append(
-                    {
-                        "id": block_id,
-                        "type": "block",
-                        "version": node.get("version", "1.0.0"),
-                    }
-                )
-                dep_edges.append({"source": test_id, "target": block_id})
-
-    return {"nodes": dep_nodes, "edges": dep_edges}
-
-
 def get_test_history(test_id: str) -> dict[str, Any] | None:
-    """Get complete version history for a test.
-
-    Args:
-        test_id: Test UUID
-
-    Returns:
-        Version history or None if test not found
-    """
+    """Get complete version history for a test."""
     test = _load_test(test_id)
     if test is None:
         return None
@@ -4743,18 +4443,7 @@ def get_test_history(test_id: str) -> dict[str, Any] | None:
 
 
 def restore_test_version(test_id: str, version: str) -> dict[str, Any] | None:
-    """Restore test to a specific version.
-
-    Args:
-        test_id: Test UUID
-        version: Version to restore to
-
-    Returns:
-        Test with new version created from restore, or None if not found
-
-    Raises:
-        NotFoundException: If version not found
-    """
+    """Restore test to a specific version."""
     test = _load_test(test_id)
     if test is None:
         return None
@@ -4796,13 +4485,7 @@ def restore_test_version(test_id: str, version: str) -> dict[str, Any] | None:
 
 
 def list_all_tags() -> list[str]:
-    """Get all unique tags from all tests.
-
-    Tags are stored in metadata.tags for tests.
-
-    Returns:
-        List of unique tag strings, sorted alphabetically
-    """
+    """Get all unique tags from all tests."""
     tags_set: set[str] = set()
     for test in _list_all_tests():
         metadata = test.get("metadata", {})
@@ -4810,51 +4493,21 @@ def list_all_tags() -> list[str]:
     return sorted(tags_set)
 
 
-# ============================================================================
 # Import / Export (REQ-5.2.4.9)
-# ============================================================================
 
 
 def _sanitize_filename(name: str) -> str:
-    """Remove special characters from a name for use as a filename.
-
-    Replaces spaces with hyphens and strips anything that is not
-    alphanumeric, hyphen, or underscore.
-
-    Args:
-        name: Raw test name
-
-    Returns:
-        Filesystem-safe filename (without extension)
-    """
+    """Remove special characters from a name for use as a filename."""
     return shared.export_file_stem(name, "test")
 
 
 def _generate_unique_name(base_name: str) -> str:
-    """Append (2), (3), etc. until the name is unique among existing tests.
-
-    Args:
-        base_name: Desired test name
-
-    Returns:
-        A unique name (may be base_name itself if already unique)
-    """
+    """Append (2), (3), etc. until the name is unique among existing tests."""
     return shared.first_free_name(base_name, {t["name"] for t in _list_all_tests() if "name" in t})
 
 
 def _parse_test_file(content: bytes, filename: str) -> dict[str, Any]:
-    """Parse a single YAML or JSON file into a test dict.
-
-    Args:
-        content: Raw file bytes
-        filename: Original filename (used to detect format)
-
-    Returns:
-        Parsed test data dict
-
-    Raises:
-        ValidationException: If the file cannot be parsed
-    """
+    """Parse a single YAML or JSON file into a test dict."""
     lower = filename.lower()
     if lower.endswith(_EXT_JSON):
         kind = "JSON"
@@ -4870,8 +4523,13 @@ def _parse_test_file(content: bytes, filename: str) -> dict[str, Any]:
         raise ValidationException(unparsable) from exc
     try:
         data = json.loads(text) if kind == "JSON" else load_yaml(text)
-    except (json.JSONDecodeError, yaml.YAMLError) as exc:
+    except json.JSONDecodeError as exc:
         raise ValidationException(f"Invalid {kind}: {exc}") from exc
+    except yaml.YAMLError as exc:
+        raise ValidationException(
+            f"Invalid {kind}: {exc}",
+            log_message=shared.unparsable_log_text(f"Invalid {kind}", exc),
+        ) from exc
     except ValueError as exc:
         # A number too long to read, or a date that does not exist
         raise ValidationException(unparsable) from exc
@@ -4898,11 +4556,7 @@ def _valid_testdata_path(rel: str) -> bool:
 def collect_testdata_member(
     files: _FilesByTestId, zf: zipfile.ZipFile, member: str, prefix: str
 ) -> None:
-    """Route one ``<prefix><test id>/<rel>`` archive member into files; folder entries are ignored.
-
-    Raises:
-        ValidationException: ``Invalid test data path`` with the full member name on a bad entry
-    """
+    """Route one ``<prefix><test id>/<rel>`` archive member into files."""
     if member.endswith("/"):
         return
     test_id, _sep, rel = member[len(prefix) :].partition("/")
@@ -4912,15 +4566,7 @@ def collect_testdata_member(
 
 
 def _parse_zip_file(content: bytes) -> tuple[_Documents, _FilesByTestId]:
-    """Split an import archive into its test documents and its test data files.
-
-    ``testdata/<test id>/<rel>`` members are partitioned out before the
-    document scan, so a fixture with a document extension is never a test.
-
-    Raises:
-        ValidationException: If the ZIP is invalid, carries a bad test data
-            entry, or contains no importable documents
-    """
+    """Split an import archive into its test documents and its test data files."""
     files: _FilesByTestId = {}
 
     def claim(zf: zipfile.ZipFile, member: str) -> bool:
@@ -4969,12 +4615,7 @@ def _export_document(test: dict[str, Any], fmt: str, secrets: str) -> tuple[str,
 def export_test(
     test_id: str, fmt: str = "yaml", secrets: str = "mask"
 ) -> tuple[str | bytes, str, str] | None:
-    """Export a single test as (content, filename, media_type), or None if not found.
-
-    A test without files exports its document; a test with files exports a
-    zip of the document plus its ``testdata/<test id>/<rel>`` entries under
-    the same stem.
-    """
+    """Export a single test as (content, filename, media_type), or None if not found."""
     test = _load_test(test_id)
     if test is None:
         return None
@@ -4994,15 +4635,7 @@ def export_test(
 def export_tests_batch(
     test_ids: list[str], fmt: str = "yaml", secrets: str = "mask"
 ) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, Path]]]:
-    """Export multiple tests.
-
-    Returns the (test_id, content, filename) documents with disambiguated
-    filenames, plus the (test_id, relative path, on-disk path) files of every
-    selected test that has any.
-
-    Raises:
-        NotFoundException: If any test is not found
-    """
+    """Export multiple tests."""
     documents: list[tuple[str, str, str]] = []
     files: list[tuple[str, str, Path]] = []
     seen_filenames: set[str] = set()
@@ -5043,26 +4676,14 @@ def _read_only_errors(validation: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _blocking_import_errors(validation: dict[str, Any]) -> list[dict[str, Any]]:
-    """The findings that block an import: a read-only refusal, a refused variable value or a
-    repeated edge id."""
+    """The findings that block an import."""
     return _errors_with(
         validation, frozenset({READ_ONLY_CODE, _REFUSED_VALUE_CODE, DUPLICATE_EDGE_ID_CODE})
     )
 
 
 def validate_test_import(content: bytes, filename: str) -> dict[str, Any]:
-    """Validate file content for import without persisting.
-
-    Args:
-        content: Raw file bytes
-        filename: Original filename
-
-    Returns:
-        Validation results with per-test status
-
-    Raises:
-        ValidationException: If file cannot be parsed at all
-    """
+    """Validate file content for import without persisting."""
     documents, files_by_id = _parse_import_entries(content, filename)
 
     existing_names = {t.get("name"): t.get("id") for t in _list_all_tests()}
@@ -5322,21 +4943,7 @@ def _import_history(test_data: dict[str, Any]) -> list[dict[str, Any]]:
 def import_tests(
     content: bytes, filename: str, conflict_resolutions: dict[str, str] | None = None
 ) -> dict[str, Any]:
-    """Import tests from file content.
-
-    Args:
-        content: Raw file bytes
-        filename: Original filename
-        conflict_resolutions: Per-test conflict resolution
-            (test_name -> "rename"|"overwrite"|"skip")
-
-    Returns:
-        Import results dict
-
-    Raises:
-        ValidationException: If file cannot be parsed or a test refuses to import
-        UnprocessableEntityException: If a test has errors no import fix repairs
-    """
+    """Import tests from file content."""
     if conflict_resolutions is None:
         conflict_resolutions = {}
 

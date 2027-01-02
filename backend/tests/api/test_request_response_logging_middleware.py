@@ -1,32 +1,37 @@
-"""Tests for REQ-5.2.3.5: Request/response logging middleware for audit trail.
-
-This test module verifies:
-- Middleware layer capturing all incoming requests and outgoing responses
-- Correlation ID generation for request tracing
-- Integration with application logging system
-- Request logging (method, path, headers, body, timestamp, client info)
-- Response logging (status code, headers, body, duration, metrics)
-- Sensitive data handling (authentication headers, passwords, PII redaction)
-- Performance considerations (size limits)
-- Filtering and configuration (endpoint-specific rules)
-- Audit trail capabilities (compliance tracking, user action logging)
-- Correlation and tracing (unique correlation IDs, propagation to downstream services)
-- Security and privacy (access control, log integrity, encryption at rest)
-"""
+"""Tests for REQ-5.2.3.5: request and response logging middleware for the audit trail."""
 
 import base64
 import logging
 import re
-from collections.abc import Callable
+import sys
+from collections.abc import AsyncIterator, Callable, Generator
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi import FastAPI, Request, Response
+from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
+from tests.api.request_log_support import HIDDEN, everything_logged, request_bodies
 from wavecore.api.middleware import add_request_response_logging_middleware
+
+
+class _BrokenBodyIterator:
+    """Body stream whose first read raises, then ends, as a failed generator does."""
+
+    def __init__(self) -> None:
+        self._failed = False
+
+    def __aiter__(self) -> "_BrokenBodyIterator":
+        return self
+
+    async def __anext__(self) -> bytes:
+        if self._failed:
+            raise StopAsyncIteration
+        self._failed = True
+        raise Exception("body iterator failed")
 
 
 class TestLoggingMiddlewareIntegration:
@@ -135,8 +140,7 @@ class TestRequestLogging:
             response = client.get("/test")
 
         assert response.status_code == 200
-        # Unified format logs: GET /test → 200 (Xms) - no client info
-        # Just verify the request was logged
+        # The unified format logs GET /test → 200 (Xms) with no client info.
         assert any("/test" in record.message for record in caplog.records)
 
     @pytest.mark.asyncio
@@ -489,8 +493,7 @@ class TestResponseLogging:
             response = client.get("/test")
 
         assert response.status_code == 200
-        # Unified format logs: GET /path → status (duration)
-        # Verify response was logged with status and duration
+        # The unified format logs GET /path → status (duration).
         assert any("200" in record.message and "ms" in record.message for record in caplog.records)
 
 
@@ -663,8 +666,7 @@ class TestSensitiveDataHandling:
             response = client.post("/users", json={"name": "Alice", "email": "alice@example.com"})
 
         assert response.status_code == 200
-        # Depending on PII configuration, email might be redacted
-        # This test documents the expected behavior
+        # Depending on PII configuration, email might be redacted.
 
 
 class TestPerformanceConsiderations:
@@ -694,8 +696,7 @@ class TestPerformanceConsiderations:
         # Request should complete quickly (< 1 second even with logging)
         assert duration < 1.0
 
-        # Test 2: Verify logging happens asynchronously (logger.info/debug called, not blocking)
-        # Mock the logger to verify it's called asynchronously
+        # Logging is called without blocking the request.
         with patch("wavecore.api.middleware.middleware_module.logger") as mock_logger:
             mock_logger.info = MagicMock()
             mock_logger.debug = MagicMock()
@@ -703,8 +704,7 @@ class TestPerformanceConsiderations:
             response = client.get("/test")
             assert response.status_code == 200
 
-            # Logger should have been called (proving logging happened)
-            # But request completed without waiting for log I/O
+            # The logger was called, but the request did not wait for log I/O.
             assert mock_logger.info.called or mock_logger.debug.called
 
     @pytest.mark.asyncio
@@ -742,8 +742,7 @@ class TestPerformanceConsiderations:
         async def test_endpoint() -> dict[str, str]:
             return {"status": "ok"}
 
-        # Patch _log_request on the class so it raises unconditionally, triggering
-        # the except block at dispatch lines 716-718.
+        # Patch _log_request on the class so it raises unconditionally.
         with patch.object(
             RequestResponseLoggingMiddleware,
             "_log_request",
@@ -781,12 +780,7 @@ class TestPerformanceConsiderations:
             async def call_next_with_broken_body(req: Request) -> Response:
                 real_response = await call_next(req)
 
-                async def broken_iterator() -> Any:
-                    raise Exception("body iterator failed")
-                    # Make mypy happy - yield is unreachable but needed for async generator type
-                    yield b""  # pragma: no cover
-
-                real_response.body_iterator = broken_iterator()  # type: ignore[assignment]
+                real_response.body_iterator = _BrokenBodyIterator()
                 return real_response
 
             return await original_dispatch(self, request, call_next_with_broken_body)
@@ -830,8 +824,7 @@ class TestPerformanceConsiderations:
                 _truncated = True
                 break
 
-        # Either truncation happened or body wasn't logged at all (both are valid)
-        # But the full 10KB payload should NOT appear in logs
+        # Truncated or not logged at all, the full 10KB payload must not appear.
         full_payload = "x" * 10000
         for record in caplog.records:
             assert len(record.message) < len(
@@ -918,8 +911,7 @@ class TestFilteringAndConfiguration:
             )
 
         assert response.status_code == 200
-        # Request body should NOT be logged when disabled
-        # Should not find 'alice' or the request body content in logs
+        # The request body is not logged when disabled.
         assert not any("alice" in record.message for record in caplog.records)
 
     @pytest.mark.asyncio
@@ -1180,9 +1172,7 @@ class TestUnifiedLogFormat:
 
         assert response.status_code == 200
 
-        # Unified format uses simple message without ISO timestamp in message body
-        # The log record has timestamp via Python logging, but message is clean
-        # Verify unified format: GET /path → status (duration)
+        # The timestamp is on the log record; the message is GET /path → status (duration).
         assert any(
             "GET" in r.message and "→" in r.message and "200" in r.message for r in caplog.records
         )
@@ -1326,7 +1316,8 @@ class TestCorrelationAndTracing:
         id2 = response2.headers.get("x-correlation-id") or response2.headers.get("x-request-id")
 
         # Should have different IDs
-        assert id1 is not None and id2 is not None
+        assert id1 is not None
+        assert id2 is not None
         assert id1 != id2, "Each request should have unique correlation ID"
 
     @pytest.mark.asyncio
@@ -1555,8 +1546,7 @@ class TestLoggingMiddlewareHelperFunctions:
         """Test that endpoint filter excludes health check endpoints."""
         from wavecore.api.middleware import _should_log_endpoint
 
-        # Health checks might be excluded from verbose logging
-        # This behavior is configurable
+        # Health check logging is configurable.
         assert _should_log_endpoint("/health") in [True, False]  # Depends on config
 
     def test_filter_sensitive_body_handles_non_dict_types(self) -> None:
@@ -1624,9 +1614,7 @@ class TestLoggingMiddlewareHelperFunctions:
         # Create a custom mock that raises exception only during logging, not during FastAPI parsing
         original_log_request = RequestResponseLoggingMiddleware._log_request
 
-        async def mock_log_request_with_exception(
-            self: Any, request: Request, correlation_id: str
-        ) -> None:
+        async def mock_log_request_with_exception(self: Any, request: Request) -> None:
             # Patch request.body() to raise exception only during logging
             _original_body = request.body
 
@@ -1634,7 +1622,7 @@ class TestLoggingMiddlewareHelperFunctions:
                 raise Exception("Body read failed")
 
             with patch.object(request, "body", mock_body):
-                await original_log_request(self, request, correlation_id)
+                await original_log_request(self, request)
 
         with patch.object(
             RequestResponseLoggingMiddleware, "_log_request", mock_log_request_with_exception
@@ -1674,8 +1662,7 @@ class TestLoggingMiddlewareHelperFunctions:
         with caplog.at_level(logging.DEBUG):
             _response = client.get("/continue")
 
-        # 1xx response should be logged at DEBUG level
-        # Note: TestClient may not handle 1xx properly, but we test the logging
+        # A 1xx response is logged at DEBUG; TestClient may not handle 1xx properly.
         debug_logs = [r for r in caplog.records if r.levelno == logging.DEBUG]
         # At least some DEBUG logs should exist (headers logged at DEBUG)
         assert len(debug_logs) >= 0  # Test passes regardless since 1xx is unusual
@@ -1863,3 +1850,698 @@ class TestRequestLineValues:
             for r in caplog.records
             if r.name == _MIDDLEWARE_LOGGER and r.levelno == logging.INFO
         ] == [f"[{rid}] GET {logged} → 200 (250.00ms)"]
+
+
+def _plain_get_request() -> Request:
+    """Build a GET request scope that the middleware logs."""
+    return Request(
+        {
+            "type": "http",
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "path": "/plain-response",
+            "raw_path": b"/plain-response",
+            "query_string": b"",
+            "headers": [(b"host", b"testserver")],
+            "client": ("127.0.0.1", 50000),
+            "server": ("testserver", 80),
+        }
+    )
+
+
+async def _unused_app(scope: Any, receive: Any, send: Any) -> None:
+    """ASGI app the middleware wraps; dispatch is called directly, so it never runs."""
+    raise AssertionError("the wrapped app is not called in these tests")
+
+
+def _free_monitoring_tool_id() -> int:
+    """Return a sys.monitoring tool id no other tool (coverage, a debugger) holds."""
+    for tool_id in range(6):
+        if sys.monitoring.get_tool(tool_id) is None:
+            return tool_id
+    raise RuntimeError("no free sys.monitoring tool id")
+
+
+def _logged_body(log_response: MagicMock) -> Any:
+    """Return the response_body that dispatch passed to _log_response."""
+    args, kwargs = log_response.call_args
+    return kwargs["response_body"] if "response_body" in kwargs else args[4]
+
+
+class TestResponseBodyCaptureWithoutStream:
+    """Body capture skips a response that has no body stream."""
+
+    async def test_a_plain_response_returns_as_the_same_object_with_no_body(self) -> None:
+        """A plain Starlette Response comes back as itself and is logged with no body."""
+        from wavecore.api.middleware import RequestResponseLoggingMiddleware
+
+        middleware = RequestResponseLoggingMiddleware(_unused_app)
+        plain = Response(content=b'{"plain": true}', media_type="application/json")
+        assert not hasattr(plain, "body_iterator")
+
+        async def call_next(_request: Request) -> Response:
+            return plain
+
+        with patch.object(RequestResponseLoggingMiddleware, "_log_response") as log_response:
+            returned = await middleware.dispatch(_plain_get_request(), call_next)
+
+        assert returned is plain
+        log_response.assert_called_once()
+        assert log_response.call_args.args[1] is plain
+        assert _logged_body(log_response) is None
+
+    async def test_a_plain_response_is_skipped_without_raising_inside_dispatch(self) -> None:
+        """Skipping the capture raises no exception inside dispatch."""
+        from wavecore.api.middleware import RequestResponseLoggingMiddleware
+
+        middleware = RequestResponseLoggingMiddleware(_unused_app)
+        plain = Response(content=b'{"plain": true}', media_type="application/json")
+
+        async def call_next(_request: Request) -> Response:
+            return plain
+
+        raised: list[str] = []
+        code = RequestResponseLoggingMiddleware.dispatch.__code__
+        events = sys.monitoring.events
+        tool_id = _free_monitoring_tool_id()
+        sys.monitoring.use_tool_id(tool_id, "wave-test-dispatch-raises")
+        try:
+            sys.monitoring.register_callback(
+                tool_id,
+                events.RAISE,
+                lambda raised_in, _offset, exc: (
+                    raised.append(type(exc).__name__) if raised_in is code else None
+                ),
+            )
+            sys.monitoring.set_events(tool_id, events.RAISE)
+            returned = await middleware.dispatch(_plain_get_request(), call_next)
+        finally:
+            sys.monitoring.set_events(tool_id, 0)
+            sys.monitoring.register_callback(tool_id, events.RAISE, None)
+            sys.monitoring.free_tool_id(tool_id)
+
+        assert returned is plain
+        assert raised == []
+
+    async def test_a_streamed_response_is_captured_and_rebuilt(self) -> None:
+        """A response with a body stream is read, logged with its body and rebuilt."""
+        from starlette.responses import StreamingResponse
+
+        from wavecore.api.middleware import RequestResponseLoggingMiddleware
+
+        middleware = RequestResponseLoggingMiddleware(_unused_app)
+
+        async def chunks() -> AsyncIterator[bytes | str]:
+            yield b'{"streamed": '
+            yield "true}"
+
+        streamed = StreamingResponse(chunks(), status_code=201, media_type="application/json")
+
+        async def call_next(_request: Request) -> Response:
+            return streamed
+
+        with patch.object(RequestResponseLoggingMiddleware, "_log_response") as log_response:
+            returned = await middleware.dispatch(_plain_get_request(), call_next)
+
+        assert returned is not streamed
+        assert returned.body == b'{"streamed": true}'
+        assert returned.status_code == 201
+        assert returned.media_type == "application/json"
+        assert _logged_body(log_response) == b'{"streamed": true}'
+
+
+_SECRET_VALUE = "Sw0rdfish-61"
+
+
+def _local_function(**declared: Any) -> dict[str, Any]:
+    """A Local Function Block with an empty body that declares ``declared``."""
+    definition = {"name": "login", "inputs": [], "outputs": [], "variables": [], **declared}
+    definition["workflow"] = {"nodes": [], "edges": []}
+    return {
+        "elementType": "function",
+        "nodeType": "function",
+        "functionLifecycle": "local",
+        "localDefinition": definition,
+        "config": {"values": {}},
+    }
+
+
+def _setter() -> dict[str, Any]:
+    """A Variable Setter with one secret row and one plain row."""
+    return {
+        "elementType": "variable-setter",
+        "nodeType": "control",
+        "config": {
+            "values": {"variables": {"db_login": _SECRET_VALUE, "region": "eu-west"}},
+            "secretFields": ["variables.db_login"],
+        },
+    }
+
+
+def _function_with_a_secret_input() -> dict[str, Any]:
+    data = _local_function(
+        inputs=[
+            {"name": "db_login", "type": "string", "secret": True},
+            {"name": "region", "type": "string"},
+        ]
+    )
+    data["config"]["values"] = {"db_login": _SECRET_VALUE, "region": "eu-west"}
+    return data
+
+
+def _ssh_session() -> dict[str, Any]:
+    values = {"host": "db.example", "port": 22, "username": "ops", "password": _SECRET_VALUE}
+    return {
+        "elementType": "ssh-session-open",
+        "nodeType": "plugin",
+        "version": "1.0.0",
+        "config": {"values": values},
+    }
+
+
+class TestSecretValuesInTheRequestBodyLine:
+    """At DEBUG the log keeps the names and plain values of a save and hides its secrets."""
+
+    @pytest.fixture
+    def client(self) -> Generator[TestClient, None, None]:
+        """The real app after its startup, which registers every Block."""
+        from wavecore.api.app import app
+
+        with TestClient(app) as client:
+            yield client
+
+    @staticmethod
+    def _saved(
+        client: TestClient, records: list[logging.LogRecord], path: str, body: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Send the save and answer its body as the log holds it."""
+        response = client.post(path, json=body)
+
+        assert response.status_code == 201, response.text
+        [logged] = request_bodies(records)
+        assert _SECRET_VALUE not in everything_logged(records)
+        assert isinstance(logged, dict)
+        return logged
+
+    def _saved_block(
+        self,
+        client: TestClient,
+        records: list[logging.LogRecord],
+        data: dict[str, Any],
+        **test: Any,
+    ) -> dict[str, Any]:
+        """Save a Test holding one Block and answer the Block's data as the log holds it."""
+        node = {
+            "id": "block-1",
+            "type": "workflowNode",
+            "position": {"x": 0, "y": 0},
+            "data": {"label": "Login", **data},
+        }
+        edges = [{"id": "e1", "source": "start-node", "target": "block-1"}]
+        body = {"name": "Nightly login", "workflow": {"nodes": [node], "edges": edges}, **test}
+
+        logged = self._saved(client, records, "/tests", body)
+
+        assert logged["name"] == "Nightly login"
+        block: dict[str, Any] = logged["workflow"]["nodes"][0]["data"]
+        assert block["label"] == "Login"
+        return block
+
+    def test_a_secret_variable_with_a_plain_name(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        variables = {
+            "db_login": {"type": "string", "value": _SECRET_VALUE, "secret": True},
+            "region": {"type": "string", "value": "eu-west"},
+        }
+
+        logged = self._saved(
+            client, wavecore_log, "/tests", {"name": "Nightly login", "variables": variables}
+        )
+
+        assert logged["variables"]["db_login"]["value"] == HIDDEN
+        assert logged["variables"]["region"] == {"type": "string", "value": "eu-west"}
+
+    @pytest.mark.parametrize(
+        ("declared", "field", "flag"),
+        [
+            pytest.param("variables", "value", "secret", id="local"),
+            pytest.param("variables", "value", "isSecret", id="local-flagged-isSecret"),
+            pytest.param("outputs", "default", "secret", id="output-default"),
+        ],
+    )
+    def test_a_secret_a_function_declares(
+        self,
+        client: TestClient,
+        wavecore_log: list[logging.LogRecord],
+        declared: str,
+        field: str,
+        flag: str,
+    ) -> None:
+        plain = {"name": "region", "type": "string", field: "eu-west"}
+        secret = {"name": "db_login", "type": "string", field: _SECRET_VALUE, flag: True}
+
+        block = self._saved_block(
+            client, wavecore_log, _local_function(**{declared: [secret, plain]})
+        )
+
+        hidden, shown = block["localDefinition"][declared]
+        assert (hidden["name"], hidden[field]) == ("db_login", HIDDEN)
+        assert shown == plain
+
+    def test_a_secret_variable_setter_row(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        declared = {name: {"type": "string", "value": ""} for name in ("db_login", "region")}
+
+        block = self._saved_block(client, wavecore_log, _setter(), variables=declared)
+
+        assert block["config"]["values"]["variables"] == {"db_login": HIDDEN, "region": "eu-west"}
+
+    def test_a_secret_input_of_a_local_function(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        block = self._saved_block(client, wavecore_log, _function_with_a_secret_input())
+
+        assert block["config"]["values"] == {"db_login": HIDDEN, "region": "eu-west"}
+
+    def test_an_ssh_credential_field(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        block = self._saved_block(client, wavecore_log, _ssh_session())
+
+        assert block["config"]["values"] == {
+            "host": "db.example",
+            "port": 22,
+            "username": "ops",
+            "password": HIDDEN,
+        }
+
+    def test_the_passphrase_of_an_ssh_profile(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        config = {"host": "db.example", "username": "ops", "passphrase": _SECRET_VALUE}
+
+        logged = self._saved(
+            client, wavecore_log, "/profiles", {"name": "Ops", "type": "ssh", "config": config}
+        )
+
+        assert logged["name"] == "Ops"
+        assert logged["config"] == {**config, "passphrase": HIDDEN}
+
+
+_ENVIRONMENT_ID = "env-test-00000000-0000-0000-0000-000000000001"
+_UNKNOWN_ID = "00000000-0000-4000-8000-0000000004a4"
+_STARTS = [
+    pytest.param("/executions", id="start"),
+    pytest.param("/executions/check", id="check"),
+]
+_ENTITY_TYPES = ["test", "suite", "regression"]
+
+
+class TestSecretOverridesInTheStartRequestLine:
+    """At DEBUG the line of a start or a check hides each secret override (REQ-6.4.1)."""
+
+    @pytest.fixture
+    def client(self) -> Generator[TestClient, None, None]:
+        """The real app, whose runs are planned and recorded but run no Block."""
+        from wavecore.api.app import app
+        from wavecore.api.services.executions import _storage as exec_storage
+        from wavecore.api.services.workbench import _common as workbench_common
+
+        exec_storage._clear_storage()
+        workbench_common._clear_sessions_sync()
+        with (
+            patch("wavecore.api.services.workbench.service._execute_workflow"),
+            patch("wavecore.api.services.executions._sequential.start_sequential_execution"),
+            TestClient(app) as client,
+        ):
+            yield client
+        workbench_common._clear_sessions_sync()
+        exec_storage._clear_storage()
+
+    @staticmethod
+    def _test(**secret_by_name: bool) -> str:
+        """Save a Test that declares each name, secret or not, and answer its ID."""
+        from wavecore.api.services.tests import service as test_service
+
+        block = {
+            "id": "block-1",
+            "type": "workflowNode",
+            "position": {"x": 0, "y": 0},
+            "data": {
+                "label": "Say Hello",
+                "elementType": "log",
+                "nodeType": "plugin",
+                "version": "1.0.0",
+                "config": {"values": {"message": "hello"}},
+            },
+        }
+        edges = [{"id": "e1", "source": "start-node", "target": "block-1"}]
+        variables = {
+            name: {"type": "string", "value": "", "secret": secret}
+            for name, secret in secret_by_name.items()
+        }
+        saved = test_service.create_test(
+            {
+                "name": f"Nightly {secret_by_name}",
+                "variables": variables,
+                "workflow": {"nodes": [block], "edges": edges},
+            }
+        )
+        stored = test_service.get_test(saved["id"])
+        assert stored is not None
+        declared = {n: bool(v.get("secret")) for n, v in stored["variables"].items()}
+        assert declared == secret_by_name
+        return str(saved["id"])
+
+    @staticmethod
+    def _suite(*test_ids: str) -> str:
+        from wavecore.api.services.suites import service as suite_service
+
+        return str(suite_service.create_suite({"name": "Nightly", "tests": [*test_ids]})["id"])
+
+    def _entity(self, entity_type: str, *test_ids: str) -> str:
+        """The one Test, a Suite of the Tests, or a Regression of that Suite."""
+        from wavecore.api.services.regressions import service as regression_service
+
+        if entity_type == "test":
+            return test_ids[0]
+        suite_id = self._suite(*test_ids)
+        if entity_type == "suite":
+            return suite_id
+        regression = {"name": "Release", "suites": [suite_id]}
+        return str(regression_service.create_regression(regression)["id"])
+
+    @staticmethod
+    def _body(entity_type: str, entity_id: str, **variables: Any) -> dict[str, Any]:
+        return {
+            "type": entity_type,
+            "id": entity_id,
+            "environment_id": _ENVIRONMENT_ID,
+            "variables": variables,
+        }
+
+    @staticmethod
+    def _sent(
+        client: TestClient,
+        records: list[logging.LogRecord],
+        path: str,
+        body: dict[str, Any],
+        status: int,
+        refusal: str | None = None,
+    ) -> dict[str, Any]:
+        """Send the body, check the answer and give the body as the log holds it."""
+        records.clear()
+        response = client.post(path, json=body)
+
+        assert response.status_code == status, response.text
+        if refusal is not None:
+            assert response.json()["error"]["message"] == refusal
+        [logged] = request_bodies(records)
+        assert isinstance(logged, dict)
+        return logged
+
+    @pytest.mark.parametrize(
+        ("path", "status"),
+        [
+            pytest.param("/executions", 201, id="start"),
+            pytest.param("/executions/check", 200, id="check"),
+        ],
+    )
+    def test_a_test_that_can_start(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], path: str, status: int
+    ) -> None:
+        test_id = self._test(db_login=True, region=False)
+        body = self._body("test", test_id, db_login=_SECRET_VALUE, region="eu-west")
+
+        logged = self._sent(client, wavecore_log, path, body, status)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN, "region": "eu-west"}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize(
+        ("path", "status"),
+        [
+            pytest.param("/executions", 201, id="start"),
+            pytest.param("/executions/check", 200, id="check"),
+        ],
+    )
+    @pytest.mark.parametrize("entity_type", ["suite", "regression"])
+    def test_a_suite_or_regression_that_can_start(
+        self,
+        client: TestClient,
+        wavecore_log: list[logging.LogRecord],
+        entity_type: str,
+        path: str,
+        status: int,
+    ) -> None:
+        entity_id = self._entity(
+            entity_type, self._test(region=False), self._test(db_login=True, region=False)
+        )
+        body = self._body(entity_type, entity_id, db_login=_SECRET_VALUE, region="eu-west")
+
+        logged = self._sent(client, wavecore_log, path, body, status)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN, "region": "eu-west"}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize("path", _STARTS)
+    @pytest.mark.parametrize("entity_type", _ENTITY_TYPES)
+    def test_an_unknown_environment(
+        self,
+        client: TestClient,
+        wavecore_log: list[logging.LogRecord],
+        entity_type: str,
+        path: str,
+    ) -> None:
+        entity_id = self._entity(entity_type, self._test(db_login=True, region=False))
+        body = self._body(entity_type, entity_id, db_login=_SECRET_VALUE, region="eu-west")
+        body["environment_id"] = _UNKNOWN_ID
+        refusal = f"Environment with ID '{_UNKNOWN_ID}' not found"
+
+        logged = self._sent(client, wavecore_log, path, body, 404, refusal)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN, "region": "eu-west"}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize("path", _STARTS)
+    def test_another_run_in_progress(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], path: str
+    ) -> None:
+        test_id = self._test(db_login=True, region=False)
+        running = client.post("/executions", json=self._body("test", test_id))
+        assert running.status_code == 201, running.text
+        body = self._body("test", test_id, db_login=_SECRET_VALUE, region="eu-west")
+        refusal = "Another run is in progress."
+
+        logged = self._sent(client, wavecore_log, path, body, 409, refusal)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN, "region": "eu-west"}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize("path", _STARTS)
+    @pytest.mark.parametrize("field", ["type", "id"])
+    def test_a_start_that_names_no_item(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], field: str, path: str
+    ) -> None:
+        body = self._body("test", self._test(db_login=True), db_login=_SECRET_VALUE)
+        del body[field]
+        refusal = f"Field '{field}' is required"
+
+        logged = self._sent(client, wavecore_log, path, body, 400, refusal)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize("path", _STARTS)
+    def test_a_start_that_names_no_environment(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], path: str
+    ) -> None:
+        body = self._body("test", self._test(db_login=True), db_login=_SECRET_VALUE)
+        del body["environment_id"]
+        refusal = "Validation error for 'environment_id': Field required"
+
+        logged = self._sent(client, wavecore_log, path, body, 400, refusal)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize("path", _STARTS)
+    @pytest.mark.parametrize("entity_type", _ENTITY_TYPES)
+    def test_an_unknown_item(
+        self,
+        client: TestClient,
+        wavecore_log: list[logging.LogRecord],
+        entity_type: str,
+        path: str,
+    ) -> None:
+        body = self._body(entity_type, _UNKNOWN_ID, db_login=_SECRET_VALUE)
+        refusal = f"{entity_type.capitalize()} with ID '{_UNKNOWN_ID}' not found"
+
+        logged = self._sent(client, wavecore_log, path, body, 404, refusal)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize("path", _STARTS)
+    def test_an_undeclared_name(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], path: str
+    ) -> None:
+        test_id = self._test(db_login=True, region=False)
+        body = self._body("test", test_id, region="eu-west", db_logn=_SECRET_VALUE)
+        refusal = "Variable 'db_logn' is not declared by this test"
+
+        logged = self._sent(client, wavecore_log, path, body, 400, refusal)
+
+        assert logged == {**body, "variables": {"region": "eu-west", "db_logn": HIDDEN}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize("path", _STARTS)
+    def test_the_typed_form_is_hidden_by_its_value(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], path: str
+    ) -> None:
+        typed = {"type": "string", "value": _SECRET_VALUE}
+        body = self._body("test", self._test(db_login=True), db_login=typed)
+        body["environment_id"] = _UNKNOWN_ID
+        refusal = f"Environment with ID '{_UNKNOWN_ID}' not found"
+
+        logged = self._sent(client, wavecore_log, path, body, 404, refusal)
+
+        assert logged["variables"] == {"db_login": {"type": "string", "value": HIDDEN}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    def test_a_name_only_one_test_of_the_suite_declares_secret(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord]
+    ) -> None:
+        suite_id = self._suite(self._test(db_login=True), self._test(db_login=False))
+        body = self._body("suite", suite_id, db_login=_SECRET_VALUE)
+
+        logged = self._sent(client, wavecore_log, "/executions/check", body, 200)
+
+        assert logged == {**body, "variables": {"db_login": HIDDEN}}
+        assert _SECRET_VALUE not in everything_logged(wavecore_log)
+
+    @pytest.mark.parametrize(
+        ("picked", "unpicked", "shown"),
+        [
+            pytest.param({"region": False}, {"db_login": False}, HIDDEN, id="undeclared"),
+            pytest.param({"db_login": False}, {"db_login": True}, _SECRET_VALUE, id="not-secret"),
+        ],
+    )
+    @pytest.mark.parametrize("entity_type", ["suite", "regression"])
+    def test_only_the_picked_tests_declare_an_override(
+        self,
+        client: TestClient,
+        wavecore_log: list[logging.LogRecord],
+        entity_type: str,
+        picked: dict[str, bool],
+        unpicked: dict[str, bool],
+        shown: str,
+    ) -> None:
+        from wavecore.api.services.regressions import service as regression_service
+
+        picked_id = self._test(**picked)
+        entity_id = self._entity(entity_type, picked_id, self._test(**unpicked))
+        body = self._body(entity_type, entity_id, db_login=_SECRET_VALUE)
+        body["selected_tests"] = [picked_id]
+        if entity_type == "regression":
+            regression = regression_service.get_regression(entity_id)
+            assert regression is not None
+            [suite_id] = regression["suites"]
+            body["selected_tests"] = [{"suite_id": suite_id, "test_id": picked_id}]
+
+        logged = self._sent(client, wavecore_log, "/executions", body, 201)
+
+        assert logged == {**body, "variables": {"db_login": shown}}
+
+    @pytest.mark.parametrize("entity_type", _ENTITY_TYPES)
+    def test_an_override_declared_not_secret_stays_readable(
+        self, client: TestClient, wavecore_log: list[logging.LogRecord], entity_type: str
+    ) -> None:
+        entity_id = self._entity(entity_type, self._test(region=False))
+        body = self._body(entity_type, entity_id, region="eu-west")
+
+        logged = self._sent(client, wavecore_log, "/executions", body, 201)
+
+        assert logged == body
+
+
+class TestBodyLinesAboveDebug:
+    """Above DEBUG no body is parsed or filtered for a line nobody writes."""
+
+    @pytest.mark.parametrize(
+        ("level", "filtered"),
+        [
+            pytest.param(logging.DEBUG, [{"sent": 1}, {"answered": 2}], id="debug"),
+            pytest.param(logging.INFO, [], id="info"),
+        ],
+    )
+    def test_neither_body_line_is_built(
+        self, caplog: pytest.LogCaptureFixture, level: int, filtered: list[dict[str, int]]
+    ) -> None:
+        from wavecore.api.middleware import middleware_module
+
+        app = FastAPI()
+        add_request_response_logging_middleware(app)
+
+        @app.post("/data")
+        async def data_endpoint(data: dict[str, int]) -> dict[str, int]:
+            return {"answered": 2}
+
+        with (
+            patch.object(
+                middleware_module,
+                "_filter_sensitive_body",
+                wraps=middleware_module._filter_sensitive_body,
+            ) as filter_body,
+            caplog.at_level(level, logger=_MIDDLEWARE_LOGGER),
+        ):
+            response = TestClient(app).post("/data", json={"sent": 1})
+
+        assert response.json() == {"answered": 2}
+        bodies = [call.args[0] for call in filter_body.call_args_list]
+        assert [body for body in bodies if isinstance(body, dict)] == filtered
+        written = [r.getMessage() for r in caplog.records if " body: " in r.getMessage()]
+        assert len(written) == len(filtered)
+
+
+class TestBodiesThatAreNotJson:
+    """A body the log cannot render is named by its size, never by its content."""
+
+    @staticmethod
+    def _logged_body_lines(caplog: pytest.LogCaptureFixture, body: bytes) -> list[str]:
+        """Download `body` at DEBUG and return the response body lines of the log."""
+        app = FastAPI()
+        add_request_response_logging_middleware(app)
+
+        @app.get("/download")
+        async def download() -> StreamingResponse:
+            return StreamingResponse(iter([body]))
+
+        with caplog.at_level(logging.DEBUG, logger=_MIDDLEWARE_LOGGER):
+            response = TestClient(app).get("/download")
+
+        assert response.content == body
+        return [r.getMessage() for r in caplog.records if " res body: " in r.getMessage()]
+
+    def test_a_downloaded_binary_file_is_logged_by_its_size_only(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        body = b"PK\x03\x04\xff\xfe"
+
+        written = self._logged_body_lines(caplog, body)
+
+        assert len(written) == 1
+        assert written[0].endswith(f"res body: <binary {len(body)} bytes>")
+
+    def test_a_downloaded_text_file_is_logged_by_its_size_only(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        body = b"a,b\n1,2\n"
+
+        written = self._logged_body_lines(caplog, body)
+
+        assert len(written) == 1
+        assert written[0].endswith(f"res body: <binary {len(body)} bytes>")

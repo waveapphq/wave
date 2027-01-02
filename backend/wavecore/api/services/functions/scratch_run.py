@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from wavecore.api.exceptions import NotFoundException, UnprocessableEntityException
+from wavecore.api.services import shared
 from wavecore.api.services.functions import _storage as _function_storage
 from wavecore.api.services.functions import service as function_service
 from wavecore.api.services.workbench import service as workbench_service
@@ -29,11 +30,8 @@ def _refuse_draft(errors: list[dict[str, Any]]) -> None:
     raise UnprocessableEntityException(message=msg, details={"errors": errors})
 
 
-def _checked_draft(
-    function_id: str, draft: Mapping[str, Any], source: Mapping[str, Any]
-) -> dict[str, Any]:
-    """The draft over its source version, unsealed, once it passes the checks a create runs."""
-    definition = unseal_definition_secrets(function_service.draft_over_source(draft, source))
+def _refuse_invalid_draft(function_id: str, definition: dict[str, Any]) -> None:
+    """Hold an unsealed draft to the checks a create runs."""
     structural = _function_storage.validate_structural(definition)
     if structural:
         _refuse_draft([{"message": message} for message in structural])
@@ -42,7 +40,6 @@ def _checked_draft(
         function_service.refuse_invalid_body(function_id, definition, context="run")
     except function_service.SaveValidationError as exc:
         _refuse_draft(exc.errors)
-    return definition
 
 
 def start_function_run(
@@ -61,17 +58,23 @@ def start_function_run(
         _function_storage.load_function(function_id)
     except LookupError as exc:
         msg = f"Function '{function_id}' not found"
-        raise NotFoundException(message=msg, details=_details([msg])) from exc
+        details = {**_details([msg]), **shared.missing_details(entity=True)}
+        raise NotFoundException(message=msg, details=details) from exc
+    # What is gone is told before a problem of the draft.
+    workbench_service.required_environment(environment_id)
 
     if version is None:
         msg = "'version' is required"
         raise UnprocessableEntityException(message=msg, details=_details([msg]))
 
     source = _resolve_version_body(function_id, version)
-    if draft is None:
-        function_def = unseal_definition_secrets(source)
-    else:
-        function_def = _checked_draft(function_id, draft, source)
+    body = source if draft is None else function_service.draft_over_source(draft, source)
+    function_def = unseal_definition_secrets(body)
+    workbench_service.note_standalone_secrets(
+        function_def, function_id, variables, function_variables
+    )
+    if draft is not None:
+        _refuse_invalid_draft(function_id, function_def)
 
     function_name = function_def.get("name") or "function"
     return workbench_service.start_standalone_function_run(
@@ -84,8 +87,3 @@ def start_function_run(
         variables=variables,
         function_variables=function_variables,
     )
-
-
-def sweep_scratch(session_id: str) -> None:
-    """Tear down a standalone-run session (library-View sweep). Idempotent."""
-    workbench_service.clear_standalone_function_session(session_id)

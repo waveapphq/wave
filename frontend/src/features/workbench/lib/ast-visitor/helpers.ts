@@ -6,6 +6,7 @@
  */
 
 import type Parser from 'web-tree-sitter'
+import { nestedItems, nothingInside } from '@/lib/nested-walk'
 import { getParser } from '../tree-sitter-init'
 
 // ============================================
@@ -23,7 +24,6 @@ export const PYTHON_LITERALS = new Set(['True', 'False', 'None'])
  */
 export function parseExpression(expression: string): Parser.SyntaxNode | null {
   const parser = getParser()
-  /* v8 ignore next 3 - COV-AST-005: Parser null check when tree-sitter not initialized */
   if (!parser) {
     return null
   }
@@ -32,35 +32,24 @@ export function parseExpression(expression: string): Parser.SyntaxNode | null {
 }
 
 /**
- * Recursively visit all nodes in the AST and call the visitor function.
+ * Visit all nodes in the AST and call the visitor function.
  */
 export function visitNodes(
   node: Parser.SyntaxNode,
   visitor: (node: Parser.SyntaxNode) => void
 ): void {
-  visitor(node)
-  for (const child of node.children) {
-    visitNodes(child, visitor)
-  }
+  for (const visited of nestedItems([node], (parent) => parent.children)) visitor(visited)
 }
 
 /**
- * Check if a node is inside a string literal (but not an f-string interpolation).
+ * Parse the expression and visit all its nodes; visits none when no parser is loaded.
  */
-export function isInsideStringLiteral(node: Parser.SyntaxNode): boolean {
-  let current: Parser.SyntaxNode | null = node.parent
-  while (current) {
-    // If we hit an interpolation, we're in f-string expression territory (valid)
-    if (current.type === 'interpolation') {
-      return false
-    }
-    /* v8 ignore next 4 - COV-AST-001: String literal identifiers filtered before visiting */
-    if (current.type === 'string') {
-      return true
-    }
-    current = current.parent
-  }
-  return false
+export function visitExpression(
+  expression: string,
+  visitor: (node: Parser.SyntaxNode) => void
+): void {
+  const rootNode = parseExpression(expression)
+  if (rootNode) visitNodes(rootNode, visitor)
 }
 
 /**
@@ -69,11 +58,9 @@ export function isInsideStringLiteral(node: Parser.SyntaxNode): boolean {
  */
 export function nodesEqual(
   a: Parser.SyntaxNode | null | undefined,
-  b: Parser.SyntaxNode | null | undefined
+  b: Parser.SyntaxNode
 ): boolean {
-  /* v8 ignore next - COV-AST-013: Null check for tree-sitter node comparison */
-  if (!a || !b) return false
-  return a.equals(b)
+  return a?.equals(b) === true
 }
 
 // ============================================
@@ -85,13 +72,11 @@ export function nodesEqual(
  */
 export function isMethodBeingCalled(node: Parser.SyntaxNode): boolean {
   const parent = node.parent
-  /* v8 ignore next - COV-AST-014: Parent null check - all identifiers have parents in valid expressions */
-  if (!parent) return false
 
   // Method call: obj.method(...)
   // The method name is the 'attribute' field of an 'attribute' node
   // that is the 'function' of a 'call' node
-  if (parent.type === 'attribute') {
+  if (parent?.type === 'attribute') {
     const attrField = parent.childForFieldName('attribute')
     if (nodesEqual(attrField, node)) {
       const grandparent = parent.parent
@@ -110,10 +95,8 @@ export function isMethodBeingCalled(node: Parser.SyntaxNode): boolean {
  */
 export function isAttributeAccess(node: Parser.SyntaxNode): boolean {
   const parent = node.parent
-  /* v8 ignore next - COV-AST-014: Parent null check - all identifiers have parents in valid expressions */
-  if (!parent) return false
 
-  if (parent.type === 'attribute') {
+  if (parent?.type === 'attribute') {
     const attrField = parent.childForFieldName('attribute')
     return nodesEqual(attrField, node) && !isMethodBeingCalled(node)
   }
@@ -129,30 +112,19 @@ export function isAttributeAccess(node: Parser.SyntaxNode): boolean {
  * Extract variables from a for_in_clause node.
  */
 export function extractForClauseVariables(node: Parser.SyntaxNode): string[] {
-  const variables: string[] = []
-  const left = node.childForFieldName('left')
-
-  if (left) {
-    if (left.type === 'identifier') {
-      variables.push(left.text)
-    /* v8 ignore next 3 - COV-AST-015: Pattern list branch for tuple unpacking variations */
-    } else if (
-      left.type === 'tuple_pattern' ||
-      left.type === 'pattern_list' ||
-      /* v8 ignore next - COV-AST-002: 'tuple' type kept for completeness but tree-sitter uses tuple_pattern */
-      left.type === 'tuple'
-    ) {
-      // Tuple unpacking: for a, b in ... or for (a, b) in ...
-      for (const child of left.children) {
-        if (child.type === 'identifier') {
-          variables.push(child.text)
-        }
-      }
-    }
-  }
-
-  return variables
+  const left = node.childForFieldName('left') as Parser.SyntaxNode
+  return [...nestedItems([left], (target) => (UNPACK_PATTERN_TYPES.has(target.type) ? target.namedChildren : nothingInside()))]
+    .filter((target) => target.type === 'identifier')
+    .map((target) => target.text)
 }
+
+/** Patterns whose names a for target binds: a, b / (a, b) / [a, b] / *rest, nested at any depth */
+const UNPACK_PATTERN_TYPES = new Set([
+  'pattern_list',
+  'tuple_pattern',
+  'list_pattern',
+  'list_splat_pattern',
+])
 
 /** Types that contain a nested identifier for *args or **kwargs */
 const SPLAT_TYPES = new Set([
@@ -200,22 +172,13 @@ export function extractLambdaParams(paramsNode: Parser.SyntaxNode): string[] {
 // ============================================
 
 /**
- * Get the chain depth for a method call (how many calls before this one).
+ * Get the chain depth for a call's function node (how many calls before this one).
  */
-export function getChainDepth(node: Parser.SyntaxNode): number {
+export function getChainDepth(funcNode: Parser.SyntaxNode): number {
   let depth = 0
-  let current: Parser.SyntaxNode | null = node
 
-  // Walk up to find the call node
-  while (current && current.type !== 'call') {
-    current = current.parent
-  }
-
-  /* v8 ignore next - COV-AST-016: Current null when method not in call context */
-  if (!current) return 0
-
-  // Now walk down the function chain
-  let func: Parser.SyntaxNode | null = current.childForFieldName('function')
+  // Walk down the function chain
+  let func: Parser.SyntaxNode | null = funcNode
   while (func) {
     if (func.type === 'attribute') {
       const obj = func.childForFieldName('object')
@@ -234,20 +197,11 @@ export function getChainDepth(node: Parser.SyntaxNode): number {
 }
 
 /**
- * Get the base object name for a method chain.
+ * Get the base object name for a method chain, from the call's function node.
  */
-export function getBaseObjectName(node: Parser.SyntaxNode): string {
-  // Walk up to find the call node
-  let current: Parser.SyntaxNode | null = node
-  while (current && current.type !== 'call') {
-    current = current.parent
-  }
-
-  /* v8 ignore next - COV-AST-016: Current null when method not in call context */
-  if (!current) return ''
-
+export function getBaseObjectName(funcNode: Parser.SyntaxNode): string {
   // Walk down to find the base object
-  let func: Parser.SyntaxNode | null = current.childForFieldName('function')
+  let func: Parser.SyntaxNode | null = funcNode
   while (func) {
     if (func.type === 'attribute') {
       const obj = func.childForFieldName('object')
@@ -261,12 +215,9 @@ export function getBaseObjectName(node: Parser.SyntaxNode): string {
       }
     } else if (func.type === 'identifier') {
       return func.text
-    /* v8 ignore next 3 - COV-AST-003: Defensive branch for unexpected AST node types */
     } else {
       break
     }
-  /* v8 ignore next - COV-AST-017: While loop close brace branch */
   }
-  /* v8 ignore next 2 - COV-AST-004: Defensive return for empty method chain base */
   return ''
 }

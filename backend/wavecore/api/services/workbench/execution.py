@@ -6,12 +6,15 @@ signal routing, and status broadcasting.
 
 import asyncio
 import functools
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
 from wavecore.api.services.workbench import _common as _wb_common
 from wavecore.api.services.workbench import node_helpers as _wb_node_helpers
 from wavecore.api.services.workbench._common import (
+    RUN_INTERRUPTED,
+    STOP_REASON_RESET,
     STOP_REASON_SHUTDOWN,
     STOP_REASON_USER,
     BlockAttempt,
@@ -28,7 +31,9 @@ from wavecore.api.services.workbench._common import (
     log_block_completion,
     log_block_start,
     logger,
+    mark_run_failed,
     run_debug_block,
+    run_failed,
 )
 from wavecore.api.services.workbench.block_status import (
     forget_lanes,
@@ -36,7 +41,11 @@ from wavecore.api.services.workbench.block_status import (
     take_wired_lane,
 )
 from wavecore.api.services.workbench.for_each import _execute_for_each_body
-from wavecore.api.services.workbench.for_loop import _execute_for_loop_body, _LoopParams
+from wavecore.api.services.workbench.for_loop import (
+    _execute_for_loop_body,
+    _LoopParams,
+    _NestedControlFailure,
+)
 from wavecore.api.services.workbench.graph import (
     _build_adjacency_list,
     _collect_reachable_nodes,
@@ -66,8 +75,10 @@ from wavecore.api.services.workbench.try_catch import _execute_try_catch_paths
 from wavecore.api.services.workbench.wait_until import WaitSpec, _execute_wait_until_body
 from wavecore.api.services.workbench.while_loop import _execute_while_loop_body
 from wavecore.core.functions.references import iter_blocks, nested_function_workflows
+from wavecore.core.nested_walk import Below, walk_in_order
 from wavecore.core.secrets import masking_settings
 from wavecore.core.variables.declared_types import declared_type_scope
+from wavecore.models.enums import ControlId
 
 
 async def _broadcast_event(session_id: str, event: dict[str, Any]) -> None:
@@ -103,23 +114,25 @@ def _library_body_nodes(data: dict[str, Any]) -> list[dict[str, Any]]:
     return nodes if isinstance(nodes, list) else []
 
 
-def _collect_revealing_blocks(
-    nodes: list[dict[str, Any]], seen: frozenset[tuple[str, str]] = frozenset()
-) -> list[str]:
+def _collect_revealing_blocks(nodes: list[dict[str, Any]]) -> list[str]:
     """Names of plugin blocks whose effective run-output is revealing, in document
-    order, recursing into Function bodies. Control nodes never reveal."""
-    names: list[str] = []
+    order, Function bodies at every depth included. Control nodes never reveal."""
+    return list(walk_in_order(_revealing_step, nodes, frozenset()))
+
+
+def _revealing_step(
+    nodes: list[dict[str, Any]], seen: frozenset[tuple[str, str]]
+) -> Iterator[str | Below]:
     for node in iter_blocks({"nodes": nodes}):
         data = node.get("data") or {}
         if data.get("nodeType") == "plugin":
             setting = (data.get("config") or {}).get("secret_masking", "system")
             if masking_settings.resolve_block_reveal(setting):
-                names.append(data.get("label", "Unknown"))
+                yield data.get("label", "Unknown")
         elif data.get("nodeType") == "function" and not nested_function_workflows(node):
             key = (str(data.get("functionId") or ""), str(data.get("functionVersion") or ""))
             if key not in seen:
-                names.extend(_collect_revealing_blocks(_library_body_nodes(data), seen | {key}))
-    return names
+                yield Below((_library_body_nodes(data), seen | {key}))
 
 
 def _run_start_reveal_warning(nodes: list[dict[str, Any]]) -> str | None:
@@ -205,6 +218,23 @@ async def _handle_block_failure(
     _notify_terminal(session_id, "failed")
 
 
+async def _complete_running_run(
+    session: dict[str, Any], session_id: str, test_name: str, is_adhoc: bool
+) -> None:
+    """End a run still marked running: failed on a scope failure, else passed."""
+    if session.get("scope_failed"):
+        status, level, variant = WorkbenchStatus.FAILED.value, "ERROR", "error"
+        message = f"Test '{test_name}' failed: assertion failure(s)"
+    else:
+        status, level, variant = WorkbenchStatus.PASSED.value, "INFO", "success"
+        message = f"Test '{test_name}' completed successfully"
+    session["status"] = status
+    if not is_adhoc:
+        _add_execution_log(session_id, level, message, "SYSTEM", variant=variant)
+    await _broadcast_event(session_id, {"type": "execution_completed", "status": status})
+    _notify_terminal(session_id, status)
+
+
 async def _broadcast_final_status(
     session: dict[str, Any],
     session_id: str,
@@ -217,40 +247,13 @@ async def _broadcast_final_status(
     "Completed 'Y'" entries already cover the user-facing outcome and the
     test-level wording would mislabel a single-block poke as a fresh run.
     """
+    if session.get("status") == WorkbenchStatus.RUNNING.value and run_failed(session):
+        session["status"] = WorkbenchStatus.FAILED.value
     status = session.get("status")
     is_adhoc = bool(session.get("_is_adhoc"))
 
     if status == WorkbenchStatus.RUNNING.value:
-        if session.get("scope_failed"):
-            session["status"] = WorkbenchStatus.FAILED.value
-            if not is_adhoc:
-                _add_execution_log(
-                    session_id,
-                    "ERROR",
-                    f"Test '{test_name}' failed: assertion failure(s)",
-                    "SYSTEM",
-                    variant="error",
-                )
-            await _broadcast_event(
-                session_id,
-                {"type": "execution_completed", "status": "failed"},
-            )
-            _notify_terminal(session_id, "failed")
-        else:
-            session["status"] = WorkbenchStatus.PASSED.value
-            if not is_adhoc:
-                _add_execution_log(
-                    session_id,
-                    "INFO",
-                    f"Test '{test_name}' completed successfully",
-                    "SYSTEM",
-                    variant="success",
-                )
-            await _broadcast_event(
-                session_id,
-                {"type": "execution_completed", "status": "passed"},
-            )
-            _notify_terminal(session_id, "passed")
+        await _complete_running_run(session, session_id, test_name, is_adhoc)
         return
 
     _TERMINAL_LOG: dict[str, tuple[str, str]] = {
@@ -326,7 +329,7 @@ async def _handle_loop_timeout(
         node_map,
         node_id,
     )
-    session["status"] = WorkbenchStatus.FAILED.value
+    mark_run_failed(session)
 
 
 @dataclass
@@ -458,7 +461,7 @@ async def _dispatch_loop(
     if not loop_error:
         return "passed"
     # The verdict belongs to the body failure, not to whatever is wired after the loop.
-    session["status"] = WorkbenchStatus.FAILED.value
+    mark_run_failed(session)
     return "failed"
 
 
@@ -891,43 +894,52 @@ async def _complete_block_execution(
     )
 
 
+def _cancellation_lines(
+    session: dict[str, Any], test_name: str
+) -> tuple[str, tuple[str, str] | None]:
+    """Why each interrupted Block stopped, and the level and text of the run's own last line."""
+    reason = session.get("stop_reason")
+    is_function = session.get("scope_mode") == "function"
+    if reason == "user":
+        stopped = ("WARN", f"Test '{test_name}' execution stopped by user")
+        return STOP_REASON_USER, None if is_function else stopped
+    if reason == "reset":
+        kind = "Function" if is_function else "Test"
+        return (
+            STOP_REASON_RESET,
+            ("WARN", f"{kind} '{test_name}' stopped because the session was reset"),
+        )
+    return STOP_REASON_SHUTDOWN, ("FATAL", f"Test '{test_name}' canceled by backend shutdown")
+
+
 async def _handle_workflow_cancellation(
     session: dict[str, Any], session_id: str, test_name: str
 ) -> None:
-    """Handle workflow cancellation.
+    """End a canceled run as stopped, for one of three reasons.
 
-    User-initiated stops land here with ``session["stop_reason"] ==
-    "user"`` (tagged by ``workbench.stop_workbench_run``). Anything else
-    is a backend shutdown canceling asyncio tasks wholesale -
-    surfaced as FATAL so the execution detail console makes the
-    distinction clear.
+    ``session["stop_reason"]`` is ``"user"`` for Stop, ``"reset"`` for a session cleared under
+    its run, and unset for a shutdown of WAVE, which cancels every task. A shutdown writes the
+    one line a tab writes itself when it finds that WAVE restarted (REQ-3.2.1.1); a Test of a
+    Suite or Regression run keeps two lines of its own. Either way the event says ``interrupted``.
     """
     session["status"] = WorkbenchStatus.STOPPED.value
-    stopped_by_user = session.get("stop_reason") == "user"
-    settled = _settle_interrupted_blocks(
-        session, session_id, STOP_REASON_USER if stopped_by_user else STOP_REASON_SHUTDOWN
-    )
-    await _paint_settled_blocks(session_id, settled)
-
-    is_adhoc = bool(session.get("_is_adhoc"))
-    if stopped_by_user:
-        if not is_adhoc:
-            _add_execution_log(
-                session_id,
-                "WARN",
-                f"Test '{test_name}' execution stopped by user",
-                "SYSTEM",
-                variant="warning",
-            )
-    elif not is_adhoc:
-        _add_execution_log(
-            session_id,
-            "FATAL",
-            f"Test '{test_name}' canceled by backend shutdown",
-            "SYSTEM",
-            variant="error",
-        )
-    await _broadcast_event(session_id, {"type": "execution_completed", "status": "stopped"})
+    session["interrupted"] = session.get("stop_reason") is None
+    event: dict[str, Any] = {"type": "execution_completed", "status": "stopped"}
+    if session["interrupted"]:
+        event["interrupted"] = True
+    if session["interrupted"] and session.get("parent_execution_id") is None:
+        settled = _settle_interrupted_blocks(session, session_id, None)
+        await _paint_settled_blocks(session_id, settled)
+        _add_execution_log(session_id, "ERROR", RUN_INTERRUPTED, "SYSTEM", variant="error")
+    else:
+        block_reason, line = _cancellation_lines(session, test_name)
+        settled = _settle_interrupted_blocks(session, session_id, block_reason)
+        await _paint_settled_blocks(session_id, settled)
+        if line is not None and not session.get("_is_adhoc"):
+            level, message = line
+            variant = "error" if level == "FATAL" else "warning"
+            _add_execution_log(session_id, level, message, "SYSTEM", variant=variant)
+    await _broadcast_event(session_id, event)
     _notify_terminal(session_id, "stopped")
 
 
@@ -954,6 +966,19 @@ async def _handle_workflow_error(
     _notify_terminal(session_id, "failed")
 
 
+# Containers that report their own failure as a status, with their successors already routed.
+_STATUS_REPORTING_CONTAINERS = frozenset(
+    {
+        ControlId.FOR,
+        ControlId.FOR_EACH,
+        ControlId.WHILE,
+        ControlId.SWITCH_CASE,
+        ControlId.PARALLEL,
+        ControlId.WAIT_UNTIL,
+    }
+)
+
+
 @dataclass
 class _MainStep(NodeStep):
     """A node on the main flow, which routes its successors into the run queue."""
@@ -972,7 +997,10 @@ class _MainStep(NodeStep):
         return True
 
     async def run(self, attempt: BlockAttempt) -> str:
-        """Start the block, run it and route its successors into the attempt's queue."""
+        """Start the block, run it and route its successors into the attempt's queue.
+
+        A failed container raises with the attempt's status set, so it pauses (REQ-3.2.1.2).
+        """
         nf, session_id, node_id = self.nf, self.session_id, self.node_id
         block_name = nf["block_name"]
         started = await _start_block_execution(
@@ -998,6 +1026,9 @@ class _MainStep(NodeStep):
             environment_id=self.environment_id or "",
         )
         attempt.duration_ms = _elapsed_ms(started)
+        if status == "failed" and nf["element_type"] in _STATUS_REPORTING_CONTAINERS:
+            attempt.status = status
+            raise _NestedControlFailure(f"Nested control in '{block_name}' failed")
         return status
 
 
@@ -1046,7 +1077,8 @@ async def _process_workflow_node(
     attempt = await run_debug_block(block)
     if attempt is None:
         return -1 if session.get("status") == WorkbenchStatus.STOPPED.value else current + 1
-    if attempt.error is not None:
+    # A container that reported its failure already routed its successors: the flow goes on.
+    if attempt.error is not None and attempt.status != "failed":
         raise attempt.error
 
     await _complete_block_execution(

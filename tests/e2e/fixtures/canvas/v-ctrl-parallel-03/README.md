@@ -2,12 +2,12 @@
 
 Verify that each Parallel lane row lines up with the If/Else name box and the Variable Setter value field, that an
 {x} lane reads whole, and that a lane limit of 0 shows its message (PARALLEL-3, PARALLEL-5, FIELD-1, FIELD-16,
-FIELDERR-1, FIELDERR-2). Spec: `tests/e2e/visual/canvas/v-ctrl-parallel-03.spec.ts`.
+FIELDERR-1, FIELDERR-2). Spec: `tests/e2e/visual/control-blocks/v-ctrl-parallel-03.spec.ts`.
 
 ## Prerequisites
 
 None - each test creates a `zz-ctrl-fields-` Test through `POST /tests` (seed in
-`tests/e2e/visual/canvas/control-fields-seed.ts`), checks it validates with zero errors, opens it and deletes it
+`tests/e2e/visual/control-blocks/control-fields-seed.ts`), checks it validates with zero errors, opens it and deletes it
 afterwards.
 
 | Test | Parallel | Section Time Limit | Lanes | Join Mode |

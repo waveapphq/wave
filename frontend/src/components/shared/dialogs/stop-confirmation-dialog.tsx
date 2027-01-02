@@ -1,7 +1,7 @@
 /**
  * StopConfirmationDialog
  *
- * Confirmation modal for stopping a tracked execution. The primary area of
+ * Confirmation modal for stopping any run. The primary area of
  * the split Stop button preselects Immediate mode; the caret's "Stop with
  * Finalization" option preselects Finalize mode. Both modes flow through
  * this single dialog (per the Stop Confirmation Policy).
@@ -47,7 +47,7 @@ export function StopConfirmationDialog({
   const copy = MODE_COPY[mode]
 
   return (
-    <AlertDialog open={open} onOpenChange={(next) => { if (!next) onCancel() }}>
+    <AlertDialog open={open} onOpenChange={() => onCancel()}>
       <AlertDialogContent
         data-testid="stop-confirmation-dialog"
         className="max-w-[400px] rounded-xl bg-elevated p-6 text-center shadow-lg"

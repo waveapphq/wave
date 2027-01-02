@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Remote Body Membership tests (REQ-3.4.1.3).
  *
@@ -108,12 +109,12 @@ describe('runsOnExecutionHost', () => {
     expect(runsOnExecutionHost(true, 'http-client')).toBe(true)
   })
 
-  it('keeps a non-remotable block inside a body on the WAVE server', () => {
+  it('keeps a non-remotable block inside a body on the WAVE host', () => {
     expect(runsOnExecutionHost(true, 'shell-script')).toBe(false)
     expect(runsOnExecutionHost(true, 'shell-exec')).toBe(false)
   })
 
-  it('keeps a remotable block outside a body on the WAVE server', () => {
+  it('keeps a remotable block outside a body on the WAVE host', () => {
     expect(runsOnExecutionHost(false, 'http-client')).toBe(false)
   })
 })

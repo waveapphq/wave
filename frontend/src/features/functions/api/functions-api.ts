@@ -9,7 +9,9 @@
  * `VITE_API_BASE_URL`).
  */
 
+import type { LogLevel } from '@/lib/log-levels'
 import { getApiBaseUrl } from '@/lib/api'
+import type { MissingPicks } from '@/services/api-client/types'
 import type { FunctionVariablesSeed } from '@/types/function-variables'
 import type {
   AddFunctionVersionPayload,
@@ -36,13 +38,19 @@ function apiUrl(path: string): string {
 }
 
 
+/** The rows of a refusal, or only what a refused run names as gone. */
+type RefusalDetails = Array<Record<string, unknown>> & { missing?: MissingPicks }
+
 export class FunctionsApiError extends Error {
   status: number
+  /** The per-Block rows of a refusal that lists them (REQ-3.1.2.4); absent on a one-message refusal. */
+  details?: RefusalDetails
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, details?: RefusalDetails) {
     super(message)
     this.status = status
     this.name = 'FunctionsApiError'
+    if (details !== undefined) this.details = details
   }
 }
 
@@ -56,7 +64,7 @@ export function isFunctionAbsent(error: unknown): boolean {
 
 type EnvelopeError = {
   success: false
-  error: { message: string; code?: string }
+  error: { message: string; code?: string; details?: unknown }
 }
 
 type EnvelopeSuccess<T> = {
@@ -66,9 +74,19 @@ type EnvelopeSuccess<T> = {
 }
 
 
+/** The library routes list the rows in `details`; the canvas publish route nests them in `details.errors`. A refused run names what is gone. */
+function detailRows(details: unknown): RefusalDetails | undefined {
+  if (Array.isArray(details)) return details as Array<Record<string, unknown>>
+  const named = details as { errors?: unknown; missing?: MissingPicks } | null | undefined
+  if (named?.missing) return { missing: named.missing } as RefusalDetails
+  const nested = named?.errors
+  return Array.isArray(nested) ? (nested as Array<Record<string, unknown>>) : undefined
+}
+
+
 async function parseBackendError(response: Response): Promise<FunctionsApiError> {
   const body = (await response.json()) as EnvelopeError
-  return new FunctionsApiError(response.status, body.error.message)
+  return new FunctionsApiError(response.status, body.error.message, detailRows(body.error.details))
 }
 
 
@@ -100,7 +118,8 @@ function buildListQuery(params?: ListFunctionsParams): string {
 
 
 export async function listFunctionTags(): Promise<string[]> {
-  const { data } = await fetchEnvelope<string[]>('/functions/tags')
+  // The server lets the browser keep this list for 60 s; a tag published a moment ago must show at once.
+  const { data } = await fetchEnvelope<string[]>('/functions/tags', { cache: 'no-store' })
   return data
 }
 
@@ -359,7 +378,13 @@ export interface RunFunctionStandalonePayload {
   draft?: Record<string, unknown> | null
   environmentId: string
   sessionId?: string
-  debug?: { breakpoints: string[]; options?: Record<string, boolean> } | null
+  debug?: { breakpoints: string[]; options?: { pause_on_first_block: boolean; pause_on_errors: boolean } } | null
+  /** The run was started as Debug, so it takes breakpoints; a plain Run leaves it out. */
+  debugsRun?: boolean
+  /** What the run writes; the server's Run Log Level without it. */
+  logLevel?: LogLevel
+  /** Clears these parts of the earlier runs in the same request. */
+  reset?: { console_logs: boolean; variable_values: boolean; input_values: boolean; files: boolean }
   /** The Current values set before the run, as the run seed `/workbench/run` takes (FNCFG-8). */
   variables?: Record<string, unknown>
   /** The Current values of Function instances nested in the run, each under its path (REQ-3.2.1.6). */
@@ -381,14 +406,12 @@ export async function runFunctionStandalone(
       environment_id: payload.environmentId,
       session_id: payload.sessionId,
       debug: payload.debug ?? null,
+      debugs_run: payload.debugsRun,
       variables: payload.variables,
       function_variables: payload.function_variables,
+      log_level: payload.logLevel,
+      reset: payload.reset,
     }),
   })
   return data
-}
-
-/** Best-effort teardown of an ephemeral standalone-run session (library View). */
-export async function sweepFunctionRun(sessionId: string): Promise<void> {
-  await fetch(apiUrl(`/functions/view-session/${sessionId}`), { method: 'DELETE' })
 }

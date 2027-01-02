@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import { GripVertical, Loader2, Play, Square, X } from 'lucide-react'
 import type { CompletionSource } from '@codemirror/autocomplete'
 import { tooltips, type EditorView } from '@codemirror/view'
-import type { Extension } from '@codemirror/state'
+import { Compartment, Facet, type Extension } from '@codemirror/state'
 
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -38,7 +38,7 @@ import { checkPython } from '@/features/workbench/api/python-tools'
 import type { SqlCatalogRequest, SqlTable } from '@/features/workbench/api/sql-tools'
 import type { OpenSearchField, OpenSearchFieldsRequest } from '@/features/workbench/api/opensearch-tools'
 import { buildPythonModeExtensions } from '@/features/workbench/lib/codemirror/python-mode'
-import { insertAtCursor } from '@/features/workbench/lib/codemirror/script-body'
+import { insertAtCursor, publishScriptIssues } from '@/features/workbench/lib/codemirror/script-body'
 import { buildSqlModeExtensions } from '@/features/workbench/lib/codemirror/sql-mode'
 import { createSqlCompletionSource } from '@/features/workbench/lib/codemirror/sql-completion'
 import { buildDqlModeExtensions } from '@/features/workbench/lib/codemirror/dql-mode'
@@ -73,6 +73,7 @@ import {
   type MapEntryEditorOptions,
 } from './use-complex-value-editor'
 import type { ElementTypes } from '@/lib/variable-validation'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { ViewDropdown, type InspectView } from './view-dropdown'
 import { FormatDropdown } from './format-dropdown'
 import { KindDropdown, type ValueKind } from './kind-dropdown'
@@ -188,6 +189,88 @@ function suggestionExtensions(source: CompletionSource): Extension[] {
   ]
 }
 
+// A new source in an open list asks it again at once, so a Get tables or Get fields result shows in that list.
+const suggestionSlot = new Compartment()
+const slotSource = Facet.define<CompletionSource, CompletionSource | null>({ combine: (all) => all[0] ?? null })
+
+function suggestionSlotContent(source: CompletionSource): Extension {
+  return [slotSource.of(source), suggestionExtensions(source)]
+}
+
+/** What the Python editor reads from its Block: names for suggestions and rename, the Interpreter. */
+interface PythonSlotInputs {
+  inputVariables: AvailableVariable[]
+  exportNames: string[]
+  interpreter: string
+  onRenameSymbol?: (oldName: string, newName: string) => void
+}
+
+const pythonSlot = new Compartment()
+const pythonSlotInputs = Facet.define<PythonSlotInputs, PythonSlotInputs | null>({
+  combine: (all) => all[0] ?? null,
+})
+
+function pythonSlotContent(inputs: PythonSlotInputs): Extension {
+  return [
+    pythonSlotInputs.of(inputs),
+    // The rename box is a body-parent tooltip too.
+    suggestionExtensions(createPythonServerCompletionSource(inputs.inputVariables, inputs.interpreter)),
+    createPythonRenameExtension({
+      interpreter: inputs.interpreter,
+      inputVariableNames: inputs.inputVariables.map((variable) => variable.name),
+      exportNames: inputs.exportNames,
+      onRenameSymbol: inputs.onRenameSymbol,
+    }),
+  ]
+}
+
+function pythonInputsKeyOf(
+  inputVariables: AvailableVariable[],
+  exportNames: string[],
+  interpreter: string,
+  hasRenameSymbol: boolean,
+): string {
+  return JSON.stringify([
+    inputVariables.map((variable) => [variable.name, variable.type]),
+    exportNames,
+    interpreter,
+    hasRenameSymbol,
+  ])
+}
+
+interface PythonSlotState {
+  key: string
+  inputs: PythonSlotInputs
+}
+
+/** The Python inputs, kept as one object while their content stays equal, so the editor slot is not refilled. */
+function usePythonSlotState(
+  inputVariables: AvailableVariable[],
+  exportNames: string[],
+  interpreter: string,
+  onRenameSymbol: ((oldName: string, newName: string) => void) | undefined,
+): { slotRef: RefObject<PythonSlotState | null>; inputs: PythonSlotInputs } {
+  const onRenameSymbolRef = useRef(onRenameSymbol)
+  onRenameSymbolRef.current = onRenameSymbol
+  const hasRenameSymbol = onRenameSymbol !== undefined
+  const key = pythonInputsKeyOf(inputVariables, exportNames, interpreter, hasRenameSymbol)
+  const slotRef = useRef<PythonSlotState | null>(null)
+  if (slotRef.current?.key !== key) {
+    slotRef.current = {
+      key,
+      inputs: {
+        inputVariables,
+        exportNames,
+        interpreter,
+        onRenameSymbol: hasRenameSymbol
+          ? (oldName: string, newName: string) => onRenameSymbolRef.current?.(oldName, newName)
+          : undefined,
+      },
+    }
+  }
+  return { slotRef, inputs: slotRef.current.inputs }
+}
+
 const VISUAL_CODE_VIEWS: InspectView[] = ['visual', 'code']
 const VISUAL_DISABLED: InspectView[] = ['visual']
 
@@ -250,9 +333,9 @@ function bodyFormatOf(
   return kind === 'literal' || scriptMode !== null ? resolvedFormat : undefined
 }
 
-/** The complex body's Visual or Code view; a string body is always visual. */
-function bodyViewOf(isComplex: boolean, view: 'visual' | 'code'): 'visual' | 'code' {
-  return isComplex ? view : 'visual'
+/** The body's Visual or Code view; a body with no View control is always visual. */
+function bodyViewOf(hasCodeView: boolean, view: 'visual' | 'code'): 'visual' | 'code' {
+  return hasCodeView ? view : 'visual'
 }
 
 /** Run, or while a run started here is in flight, a spinner and Stop (SQL-13, PYRUN-21). */
@@ -564,7 +647,9 @@ export function ValueEditorSheet({
   const templateAllowed = allowTemplate && scriptConfig?.templateKind !== false
   const [kind, setKind] = useState<ValueKind>(initialKind(templateAllowed, isTemplate))
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
-  const [view, setView] = useState<'visual' | 'code'>('visual')
+  const hasCodeView = isComplex && (listEditor === undefined || listEditor.codeView === true)
+  const [keptView, keepView] = useSessionLayoutState<'visual' | 'code'>('value-editor.view', 'visual')
+  const [view, setView] = useState(keptView)
   const [formatKey, setFormatKey] = useState(0)
   const [helpOpen, setHelpOpen] = useState(false)
   const [helpAnchor, setHelpAnchor] = useState<HTMLElement | null>(null)
@@ -622,62 +707,101 @@ export function ValueEditorSheet({
   const hasSyntaxError = issues.some((issue) => !isScriptWarning(issue))
   const issueMessages = issues.map(scriptIssueText)
 
+  // The editor is built with the findings of its build; later ones reach it as an update (effect below).
+  const issuesRef = useRef(issues)
+  issuesRef.current = issues
+  const scriptViewRef = useRef<EditorView | null>(null)
+
+  // The Python inputs reach the open editor through its slot: a rerender reconfigures nothing.
+  const { slotRef: pythonSlotRef, inputs: pythonInputs } = usePythonSlotState(
+    inputVariables,
+    exportNames,
+    interpreter,
+    onRenameSymbol,
+  )
+
   const pythonExtensions = useMemo<Extension[] | undefined>(() => {
     if (scriptMode !== 'python') return undefined
     return [
-      ...buildPythonModeExtensions({ issues }),
-      // The rename box is a body-parent tooltip too.
-      ...suggestionExtensions(createPythonServerCompletionSource(inputVariables, interpreter)),
-      createPythonRenameExtension({
-        interpreter,
-        inputVariableNames: inputVariables.map((variable) => variable.name),
-        exportNames,
-        onRenameSymbol,
-      }),
+      ...buildPythonModeExtensions({ issues: issuesRef.current, viewRef: scriptViewRef }),
+      // Later inputs reach the editor through its slot (effect below).
+      pythonSlot.of(pythonSlotContent(pythonSlotRef.current!.inputs)),
     ]
-  }, [scriptMode, issues, inputVariables, interpreter, exportNames, onRenameSymbol])
+  }, [scriptMode, pythonSlotRef])
 
   // The latest pull starters, so a changed catalog result never rebuilds the editor.
   const startCatalogRef = useRef(catalog.start)
   startCatalogRef.current = catalog.start
   const startFieldsRef = useRef(fields.start)
   startFieldsRef.current = fields.start
-  const scriptViewRef = useRef<EditorView | null>(null)
+
+  // A Get tables or Get fields result swaps the suggestion source the open editor asks, never its setup.
+  const sqlCompletion = useMemo<CompletionSource | null>(
+    () =>
+      scriptMode === 'sql'
+        ? createSqlCompletionSource({
+            databaseType,
+            parameterNames,
+            tables: catalogTables,
+            variables: availableVariables,
+            template,
+            onGetTables: () => startCatalogRef.current(),
+          })
+        : null,
+    [scriptMode, databaseType, parameterNames, catalogTables, availableVariables, template],
+  )
+  const openSearchCompletion = useMemo<CompletionSource | null>(
+    () =>
+      openSearchMode === null
+        ? null
+        : createOpenSearchCompletionSource({
+            language: OPENSEARCH_LANGUAGES[openSearchMode],
+            fieldsJobId,
+            variables: availableVariables,
+            template,
+            onGetFields: fieldsBlocked ? null : () => startFieldsRef.current(),
+          }),
+    [openSearchMode, fieldsJobId, availableVariables, template, fieldsBlocked],
+  )
+  const completion = sqlCompletion ?? openSearchCompletion
+  const completionRef = useRef(completion)
+  completionRef.current = completion
+
   const sqlExtensions = useMemo<Extension[] | undefined>(() => {
     if (scriptMode !== 'sql') return undefined
     return [
-      ...buildSqlModeExtensions({ databaseType, issues, template, viewRef: scriptViewRef }),
-      ...suggestionExtensions(
-        createSqlCompletionSource({
-          databaseType,
-          parameterNames,
-          tables: catalogTables,
-          variables: availableVariables,
-          template,
-          onGetTables: () => startCatalogRef.current(),
-        }),
-      ),
+      ...buildSqlModeExtensions({ databaseType, issues: issuesRef.current, template, viewRef: scriptViewRef }),
+      suggestionSlot.of(suggestionSlotContent(completionRef.current as CompletionSource)),
     ]
-  }, [scriptMode, databaseType, issues, parameterNames, catalogTables, availableVariables, template])
+  }, [scriptMode, databaseType, template])
 
   const openSearchExtensions = useMemo<Extension[] | undefined>(() => {
     if (openSearchMode === null) return undefined
     const buildMode = openSearchMode === 'dql' ? buildDqlModeExtensions : buildQueryDslModeExtensions
     return [
-      ...buildMode({ issues, template, viewRef: scriptViewRef }),
-      ...suggestionExtensions(
-        createOpenSearchCompletionSource({
-          language: OPENSEARCH_LANGUAGES[openSearchMode],
-          fieldsJobId,
-          variables: availableVariables,
-          template,
-          onGetFields: fieldsBlocked ? null : () => startFieldsRef.current(),
-        }),
-      ),
+      ...buildMode({ issues: issuesRef.current, template, viewRef: scriptViewRef }),
+      suggestionSlot.of(suggestionSlotContent(completionRef.current as CompletionSource)),
     ]
-  }, [openSearchMode, issues, template, fieldsJobId, availableVariables, fieldsBlocked])
+  }, [openSearchMode, template])
 
-  const effectiveView = bodyViewOf(isComplex, view)
+  // A Format remount builds a new editor too, which takes the latest findings here.
+  useEffect(() => {
+    publishScriptIssues(scriptViewRef.current, issues)
+  }, [issues, formatKey])
+
+  useEffect(() => {
+    const view = scriptViewRef.current
+    if (completion === null || view === null || view.state.facet(slotSource) === completion) return
+    view.dispatch({ effects: suggestionSlot.reconfigure(suggestionSlotContent(completion)) })
+  }, [completion, formatKey])
+
+  useEffect(() => {
+    const view = scriptViewRef.current
+    if (scriptMode !== 'python' || view === null || view.state.facet(pythonSlotInputs) === pythonInputs) return
+    view.dispatch({ effects: pythonSlot.reconfigure(pythonSlotContent(pythonInputs)) })
+  }, [scriptMode, pythonInputs, formatKey])
+
+  const effectiveView = bodyViewOf(hasCodeView, view)
   const inCode = effectiveView === 'code'
   // A list's {x} items ride the same draft as a map's {x} keys, as index text.
   const listExprIndices = useMemo(() => new Set([...draftExprKeys].map(Number)), [draftExprKeys])
@@ -699,6 +823,13 @@ export function ValueEditorSheet({
     elementTypes,
     itemType,
   })
+
+  // Opened on Code, the editor holds the Code text of its value from the start.
+  const seedCodeRef = useRef(inCode ? complex.syncCodeText : null)
+  useEffect(() => {
+    seedCodeRef.current?.()
+    seedCodeRef.current = null
+  }, [])
 
   // PYRUN-20: Save is dead until the draft differs from what was last saved.
   const [savedSnapshot, setSavedSnapshot] = useState(() =>
@@ -976,32 +1107,31 @@ export function ValueEditorSheet({
       className="max-w-[90vw] max-h-screen shadow-xl"
       headerClassName="py-2"
       header={
-        <>
-          <div className="flex flex-1 items-center gap-2 min-w-0">
-            <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <SheetTitle className="text-sm font-semibold truncate">Edit value</SheetTitle>
-            <span
-              data-testid="value-editor-type-badge"
-              className={cn(
-                'text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded',
-                getTypeBadgeClass(type),
-              )}
-            >
-              {type}
-            </span>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Close value editor"
-            onClick={requestClose}
-            onPointerDown={(event) => event.stopPropagation()}
-            className="h-7 w-7"
+        <div className="flex flex-1 items-center gap-2 min-w-0">
+          <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <SheetTitle className="text-sm font-semibold truncate">Edit value</SheetTitle>
+          <span
+            data-testid="value-editor-type-badge"
+            className={cn(
+              'text-[10px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded',
+              getTypeBadgeClass(type),
+            )}
           >
-            <X className="h-4 w-4" />
-          </Button>
-        </>
+            {type}
+          </span>
+        </div>
+      }
+      headerEnd={
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Close value editor"
+          onClick={requestClose}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <X className="h-4 w-4" />
+        </Button>
       }
     >
       <div className="flex flex-1 min-h-0 flex-col px-4 py-3">
@@ -1104,7 +1234,7 @@ export function ValueEditorSheet({
             Format
           </Button>
         )}
-        {isComplex && (listEditor === undefined || listEditor.codeView === true) && (
+        {hasCodeView && (
           <ViewDropdown
             value={view}
             onValueChange={(next) => {
@@ -1112,6 +1242,7 @@ export function ValueEditorSheet({
               if (nextView === 'visual' && type === 'table') complex.seedTableSchema()
               if (nextView === 'code') complex.syncCodeText()
               setView(nextView)
+              keepView(nextView)
             }}
             options={VISUAL_CODE_VIEWS}
             disabledOptions={complex.visualLocked ? VISUAL_DISABLED : undefined}

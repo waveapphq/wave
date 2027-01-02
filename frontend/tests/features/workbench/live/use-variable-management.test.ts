@@ -7,8 +7,12 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
-import { useVariableManagement, type VariableManagementResult } from '@/features/workbench/live/use-variable-management'
+import { renderHook, act, waitFor } from '@testing-library/react'
+import {
+  buildScopeAutocomplete,
+  useVariableManagement,
+  type VariableManagementResult,
+} from '@/features/workbench/live/use-variable-management'
 import { instancesWithoutBody, tracksSecretsAt } from '@/features/workbench/lib/function-scope-rows'
 import { useWorkflowStore, type WorkflowVariable } from '@/features/workbench/stores/workflow-store'
 import { workbenchApi } from '@/features/workbench/api/workbench'
@@ -46,9 +50,44 @@ vi.mock('@/features/workbench/hooks/use-variable-updates', () => ({
 // ---------------------------------------------------------------------------
 vi.mock('@/features/workbench/api/workbench', () => ({
   workbenchApi: {
-    setVariableOverride: vi.fn().mockResolvedValue({ name: 'count', value: 5, pending: false }),
+    setVariableOverride: vi.fn(async () => ({ name: 'count', value: 5, pending: false })),
   },
 }))
+
+// Mock: profiles API (a bound profile's current name); by default no profile is found
+const profilesApi = vi.hoisted(() => ({
+  fetchProfiles: vi.fn(),
+  fetchProfile: vi.fn(),
+}))
+vi.mock('@/features/profiles/api/crud', () => profilesApi)
+
+function serveProfiles(profiles: Array<{ id: string; name: string; type: string }>) {
+  const full = profiles.map((profile) => ({
+    description: null,
+    tags: [],
+    usage: 1,
+    config: {},
+    environmentValues: {},
+    environmentsCount: 1,
+    totalEnvironments: 1,
+    hasIncompleteEnvironments: false,
+    createdAt: '2026-09-01T10:00:00Z',
+    updatedAt: '2026-09-02T10:00:00Z',
+    ...profile,
+  }))
+  profilesApi.fetchProfiles.mockResolvedValue({
+    data: full,
+    pagination: { total: full.length, page: 1, per_page: 100, total_pages: 1 },
+  })
+  profilesApi.fetchProfile.mockImplementation((id: string) => {
+    const found = full.find((profile) => profile.id === id)
+    return found ? Promise.resolve(found) : Promise.reject(new Error(`Profile '${id}' not found`))
+  })
+}
+
+beforeEach(() => {
+  serveProfiles([])
+})
 
 // ---------------------------------------------------------------------------
 // Mock: toast (the Current-edit failure report)
@@ -114,19 +153,19 @@ const defaultStoreFns: StoreState = {
   updateVariable: vi.fn(),
   removeVariable: vi.fn(),
   setNodes: vi.fn(),
-  renameVariable: vi.fn().mockReturnValue({ success: true }),
+  renameVariable: vi.fn(() => ({ success: true })),
   transaction: makeMockTransaction(),
   drillPath: [],
-  getActiveVariables: vi.fn().mockReturnValue([]),
+  getActiveVariables: vi.fn(() => []),
   addInputParam: vi.fn(),
   addOutputParam: vi.fn(),
   removeInputParam: vi.fn(),
   removeOutputParam: vi.fn(),
-  updateInputParam: vi.fn().mockReturnValue({ success: true }),
-  updateOutputParam: vi.fn().mockReturnValue({ success: true }),
-  isCurrentScopeReadOnly: vi.fn().mockReturnValue(false),
-  getSavedVariables: vi.fn().mockReturnValue([]),
-  getSavedNodes: vi.fn().mockReturnValue([]),
+  updateInputParam: vi.fn(() => ({ success: true })),
+  updateOutputParam: vi.fn(() => ({ success: true })),
+  isCurrentScopeReadOnly: vi.fn(() => false),
+  getSavedVariables: vi.fn(() => []),
+  getSavedNodes: vi.fn(() => []),
 }
 
 let currentStore: StoreState
@@ -169,7 +208,7 @@ describe('useVariableManagement', () => {
     defaultStoreFns.updateVariable = vi.fn()
     defaultStoreFns.removeVariable = vi.fn()
     defaultStoreFns.setNodes = vi.fn()
-    defaultStoreFns.renameVariable = vi.fn().mockReturnValue({ success: true })
+    defaultStoreFns.renameVariable = vi.fn(() => ({ success: true }))
     defaultStoreFns.transaction = makeMockTransaction()
   })
 
@@ -774,6 +813,26 @@ describe('useVariableManagement', () => {
       )
       expect(dottedTimeout).toBeDefined()
       expect(dottedTimeout!.source).toBe('Suite')
+    })
+
+    it('gives each name once when two Blocks bind the same profile alias', () => {
+      const bound = (id: string, profileName: string) => ({
+        id,
+        data: {
+          label: id,
+          config: {
+            profileBindings: [{ profileId: `prof-${id}`, profileName, alias: 'cpr', fields: [{ name: 'host', type: 'string' }] }],
+          },
+        },
+      })
+      setupStore({ nodes: [bound('log-1', 'Staging API'), bound('log-2', 'Retired API')] })
+      const { result } = renderVarManagement()
+
+      const entries = result.current.availableVariablesForManager.filter((v) => v.name.startsWith('cpr'))
+      expect(entries.map((v) => [v.name, v.source])).toEqual([
+        ['cpr', 'Profile: Staging API'],
+        ['cpr.host', 'Profile: Staging API'],
+      ])
     })
 
     it('includes profile aliases bound to any node, including dotted field entries', () => {
@@ -2710,6 +2769,16 @@ describe('useVariableManagement - Shared draft and library View secrets', () => 
     expect(result.current.unsavedSecretIds.has(scopedVariableKey('tok_same', ['sh-1']))).toBe(false)
   })
 
+  it('does not compare a Function made Local with the published body it had in the saved Test', () => {
+    setupStore({
+      nodes: [sharedNode('fn-1', { functionLifecycle: 'local', localDefinition: BODY_SAVED })],
+      getSavedNodes: vi.fn().mockReturnValue([sharedNode('fn-1', { localDefinition: BODY_SAVED })]),
+    })
+    const { result } = renderVarManagement()
+
+    expect([...result.current.changedSecretIds]).toEqual([scopedVariableKey('tok_same', ['fn-1'])])
+  })
+
   it('keeps a read-only Shared instance locked: only a null secret unlocks', () => {
     setupStore({ nodes: [sharedNode('sh-1', { localDefinition: BODY_NOW })] })
     const { result } = renderVarManagement()
@@ -2915,7 +2984,7 @@ describe('useVariableManagement - Function parameter rows holding null (VMGR-93)
     setupStore({
       nodes: [fnNode],
       drillPath: [{ nodeId: 'fn-null', label: 'Function_Null' }],
-      getActiveVariables: vi.fn().mockReturnValue([]),
+      getActiveVariables: vi.fn(() => []),
     })
     const { result } = renderVarManagement()
     return new Map(result.current.displayVariables.map((v) => [v.id, v]))
@@ -3418,7 +3487,7 @@ describe('useVariableManagement - Function parameter rows carry kind and secret'
     setupStore({
       nodes: [fnNode],
       drillPath: [{ nodeId: 'fn-kind', label: 'Function_Kind' }],
-      getActiveVariables: vi.fn().mockReturnValue([]),
+      getActiveVariables: vi.fn(() => []),
     })
     const { result } = renderVarManagement()
     return new Map(result.current.displayVariables.map((v) => [v.id, v]))
@@ -4771,6 +4840,87 @@ describe('useVariableManagement - a Function input keeps its staged Current valu
   })
 })
 
+describe('useVariableManagement - a reset keeps the values not ticked (REQ-5.2.1.23)', () => {
+  const VIEW_ROOT: DrillEntry = { nodeId: 'view-root', label: 'Greet' }
+  const ANN = { value: 'ann', type: 'string' } as const
+  const FIVE = { value: 5, type: 'integer' } as const
+  const KEPT_INPUT = { who: { type: 'string', value: 'ann' } }
+  const KEPT_LOCAL = { tmp: { type: 'integer', value: 5 } }
+
+  beforeEach(resetHookMocks)
+
+  it.each([
+    ['Input Values kept, Variable Values cleared', { inputValues: false, variableValues: true }, KEPT_INPUT],
+    ['Input Values cleared, Variable Values kept', { inputValues: true, variableValues: false }, KEPT_LOCAL],
+    ['both kept', { inputValues: false, variableValues: false }, { ...KEPT_INPUT, ...KEPT_LOCAL }],
+    ['both cleared', { inputValues: true, variableValues: true }, {}],
+  ])('%s, in a Function opened on its own', async (_case, ticked, left) => {
+    const root = localFunctionNode('view-root', {
+      inputs: [{ name: 'who', type: 'string' }],
+      variables: [makeVariable({ id: 'l-tmp', name: 'tmp', type: 'integer', value: 1 })],
+    })
+    const viewMode = { functionViewMode: { functionId: 'fn-1', version: '1.2.0', editable: false } }
+    setupStore({ nodes: [root], drillPath: [VIEW_ROOT], ...(viewMode as Partial<StoreState>) })
+    const { result, rerender } = renderHook(
+      ({ sid }: { sid: string | null }) => useVariableManagement(sid, mockRegisterVariableHandler),
+      { initialProps: { sid: null as string | null } },
+    )
+    // One value set before the run, one while its session is open.
+    await act(async () => {
+      await result.current.handleVariableCurrentEdit('who', ANN, [VIEW_ROOT])
+    })
+    rerender({ sid: 'sess-1' })
+    await act(async () => {
+      await result.current.handleVariableCurrentEdit('tmp', FIVE, [VIEW_ROOT])
+    })
+
+    act(() => result.current.prepareReset({ consoleLogs: true, files: true, ...ticked }))
+    rerender({ sid: null })
+
+    expect(runSeed(result.current.readStagedOverrides())).toEqual({ variables: left, function_variables: [] })
+    expect([...result.current.appliedOverrides.keys()].sort()).toEqual(Object.keys(left).sort())
+  })
+
+  it('Variable Values cleared, in a Function drilled into inside a Test, keeps the value of its input (FNCFG-8)', async () => {
+    const drilled: DrillEntry[] = [{ nodeId: 'fn-inner', label: 'Greet' }]
+    setupStore({
+      variables: [COUNT_ROW],
+      nodes: [
+        localFunctionNode('fn-inner', {
+          inputs: [{ name: 'who', type: 'string' }],
+          variables: [makeVariable({ id: 'l-tmp', name: 'tmp', type: 'integer', value: 1 })],
+        }),
+      ],
+      drillPath: drilled,
+    })
+    const { result, rerender } = renderHook(
+      ({ sid }: { sid: string | null }) => useVariableManagement(sid, mockRegisterVariableHandler),
+      { initialProps: { sid: null as string | null } },
+    )
+    await act(async () => {
+      await result.current.handleVariableCurrentEdit('who', ANN, drilled)
+      await result.current.handleVariableCurrentEdit('tmp', FIVE, drilled)
+      await result.current.handleVariableCurrentEdit('count', FIVE, [])
+    })
+    expect(runSeed(result.current.readStagedOverrides())).toEqual({
+      variables: { count: { type: 'integer', value: 5 } },
+      function_variables: [{ function_path: ['fn-inner'], variables: { ...KEPT_INPUT, ...KEPT_LOCAL } }],
+    })
+    rerender({ sid: 'sess-1' })
+
+    act(() =>
+      result.current.prepareReset({ consoleLogs: true, files: true, inputValues: false, variableValues: true }),
+    )
+    rerender({ sid: null })
+
+    expect(runSeed(result.current.readStagedOverrides())).toEqual({
+      variables: {},
+      function_variables: [{ function_path: ['fn-inner'], variables: KEPT_INPUT }],
+    })
+    expect([...result.current.appliedOverrides]).toEqual([[scopedVariableKey('who', ['fn-inner']), ANN]])
+  })
+})
+
 describe('useVariableManagement - a library View Function is the root scope of its own run (REQ-3.1.2.10)', () => {
   const VIEW_ROOT: DrillEntry = { nodeId: 'view-shared-root', label: 'Greet' }
   const INNER: DrillEntry = { nodeId: 'inner-fn', label: 'inner-fn' }
@@ -5401,5 +5551,182 @@ describe('useVariableManagement - a Function body written without a Block list',
   it('tracks no Function inside it and holds no Shared body', () => {
     expect(tracksSecretsAt([BARE], ['fn-a', 'fn-b'], null)).toBe(false)
     expect(instancesWithoutBody([BARE])).toEqual([])
+  })
+})
+
+describe('useVariableManagement - a bound profile is named by its current name (REQ-5.2.7.6)', () => {
+  it('reads no profile for a binding with no profile id', async () => {
+    serveProfiles([{ id: 'prof-1', name: 'Staging API', type: 'http' }])
+    profilesApi.fetchProfile.mockClear()
+    const bound = (id: string, profileId: string, alias: string) => ({
+      id,
+      data: { label: id, config: { profileBindings: [{ profileId, profileName: 'As stored', alias }] } },
+    })
+    setupStore({ nodes: [bound('log-1', '', 'none'), bound('log-2', 'prof-1', 'cpr')] })
+
+    const { result } = renderVarManagement()
+
+    const sourceOf = (name: string) => result.current.availableVariablesForManager.find((v) => v.name === name)!.source
+    await waitFor(() => expect(sourceOf('cpr')).toBe('Profile: Staging API'))
+    expect(sourceOf('none')).toBe('Profile: As stored')
+    expect(profilesApi.fetchProfile).toHaveBeenCalledExactlyOnceWith('prof-1')
+  })
+
+  it('names a renamed profile by its current name in the source line, and a deleted one by its stored name', async () => {
+    serveProfiles([{ id: 'prof-1', name: 'Staging API v2', type: 'http' }])
+    setupStore({
+      nodes: [
+        {
+          id: 'log-1',
+          data: {
+            label: 'Log',
+            config: {
+              profileBindings: [
+                { profileId: 'prof-1', profileName: 'Staging API', alias: 'cpr', fields: [{ name: 'host', type: 'string' }] },
+                { profileId: 'gone', profileName: 'Retired API', alias: 'old' },
+              ],
+            },
+          },
+        },
+      ],
+    })
+    const { result } = renderVarManagement()
+    expect(result.current.availableVariablesForManager.some((v) => v.name === 'cpr')).toBe(true)
+
+    await waitFor(() => {
+      expect(result.current.availableVariablesForManager.find((v) => v.name === 'cpr')!.source).toBe('Profile: Staging API v2')
+    })
+    expect(result.current.availableVariablesForManager.find((v) => v.name === 'cpr.host')!.source).toBe('Profile: Staging API v2')
+    expect(result.current.availableVariablesForManager.find((v) => v.name === 'old')!.source).toBe('Profile: Retired API')
+  })
+})
+
+describe('useVariableManagement - a run recovered after a reload takes its variables once the Test loads (REQ-3.2.1.6)', () => {
+  const NINE = { value: 9, type: 'integer' } as const
+  const TEN = { value: 10, type: 'integer' } as const
+  const EXTRA_ROW = makeVariable({ id: 'v-extra', name: 'extra', type: 'integer', value: 2 })
+  const LOG_NODE = { id: 'log-1', type: 'workflowNode', position: { x: 0, y: 0 }, data: { label: 'Log', nodeType: 'plugin' } }
+
+  beforeEach(resetHookMocks)
+
+  /** A reload during a pause: the recovered session id is there before the Test's variables. */
+  function recoveredRun() {
+    setupStore({ nodes: [], variables: [] })
+    return renderHook(
+      ({ sid }: { sid: string | null }) => useVariableManagement(sid, mockRegisterVariableHandler),
+      { initialProps: { sid: 'sess-1' as string | null } },
+    )
+  }
+
+  /** The Test load after the reload, as the store sees it: a fresh canvas with the Test's Blocks and variables. */
+  function loadTest(rerender: (props: { sid: string | null }) => void) {
+    currentStore = {
+      ...currentStore,
+      nodes: [LOG_NODE],
+      variables: [COUNT_ROW],
+      getSavedVariables: vi.fn(() => [COUNT_ROW]),
+      getSavedNodes: vi.fn(() => [LOG_NODE]),
+      ...({ editingTestId: 'test-1', canvasGeneration: 2 } as Partial<StoreState>),
+    }
+    rerender({ sid: 'sess-1' })
+  }
+
+  async function setCurrent(result: { current: VariableManagementResult }, name: string, body: StagedOverride) {
+    await act(async () => {
+      await result.current.handleVariableCurrentEdit(name, body)
+    })
+  }
+
+  it('sends a Current edit made after the recovered Test loaded to the paused run', async () => {
+    const { result, rerender } = recoveredRun()
+    expect(result.current.displayVariables.some((row) => row.name === 'count')).toBe(false)
+
+    loadTest(rerender)
+    expect(result.current.displayVariables.some((row) => row.name === 'count')).toBe(true)
+    await setCurrent(result, 'count', NINE)
+
+    expect(vi.mocked(workbenchApi.setVariableOverride).mock.calls[0]?.slice(0, 3)).toEqual(['sess-1', 'count', NINE])
+    expect(result.current.appliedOverrides.get('count')).toEqual(NINE)
+  })
+
+  it('sends a second Current edit too, and the Variable Manager shows it', async () => {
+    const { result, rerender } = recoveredRun()
+    loadTest(rerender)
+
+    await setCurrent(result, 'count', NINE)
+    await setCurrent(result, 'count', TEN)
+
+    expect(vi.mocked(workbenchApi.setVariableOverride).mock.calls.map((call) => call.slice(0, 3))).toEqual([
+      ['sess-1', 'count', NINE],
+      ['sess-1', 'count', TEN],
+    ])
+    expect(result.current.appliedOverrides.get('count')).toEqual(TEN)
+  })
+
+  it('takes the list once: a variable added after the load still waits for the next run', async () => {
+    const { result, rerender } = recoveredRun()
+    loadTest(rerender)
+    currentStore = { ...currentStore, variables: [COUNT_ROW, EXTRA_ROW] }
+    rerender({ sid: 'sess-1' })
+
+    await setCurrent(result, 'count', NINE)
+    await setCurrent(result, 'extra', TEN)
+
+    expect(vi.mocked(workbenchApi.setVariableOverride).mock.calls.map((call) => call[1])).toEqual(['count'])
+    expect(runSeed(result.current.readStagedOverrides()).variables).toEqual({ extra: { type: 'integer', value: 10 } })
+  })
+})
+
+describe('buildScopeAutocomplete - a table variable carries its held value for column suggestions (REQ-3.1.3.13)', () => {
+  const ORDERS = { columns: [{ name: 'id', type: 'integer' }, { name: 'total' }], rows: [[1, 9.5]] }
+  const KEYS = { columns: [{ name: 'token' }], rows: [['abc']] }
+  const NO_NAMESPACES = { system: [], suite: [], regression: [] }
+
+  it('gives a non-secret Test table its value, and a secret table or a non-table variable none', () => {
+    const variables: WorkflowVariable[] = [
+      { id: 'v1', name: 'orders', type: 'table', value: ORDERS },
+      { id: 'v2', name: 'keys', type: 'table', value: KEYS, isSecret: true },
+      { id: 'v3', name: 'city', type: 'string', value: 'Oslo' },
+    ]
+    const entries = buildScopeAutocomplete({ nodes: [], variables, namespaceVariables: NO_NAMESPACES }, [])
+
+    expect(entries.map((e) => e.name)).toEqual(['orders', 'keys', 'city'])
+    expect(entries[0]).toHaveProperty('value', ORDERS)
+    expect(entries[1]).not.toHaveProperty('value')
+    expect(entries[2]).not.toHaveProperty('value')
+  })
+
+  it("gives a Function's non-secret table input and local their value, and a secret table input or a non-table local none", () => {
+    const fnNode = {
+      id: 'fn-1',
+      type: 'workflowNode',
+      position: { x: 0, y: 0 },
+      data: {
+        label: 'Function_1',
+        nodeType: 'function',
+        functionLifecycle: 'local',
+        config: {},
+        localDefinition: {
+          workflow: { nodes: [], edges: [] },
+          inputs: [
+            { name: 'orders', type: 'table', default: ORDERS },
+            { name: 'keys', type: 'table', default: KEYS, secret: true },
+          ],
+          outputs: [],
+          variables: [
+            { id: 'lv1', name: 'batch', type: 'table', value: ORDERS },
+            { id: 'lv2', name: 'note', type: 'string', value: 'n' },
+          ],
+        },
+      },
+    }
+    const path: DrillEntry[] = [{ nodeId: 'fn-1', label: 'Function_1' }]
+    const entries = buildScopeAutocomplete({ nodes: [fnNode], variables: [], namespaceVariables: NO_NAMESPACES }, path)
+
+    expect(entries.map((e) => e.name)).toEqual(['orders', 'keys', 'batch', 'note'])
+    expect(entries[0]).toHaveProperty('value', ORDERS)
+    expect(entries[1]).not.toHaveProperty('value')
+    expect(entries[2]).toHaveProperty('value', ORDERS)
+    expect(entries[3]).not.toHaveProperty('value')
   })
 })

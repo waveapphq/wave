@@ -26,17 +26,29 @@ import {
   apiProfileToModalProfile,
   parametersToAllConfigs,
 } from './transforms'
+import { alreadyReported } from '@/lib/already-reported'
+import { toFailureDetail } from '@/lib/failure-detail'
 import { ENVIRONMENTS_UNAVAILABLE, ENVIRONMENTS_UNAVAILABLE_TOAST } from './refusal-copy'
 
-/** The field types a typed profile declares, which a field it holds no value for takes (K8SPROF-6). */
-async function declaredFieldTypes(type: string): Promise<Record<string, WaveType>> {
-  if (type.toLowerCase() === 'custom') return {}
+interface DeclaredFields {
+  types: Record<string, WaveType>
+  secrets: ReadonlySet<string>
+}
+
+const NO_DECLARED_FIELDS: DeclaredFields = { types: {}, secrets: new Set() }
+
+/** The fields a typed profile declares: the type a field it holds no value for takes (K8SPROF-6), and its secret ones. */
+async function declaredFields(type: string): Promise<DeclaredFields> {
+  if (type.toLowerCase() === 'custom') return NO_DECLARED_FIELDS
   try {
     const schema = await fetchProfileTypeSchema(type)
-    return Object.fromEntries(schema.fields.map((field) => [field.name, field.type]))
+    return {
+      types: Object.fromEntries(schema.fields.map((field) => [field.name, field.type])),
+      secrets: new Set(schema.fields.filter((field) => field.secret).map((field) => field.name)),
+    }
   } catch {
-    // An unreadable schema leaves each row to the type its stored values show.
-    return {}
+    // An unreadable schema leaves each row to the type and secret flag its stored values show.
+    return NO_DECLARED_FIELDS
   }
 }
 
@@ -71,7 +83,7 @@ export function useProfilesActions(
   environments: Environment[],
   environmentsFailed: boolean,
   loadData: () => void,
-  setError: (error: string | null) => void
+  rereadEnvironments: () => Promise<Environment[]> = () => Promise.resolve(environments)
 ): UseProfilesActionsReturn {
   const { warning, error: toastError } = useToast()
 
@@ -102,9 +114,11 @@ export function useProfilesActions(
     setEditingProfile(undefined)
     setModalError(undefined)
     setModalOpen(true)
-  }, [environments, environmentsFailed, warning, toastError])
+    // The window shows the list there is until the answer comes.
+    rereadEnvironments().catch(alreadyReported)
+  }, [environments, environmentsFailed, warning, toastError, rereadEnvironments])
 
-  // The row action cannot await, so a failed read lands on the page's own error state.
+  // The row action cannot await, so a failed read is reported in a toast.
   const handleEditProfile = useCallback((profileId: string): void => {
     if (environmentsFailed) {
       toastError(ENVIRONMENTS_UNAVAILABLE_TOAST, 'Profile Not Opened for Editing')
@@ -112,18 +126,18 @@ export function useProfilesActions(
     }
     setModalMode('edit')
     setModalError(undefined)
-    fetchProfile(profileId)
-      .then(async (profile) => {
-        const declared = await declaredFieldTypes(profile.type)
-        setEditingProfile(apiProfileToModalProfile(profile, environments, declared))
+    // The form holds the values of the environments it is built from, so it waits for the list of now.
+    Promise.all([fetchProfile(profileId), rereadEnvironments()])
+      .then(async ([profile, latest]) => {
+        const declared = await declaredFields(profile.type)
+        setEditingProfile(apiProfileToModalProfile(profile, latest, declared.types, declared.secrets))
         setModalOpen(true)
       })
       .catch((err: unknown) => {
         console.error('Failed to load profile for edit:', err)
-        /* v8 ignore next - COV-DEF-023 */
-        setError(err instanceof Error ? err.message : 'Failed to load profile')
+        toastError(toFailureDetail(err).message, 'Profile Not Opened')
       })
-  }, [environments, environmentsFailed, setError, toastError])
+  }, [environmentsFailed, toastError, rereadEnvironments])
 
   // Request to delete a profile - shows confirmation dialog
   const handleDeleteProfile = useCallback(
@@ -140,7 +154,6 @@ export function useProfilesActions(
 
   // Confirming closes the dialog, so both the refusal and the failure report at the gesture.
   const handleConfirmDelete = useCallback((): void => {
-    /* v8 ignore next - COV-DEF-024 */
     if (!profileToDelete) return
     // Dialogs are portalled, so they outlive the inert region the block draws over the page.
     if (environmentsFailed) {
@@ -170,13 +183,11 @@ export function useProfilesActions(
     }
   }, [deleteLoading])
 
-  /* v8 ignore start - COV-DEF-050: Modal close callback state resets */
   const handleModalClose = useCallback(() => {
     setModalOpen(false)
     setEditingProfile(undefined)
     setModalError(undefined)
   }, [])
-  /* v8 ignore stop */
 
   // The form's Save button cannot await, so a failed write lands on the
   // modal's own error line.
@@ -192,26 +203,28 @@ export function useProfilesActions(
       const save = async (): Promise<void> => {
         try {
           // Determine the profile type for proper config formatting
-          /* v8 ignore next - COV-DEF-017 */
-          const profileType = data.type || (modalMode === 'edit' && editingProfile ? editingProfile.type : 'custom')
+          const profileType = data.type
 
           // Get configs for all environments (format depends on profile type)
-          const environmentValues = parametersToAllConfigs(data.parameters, environments, profileType)
+          const environmentValues = parametersToAllConfigs(
+            data.parameters,
+            environments,
+            profileType,
+            data.declaredSecretNames
+          )
 
           if (modalMode === 'create') {
             await createProfile({
               name: data.name,
-              /* v8 ignore next - COV-DEF-018 */
-              type: data.type || 'custom',
+              type: data.type,
               description: data.description,
               tags: data.tags,
               environment_values: environmentValues,
             })
-          } else if (editingProfile) {
-            await updateProfile(editingProfile.id, {
+          } else {
+            await updateProfile(editingProfile!.id, {
               name: data.name,
-              /* v8 ignore next - COV-DEF-019 */
-              type: data.type || editingProfile.type,
+              type: data.type,
               description: data.description,
               tags: data.tags,
               environment_values: environmentValues,
@@ -242,10 +255,10 @@ export function useProfilesActions(
         .then(loadData)
         .catch((err: unknown) => {
           console.error('Failed to duplicate profile:', err)
-          setError(err instanceof Error ? err.message : 'Failed to duplicate profile')
+          toastError(toFailureDetail(err).message, 'Duplicate Failed')
         })
     },
-    [environmentsFailed, loadData, setError, toastError]
+    [environmentsFailed, loadData, toastError]
   )
 
   // Fetch profile type schema for default parameters

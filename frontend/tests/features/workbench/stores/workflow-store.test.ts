@@ -13,7 +13,8 @@
  * - Connection specifications: stroke width, arrow style, animations
  */
 
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
+import '../../../utils/tree-sitter-setup'
+import { describe, it, expect, beforeAll, beforeEach, vi, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 
 // Type definitions for workflow state
@@ -55,6 +56,20 @@ interface HistoryEntry {
   isInitialState?: boolean
   operationDescription?: string
 }
+
+const importStore = async () =>
+  (await import('../../../../src/features/workbench/stores/workflow-store')).useWorkflowStore
+
+let initialState: ReturnType<Awaited<ReturnType<typeof importStore>>['getState']>
+
+beforeAll(async () => {
+  initialState = (await importStore()).getState()
+})
+
+afterEach(async () => {
+  const store = await importStore()
+  store.setState(initialState, true)
+})
 
 describe('Workflow Store', () => {
   beforeEach(() => {
@@ -763,46 +778,6 @@ describe('Workflow Store', () => {
         useWorkflowStore.getState().setViewport({ x: 100, y: 50, zoom: 1.5 })
 
         expect(useWorkflowStore.getState().viewport).toEqual({ x: 100, y: 50, zoom: 1.5 })
-      })
-    })
-
-    describe('zoomIn', () => {
-      it('increases zoom level', async () => {
-        const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
-        useWorkflowStore.setState({ viewport: { x: 0, y: 0, zoom: 1 } })
-
-        useWorkflowStore.getState().zoomIn()
-
-        expect(useWorkflowStore.getState().viewport.zoom).toBeGreaterThan(1)
-      })
-
-      it('respects max zoom limit (2.0)', async () => {
-        const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
-        useWorkflowStore.setState({ viewport: { x: 0, y: 0, zoom: 2.0 } })
-
-        useWorkflowStore.getState().zoomIn()
-
-        expect(useWorkflowStore.getState().viewport.zoom).toBeLessThanOrEqual(2.0)
-      })
-    })
-
-    describe('zoomOut', () => {
-      it('decreases zoom level', async () => {
-        const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
-        useWorkflowStore.setState({ viewport: { x: 0, y: 0, zoom: 1 } })
-
-        useWorkflowStore.getState().zoomOut()
-
-        expect(useWorkflowStore.getState().viewport.zoom).toBeLessThan(1)
-      })
-
-      it('respects min zoom limit (0.25)', async () => {
-        const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
-        useWorkflowStore.setState({ viewport: { x: 0, y: 0, zoom: 0.25 } })
-
-        useWorkflowStore.getState().zoomOut()
-
-        expect(useWorkflowStore.getState().viewport.zoom).toBeGreaterThanOrEqual(0.25)
       })
     })
 
@@ -1752,14 +1727,14 @@ describe('Workflow Store', () => {
         })
 
         // Verify history exists before save
-        expect(useWorkflowStore.getState().history.length).toBe(2)
+        expect(useWorkflowStore.getState().history).toHaveLength(2)
         expect(useWorkflowStore.getState().historyIndex).toBe(1)
 
         // Save floors to a single baseline entry seeded from current state
         useWorkflowStore.getState().markSaved()
 
         const state = useWorkflowStore.getState()
-        expect(state.history.length).toBe(1)
+        expect(state.history).toHaveLength(1)
         expect(state.history[0].isInitialState).toBe(true)
         expect(state.history[0].nodes).toEqual(currentNodes)
         expect(state.historyIndex).toBe(0)
@@ -1795,7 +1770,7 @@ describe('Workflow Store', () => {
         const state = useWorkflowStore.getState()
         expect(state.canUndo()).toBe(false)
         expect(state.canRedo()).toBe(false)
-        expect(state.history.length).toBe(1)
+        expect(state.history).toHaveLength(1)
         expect(state.history[0].isInitialState).toBe(true)
       })
 
@@ -1840,7 +1815,7 @@ describe('Workflow Store', () => {
 
         // Verify baseline-seeded clean state after save
         let state = useWorkflowStore.getState()
-        expect(state.history.length).toBe(1)
+        expect(state.history).toHaveLength(1)
         expect(state.history[0].isInitialState).toBe(true)
         expect(state.historyIndex).toBe(0)
 
@@ -1849,7 +1824,7 @@ describe('Workflow Store', () => {
 
         // Should have baseline + new commit = 2 entries
         state = useWorkflowStore.getState()
-        expect(state.history.length).toBe(2)
+        expect(state.history).toHaveLength(2)
         expect(state.historyIndex).toBe(1)
         expect(state.canUndo()).toBe(true)
       })
@@ -1881,7 +1856,7 @@ describe('Workflow Store', () => {
         const state = useWorkflowStore.getState()
         // Post-state baseline model: reset floors to a single empty baseline,
         // not to history=[].
-        expect(state.history.length).toBe(1)
+        expect(state.history).toHaveLength(1)
         expect(state.history[0].isInitialState).toBe(true)
         expect(state.history[0].nodes).toEqual([])
         expect(state.historyIndex).toBe(0)
@@ -2242,7 +2217,7 @@ describe('Workflow Store', () => {
         useWorkflowStore.getState().commitHistory()
 
         // Should still be at max 50, oldest entry removed
-        expect(useWorkflowStore.getState().history.length).toBe(50)
+        expect(useWorkflowStore.getState().history).toHaveLength(50)
       })
 
       it('removes oldest entries when exceeding max depth', async () => {
@@ -2279,7 +2254,7 @@ describe('Workflow Store', () => {
 
         // First entry should be removed (oldest)
         expect(useWorkflowStore.getState().history[0].nodes[0]?.id).not.toBe('first')
-        expect(useWorkflowStore.getState().history.length).toBe(50)
+        expect(useWorkflowStore.getState().history).toHaveLength(50)
       })
     })
 
@@ -2311,7 +2286,7 @@ describe('Workflow Store', () => {
         useWorkflowStore.getState().commitHistory()
 
         // Tail (index 2) dropped; current state appended as new entry 2
-        expect(useWorkflowStore.getState().history.length).toBe(3)
+        expect(useWorkflowStore.getState().history).toHaveLength(3)
         expect(useWorkflowStore.getState().historyIndex).toBe(2)
         // Cannot redo anymore
         expect(useWorkflowStore.getState().canRedo()).toBe(false)
@@ -3080,115 +3055,6 @@ describe('Workflow Store', () => {
     })
   })
 
-  describe('fitView', () => {
-    it('adjusts viewport to fit all nodes', async () => {
-      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
-      const nodes: NodeType[] = [
-        { id: 'node-1', type: 'block', position: { x: 0, y: 0 }, data: { label: 'Node 1' } },
-        { id: 'node-2', type: 'block', position: { x: 500, y: 300 }, data: { label: 'Node 2' } },
-        { id: 'node-3', type: 'block', position: { x: -200, y: 400 }, data: { label: 'Node 3' } },
-      ]
-
-      useWorkflowStore.setState({
-        nodes,
-        edges: [],
-        viewport: { x: 0, y: 0, zoom: 1 },
-      })
-
-      useWorkflowStore.getState().fitView()
-
-      const viewport = useWorkflowStore.getState().viewport
-      // Viewport should be adjusted to show all nodes
-      // The exact values depend on implementation, but zoom should be adjusted
-      expect(viewport).toBeDefined()
-      // fitView typically adjusts zoom to fit content
-      expect(viewport.zoom).toBeGreaterThan(0)
-      expect(viewport.zoom).toBeLessThanOrEqual(2.0) // Max zoom
-    })
-
-    it('handles empty canvas', async () => {
-      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
-      useWorkflowStore.setState({
-        nodes: [],
-        edges: [],
-        viewport: { x: 100, y: 100, zoom: 0.5 },
-      })
-
-      // Should not throw on empty canvas
-      expect(() => useWorkflowStore.getState().fitView()).not.toThrow()
-    })
-
-    it('handles single node', async () => {
-      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
-      useWorkflowStore.setState({
-        nodes: [
-          { id: 'node-1', type: 'block', position: { x: 100, y: 100 }, data: { label: 'Node 1' } },
-        ],
-        edges: [],
-        viewport: { x: 0, y: 0, zoom: 0.5 },
-      })
-
-      useWorkflowStore.getState().fitView()
-
-      // Should adjust viewport to center on the single node
-      const viewport = useWorkflowStore.getState().viewport
-      expect(viewport).toBeDefined()
-    })
-
-    it('respects padding option', async () => {
-      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
-      useWorkflowStore.setState({
-        nodes: [
-          { id: 'node-1', type: 'block', position: { x: 0, y: 0 }, data: { label: 'Node 1' } },
-          { id: 'node-2', type: 'block', position: { x: 200, y: 200 }, data: { label: 'Node 2' } },
-        ],
-        edges: [],
-        viewport: { x: 0, y: 0, zoom: 1 },
-      })
-
-      // fitView with padding
-      useWorkflowStore.getState().fitView({ padding: 0.1 })
-
-      const viewport = useWorkflowStore.getState().viewport
-      expect(viewport).toBeDefined()
-    })
-
-    it('handles nodes at the same position (zero width/height)', async () => {
-      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
-      // All nodes at the exact same position - results in zero width and height
-      useWorkflowStore.setState({
-        nodes: [
-          {
-            id: 'node-1',
-            type: 'block',
-            position: { x: 100, y: 100 },
-            data: { label: 'Node 1' },
-            width: 0,
-            height: 0,
-          },
-          {
-            id: 'node-2',
-            type: 'block',
-            position: { x: 100, y: 100 },
-            data: { label: 'Node 2' },
-            width: 0,
-            height: 0,
-          },
-        ],
-        edges: [],
-        viewport: { x: 0, y: 0, zoom: 0.5 },
-      })
-
-      // Should not throw and should handle division by zero gracefully
-      expect(() => useWorkflowStore.getState().fitView()).not.toThrow()
-
-      const viewport = useWorkflowStore.getState().viewport
-      expect(viewport).toBeDefined()
-      expect(viewport.zoom).toBeGreaterThan(0)
-      expect(viewport.zoom).toBeLessThanOrEqual(2.0) // Max zoom
-    })
-  })
-
   describe('requestFitView and acknowledgeFitView', () => {
     it('requestFitView sets fitViewRequested flag', async () => {
       const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
@@ -3433,6 +3299,98 @@ describe('Workflow Store', () => {
       const state = useWorkflowStore.getState() as unknown as ChangeState
       expect(state.mirrorLastChangeNodeId).toBeNull()
       expect(state.mirrorChangeTick).toBe(0)
+    })
+  })
+
+  describe('mirrorBuildBounds (watched build framing)', () => {
+    const BOUNDS = { x: -80, y: 140, width: 160, height: 353 }
+
+    it('starts with no build in progress', async () => {
+      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
+      useWorkflowStore.getState().reset()
+
+      expect(useWorkflowStore.getState().mirrorBuildBounds).toBeNull()
+    })
+
+    it('stores the finished test bounds of a build in progress', async () => {
+      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
+      useWorkflowStore.getState().reset()
+
+      useWorkflowStore.getState().setMirrorBuildBounds(BOUNDS)
+
+      expect(useWorkflowStore.getState().mirrorBuildBounds).toEqual(BOUNDS)
+    })
+
+    it('keeps the same bounds object while later frames of the build repeat them', async () => {
+      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
+      useWorkflowStore.getState().reset()
+      useWorkflowStore.getState().setMirrorBuildBounds(BOUNDS)
+      const first = useWorkflowStore.getState().mirrorBuildBounds
+
+      useWorkflowStore.getState().setMirrorBuildBounds({ ...BOUNDS })
+
+      expect(useWorkflowStore.getState().mirrorBuildBounds).toBe(first)
+    })
+
+    it('takes new bounds when another build starts', async () => {
+      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
+      useWorkflowStore.getState().reset()
+      useWorkflowStore.getState().setMirrorBuildBounds(BOUNDS)
+
+      useWorkflowStore.getState().setMirrorBuildBounds({ ...BOUNDS, height: 900 })
+
+      expect(useWorkflowStore.getState().mirrorBuildBounds).toEqual({ ...BOUNDS, height: 900 })
+    })
+
+    it('clears when the surface is no longer a build in progress', async () => {
+      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
+      useWorkflowStore.getState().reset()
+      useWorkflowStore.getState().setMirrorBuildBounds(BOUNDS)
+
+      useWorkflowStore.getState().setMirrorBuildBounds(null)
+
+      expect(useWorkflowStore.getState().mirrorBuildBounds).toBeNull()
+    })
+
+    it('reset clears the bounds', async () => {
+      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
+      useWorkflowStore.getState().setMirrorBuildBounds(BOUNDS)
+
+      useWorkflowStore.getState().reset()
+
+      expect(useWorkflowStore.getState().mirrorBuildBounds).toBeNull()
+    })
+  })
+
+  describe('requestBringIntoView and acknowledgeBringIntoView', () => {
+    it('requestBringIntoView names the Block to keep in view', async () => {
+      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
+      useWorkflowStore.getState().reset()
+
+      useWorkflowStore.getState().requestBringIntoView('n7')
+
+      expect(useWorkflowStore.getState().bringIntoViewRequested).toBe(true)
+      expect(useWorkflowStore.getState().bringIntoViewNodeId).toBe('n7')
+    })
+
+    it('acknowledgeBringIntoView clears the request', async () => {
+      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
+      useWorkflowStore.getState().requestBringIntoView('n7')
+
+      useWorkflowStore.getState().acknowledgeBringIntoView()
+
+      expect(useWorkflowStore.getState().bringIntoViewRequested).toBe(false)
+      expect(useWorkflowStore.getState().bringIntoViewNodeId).toBeNull()
+    })
+
+    it('reset clears the request', async () => {
+      const { useWorkflowStore } = await import('../../../../src/features/workbench/stores/workflow-store')
+      useWorkflowStore.getState().requestBringIntoView('n7')
+
+      useWorkflowStore.getState().reset()
+
+      expect(useWorkflowStore.getState().bringIntoViewRequested).toBe(false)
+      expect(useWorkflowStore.getState().bringIntoViewNodeId).toBeNull()
     })
   })
 
@@ -6148,5 +6106,98 @@ describe('Workflow Store - pending secret promotion (REQ-4.5.20, SECUI-12)', () 
 
     expect(promotion().pendingSecretPromotion).toBeNull()
     expect(save).not.toHaveBeenCalled()
+  })
+})
+
+describe('Workflow Store - an action that names something the canvas does not hold', () => {
+  const block = (id: string): NodeType => ({ id, type: 'block', position: { x: 0, y: 0 }, data: { label: id } })
+
+  it('a pick-out with a target contract for a Block that is not on the canvas changes no Block', async () => {
+    const store = await importStore()
+    const nodes = [block('a')]
+    store.setState({ nodes: nodes as never, edges: [] })
+
+    expect(() =>
+      store.getState().applyEditModePublished('gone', { label: 'Gone' }, {
+        mode: 'set-new',
+        targetContract: { inputs: [], outputs: [] },
+      }),
+    ).not.toThrow()
+
+    expect(store.getState().nodes).toEqual(nodes)
+  })
+
+  it('removing an unknown edge at the root keeps every edge as it is', async () => {
+    const store = await importStore()
+    const edges: EdgeType[] = [{ id: 'e1', source: 'a', target: 'b' }]
+    store.setState({ nodes: [block('a'), block('b')] as never, edges })
+
+    expect(() => store.getState().removeEdge('gone')).not.toThrow()
+
+    expect(store.getState().edges).toEqual(edges)
+  })
+
+  it('removing an unknown edge inside a Function keeps every edge as it is', async () => {
+    const store = await importStore()
+    const edges: EdgeType[] = [{ id: 'e1', source: 'a', target: 'b' }]
+    const fn = {
+      ...block('fn-1'),
+      data: {
+        label: 'Function_1',
+        nodeType: 'function',
+        functionLifecycle: 'local',
+        localDefinition: { workflow: { nodes: [block('a'), block('b')], edges }, inputs: [], outputs: [], variables: [] },
+      },
+    }
+    store.setState({ nodes: [fn] as never, edges: [], drillPath: [{ nodeId: 'fn-1', label: 'Function_1' }] })
+
+    expect(() => store.getState().removeEdge('gone')).not.toThrow()
+
+    expect(store.getState().getActiveEdges()).toEqual(edges)
+  })
+})
+
+describe('Workflow Store - the edges an action does not touch', () => {
+  const block = (id: string): NodeType => ({ id, type: 'block', position: { x: 0, y: 0 }, data: { label: id } })
+
+  it('a disconnect leaves an edge that touches no selected Block', async () => {
+    const store = await importStore()
+    const untouched: EdgeType = { id: 'e2', source: 'c', target: 'd', targetHandle: 'ingress_1' }
+    store.setState({
+      nodes: ['a', 'b', 'c', 'd'].map(block) as never,
+      edges: [{ id: 'e1', source: 'a', target: 'b' }, untouched],
+      selectedNodeIds: ['a'],
+      selectedEdgeIds: [],
+    })
+
+    store.getState().disconnectSelected()
+
+    expect(store.getState().edges).toEqual([untouched])
+  })
+
+  it('relocating an edge to the same target keeps the input handle it was given', async () => {
+    const store = await importStore()
+    const moved: EdgeType = { id: 'e2', source: 'c', target: 'b', targetHandle: 'ingress_1' }
+    store.setState({ nodes: ['a', 'b', 'c'].map(block) as never, edges: [{ id: 'e1', source: 'a', target: 'b' }] })
+
+    store.getState().relocateEdge('e1', moved)
+
+    expect(store.getState().edges).toEqual([moved])
+  })
+
+  it('deleting a selected Block together with its selected source leaves the other Blocks linked', async () => {
+    const store = await importStore()
+    const kept: EdgeType = { id: 'e2', source: 'c', target: 'd' }
+    store.setState({
+      nodes: ['a', 'b', 'c', 'd'].map(block) as never,
+      edges: [{ id: 'e1', source: 'a', target: 'b' }, kept],
+      selectedNodeIds: ['a', 'b'],
+      selectedEdgeIds: [],
+    })
+
+    store.getState().deleteSelected()
+
+    expect(store.getState().nodes.map((node) => node.id)).toEqual(['c', 'd'])
+    expect(store.getState().edges).toEqual([kept])
   })
 })

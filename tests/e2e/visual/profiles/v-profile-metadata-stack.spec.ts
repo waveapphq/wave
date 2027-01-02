@@ -1,7 +1,7 @@
 /**
  * V-PROFILE-METADATA-STACK: Profile name/description stacked full-width
  *
- * Phase: no-data (parallel) - opens the profile create dialog directly.
+ * Phase: fixture (parallel) - opens the profile create dialog directly.
  * metadata-fields.tsx stacks the fields vertically at full width, not in a
  * `grid grid-cols-2` side-by-side: the 64/64 destructive counter visually
  * cramped a half-width column.

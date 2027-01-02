@@ -1,0 +1,225 @@
+{
+  "name": "V-PLUGIN-OPENSEARCH-AGGREGATE quiet minute",
+  "version": "1.0.0",
+  "description": "One Aggregate per minute over a window with a quiet minute: every stat kind, the quiet row empty for Average, Min, Max and Percentile and 0 for the rest.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "51b8b160-c7e6-41e6-a136-f311990af445",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 60
+        },
+        "data": {
+          "label": "Quiet minute",
+          "elementType": "opensearch",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Quiet minute",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "https://127.0.0.1:9477",
+              "index": "wave-e2e-__TOKEN__-quiet",
+              "from": "2026-09-25T10:00:00Z",
+              "to": "2026-09-25T10:04:59Z",
+              "query_language": "dql",
+              "query": "",
+              "mode": "aggregate",
+              "group_by_time": "1m",
+              "group_by_field": "",
+              "top_values": 10,
+              "stats": [
+                {
+                  "value": {
+                    "stat": "count"
+                  }
+                },
+                {
+                  "value": {
+                    "stat": "sum",
+                    "field": "bytes"
+                  }
+                },
+                {
+                  "value": {
+                    "stat": "average",
+                    "field": "latency_ms"
+                  }
+                },
+                {
+                  "value": {
+                    "stat": "min",
+                    "field": "latency_ms"
+                  }
+                },
+                {
+                  "value": {
+                    "stat": "max",
+                    "field": "latency_ms"
+                  }
+                },
+                {
+                  "value": {
+                    "stat": "percentile",
+                    "field": "latency_ms",
+                    "percent": 95
+                  }
+                },
+                {
+                  "value": {
+                    "stat": "unique_count",
+                    "field": "user.id"
+                  }
+                },
+                {
+                  "value": {
+                    "stat": "increase",
+                    "field": "requests_total"
+                  }
+                },
+                {
+                  "value": {
+                    "stat": "custom",
+                    "json": "{\"max\": {\"field\": \"latency_ms\"}}",
+                    "name": "slowest"
+                  }
+                }
+              ],
+              "timeout": 60,
+              "username": "wave",
+              "password": "",
+              "api_key": "",
+              "bearer_token": "",
+              "verify_ssl": true,
+              "ca_cert": "",
+              "client_cert": "",
+              "client_key": "",
+              "on_error": "fail"
+            },
+            "outputBindings": {
+              "success": "quiet_ok",
+              "results": "quiet_rows",
+              "total_results": "quiet_total"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 150,
+          "height": 62
+        }
+      },
+      {
+        "id": "a8fa18be-f10a-42e6-adc2-f2f7f3748156",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 160
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Proof quiet minute",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [
+            "message"
+          ],
+          "config": {
+            "values": {
+              "message": "os-agg-quiet total={{ quiet_total }} rows={{ quiet_rows.row_count() }} quiet={{ quiet_rows.cell(3, 'count') }}",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "f60f5376-4257-4b0d-8da0-d068301a3bb1",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 260
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Done",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "os-agg-quiet-done",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "6b425473-dab3-46e9-a589-66690cfac65d",
+        "source": "start-node",
+        "target": "51b8b160-c7e6-41e6-a136-f311990af445",
+        "type": "default"
+      },
+      {
+        "id": "0dd2bfec-688e-4404-9b2b-9bfebce3fafa",
+        "source": "51b8b160-c7e6-41e6-a136-f311990af445",
+        "target": "a8fa18be-f10a-42e6-adc2-f2f7f3748156",
+        "type": "default"
+      },
+      {
+        "id": "e35d36e6-9f06-453d-a498-161e29e4b74b",
+        "source": "a8fa18be-f10a-42e6-adc2-f2f7f3748156",
+        "target": "f60f5376-4257-4b0d-8da0-d068301a3bb1",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "quiet_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "quiet_rows": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "quiet_total": {
+      "value": -1,
+      "type": "integer",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

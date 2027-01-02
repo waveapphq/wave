@@ -510,6 +510,22 @@ class TestCleanImport:
         assert entry["action"] == "created"
         assert entry["id"]
 
+    def test_a_clean_reimport_of_an_export_keeps_its_id(self, client: TestClient) -> None:
+        created = client.post("/functions", json=make_function_payload(name="round_trip_id"))
+        assert created.status_code == 201, created.text
+        fn_id = created.json()["data"]["id"]
+        exported = client.get(f"/functions/{fn_id}/export")
+        assert exported.status_code == 200, exported.text
+        assert client.delete(f"/functions/{fn_id}").status_code in (200, 204)
+
+        response = _import(client, exported.content, "round_trip_id.yaml")
+
+        assert response.status_code == 200, response.text
+        entry = response.json()["data"]["imported"][0]
+        assert entry["action"] == "created"
+        assert entry["id"] == fn_id
+        assert client.get(f"/functions/{fn_id}").json()["data"]["name"] == "round_trip_id"
+
     def test_imported_function_is_persisted_and_listed(self, client: TestClient) -> None:
         doc = _export_doc(name="persisted_import")
         _import(client, _yaml_bytes(doc), "persisted_import.yaml")
@@ -708,6 +724,46 @@ class TestDependencyOrderedImport:
         assert "imp_callee" in imported_names
         assert "imp_caller" in imported_names
         assert imported_names.index("imp_callee") < imported_names.index("imp_caller")
+
+    def test_an_exported_dependent_pair_round_trips_dependency_first(
+        self, client: TestClient
+    ) -> None:
+        dep = client.post("/functions", json=make_function_payload(name="dep_base"))
+        assert dep.status_code == 201, dep.text
+        dep_id = dep.json()["data"]["id"]
+        workflow = {
+            "nodes": [_call_block(dep_id, label="dep_base")],
+            "edges": [{"id": "e-start", "source": "start-node", "target": "node-call"}],
+        }
+        user = client.post(
+            "/functions", json=make_function_payload(name="dep_user", workflow=workflow)
+        )
+        assert user.status_code == 201, user.text
+        user_id = user.json()["data"]["id"]
+        exported = client.post(
+            "/functions/export", json={"ids": [user_id, dep_id], "format": "yaml"}
+        )
+        assert exported.status_code == 200, exported.text
+        with zipfile.ZipFile(io.BytesIO(exported.content)) as zf:
+            members = {name: zf.read(name) for name in zf.namelist()}
+        first = sorted(members, key=lambda name: user_id.encode() not in members[name])
+        for fn_id in (user_id, dep_id):
+            assert client.delete(f"/functions/{fn_id}").status_code in (200, 204)
+        upload = io.BytesIO()
+        with zipfile.ZipFile(upload, "w") as zf:
+            for name in first:
+                zf.writestr(name, members[name])
+
+        response = _import(client, upload.getvalue(), "functions-export.zip")
+
+        assert response.status_code == 200, response.text
+        imported = response.json()["data"]["imported"]
+        names = _names(imported)
+        assert names.index("dep_base") < names.index("dep_user")
+        stored = client.get(f"/functions/{imported[names.index('dep_user')]['id']}")
+        assert stored.json()["data"]["dependencies"]["functions"] == [
+            imported[names.index("dep_base")]["id"]
+        ]
 
     def test_a_call_in_an_older_version_orders_the_entry(self, client: TestClient) -> None:
         """Only version 1.0.0 of A calls B; B still imports before A."""

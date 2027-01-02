@@ -23,6 +23,10 @@ async def paint_skipped(
 ) -> None:
     """Store a block skipped and paint it skipped on the live canvas."""
     status = WorkbenchStatus.SKIPPED.value
+    # A Block already painted skipped while paused is not painted twice (REQ-3.2.2.2).
+    if block_id in session.get("_skipped_while_paused", ()):
+        session["_skipped_while_paused"].discard(block_id)
+        return
     session["block_states"][block_id] = status
     forget_lanes(session, block_id)
     await _broadcast_event(

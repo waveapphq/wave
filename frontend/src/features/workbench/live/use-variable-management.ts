@@ -1,5 +1,6 @@
 /** Variable Management Hook - output bindings, variable CRUD, per-scope saves and the runtime value overlay. */
 
+import type { ResetChoices } from '@/features/workbench/stores/canvas-options-store'
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import {
   useWorkflowStore,
@@ -7,7 +8,7 @@ import {
   type ParamSpec,
   type WorkflowVariable,
 } from '@/features/workbench/stores/workflow-store'
-import { useVariableUpdates } from '@/features/workbench/hooks/use-variable-updates'
+import { useVariableUpdates, type RestoredCurrentEdit } from '@/features/workbench/hooks/use-variable-updates'
 import { workbenchApi, type WorkbenchVariableOverrideBody } from '@/features/workbench/api/workbench'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
@@ -55,6 +56,7 @@ import {
   type RawParamSpec,
   type ScopeBody,
 } from '@/features/workbench/lib/function-scope-rows'
+import { boundProfileName, useCurrentProfileNames } from '@/features/workbench/hooks/use-current-profile-names'
 
 /** Mode for the Create Variable dialog when launched from the +Add button. */
 type CreateDialogMode = 'input' | 'output' | 'variable'
@@ -81,6 +83,8 @@ export interface VariableManagementResult {
     name: string
     type: string
     source?: string
+    /** A non-secret table's held value, read for its column names (REQ-3.1.3.13). */
+    value?: unknown
   }>
   /** Workflow variables as defined in the store (no runtime overlay). */
   displayVariables: ManagerRow[]
@@ -130,6 +134,8 @@ export interface VariableManagementResult {
   ) => Promise<void>
   /** Idle staged Current overrides by scope as they are now, merged into every run-seed until Reset. */
   readStagedOverrides: () => Map<string, StagedOverride>
+  /** Before a reset: stages the values its choices keep, so the next run has them, and drops the others. */
+  prepareReset: (choices: ResetChoices) => void
   /** Every Current-edit override (idle or live) by scope, for the Current display; cleared on Reset. */
   appliedOverrides: Map<string, StagedOverride>
   /** The shown values captured at run-start by scope: Current while that run lives; empty while idle. */
@@ -158,6 +164,7 @@ export interface VariableManagementResult {
 
 interface ProfileBindingShape {
   alias?: string
+  profileId: string
   profileName?: string
   fields?: Array<{ name: string }>
 }
@@ -171,9 +178,10 @@ interface AliasEntry {
 function addBindingEntries(
   binding: ProfileBindingShape,
   acc: Map<string, AliasEntry>,
+  names: ReadonlyMap<string, string>,
 ): void {
   if (!binding.alias) return
-  const source = `Profile: ${binding.profileName ?? ''}`
+  const source = `Profile: ${boundProfileName(names, binding)}`
   if (!acc.has(binding.alias)) acc.set(binding.alias, { type: 'map', source })
   for (const f of binding.fields ?? []) {
     const dotted = `${binding.alias}.${f.name}`
@@ -187,6 +195,7 @@ function addBindingEntries(
  */
 function collectProfileAliasEntries(
   nodes: ReadonlyArray<{ data?: { config?: Record<string, unknown> } }>,
+  names: ReadonlyMap<string, string>,
 ): Array<{ name: string } & AliasEntry> {
   const seen = new Map<string, AliasEntry>()
   for (const node of nodes) {
@@ -194,9 +203,26 @@ function collectProfileAliasEntries(
       | ProfileBindingShape[]
       | undefined
     if (!bindings) continue
-    for (const b of bindings) addBindingEntries(b, seen)
+    for (const b of bindings) addBindingEntries(b, seen, names)
   }
   return Array.from(seen.entries()).map(([name, meta]) => ({ name, ...meta }))
+}
+
+const NO_PROFILE_NAMES: ReadonlyMap<string, string> = new Map()
+
+/** Every profile id the Test's Blocks bind. */
+function boundProfileIds(nodes: ReadonlyArray<{ data?: { config?: Record<string, unknown> } }>): string[] {
+  const ids: string[] = []
+  for (const node of nodes) {
+    const bindings = node.data?.config?.profileBindings as ProfileBindingShape[] | undefined
+    for (const b of bindings ?? []) if (b.profileId) ids.push(b.profileId)
+  }
+  return ids
+}
+
+/** A non-secret table's held value, so the expression list can name its columns (REQ-3.1.3.13). */
+function heldTableValue(v: { type: string; value?: unknown; isSecret?: boolean }): { value?: unknown } {
+  return v.type === 'table' && v.isSecret !== true ? { value: v.value } : {}
 }
 
 /** The Test's own state a scope's autocomplete is built from. */
@@ -210,6 +236,7 @@ interface AutocompleteRoot {
 export function buildScopeAutocomplete(
   root: AutocompleteRoot,
   path: DrillEntry[],
+  profileNames: ReadonlyMap<string, string> = NO_PROFILE_NAMES,
 ): VariableManagementResult['availableVariablesForManager'] {
   // A Function cannot address the Test variables, the namespaces or the profile bindings.
   if (path.length > 0) {
@@ -217,16 +244,16 @@ export function buildScopeAutocomplete(
     const inputs = paramSpecsToVariables(localScope?.inputs ?? [], 'input')
     const outputs = paramSpecsToVariables(localScope?.outputs ?? [], 'output')
     const locals = localScope?.variables ?? []
-    return [...inputs, ...outputs, ...locals].map((v) => ({ name: v.name, type: v.type }))
+    return [...inputs, ...outputs, ...locals].map((v) => ({ name: v.name, type: v.type, ...heldTableValue(v) }))
   }
   const sources = new Map<string, string[]>()
   for (const node of root.nodes) collectOutputBindings(node as OutputBindingNode, new Set(), sources)
   return [
-    ...root.variables.map((v) => ({ name: v.name, type: v.type, source: sources.get(v.name)?.[0] })),
+    ...root.variables.map((v) => ({ name: v.name, type: v.type, source: sources.get(v.name)?.[0], ...heldTableValue(v) })),
     ...createNamespaceDottedEntries(root.namespaceVariables.system, 'system'),
     ...createNamespaceDottedEntries(root.namespaceVariables.suite, 'suite'),
     ...createNamespaceDottedEntries(root.namespaceVariables.regression, 'regression'),
-    ...collectProfileAliasEntries(root.nodes),
+    ...collectProfileAliasEntries(root.nodes, profileNames),
   ]
 }
 
@@ -272,6 +299,13 @@ function runTakes(
   const declared = scope.get(runName)
   if (declared?.type !== body.type) return false
   return bodyKind(body) === 'literal' || bodyKind(body) === declared.kind
+}
+
+/** The keys of the declared inputs among a scope's rows. */
+function inputKeysOf(rows: ManagerRow[], keyPath: string[]): Set<string> {
+  return new Set(
+    rows.filter((row) => row.id.startsWith('param:input:')).map((row) => scopedVariableKey(row.name, keyPath)),
+  )
 }
 
 /** Every scope's declarations and literal values at run start; a computed value has none until evaluated. */
@@ -594,6 +628,18 @@ function isInstanceGone(rootNodes: ReadonlyArray<unknown>, path: ReadonlyArray<s
   return false
 }
 
+/** The Current expression and template edits a recovered session holds, as Current-mode overrides (REQ-3.2.1.6). */
+function withRestoredEdits(
+  map: Map<string, StagedOverride>,
+  edits: RestoredCurrentEdit[],
+): Map<string, StagedOverride> {
+  const next = new Map(map)
+  for (const { key, kind, source, varType } of edits) {
+    next.set(key, kind === 'expression' ? { expression: source, type: varType } : { template: source, type: varType })
+  }
+  return next
+}
+
 export function useVariableManagement(
   sessionId: string | null,
   registerVariableHandler: (handler: ((payload: unknown) => void) | null) => void,
@@ -630,9 +676,12 @@ export function useVariableManagement(
 
   const namespaceVariables = useWorkflowStore((state) => state.namespaceVariables)
   // The autocomplete of the shown scope; a window left open elsewhere builds its own the same way.
+  // A bound profile shows under its current name (REQ-5.2.7.6).
+  const boundIds = useMemo(() => boundProfileIds(nodes), [nodes])
+  const profileNames = useCurrentProfileNames(boundIds)
   const availableVariablesForManager = useMemo(
-    () => buildScopeAutocomplete({ nodes, variables: workflowVariables, namespaceVariables }, drillPathRaw),
-    [nodes, workflowVariables, namespaceVariables, drillPathRaw],
+    () => buildScopeAutocomplete({ nodes, variables: workflowVariables, namespaceVariables }, drillPathRaw, profileNames),
+    [nodes, workflowVariables, namespaceVariables, drillPathRaw, profileNames],
   )
 
   // State for output-bound variable delete confirmation
@@ -643,7 +692,6 @@ export function useVariableManagement(
   // Real-time variable updates via WebSocket (REQ-3.1.3.12)
   // Runtime values live in the hook's Map - NOT in the Zustand store.
   // This prevents runtime execution values from polluting the test definition on save.
-  /* v8 ignore start - COV-CONTAINER-011 */
   const {
     values: runtimeValues,
     recentlyChangedPaths,
@@ -651,8 +699,12 @@ export function useVariableManagement(
   } = useVariableUpdates({
     sessionId,
     registerVariableHandler,
+    onCurrentEditsRestored: (edits) => {
+      setAppliedOverrides((prev) => withRestoredEdits(prev, edits))
+      // A re-armed source holds no value until a run evaluates it, as after a live Current edit.
+      for (const { key } of edits) forgetRuntimeValue(key)
+    },
   })
-  /* v8 ignore stop */
 
   // Idle Current-edit staging: a Current edit with no live session
   // stages a transient override here; the run-seed merges it on every run and
@@ -677,6 +729,10 @@ export function useVariableManagement(
   const runNamesRef = useRef<Map<string, string>>(new Map())
   // What the live run declared at its start; a Current value it does not hold waits for the next run.
   const runDeclarationsRef = useRef<RunDeclarations>(NO_RUN_DECLARATIONS)
+  // The canvas the run's declarations were taken from; a Test loaded later in the same run retakes them once.
+  const takenGenerationRef = useRef<number | undefined>(undefined)
+  const canvasGeneration = useWorkflowStore((state) => state.canvasGeneration)
+  const testLoaded = useWorkflowStore((state) => state.editingTestId !== null)
 
   // A window's scope as node ids, the drilled one when absent (REQ-3.1.2.10).
   const nodePathOf = useCallback(
@@ -771,22 +827,49 @@ export function useVariableManagement(
     [nodes, workflowVariables, savedNodes, savedVariables, inFunctionView, viewBaseline],
   )
 
+  // What the next session end keeps, picked in the Reset window (REQ-5.2.1.23).
+  const resetRef = useRef<((key: string) => boolean) | null>(null)
+  const prepareReset = useCallback(
+    (choices: ResetChoices) => {
+      const root = inFunctionView ? nodes.find((node) => node.id === drillPathRaw[0]?.nodeId) : undefined
+      const inputs = new Set((root?.data.localDefinition?.inputs ?? []).map((input) => (input as { name: string }).name))
+      const shownPath = nodePathOf(undefined)
+      const drilledInputs = shownPath.length === 0 ? new Set<string>() : inputKeysOf(displayVariables, shownPath)
+      const keeps = (key: string) => {
+        // The window offers no choice for the inputs of a Function drilled into, so they stay (FNCFG-8).
+        if (drilledInputs.has(key)) return true
+        const { name, functionPath } = parseScopedVariableKey(key)
+        const isInput = functionPath.length === 0 && inputs.has(name)
+        return isInput ? !choices.inputValues : !choices.variableValues
+      }
+      resetRef.current = keeps
+      restageOverrides((staged) => new Map([...staged, ...appliedOverrides].filter(([key]) => keeps(key))))
+    },
+    [inFunctionView, nodes, drillPathRaw, nodePathOf, displayVariables, appliedOverrides, restageOverrides],
+  )
+
   // A session start snapshots the shown values; only Reset clears Current values, a shown input's kept (FNCFG-8).
   useEffect(() => {
     const prev = prevSessionIdRef.current
     prevSessionIdRef.current = sessionId
-    if (sessionId === prev) return
-    runNamesRef.current = new Map()
-    runDeclarationsRef.current = NO_RUN_DECLARATIONS
+    if (sessionId === prev) {
+      // REQ-3.2.1.6: a run recovered after a reload takes its list again once its Test has loaded.
+      if (sessionId === null || !testLoaded || takenGenerationRef.current === canvasGeneration) return
+    } else {
+      runNamesRef.current = new Map()
+      runDeclarationsRef.current = NO_RUN_DECLARATIONS
+    }
+    takenGenerationRef.current = canvasGeneration
     const shownPath = nodePathOf(undefined)
     if (sessionId === null) {
-      const kept = new Set(
-        displayVariables
-          .filter((row) => row.id.startsWith('param:input:'))
-          .map((row) => scopedVariableKey(row.name, shownPath)),
-      )
-      clearStagedOverrides(kept)
-      setAppliedOverrides((map) => keepNamed(map, kept))
+      const kept = inputKeysOf(displayVariables, shownPath)
+      const keeps = resetRef.current
+      resetRef.current = null
+      if (keeps) setAppliedOverrides((map) => new Map([...map].filter(([key]) => keeps(key))))
+      else {
+        clearStagedOverrides(kept)
+        setAppliedOverrides((map) => keepNamed(map, kept))
+      }
       setRunStartSnapshot((map) => (map.size === 0 ? map : new Map()))
       setRunStartElementTypes((map) => (map.size === 0 ? map : new Map()))
       return
@@ -796,7 +879,17 @@ export function useVariableManagement(
     runDeclarationsRef.current = start.declarations
     setRunStartSnapshot(start.values)
     setRunStartElementTypes(start.elementTypes)
-  }, [sessionId, displayVariables, clearStagedOverrides, nodePathOf, nodes, workflowVariables, inFunctionView])
+  }, [
+    sessionId,
+    displayVariables,
+    clearStagedOverrides,
+    nodePathOf,
+    nodes,
+    workflowVariables,
+    inFunctionView,
+    canvasGeneration,
+    testLoaded,
+  ])
 
   // A Current value of a Function Block that left a loaded body goes with it.
   const viewRootPath = useMemo(
@@ -960,7 +1053,6 @@ export function useVariableManagement(
     [applyVariableOverride, toastError]
   )
 
-  /* v8 ignore start - COV-CONTAINER-005 */
   const handleVariableDelete = useCallback(
     (id: string) => {
       // Always open the confirmation dialog regardless of reference count -
@@ -1017,7 +1109,6 @@ export function useVariableManagement(
     setPendingDeleteVarName('')
     setPendingDeleteDescription('')
   }, [pendingDeleteVarId, pendingDeleteVarName, nodePathOf, restageOverrides, removeVariable, removeInputParam, removeOutputParam, nodes, drillPathRaw, setNodes, transaction])
-  /* v8 ignore stop */
 
   // A staged or applied Current value moves with a rename and goes with a retype or a Kind change (REQ-3.2.1.6).
   const followDefinition = useCallback(
@@ -1112,6 +1203,7 @@ export function useVariableManagement(
     applyVariableOverride,
     handleVariableCurrentEdit,
     readStagedOverrides,
+    prepareReset,
     appliedOverrides,
     runStartSnapshot,
     runStartElementTypes,

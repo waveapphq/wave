@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Auth Store Tests - REQ-5.2.1.2 Client-side routing with navigation history
  *

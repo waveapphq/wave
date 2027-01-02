@@ -64,10 +64,8 @@ export interface DrillExecutionMeta {
 interface ExecutionMetaResponse {
   name: string
   entity_type?: string
-  type?: string
   status: string
   ended_at?: string | null
-  completed_at?: string | null
 }
 
 /**
@@ -80,9 +78,9 @@ export async function fetchDrillExecution(executionId: string): Promise<DrillExe
   const data = response.data
   return {
     name: data.name,
-    entityType: data.entity_type ?? data.type,
+    entityType: data.entity_type,
     status: data.status,
-    finishedAt: data.ended_at ?? data.completed_at,
+    finishedAt: data.ended_at,
   }
 }
 

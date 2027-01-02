@@ -1,0 +1,372 @@
+{
+  "name": "V-OPENSEARCH-INPUT-MESSAGES",
+  "version": "1.0.0",
+  "description": "A From or To past the year 9999 and a CA Certificate that is not PEM text fail before connecting with reason Validation; a broken IPv6 Cluster URL keeps its message.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "ba73d99d-82d6-59b9-80a1-8f0336e019fc",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "To past 9999",
+          "elementType": "opensearch",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "To past the year 9999",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "https://127.0.0.1:9477",
+              "index": "wave-e2e-__TOKEN__-app-logs",
+              "from": "now-1h",
+              "to": "now+100000y",
+              "query_language": "dql",
+              "query": "log.level: \"ERROR\"",
+              "mode": "search",
+              "fields": [
+                {
+                  "value": "@timestamp"
+                },
+                {
+                  "value": "log.level"
+                }
+              ],
+              "max_results": 100,
+              "timeout": 60,
+              "username": "wave",
+              "password": "",
+              "api_key": "",
+              "bearer_token": "",
+              "verify_ssl": true,
+              "ca_cert": "",
+              "client_cert": "",
+              "client_key": "",
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "to_far_ok",
+              "error": "to_far_error",
+              "reason": "to_far_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "ff938440-e053-5259-a98c-6e1c2cdbd996",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "From past 9999",
+          "elementType": "opensearch",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "From past the year 9999",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "https://127.0.0.1:9477",
+              "index": "wave-e2e-__TOKEN__-app-logs",
+              "from": "now+100000y",
+              "to": "now",
+              "query_language": "dql",
+              "query": "log.level: \"ERROR\"",
+              "mode": "search",
+              "fields": [
+                {
+                  "value": "@timestamp"
+                },
+                {
+                  "value": "log.level"
+                }
+              ],
+              "max_results": 100,
+              "timeout": 60,
+              "username": "wave",
+              "password": "",
+              "api_key": "",
+              "bearer_token": "",
+              "verify_ssl": true,
+              "ca_cert": "",
+              "client_cert": "",
+              "client_key": "",
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "from_far_ok",
+              "error": "from_far_error",
+              "reason": "from_far_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "57a3b3a6-efca-514d-bb5e-539d9e081c69",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "CA not PEM text",
+          "elementType": "opensearch",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "CA Certificate that is not PEM text",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "https://127.0.0.1:9477",
+              "index": "wave-e2e-__TOKEN__-app-logs",
+              "from": "2026-09-25T10:00:00Z",
+              "to": "2026-09-25T10:04:59Z",
+              "query_language": "dql",
+              "query": "log.level: \"ERROR\"",
+              "mode": "search",
+              "fields": [
+                {
+                  "value": "@timestamp"
+                },
+                {
+                  "value": "log.level"
+                }
+              ],
+              "max_results": 100,
+              "timeout": 60,
+              "username": "wave",
+              "password": "",
+              "api_key": "",
+              "bearer_token": "",
+              "verify_ssl": true,
+              "ca_cert": "__CA_BINARY__",
+              "client_cert": "",
+              "client_key": "",
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "ca_bin_ok",
+              "error": "ca_bin_error",
+              "reason": "ca_bin_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "333a2945-be47-565d-8340-8fdf2563fb3a",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 310
+        },
+        "data": {
+          "label": "Broken IPv6 URL",
+          "elementType": "opensearch",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Cluster URL with an unclosed IPv6 bracket",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "https://[::1",
+              "index": "wave-e2e-__TOKEN__-app-logs",
+              "from": "2026-09-25T10:00:00Z",
+              "to": "2026-09-25T10:04:59Z",
+              "query_language": "dql",
+              "query": "log.level: \"ERROR\"",
+              "mode": "search",
+              "fields": [
+                {
+                  "value": "@timestamp"
+                },
+                {
+                  "value": "log.level"
+                }
+              ],
+              "max_results": 100,
+              "timeout": 60,
+              "username": "wave",
+              "password": "",
+              "api_key": "",
+              "bearer_token": "",
+              "verify_ssl": true,
+              "ca_cert": "",
+              "client_cert": "",
+              "client_key": "",
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "ipv6_ok",
+              "error": "ipv6_error",
+              "reason": "ipv6_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "f8f0dd6e-3e9b-5f99-88fd-f84129a233d4",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 380
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Log every outcome, then the bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'osinput to={to_far_ok}/{to_far_reason} from={from_far_ok}/{from_far_reason} ca={ca_bin_ok}/{ca_bin_reason} ipv6={ipv6_ok} osinput-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "13ba2116-5540-5160-ac94-6c885559cbbd",
+        "source": "start-node",
+        "target": "ba73d99d-82d6-59b9-80a1-8f0336e019fc"
+      },
+      {
+        "id": "ff6ed96a-6abe-55ed-b811-b189390ecffa",
+        "source": "ba73d99d-82d6-59b9-80a1-8f0336e019fc",
+        "target": "ff938440-e053-5259-a98c-6e1c2cdbd996"
+      },
+      {
+        "id": "e20fa96f-45e4-5367-831a-b3f4d0d8e146",
+        "source": "ff938440-e053-5259-a98c-6e1c2cdbd996",
+        "target": "57a3b3a6-efca-514d-bb5e-539d9e081c69"
+      },
+      {
+        "id": "ce4011f1-d02e-55a3-a9c8-f63e159a06ca",
+        "source": "57a3b3a6-efca-514d-bb5e-539d9e081c69",
+        "target": "333a2945-be47-565d-8340-8fdf2563fb3a"
+      },
+      {
+        "id": "2987e710-1428-5845-aab9-fed1eee051bb",
+        "source": "333a2945-be47-565d-8340-8fdf2563fb3a",
+        "target": "f8f0dd6e-3e9b-5f99-88fd-f84129a233d4"
+      }
+    ]
+  },
+  "variables": {
+    "to_far_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "to_far_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "to_far_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "from_far_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "from_far_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "from_far_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ca_bin_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ca_bin_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ca_bin_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ipv6_ok": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ipv6_error": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "ipv6_reason": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

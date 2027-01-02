@@ -6,16 +6,18 @@ from functools import partial
 from typing import Any
 
 from wavecore.connectivity.sql._errors import VALIDATION, SqlFailure
-from wavecore.connectivity.sql.dialects import dialect
+from wavecore.connectivity.sql.dialects import dialect, oracle
 from wavecore.core.execution.plugin_executor import check_entry_nulls
 from wavecore.core.number_rule import is_integer_value
 from wavecore.core.table import Table
 from wavecore.core.table_values import as_table
+from wavecore.models.plugins import is_param_required
 from wavecore.plugins import _sql_core
 from wavecore.plugins._file_paths import (
     has_plugin_scheme,
     resolve_plugin_path,
     scheme_relative_path,
+    with_tls_files,
 )
 from wavecore.plugins._ports import check_port
 from wavecore.plugins._shared_params import (
@@ -61,6 +63,8 @@ _CALL = gate("operation", "call_procedure")
 _LOAD = gate("operation", "load_table")
 _RUN_OR_CALL = gate("operation", "run_sql", "call_procedure")
 _TLS = gate("tls", "true")
+# REQ-3.4.1.19: on Oracle a non-blank dsn Driver option stands in for Host, Port and Database.
+_DSN_WAIVER = {"field": "driver_options", "key": "dsn", "when": gate("database_type", "oracle")}
 
 
 def _has_dsn(params: dict[str, Any], database_type: str) -> bool:
@@ -76,14 +80,13 @@ def tls_on(params: dict[str, Any], database_type: str) -> bool:
     return database_type != "sqlite" and on
 
 
-def _check_connection(params: dict[str, Any], database_type: str) -> None:
-    network = database_type != "sqlite"
-    dsn = _has_dsn(params, database_type)
-    needed = "host" if network else "file"
-    if blank(params.get(needed)) and not dsn:
-        raise ValueError("Set a Host or a File")
-    for name in ("database", "username") if network else ():
-        if blank(params.get(name)) and not (dsn and name == "database"):
+def _check_connection(params: dict[str, Any], schema: list[dict[str, Any]]) -> None:
+    """The declared required rule of the connection rows, in the run's own texts (REQ-3.4.1.6)."""
+    by_name = {param["name"]: param for param in schema}
+    for name in ("host", "file", "database", "username"):
+        if blank(params.get(name)) and is_param_required(by_name[name], params, schema):
+            if name in ("host", "file"):
+                raise ValueError("Set a Host or a File")
             raise ValueError(f"Missing required parameter: {name}")
 
 
@@ -161,7 +164,7 @@ def _read_table(reference: str, folders: tuple[str | None, list[str] | None]) ->
         "testdata_dirs": folders[1],
         "variables": {},
     }
-    table: Table = ExcelParserPlugin().read_workbook({"workbook": path}, context)["table"]
+    table: Table = ExcelParserPlugin().read_workbook({"workbook": path}, context).table
     return _table_envelope(table)
 
 
@@ -248,15 +251,20 @@ def needs_wheels(params: dict[str, Any]) -> bool:
 def prepare(params: dict[str, Any], context: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """Settle on WAVE what only WAVE can: files, the SQLite path and the tunnel's TLS name."""
     folders = _folders(context)
-    core = read_wave_files(params, *folders, plain_paths=True)
+    core = with_tls_files(read_wave_files(params, *folders, plain_paths=True), *folders)
     database_type = _sql_core.database_type_of(params)
     if database_type == "sqlite":
         core.update(_sqlite_file(str(params.get("file") or "").strip(), folders))
+    registry = context.get("ssh_session_registry")
     port = params.get("port") or dialect(database_type).DEFAULT_PORT
-    host = str(params.get("host") or "")
-    route = resolve_tunnel(host, port, context.get("ssh_session_registry"))
-    if route is not None:
-        core["server_name"] = route.far_host
+    addresses = [(str(params.get("host") or ""), port)]
+    if _has_dsn(params, database_type):
+        addresses = oracle.dsn_addresses(oracle.dsn_option(params["driver_options"]))
+    for host, address_port in addresses:
+        route = resolve_tunnel(str(host or ""), address_port, registry)
+        if route is not None:
+            core["server_name"] = route.far_host
+            break
     return core, []
 
 
@@ -299,6 +307,7 @@ class SQLClientPlugin(PluginBase):
                     "required_when": _NET,
                     "show_when": _NET,
                     "trim": True,
+                    "waived_when": _DSN_WAIVER,
                     "description": (
                         "The database host. 127.0.0.1 or localhost on the Local Port of one of "
                         "this run's open SSH tunnels reaches the tunnel's far end."
@@ -310,6 +319,7 @@ class SQLClientPlugin(PluginBase):
                     "minimum": 1,
                     "maximum": 65535,
                     "show_when": _NET,
+                    "waived_when": _DSN_WAIVER,
                     "description": (
                         "The database port; blank means the type's own: 5432, 3306, 1521 or 1433."
                     ),
@@ -320,6 +330,7 @@ class SQLClientPlugin(PluginBase):
                     "required_when": _NET,
                     "show_when": _NET,
                     "trim": True,
+                    "waived_when": _DSN_WAIVER,
                     "description": "The database to use; on Oracle, the service name.",
                 },
                 {
@@ -489,22 +500,32 @@ class SQLClientPlugin(PluginBase):
                     "type": "string",
                     "show_when": _TLS,
                     "description": (
-                        "CA certificate (file path, variable reference, or PEM string); when set, "
-                        "it is the only certificate this block trusts"
+                        "CA certificate: a path, a testdata:// or artifact:// file, a variable "
+                        "reference or PEM text; a relative path starts at the home folder of the "
+                        "account the block runs as. When set, it is the only certificate this "
+                        "block trusts"
                     ),
                 },
                 {
                     "name": "client_cert",
                     "type": "string",
                     "show_when": _TLS,
-                    "description": "A client certificate as PEM text or a path.",
+                    "description": (
+                        "Client certificate for mutual TLS: a path, a testdata:// or artifact:// "
+                        "file, a variable reference or PEM text; a relative path starts at the "
+                        "home folder of the account the block runs as"
+                    ),
                 },
                 {
                     "name": "client_key",
                     "type": "string",
                     "secret": True,
                     "show_when": _TLS,
-                    "description": "The client certificate's key as PEM text or a path.",
+                    "description": (
+                        "Private key for the client certificate: a path, a testdata:// or "
+                        "artifact:// file or PEM text; a relative path starts at the home folder "
+                        "of the account the block runs as"
+                    ),
                 },
                 {
                     "name": "connect_timeout",
@@ -529,7 +550,9 @@ class SQLClientPlugin(PluginBase):
                     "description": (
                         "Options passed to the driver under its own names; on Oracle, dsn "
                         "replaces Host, Port and Database. A null value is skipped, so the "
-                        "driver keeps its own default."
+                        "driver keeps its own default. An option that turns TLS off, changes "
+                        "the certificate or name check the TLS rows set, or turns TLS on while "
+                        "TLS is off is refused before connecting."
                     ),
                 },
                 {
@@ -590,7 +613,7 @@ class SQLClientPlugin(PluginBase):
         _choice(params, "on_error")
         if database_type == "sqlite" and operation == "call_procedure":
             raise ValueError("Operation 'Call procedure' is not available on SQLite")
-        _check_connection(params, database_type)
+        _check_connection(params, self.metadata["parameters"])
         for name in _operation_rows(operation, script_type):
             if blank(params.get(name)):
                 raise ValueError(f"Missing required parameter: {name}")

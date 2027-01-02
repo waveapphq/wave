@@ -1,8 +1,7 @@
 /**
  * V-CRED-STORED-GATE-01: Variable Setter secret value field - stored-secret gate
  *
- * Phase: no-data (parallel) - self-seeds a Test via POST /tests, opens its Variable
- * Setter config sheet; no execution. Runs under dark + light projects.
+ * Phase: fixture (parallel) - self-seeds a Test via POST /tests, opens its Variable Setter config sheet; no execution.
  * Design Decisions: SECUI-9 shared-cell canon, VARSET-7
  * REQ: REQ-3.1.3.18
  *
@@ -150,7 +149,7 @@ let testId = ''
 
 test.describe('V-CRED-STORED-GATE-01: Variable Setter secret gate', () => {
   test.beforeEach(async ({ page }) => {
-    await page.request.put(`${BACKEND_URL}/admin/secret-masking`, { data: MASKING_ALL_OFF })
+    await page.request.put(`${BACKEND_URL}/settings/secret-masking`, { data: MASKING_ALL_OFF })
     testId = await importValidateAndNavigate(page, loadFixture())
     await page.locator('[data-testid="workflow-node-setter"]').locator('button').first().dblclick()
     await expect(configSheet(page)).toBeVisible({ timeout: 10_000 })

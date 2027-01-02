@@ -50,10 +50,9 @@ _MODE_LETTERS = frozenset("rwxabt+")
 _SECOND = slice(1, 2)
 _FIRST_TWO = slice(0, 2)
 
-# Calls that only look like a text open: a storage helper and a URL opener.
+# Calls that only look like a text open: a storage helper.
 _LOOKALIKES = {
     (f"{_PACKAGE_NAME}.api.services.reports.service", "store.write_text"),
-    (f"{_PACKAGE_NAME}.core.remote_exec.bundle", "opener.open"),
 }
 
 

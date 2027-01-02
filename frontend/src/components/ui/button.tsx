@@ -9,8 +9,6 @@
 
 import {
   forwardRef,
-  cloneElement,
-  isValidElement,
   type ButtonHTMLAttributes,
   type ReactNode,
   type ReactElement,
@@ -18,16 +16,18 @@ import {
 import { Slot } from '@radix-ui/react-slot'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'default' | 'destructive' | 'outline' | 'link'
-export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm' | 'default'
+export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon' | 'icon-sm' | 'icon-xs' | 'icon-2xs' | 'default'
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant
   size?: ButtonSize
   loading?: boolean
-  leftIcon?: ReactNode
+  leftIcon?: ReactElement<{ className?: string }>
   rightIcon?: ReactNode
   fullWidth?: boolean
   asChild?: boolean
+  /** Off for a button on a surface that changes at once, such as the left menu. */
+  animateOpacity?: boolean
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
@@ -47,14 +47,22 @@ const sizeClasses: Record<ButtonSize, string> = {
   lg: 'btn-lg',
   icon: 'h-9 w-9 p-0',
   'icon-sm': 'h-8 w-8 p-0',
+  'icon-xs': 'h-7 w-7 p-0',
+  'icon-2xs': 'h-6 w-6 p-0',
   default: 'btn-md',
 }
 
-function Spinner() {
+// With no icon, the side margins cancel the width of the spinner and its 4 px gap.
+const SMALL_SPINNER = 'h-2.5 w-2.5 shrink-0'
+const SMALL_SPINNER_ROW = 'gap-1 -mx-[7px]'
+const MEDIUM_SPINNER = 'h-3 w-3 shrink-0'
+const MEDIUM_SPINNER_ROW = 'gap-1 -mx-2'
+
+function Spinner({ className }: Readonly<{ className: string }>) {
   return (
     <svg
       data-testid="button-spinner"
-      className="animate-spin h-4 w-4"
+      className={`animate-spin ${className}`}
       xmlns="http://www.w3.org/2000/svg"
       fill="none"
       viewBox="0 0 24 24"
@@ -89,6 +97,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       rightIcon,
       fullWidth = false,
       asChild = false,
+      animateOpacity = true,
       children,
       type = 'button',
       ...props
@@ -105,7 +114,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       'gap-2',
       'font-semibold',
       'rounded-md',
-      'transition-[background-color,border-color,box-shadow,opacity,transform]',
+      animateOpacity
+        ? 'transition-[background-color,border-color,box-shadow,opacity,transform]'
+        : 'transition-[background-color,border-color,box-shadow,transform]',
       'duration-150',
       'ease-out',
       'motion-reduce:transition-none',
@@ -129,19 +140,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       )
     }
 
-    // Apply invisible class to icons when loading
-    const processedLeftIcon =
-      loading && leftIcon && isValidElement(leftIcon)
-        ? cloneElement(leftIcon as ReactElement<{ className?: string }>, {
-            className: `${(leftIcon.props as { className?: string }).className ?? ''} invisible`.trim(),
-          })
-        : leftIcon
-    const processedRightIcon =
-      loading && rightIcon && isValidElement(rightIcon)
-        ? cloneElement(rightIcon as ReactElement<{ className?: string }>, {
-            className: `${(rightIcon.props as { className?: string }).className ?? ''} invisible`.trim(),
-          })
-        : rightIcon
+    const isSmall = size === 'sm'
+    const besideWord = loading && !leftIcon
+    const busyRow = isSmall ? SMALL_SPINNER_ROW : MEDIUM_SPINNER_ROW
+    const spinnerSize = leftIcon?.props.className ?? (isSmall ? SMALL_SPINNER : MEDIUM_SPINNER)
 
     return (
       <button
@@ -152,17 +154,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         aria-busy={loading ? 'true' : undefined}
         {...props}
       >
-        {loading && (
-          <span className="absolute inset-0 flex items-center justify-center">
-            <Spinner />
-          </span>
-        )}
-        <span className={`inline-flex items-center gap-2 ${loading ? 'invisible' : ''}`}>
-          {processedLeftIcon}
-          <span data-loading-text className={`inline-flex items-center gap-2 ${loading ? 'invisible' : ''}`}>
+        <span className={`inline-flex items-center ${besideWord ? busyRow : 'gap-2'}`}>
+          {loading ? <Spinner className={spinnerSize} /> : leftIcon}
+          <span data-loading-text className="inline-flex items-center gap-2">
             {children}
           </span>
-          {processedRightIcon}
+          {rightIcon}
         </span>
       </button>
     )

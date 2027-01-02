@@ -26,7 +26,9 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from tests import cache_support
 from tests.api.error_reply_support import assert_error_reply
+from tests.timing_support import FakeClock
 
 
 class TestDashboardEndpoint:
@@ -865,9 +867,11 @@ class TestDashboardCaching:
 
     def test_dashboard_cache_expires_after_5_seconds(self, client: TestClient) -> None:
         """Test that dashboard cache expires after 5-second TTL per REQ-5.2.1.43."""
+        clock = FakeClock()
         with (
             patch("wavecore.api.routes.dashboard.routes.get_test_count") as mock_tests,
             patch("wavecore.api.routes.dashboard.routes.CACHE_TTL_SECONDS", 5),
+            patch("wavecore.api.routes.dashboard.routes.time", clock),
         ):
             mock_tests.return_value = 10
 
@@ -875,8 +879,8 @@ class TestDashboardCaching:
             client.get("/dashboard")
             first_call_count = mock_tests.call_count
 
-            # Wait for cache to expire
-            time.sleep(5.1)
+            # Past the lifetime of the cache
+            clock.advance(5.1)
 
             # Second request after TTL - should re-fetch
             client.get("/dashboard")
@@ -1117,8 +1121,10 @@ class TestDashboardRecentActivityFunction:
             assert result[0]["type"] == "suite"
             assert result[0]["testCount"] == 3  # From suite.tests array
 
-    def test_get_recent_activity_regression_with_test_count(self) -> None:
-        """Test that regressions include testCount computed from suites."""
+    def test_get_recent_activity_reads_no_parent_regression(self) -> None:
+        """A Suite's `parent_regression` changes no row."""
+        from wavecore.api.routes.dashboard import get_recent_activity
+
         mock_entity = MagicMock()
         mock_entity.id = "reg-1"
         mock_entity.type = "regression"
@@ -1126,41 +1132,22 @@ class TestDashboardRecentActivityFunction:
         mock_entity.metadata = {}
         mock_entity.updated_at = datetime.now(UTC)
 
-        with (
-            patch("wavecore.api.routes.dashboard.helpers.get_recent_entities") as mock_recent,
-            patch("wavecore.api.routes.dashboard.helpers._suite_storage") as mock_suite_storage,
-        ):
-            mock_recent.return_value = [mock_entity]
-            # Suites with tests arrays and parent_regression
-            mock_suite_storage._list_all_suites.return_value = [
-                {
-                    "id": "s1",
-                    "name": "Suite A",
-                    "tests": ["t1", "t2"],
-                    "metadata": {"parent_regression": "v2.0 Release"},
-                },
-                {
-                    "id": "s2",
-                    "name": "Suite B",
-                    "tests": ["t3"],
-                    "metadata": {"parent_regression": "v2.0 Release"},
-                },
-                {
-                    "id": "s3",
-                    "name": "Suite C",
-                    "tests": ["t4"],
-                    "metadata": {"parent_regression": "Other Reg"},
-                },
-            ]
+        def rows(metadata: dict[str, Any]) -> list[dict[str, Any]]:
+            suite = {"id": "s1", "name": "Suite A", "tests": ["t1", "t2"], "metadata": metadata}
+            with (
+                patch(
+                    "wavecore.api.routes.dashboard.helpers.get_recent_entities",
+                    return_value=[mock_entity],
+                ),
+                patch("wavecore.api.routes.dashboard.helpers._suite_storage") as suite_storage,
+            ):
+                suite_storage._list_all_suites.return_value = [suite]
+                return get_recent_activity()
 
-            from wavecore.api.routes.dashboard import get_recent_activity
+        without = rows({})
+        assert [row["type"] for row in without] == ["regression"]
 
-            result = get_recent_activity()
-
-            assert len(result) == 1
-            assert result[0]["type"] == "regression"
-            # Suite A has 2 tests, Suite B has 1 test = 3 total for v2.0 Release
-            assert result[0]["testCount"] == 3
+        assert rows({"parent_regression": "v2.0 Release"}) == without
 
     def test_get_recent_activity_suite_with_no_tests(self) -> None:
         """Test that suites with no assigned tests have testCount of 0."""
@@ -1430,74 +1417,6 @@ class TestComputeSuiteTestCounts:
             assert counts == {"Suite A": 1}
 
 
-class TestComputeRegressionTestCounts:
-    """Test suite for _compute_regression_test_counts function."""
-
-    def test_computes_counts_from_suites(self) -> None:
-        """Test that regression test counts are computed from suites."""
-        suite_test_counts = {"Suite A": 5, "Suite B": 3, "Suite C": 2}
-
-        with patch("wavecore.api.routes.dashboard.helpers._suite_storage") as mock_storage:
-            mock_storage._list_all_suites.return_value = [
-                {"id": "s1", "name": "Suite A", "metadata": {"parent_regression": "Reg 1"}},
-                {"id": "s2", "name": "Suite B", "metadata": {"parent_regression": "Reg 1"}},
-                {"id": "s3", "name": "Suite C", "metadata": {"parent_regression": "Reg 2"}},
-            ]
-
-            from wavecore.api.routes.dashboard import _compute_regression_test_counts
-
-            counts = _compute_regression_test_counts(suite_test_counts)
-
-            # Reg 1 = Suite A (5) + Suite B (3) = 8
-            # Reg 2 = Suite C (2) = 2
-            assert counts == {"Reg 1": 8, "Reg 2": 2}
-
-    def test_returns_empty_dict_on_exception(self) -> None:
-        """Test that exceptions are caught and empty dict returned."""
-        with patch("wavecore.api.routes.dashboard.helpers._suite_storage") as mock_storage:
-            mock_storage._list_all_suites.side_effect = OSError("Storage error")
-
-            from wavecore.api.routes.dashboard import _compute_regression_test_counts
-
-            counts = _compute_regression_test_counts({})
-
-            assert counts == {}
-
-    def test_handles_non_dict_metadata(self) -> None:
-        """Test that non-dict metadata is handled gracefully."""
-        suite_test_counts = {"Suite A": 5}
-
-        with patch("wavecore.api.routes.dashboard.helpers._suite_storage") as mock_storage:
-            mock_storage._list_all_suites.return_value = [
-                {"id": "s1", "name": "Suite A", "metadata": "not a dict"},
-                {"id": "s2", "name": "Suite B", "metadata": {"parent_regression": "Reg 1"}},
-            ]
-
-            from wavecore.api.routes.dashboard import _compute_regression_test_counts
-
-            counts = _compute_regression_test_counts(suite_test_counts)
-
-            # Suite B has no tests in suite_test_counts, so count is 0
-            assert counts == {"Reg 1": 0}
-
-    def test_suite_not_in_counts_defaults_to_zero(self) -> None:
-        """Test that suites without tests contribute 0 to regression count."""
-        suite_test_counts = {"Suite A": 5}  # Suite B not in counts
-
-        with patch("wavecore.api.routes.dashboard.helpers._suite_storage") as mock_storage:
-            mock_storage._list_all_suites.return_value = [
-                {"id": "s1", "name": "Suite A", "metadata": {"parent_regression": "Reg 1"}},
-                {"id": "s2", "name": "Suite B", "metadata": {"parent_regression": "Reg 1"}},
-            ]
-
-            from wavecore.api.routes.dashboard import _compute_regression_test_counts
-
-            counts = _compute_regression_test_counts(suite_test_counts)
-
-            # Suite A (5) + Suite B (0) = 5
-            assert counts == {"Reg 1": 5}
-
-
 class TestDashboardRunningExecutionsFunction:
     """Test suite for dashboard running executions function."""
 
@@ -1635,7 +1554,7 @@ class TestDashboardRunningExecutionsFunction:
         """Synthetic admin/bulk-written executions (used by V-DASH fixtures)
         have no runtime state - `get_execution_progress` returns None or an
         empty `{current:0, total:1}`. In that case the helper must fall back
-        to the stored fields: `tests_selected` (or `tests_total`) as Y, and
+        to the stored fields: `tests_selected` as Y, and
         derive X from the stored `progress` percentage so "X/Y tests done"
         stays consistent with the percentage shown on the same card.
         """
@@ -1651,7 +1570,6 @@ class TestDashboardRunningExecutionsFunction:
                         "entity_type": "suite",
                         "entity_id": "s1",
                         "environment_id": "env-1",
-                        "tests_total": 25,
                         "tests_selected": 20,
                         "progress": 40,  # raw percentage number
                     }
@@ -1664,11 +1582,41 @@ class TestDashboardRunningExecutionsFunction:
 
             result = get_recent_executions()
 
-            # Y = tests_selected (20), not tests_total (25).
+            # Y = tests_selected (20).
             assert result[0]["testsTotal"] == 20
             # X = round(40% of 20) = 8.
             assert result[0]["testsDone"] == 8
             assert result[0]["progress"] == 40.0
+
+    def test_get_recent_executions_reads_no_stored_tests_total(self) -> None:
+        """A run that stores only `tests_total` shows its live progress."""
+        with (
+            patch("wavecore.api.routes.dashboard.helpers.list_executions") as mock_list,
+            patch("wavecore.api.routes.dashboard.helpers.get_execution_progress") as mock_progress,
+        ):
+            mock_list.return_value = {
+                "executions": [
+                    {
+                        "id": "e1",
+                        "status": "running",
+                        "entity_type": "suite",
+                        "entity_id": "s1",
+                        "environment_id": "env-1",
+                        "tests_total": 25,
+                        "progress": 40,
+                    }
+                ],
+                "total": 1,
+            }
+            mock_progress.return_value = {"current": 1, "total": 4, "percentage": 25.0}
+
+            from wavecore.api.routes.dashboard import get_recent_executions
+
+            (row,) = get_recent_executions()
+
+        assert row["testsTotal"] == 4
+        assert row["testsDone"] == 1
+        assert row["progress"] == 25.0
 
     def test_get_recent_executions_uses_selected_tests_as_total_when_provided(
         self,
@@ -2100,9 +2048,7 @@ class TestDashboardScansEachDirectoryOnce:
     """
 
     def setup_method(self) -> None:
-        from wavecore.api.services.executions import _storage as execution_storage
-
-        execution_storage._clear_in_memory_cache()
+        cache_support.clear_execution_cache()
 
     @pytest.fixture
     def client(self) -> TestClient:
@@ -2205,3 +2151,30 @@ class TestDashboardScansEachDirectoryOnce:
         assert response.status_code == 200
         rows = response.json()["recentExecutions"]
         assert [row["entityName"] for row in rows] == ["Named From The Index"]
+
+
+class TestDashboardHelperGuards:
+    """The other side of two guards of the dashboard numbers."""
+
+    def test_a_stopped_run_counts_in_no_result(self) -> None:
+        from wavecore.api.routes.dashboard import helpers
+
+        runs = {"executions": [{"status": "stopped"}, {"status": "failed"}]}
+        with patch.object(helpers, "list_executions", return_value=runs):
+            numbers = helpers.get_execution_statistics()
+
+        assert (numbers["count"], numbers["running"], numbers["passed"], numbers["failed"]) == (
+            2,
+            0,
+            0,
+            1,
+        )
+
+    def test_an_item_of_another_kind_gets_no_count(self) -> None:
+        from wavecore.api.routes.dashboard import helpers
+
+        item: dict[str, Any] = {}
+
+        helpers._add_type_specific_fields(item, "profile", "p-1", "P", {}, {})
+
+        assert item == {}

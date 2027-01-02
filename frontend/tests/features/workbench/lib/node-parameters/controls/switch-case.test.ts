@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Switch/Case Control Parameter Schema Tests
  *

@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from wavecore.api.services.workbench._common import (
-    WorkbenchStatus,
     _add_execution_log,
     _broadcast_event,
+    mark_run_failed,
 )
 from wavecore.api.services.workbench.block_status import leave_by_then, skip_rest, take_lane
 from wavecore.api.services.workbench.try_catch import (
@@ -302,6 +302,6 @@ async def execute_parallel_branches(
     )
     # The verdict belongs to the section, not to whatever is wired after it.
     if section_failed:
-        session["status"] = WorkbenchStatus.FAILED.value
+        mark_run_failed(session)
     await _queue_then_egress(scope, section_failed)
     return section_failed

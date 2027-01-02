@@ -1,0 +1,276 @@
+{
+  "name": "Python Remote Folder Variables E2E Test",
+  "version": "1.0.0",
+  "description": "The same Python Block on WAVE and inside a Remote Execution body on the sshd host reads WAVE_TESTDATA_DIR and WAVE_ARTIFACTS_DIR with os.environ.get and exports whether each is unset.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "7dc4f8ab-41bb-51d8-a94d-52d3042f857e",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "Folder variables",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "On WAVE: read both folder variables",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "import os\n\ntestdata_dir = os.environ.get(\"WAVE_TESTDATA_DIR\")\nartifacts_dir = os.environ.get(\"WAVE_ARTIFACTS_DIR\")\ntestdata_unset = testdata_dir is None\nartifacts_unset = artifacts_dir is None\n",
+              "interpreter": "python3",
+              "script_variables": [
+                "testdata_unset",
+                "artifacts_unset"
+              ]
+            },
+            "outputBindings": {
+              "testdata_unset": "w_td_unset",
+              "artifacts_unset": "w_ad_unset"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "7ef125eb-8883-5bc3-9f5a-14e49459b8a9",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open the Execution Host session",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "password"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9445,
+              "username": "wave",
+              "password": "ssh_pwd",
+              "host_key_verification": "disabled",
+              "connect_timeout": 30
+            },
+            "outputBindings": {
+              "session_id": "sid",
+              "connected": "s_conn"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "a673cb4e-3401-53ee-919f-7033d86a4383",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the body on the SSH host",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {
+              "remote_session_id": "rsid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "06dc159c-8875-5a04-88dd-0f3f45be2fdd",
+        "type": "workflowNode",
+        "position": {
+          "x": 120,
+          "y": 380
+        },
+        "data": {
+          "label": "Folder variables",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "On the remote host: read both folder variables",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "import os\n\ntestdata_dir = os.environ.get(\"WAVE_TESTDATA_DIR\")\nartifacts_dir = os.environ.get(\"WAVE_ARTIFACTS_DIR\")\ntestdata_unset = testdata_dir is None\nartifacts_unset = artifacts_dir is None\n",
+              "interpreter": "python3",
+              "script_variables": [
+                "testdata_unset",
+                "artifacts_unset"
+              ]
+            },
+            "outputBindings": {
+              "testdata_unset": "r_td_unset",
+              "artifacts_unset": "r_ad_unset"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "adf7ff7a-f12e-5e0d-83f9-baa891fd2839",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 480
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'folder-vars wave={w_td_unset}/{w_ad_unset} remote={r_td_unset}/{r_ad_unset} folder-vars-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-7dc4f8ab-41bb-51d8-a94d-52d3042f857e",
+        "source": "start-node",
+        "target": "7dc4f8ab-41bb-51d8-a94d-52d3042f857e",
+        "type": "default"
+      },
+      {
+        "id": "e-7dc4f8ab-41bb-51d8-a94d-52d3042f857e-7ef125eb-8883-5bc3-9f5a-14e49459b8a9",
+        "source": "7dc4f8ab-41bb-51d8-a94d-52d3042f857e",
+        "target": "7ef125eb-8883-5bc3-9f5a-14e49459b8a9",
+        "type": "default"
+      },
+      {
+        "id": "e-7ef125eb-8883-5bc3-9f5a-14e49459b8a9-a673cb4e-3401-53ee-919f-7033d86a4383",
+        "source": "7ef125eb-8883-5bc3-9f5a-14e49459b8a9",
+        "target": "a673cb4e-3401-53ee-919f-7033d86a4383",
+        "type": "default"
+      },
+      {
+        "id": "e-a673cb4e-3401-53ee-919f-7033d86a4383-06dc159c-8875-5a04-88dd-0f3f45be2fdd-body",
+        "source": "a673cb4e-3401-53ee-919f-7033d86a4383",
+        "target": "06dc159c-8875-5a04-88dd-0f3f45be2fdd",
+        "type": "default",
+        "sourceHandle": "body"
+      },
+      {
+        "id": "e-a673cb4e-3401-53ee-919f-7033d86a4383-adf7ff7a-f12e-5e0d-83f9-baa891fd2839-then",
+        "source": "a673cb4e-3401-53ee-919f-7033d86a4383",
+        "target": "adf7ff7a-f12e-5e0d-83f9-baa891fd2839",
+        "type": "default",
+        "sourceHandle": "then"
+      }
+    ]
+  },
+  "variables": {
+    "ssh_pwd": {
+      "value": "wave-secret",
+      "type": "string",
+      "scope": "test",
+      "secret": true
+    },
+    "sid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "s_conn": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "rsid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "w_td_unset": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "w_ad_unset": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "r_td_unset": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "r_ad_unset": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

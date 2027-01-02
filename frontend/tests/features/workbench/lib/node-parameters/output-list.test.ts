@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for the author-declared output list (SHRUN-6, PYRUN-14, REQ-3.4.1.1, REQ-3.4.2.2).
  *
@@ -184,6 +185,14 @@ describe('mergeOutputList', () => {
     const merged = mergeOutputList(PARAM, [], [], OUTPUT_NAMES, input)
 
     expect(PARAM in merged.values).toBe(false)
+  })
+
+  it('writes no list when every seeded row is removed and none was stored', () => {
+    const input = { ...base(), values: { script: 'echo hi' }, hadStoredKey: false }
+    const merged = mergeOutputList(PARAM, [], [row('COUNT', 'Counter')], OUTPUT_NAMES, input)
+
+    expect(merged.values).toEqual({ script: 'echo hi' })
+    expect(merged.outputBindings).toEqual({ stdout: 'OutText' })
   })
 
   it('writes an empty list when the last row is removed from a stored list', () => {
@@ -629,5 +638,52 @@ describe('outputListNodeIssues - unassigned exports (PYRUN-14)', () => {
     )
 
     expect(issues.map((issue) => issue.message)).toEqual(["Invalid script variable name: 'x y'"])
+  })
+})
+
+describe('names starting with __ (REQ-3.4.1.2)', () => {
+  const DUNDER_MESSAGE = "Variable names may not start with __: '{name}'"
+  const DUNDER_POLICY = { ...SHELL_SCRIPT_POLICY, dunderNameMessage: DUNDER_MESSAGE }
+  const dunderSchema = () => [
+    { name: 'script', type: 'string', required: true },
+    { name: PARAM, type: 'array', required: false, outputList: DUNDER_POLICY },
+  ]
+
+  it('states the __ rule under the name field, naming the row', () => {
+    expect(outputListFieldErrors([row('__x')], DUNDER_POLICY, OUTPUT_NAMES)).toEqual([
+      "Variable names may not start with __: '__x'",
+    ])
+  })
+
+  it('marks the canvas with the invalid name message', () => {
+    expect(outputListRowErrors([row('__x')], DUNDER_POLICY, OUTPUT_NAMES)).toEqual([
+      "Invalid script variable name: '__x'",
+    ])
+    expect(outputListNodeIssues(dunderSchema(), { [PARAM]: ['__x'] }, OUTPUT_NAMES)).toEqual([
+      {
+        code: 'OUTPUT_LIST_NAME',
+        severity: 'error',
+        paramName: PARAM,
+        message: "Invalid script variable name: '__x'",
+      },
+    ])
+  })
+
+  it('accepts a name with one leading underscore', () => {
+    expect(outputListFieldErrors([row('_x')], DUNDER_POLICY, OUTPUT_NAMES)).toEqual([undefined])
+    expect(outputListRowErrors([row('_x')], DUNDER_POLICY, OUTPUT_NAMES)).toEqual([undefined])
+    expect(outputListNodeIssues(dunderSchema(), { [PARAM]: ['_x'] }, OUTPUT_NAMES)).toEqual([])
+  })
+
+  it('keeps __ names valid for a policy without the __ rule', () => {
+    expect(outputListFieldErrors([row('__x')], SHELL_SCRIPT_POLICY, OUTPUT_NAMES)).toEqual([
+      undefined,
+    ])
+    expect(outputListRowErrors([row('__x')], SHELL_SCRIPT_POLICY, OUTPUT_NAMES)).toEqual([
+      undefined,
+    ])
+    expect(outputListNodeIssues(shellScriptSchema(), { [PARAM]: ['__x'] }, OUTPUT_NAMES)).toEqual(
+      [],
+    )
   })
 })

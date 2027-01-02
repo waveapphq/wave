@@ -1,7 +1,7 @@
 # V-FIELD-ICONS: One Meaning per Icon
 
 Verify Inspect, the window full-size button and the field expand each keep their own icon
-(FIELD-11, FIELD-13). Spec: `tests/e2e/visual/canvas/v-field-icons.spec.ts`.
+(FIELD-11, FIELD-13). Spec: `tests/e2e/visual/block-settings/v-field-icons.spec.ts`.
 
 ## Prerequisites
 

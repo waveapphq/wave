@@ -4,7 +4,7 @@
  * Phase: empty-db - one test opens the sheet on a brand new canvas that was
  * never saved, the other creates a saved test through the API and removes it
  * again in the same test, so the database is clean on either side.
- * Runs under both dark and light projects (theme-agnostic DOM assertions).
+ * Theme-agnostic DOM assertions.
  *
  * REQ: REQ-3.4.3.2, REQ-5.2.4.12
  * Design Decisions: TDATA-3, TDATA-4, TDATA-6
@@ -26,6 +26,7 @@
  *         footer note (TDATA-6).
  */
 
+import { randomUUID } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import { test, expect, type Locator, type Page } from '../../helpers/playwright-fixtures'
 import { BACKEND_URL } from '../../helpers/config'
@@ -104,7 +105,7 @@ test.describe('V-TESTDATA-02: Test Data sheet with nothing in it', () => {
     request,
   }) => {
     createdTestId = await createValidTest(request, {
-      name: `V-TESTDATA-02 ${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name: `V-TESTDATA-02 ${Date.now()}-${randomUUID().slice(0, 6)}`,
       nodes: [LOG_NODE],
       edges: LOG_EDGES,
     })

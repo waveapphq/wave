@@ -108,60 +108,6 @@ class TestBlockExporter:
         assert parsed["version"] == "2.1.0"
         assert parsed["type"] == "validation"
 
-    def test_export_to_file_yaml(self):
-        """Test exporting a block to a YAML file."""
-        block = create_test_block(
-            id="file_block",
-            name="File Block",
-            version="1.0.0",
-            type="action",
-        )
-
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", suffix=".yaml", delete=False
-        ) as f:
-            filepath = Path(f.name)
-
-        try:
-            exporter = BlockExporter()
-            exporter.export_to_file(block, filepath)
-
-            # Verify file was created and contains valid YAML
-            assert filepath.exists()
-            with open(filepath, encoding="utf-8") as f:
-                content = yaml.safe_load(f)
-                assert content["id"] == "file_block"
-                assert content["version"] == "1.0.0"
-        finally:
-            filepath.unlink(missing_ok=True)
-
-    def test_export_to_file_json(self):
-        """Test exporting a block to a JSON file."""
-        block = create_test_block(
-            id="json_file_block",
-            name="JSON File Block",
-            version="1.0.0",
-            type="control",
-        )
-
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", suffix=".json", delete=False
-        ) as f:
-            filepath = Path(f.name)
-
-        try:
-            exporter = BlockExporter()
-            exporter.export_to_file(block, filepath)
-
-            # Verify file was created and contains valid JSON
-            assert filepath.exists()
-            with open(filepath, encoding="utf-8") as f:
-                content = json.load(f)
-                assert content["id"] == "json_file_block"
-                assert content["type"] == "control"
-        finally:
-            filepath.unlink(missing_ok=True)
-
     def test_export_preserves_complete_metadata(self):
         """Test that export preserves all block metadata including lifecycle info."""
         block = create_test_block(
@@ -211,44 +157,6 @@ class TestBlockExporter:
         assert parsed["child_blocks"][0]["block_id"] == "child1"
         assert parsed["execution_flow"]["mode"] == "parallel"
         assert parsed["execution_flow"]["parallel_groups"] == [[0, 1]]
-
-    def test_export_format_auto_detection_yaml(self):
-        """Test that format is auto-detected from .yaml file extension."""
-        block = create_test_block(id="auto_yaml", name="Auto YAML", version="1.0.0", type="action")
-
-        with tempfile.NamedTemporaryFile(suffix=".yaml", delete=False) as f:
-            filepath = Path(f.name)
-
-        try:
-            exporter = BlockExporter()
-            # Don't specify format, let it auto-detect
-            exporter.export_to_file(block, filepath, file_format=None)
-
-            # Verify it's YAML
-            with open(filepath, encoding="utf-8") as f:
-                content = yaml.safe_load(f)
-                assert content["id"] == "auto_yaml"
-        finally:
-            filepath.unlink(missing_ok=True)
-
-    def test_export_format_auto_detection_json(self):
-        """Test that format is auto-detected from .json file extension."""
-        block = create_test_block(id="auto_json", name="Auto JSON", version="1.0.0", type="action")
-
-        with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as f:
-            filepath = Path(f.name)
-
-        try:
-            exporter = BlockExporter()
-            # Don't specify format, let it auto-detect
-            exporter.export_to_file(block, filepath, file_format=None)
-
-            # Verify it's JSON
-            with open(filepath, encoding="utf-8") as f:
-                content = json.load(f)
-                assert content["id"] == "auto_json"
-        finally:
-            filepath.unlink(missing_ok=True)
 
     def test_export_invalid_format_raises_error(self):
         """Test that invalid format raises ExportError."""
@@ -385,76 +293,6 @@ plugins:
         assert block.id == "json_imported"
         assert block.version == "2.0.0"
         assert block.type == "validation"
-
-    def test_import_from_file_yaml(self):
-        """Test importing a block from a YAML file."""
-        yaml_content = """
-id: file_imported
-version: 1.5.0
-metadata:
-  name: File Imported
-  description: Test
-  author: Test
-  tags: []
-type: control
-plugin_id: test
-control_reference:
-  control_id: if-else
-  control_version: "1.0.0"
-"""
-
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", suffix=".yaml", delete=False
-        ) as f:
-            f.write(yaml_content)
-            filepath = Path(f.name)
-
-        try:
-            validator = BlockValidator()
-            version_manager = BlockVersionManager()
-            importer = BlockImporter(validator, version_manager)
-
-            block = importer.import_from_file(filepath)
-
-            assert block.id == "file_imported"
-            assert block.version == "1.5.0"
-        finally:
-            filepath.unlink(missing_ok=True)
-
-    def test_import_from_file_json(self):
-        """Test importing a block from a JSON file."""
-        json_content = json.dumps(
-            {
-                "id": "json_file_imported",
-                "version": "3.0.0",
-                "metadata": {
-                    "name": "JSON File Imported",
-                    "description": "Test",
-                    "author": "Test",
-                    "tags": [],
-                },
-                "type": "timing",
-                "plugin_id": "test",
-            }
-        )
-
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", suffix=".json", delete=False
-        ) as f:
-            f.write(json_content)
-            filepath = Path(f.name)
-
-        try:
-            validator = BlockValidator()
-            version_manager = BlockVersionManager()
-            importer = BlockImporter(validator, version_manager)
-
-            block = importer.import_from_file(filepath)
-
-            assert block.id == "json_file_imported"
-            assert block.version == "3.0.0"
-        finally:
-            filepath.unlink(missing_ok=True)
 
     def test_import_validates_block(self):
         """Test that import process validates the block."""
@@ -1196,31 +1034,6 @@ plugins:
 class TestCoverageCompletion:
     """Additional tests to achieve 100% code coverage."""
 
-    def test_export_to_file_write_error(self):
-        """Test export to file handles write errors."""
-        block = create_test_block(id="test", name="Test", version="1.0.0", type="action")
-        exporter = BlockExporter()
-
-        # Use an invalid path
-        filepath = Path("/invalid/path/that/does/not/exist/block.yaml")
-
-        with pytest.raises(ExportError, match="^Failed to write file"):
-            exporter.export_to_file(block, filepath)
-
-    def test_export_to_file_unsupported_extension(self):
-        """Test export to file with unsupported extension."""
-        block = create_test_block(id="test", name="Test", version="1.0.0", type="action")
-        exporter = BlockExporter()
-
-        with tempfile.NamedTemporaryFile(suffix=".txt", delete=False) as f:
-            filepath = Path(f.name)
-
-        try:
-            with pytest.raises(ExportError, match="^Cannot auto-detect format from extension"):
-                exporter.export_to_file(block, filepath, file_format=None)
-        finally:
-            filepath.unlink(missing_ok=True)
-
     def test_export_batch_skip_already_exported(self):
         """Test batch export skips blocks already exported."""
         block1 = create_test_block(id="block1", name="Block 1", version="1.0.0", type="action")
@@ -1263,33 +1076,6 @@ class TestCoverageCompletion:
         assert result.success is False
         assert len(result.errors) == 1
         assert "bad_block" in result.errors[0]
-
-    def test_import_from_file_read_error(self):
-        """Test import from file handles read errors."""
-        filepath = Path("/nonexistent/file.yaml")
-
-        validator = BlockValidator()
-        version_manager = BlockVersionManager()
-        importer = BlockImporter(validator, version_manager)
-
-        with pytest.raises(ImportError, match="^Failed to read file"):
-            importer.import_from_file(filepath)
-
-    def test_import_from_file_unsupported_extension(self):
-        """Test import from file with unsupported extension."""
-        with tempfile.NamedTemporaryFile(suffix=".txt", delete=False) as f:
-            f.write(b"some content")
-            filepath = Path(f.name)
-
-        try:
-            validator = BlockValidator()
-            version_manager = BlockVersionManager()
-            importer = BlockImporter(validator, version_manager)
-
-            with pytest.raises(ImportError, match="^Cannot auto-detect format from extension"):
-                importer.import_from_file(filepath)
-        finally:
-            filepath.unlink(missing_ok=True)
 
     def test_import_batch_json_format(self):
         """Test batch import with JSON format files."""
@@ -1806,10 +1592,9 @@ LOCALE_CHILD = f"""\
 import sys
 from pathlib import Path
 
-from wavecore.core.blocks.import_export import BlockExporter, BlockImporter
+from wavecore.core.blocks.import_export import BlockImporter
 from wavecore.core.blocks.validator import BlockValidator
 from wavecore.core.blocks.version_manager import BlockVersionManager
-from wavecore.models.blocks import Block
 
 TEXT = {LOCALE_TEXT!r}
 files = [Path(argument) for argument in sys.argv[1:]]
@@ -1824,34 +1609,12 @@ def answer(blocks):
     raise SystemExit(0 if texts == [TEXT] * len(files) else 3)
 """
 
-CHILD_EXPORTS_AND_IMPORTS = f"""{LOCALE_CHILD}
-block = Block(
-    id="locale_block",
-    version="1.0.0",
-    type="action",
-    plugin_id="test",
-    metadata=dict(author="Test Author", tags=[], **TEXT),
-)
-for target in files:
-    BlockExporter().export_to_file(block, target)
-answer([importer().import_from_file(target) for target in files])
-"""
-
-CHILD_IMPORTS_FILES = f"""{LOCALE_CHILD}
-answer([importer().import_from_file(source) for source in files])
-"""
 
 CHILD_IMPORTS_BATCH = f"""{LOCALE_CHILD}
 result = importer().import_batch(files)
 print(ascii(result.errors), file=sys.stderr)
 answer(result.imported_blocks.values())
 """
-
-
-def _stored(path):
-    """Parse an exported file from its bytes, read as UTF-8."""
-    text = path.read_bytes().decode("utf-8")
-    return json.loads(text) if path.suffix == ".json" else yaml.safe_load(text)
 
 
 def _write_utf8_block_files(directory):
@@ -1897,27 +1660,6 @@ class TestLocaleIndependence:
 
         return _run
 
-    def test_exported_file_is_utf8_on_disk_and_imports_back(self, tmp_path, run_child):
-        """Test an exported name and description are UTF-8 on disk and import back equal."""
-        # Starts a child Python.
-        targets = [tmp_path / "block.yaml", tmp_path / "block.json"]
-
-        done = run_child(CHILD_EXPORTS_AND_IMPORTS, *map(str, targets))
-
-        assert done.returncode == 0, done.stderr.decode("utf-8", "replace")
-        for target in targets:
-            metadata = _stored(target)["metadata"]
-            assert {key: metadata[key] for key in LOCALE_TEXT} == LOCALE_TEXT
-
-    def test_file_stored_as_utf8_imports_equal(self, tmp_path, run_child):
-        """Test a name and description stored as UTF-8 bytes import equal."""
-        # Starts a child Python.
-        sources = _write_utf8_block_files(tmp_path)
-
-        done = run_child(CHILD_IMPORTS_FILES, *map(str, sources))
-
-        assert done.returncode == 0, done.stderr.decode("utf-8", "replace")
-
     def test_files_stored_as_utf8_import_equal_as_a_batch(self, tmp_path, run_child):
         """Test names and descriptions stored as UTF-8 bytes import equal in a batch."""
         # Starts a child Python.
@@ -1926,3 +1668,44 @@ class TestLocaleIndependence:
         done = run_child(CHILD_IMPORTS_BATCH, *map(str, sources))
 
         assert done.returncode == 0, done.stderr.decode("utf-8", "replace")
+
+
+class TestDependencyOrderGuards:
+    """A batch follows only the dependencies it holds, and waits for all of them."""
+
+    @staticmethod
+    def _block(block_id, *needs):
+        return create_test_block(
+            id=block_id,
+            name=block_id,
+            version="1.0.0",
+            type="action",
+            dependencies=[
+                BlockDependency(
+                    component_id=needed, component_type="block", version_constraint="1.0.0"
+                )
+                for needed in needs
+            ],
+        )
+
+    def test_a_dependency_outside_the_batch_orders_nothing(self):
+        importer = BlockImporter(BlockValidator(), BlockVersionManager())
+
+        ordered = importer._order_by_dependencies([self._block("a", "elsewhere")])
+
+        assert [block.id for block in ordered] == ["a"]
+
+    def test_a_block_comes_after_every_block_it_needs(self):
+        importer = BlockImporter(BlockValidator(), BlockVersionManager())
+        blocks = [self._block("c", "a", "b"), self._block("a"), self._block("b")]
+
+        ordered = importer._order_by_dependencies(blocks)
+
+        assert [block.id for block in ordered] == ["a", "b", "c"]
+
+    def test_an_export_without_dependencies_holds_only_the_block(self):
+        block = self._block("a", "b")
+
+        result = BlockExporter().export_batch([block], include_dependencies=False)
+
+        assert result.exported_count == 1

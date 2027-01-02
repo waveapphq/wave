@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect } from 'vitest'
 import { mapToRows, rowsToMap } from '@/features/settings/components/global-variables-tab/helpers'
 import type { VariableRow } from '@/lib/variable-types'

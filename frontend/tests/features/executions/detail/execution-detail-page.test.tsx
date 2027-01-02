@@ -22,6 +22,8 @@ vi.mock('@/features/executions/api/executions', () => ({
   stopExecution: vi.fn(),
   deleteExecution: vi.fn(),
   startExecution: vi.fn(),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
   transformApiExecution: (x: Record<string, unknown>) => x,
 }))
 
@@ -38,6 +40,7 @@ vi.mock('@/features/executions/api/export', () => ({
 vi.mock('@/hooks/use-environments', () => ({
   useEnvironments: () => ({
     environments: [{ id: 'env-1', name: 'Default' }],
+    readLatest: async () => [{ id: 'env-1', name: 'Default' }],
     loading: false,
     error: null,
     refetch: vi.fn(),
@@ -45,8 +48,14 @@ vi.mock('@/hooks/use-environments', () => ({
 }))
 
 vi.mock('@/features/workbench/common/console/console-panel', () => ({
-  ConsolePanel: ({ onCollapsedChange }: { onCollapsedChange?: (c: boolean) => void }) => (
-    <div data-testid="mock-console-panel">
+  ConsolePanel: ({
+    collapsed,
+    onCollapsedChange,
+  }: {
+    collapsed?: boolean
+    onCollapsedChange?: (c: boolean) => void
+  }) => (
+    <div data-testid="mock-console-panel" data-state={collapsed ? 'collapsed' : 'expanded'}>
       <button data-testid="mock-console-collapse" onClick={() => onCollapsedChange?.(true)}>collapse</button>
       <button data-testid="mock-console-expand" onClick={() => onCollapsedChange?.(false)}>expand</button>
     </div>
@@ -121,7 +130,7 @@ function buildExecution(overrides: Partial<Record<string, unknown>> = {}): Recor
     status: 'running',
     counts: { total: 4, passed: 1, failed: 0, pending: 3, skipped: 0 },
     started_at: '2026-04-15T10:00:00Z',
-    completed_at: null,
+    ended_at: null,
     duration: null,
     triggered_by: 'wparker',
     tags: ['nightly'],
@@ -133,6 +142,17 @@ function buildExecution(overrides: Partial<Record<string, unknown>> = {}): Recor
     ],
     ...overrides,
   }
+}
+
+/** A Test run as the server answers it: one row, with the run's own id once it ended. */
+function testRun(status: string) {
+  return buildExecution({
+    name: 'Login',
+    entity_type: 'test',
+    entity_id: 't1',
+    status,
+    tests: [{ id: 't1', name: 'Login', status, duration: 1.2, run_id: 'exec-1' }],
+  })
 }
 
 function renderAt(path = '/executions/exec-1') {
@@ -176,7 +196,7 @@ describe('ExecutionDetailPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Nightly Regression')).toBeInTheDocument()
     })
-    expect(screen.getByTestId('detail-back-btn')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/executions')
   })
 
   it('renders EXECUTION INFO fields (status, counts, started, triggered, environment)', async () => {
@@ -222,7 +242,7 @@ describe('ExecutionDetailPage', () => {
     renderAt()
     await screen.findByText('Nightly Regression')
     expect(screen.getByRole('button', { name: /^Stop$/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /view running/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /view running/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /export/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /re-run/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /delete/i })).toBeNull()
@@ -233,7 +253,7 @@ describe('ExecutionDetailPage', () => {
       success: true,
       data: buildExecution({
         status: 'passed',
-        completed_at: '2026-04-15T10:05:00Z',
+        ended_at: '2026-04-15T10:05:00Z',
         duration: 312,
       }) as never,
     })
@@ -243,7 +263,7 @@ describe('ExecutionDetailPage', () => {
     expect(screen.getByRole('button', { name: /export/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Stop$/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /view running/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /view running/i })).toBeNull()
   })
 
   it('treats "skipped" as terminal (regression-halt parent status)', async () => {
@@ -251,7 +271,7 @@ describe('ExecutionDetailPage', () => {
       success: true,
       data: buildExecution({
         status: 'skipped',
-        completed_at: '2026-04-15T10:05:00Z',
+        ended_at: '2026-04-15T10:05:00Z',
         duration: 4,
       }) as never,
     })
@@ -263,11 +283,11 @@ describe('ExecutionDetailPage', () => {
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument()
     // Running-only controls are gone (no Stop, no View Running).
     expect(screen.queryByRole('button', { name: /^Stop$/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /view running/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /view running/i })).toBeNull()
     // Polling stays off for terminal runs - the page must not keep refetching.
     const callsAtStart = vi.mocked(fetchExecution).mock.calls.length
     await new Promise((resolve) => setTimeout(resolve, 2000))
-    expect(vi.mocked(fetchExecution).mock.calls.length).toBe(callsAtStart)
+    expect(vi.mocked(fetchExecution).mock.calls).toHaveLength(callsAtStart)
   })
 
   it('navigates back to the Executions list after confirming Delete', async () => {
@@ -275,7 +295,7 @@ describe('ExecutionDetailPage', () => {
       success: true,
       data: buildExecution({
         status: 'passed',
-        completed_at: '2026-04-15T10:05:00Z',
+        ended_at: '2026-04-15T10:05:00Z',
         duration: 312,
       }) as never,
     })
@@ -301,7 +321,7 @@ describe('ExecutionDetailPage', () => {
       success: true,
       data: buildExecution({
         status: 'passed',
-        completed_at: '2026-04-15T10:05:00Z',
+        ended_at: '2026-04-15T10:05:00Z',
         duration: 312,
       }) as never,
     })
@@ -325,7 +345,7 @@ describe('ExecutionDetailPage', () => {
       success: true,
       data: buildExecution({
         status: 'passed',
-        completed_at: '2026-04-15T10:05:00Z',
+        ended_at: '2026-04-15T10:05:00Z',
         duration: 312,
       }) as never,
     })
@@ -383,7 +403,7 @@ describe('ExecutionDetailPage', () => {
   it('does not poll when status is terminal', async () => {
     vi.mocked(fetchExecution).mockResolvedValue({
       success: true,
-      data: buildExecution({ status: 'passed', completed_at: '2026-04-15T10:05:00Z' }) as never,
+      data: buildExecution({ status: 'passed', ended_at: '2026-04-15T10:05:00Z' }) as never,
     })
     renderAt()
     await screen.findByText('Nightly Regression')
@@ -391,7 +411,7 @@ describe('ExecutionDetailPage', () => {
     // Give real time past the poll interval; a terminal execution must not
     // schedule any refetch.
     await new Promise((resolve) => setTimeout(resolve, 2000))
-    expect(vi.mocked(fetchExecution).mock.calls.length).toBe(callsAtStart)
+    expect(vi.mocked(fetchExecution).mock.calls).toHaveLength(callsAtStart)
   })
 
   it('shows an error state when fetchExecution throws', async () => {
@@ -413,16 +433,46 @@ describe('ExecutionDetailPage', () => {
     })
   })
 
-  it('redirects a Test-type execution to the Historical Canvas', async () => {
-    vi.mocked(fetchExecution).mockResolvedValue({
-      success: true,
-      data: buildExecution({
-        entity_type: 'test',
-      }) as never,
+  it.each(['passed', 'failed', 'stopped', 'skipped'])(
+    'redirects a Test run that had ended as %s when the page opened to the Historical Canvas',
+    async (status) => {
+      vi.mocked(fetchExecution).mockResolvedValue({ success: true, data: testRun(status) as never })
+      renderAt()
+      await screen.findByTestId('test-placeholder')
+      expect(screen.queryByTestId('execution-detail-page')).toBeNull()
+    },
+  )
+
+  describe('the page of a running Test (REQ-5.2.1.40)', () => {
+    it.each(['running', 'paused'])('shows the one row of a %s Test, with Download only and no pager', async (status) => {
+      vi.mocked(fetchExecution).mockResolvedValue({ success: true, data: testRun(status) as never })
+      renderAt()
+
+      expect(await screen.findByTestId('execution-test-name')).toHaveTextContent('Login')
+      expect(screen.queryByTestId('test-placeholder')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Download test' })).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Open test detail' })).not.toBeInTheDocument()
+      expect(screen.queryByTestId('pagination')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('report-button')).not.toBeInTheDocument()
     })
-    renderAt()
-    await screen.findByTestId('test-placeholder')
-    expect(screen.queryByTestId('execution-detail-page')).toBeNull()
+
+    it('stays when the run ends while it is open, with the buttons of an ended run and the way to the history view', async () => {
+      vi.mocked(fetchExecution)
+        .mockResolvedValueOnce({ success: true, data: testRun('running') as never })
+        .mockResolvedValue({ success: true, data: testRun('passed') as never })
+      renderAt()
+      expect(await screen.findByRole('button', { name: 'Stop' })).toBeInTheDocument()
+
+      expect(await screen.findByRole('button', { name: 'Re-run' })).toBeInTheDocument()
+
+      expect(screen.queryByTestId('test-placeholder')).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Report' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Export' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Open test detail' })).toHaveAttribute('href', '/executions/history/exec-1')
+      expect(screen.queryByTestId('pagination')).not.toBeInTheDocument()
+    })
   })
 
   it('per-test row download button triggers exportExecution', async () => {
@@ -483,8 +533,9 @@ describe('ExecutionDetailPage', () => {
     })
     renderAt()
     const resizeButton = await screen.findByTestId('mock-panel-resize')
+    expect(screen.getByTestId('mock-console-panel')).toHaveAttribute('data-state', 'expanded')
     await user.click(resizeButton)
-    expect(screen.getByTestId('mock-panel-resize')).toBeInTheDocument()
+    expect(screen.getByTestId('mock-console-panel')).toHaveAttribute('data-state', 'collapsed')
   })
 
   it('skips collapsed-state update when initial resize fires with no prior size', async () => {
@@ -496,8 +547,7 @@ describe('ExecutionDetailPage', () => {
     renderAt()
     const initialButton = await screen.findByTestId('mock-panel-resize-initial')
     await user.click(initialButton)
-    // No throw, page stays mounted.
-    expect(screen.getByTestId('execution-detail-page')).toBeInTheDocument()
+    expect(screen.getByTestId('mock-console-panel')).toHaveAttribute('data-state', 'expanded')
   })
 
   it('keeps the loaded execution on screen and says the refresh failed', async () => {
@@ -513,6 +563,40 @@ describe('ExecutionDetailPage', () => {
     expect(notice).toHaveTextContent('transient')
     expect(notice).toHaveTextContent('(showing the last known state)')
     expect(screen.getByText('Nightly Regression')).toBeInTheDocument()
+  })
+
+  it('keeps the last execution on screen when a poll answers with no success', async () => {
+    vi.mocked(fetchExecution).mockResolvedValueOnce({
+      success: true,
+      data: buildExecution({ status: 'running' }) as never,
+    })
+    renderAt()
+    await screen.findByText('Nightly Regression')
+    vi.mocked(fetchExecution).mockResolvedValue({ success: false, data: null } as never)
+    const callsAtStart = vi.mocked(fetchExecution).mock.calls.length
+
+    // The second new poll starts after the page took the first one's answer
+    await waitFor(() => {
+      expect(vi.mocked(fetchExecution).mock.calls.length).toBeGreaterThan(callsAtStart + 1)
+    })
+
+    expect(screen.getByTestId('execution-detail-page')).toHaveTextContent('Nightly Regression')
+    expect(screen.queryByTestId('execution-detail-refresh-error')).not.toBeInTheDocument()
+  })
+
+  it('Back goes to the Executions list', async () => {
+    const { userEvent } = await import('@testing-library/user-event')
+    const user = userEvent.setup()
+    vi.mocked(fetchExecution).mockResolvedValue({
+      success: true,
+      data: buildExecution({ status: 'passed' }) as never,
+    })
+    renderAt()
+    await screen.findByText('Nightly Regression')
+
+    await user.click(screen.getByRole('link', { name: 'Back' }))
+
+    expect(await screen.findByTestId('executions-list')).toBeInTheDocument()
   })
 
   it('reports a generic reason when a poll tick rejects with a non-Error', async () => {
@@ -550,7 +634,7 @@ describe('ExecutionDetailPage', () => {
     )
   })
 
-  it('console collapse callback toggles without throwing', async () => {
+  it('collapses and expands the console from its header', async () => {
     const user = (await import('@testing-library/user-event')).default.setup()
     vi.mocked(fetchExecution).mockResolvedValue({
       success: true,
@@ -559,9 +643,9 @@ describe('ExecutionDetailPage', () => {
     renderAt()
     await screen.findByTestId('mock-console-panel')
     await user.click(screen.getByTestId('mock-console-collapse'))
+    expect(screen.getByTestId('mock-console-panel')).toHaveAttribute('data-state', 'collapsed')
     await user.click(screen.getByTestId('mock-console-expand'))
-    // The console panel mock stays mounted across the collapse/expand round-trip.
-    expect(screen.getByTestId('mock-console-panel')).toBeInTheDocument()
+    expect(screen.getByTestId('mock-console-panel')).toHaveAttribute('data-state', 'expanded')
   })
 
   it('renders empty-tags placeholder when tags are empty', async () => {
@@ -883,7 +967,7 @@ describe('ExecutionDetailPage', () => {
     expect(waitingName.tagName).toBe('SPAN')
   })
 
-  it('per-test row download button triggers exportExecution', async () => {
+  it('per-test row download button in a regression suite triggers exportExecution', async () => {
     const user = (await import('@testing-library/user-event')).default.setup()
     const { downloadExecutionExport } = await import('@/features/executions/api/export')
     vi.mocked(downloadExecutionExport).mockResolvedValue(undefined as never)

@@ -1,5 +1,6 @@
-"""Shell Script: runs a script on the WAVE server under the named shell (REQ-3.4.1.1)."""
+"""Shell Script: runs a script on the WAVE host under the named shell (REQ-3.4.1.1)."""
 
+import asyncio
 import shutil
 import tempfile
 from collections.abc import Mapping
@@ -23,6 +24,7 @@ from wavecore.plugins._local_process_common import (
     fail_or_record,
     failure_parameter,
     local_output_core,
+    match_apart,
     not_started,
     resolve_script_file,
     resolve_shell,
@@ -48,8 +50,10 @@ from wavecore.plugins._local_process_runtime import (
     stream_values,
     working_dir_setting,
 )
+from wavecore.plugins._pattern_process import pattern_process
 from wavecore.plugins._shared_params import require_positive
 from wavecore.plugins._shell_capture import (
+    DOT_SOURCE,
     Captured,
     CaptureError,
     build_preamble,
@@ -63,6 +67,8 @@ NOUN = "Script"
 DEFAULT_SHELL = "/bin/bash"
 _REASONS = "NonZeroExit, Timeout, FailPattern, StartFailed or OutputVariable"
 _EXPORT_NAME_RULE = export_name_rule(NAME_PATTERN.pattern)
+_PROBE_SCRIPT = "printf ok"
+_PROBE_ANSWER = b"ok"
 
 
 def _list_rows(params: Mapping[str, Any], name: str) -> list[Any]:
@@ -85,10 +91,41 @@ def _check_shapes(params: Mapping[str, Any]) -> None:
             raise bad_script_variable_name(name)
 
 
-def _make_private_dir() -> Path:
+def _make_private_dir(prefix: str = "shell-script-") -> Path:
     root = get_local_process_storage_path()
     root.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(prefix="shell-script-", dir=root))
+    return Path(tempfile.mkdtemp(prefix=prefix, dir=root))
+
+
+async def _runs_posix(shell_argv: list[str], env: dict[str, str], cwd: str) -> bool:
+    """Whether the Shell runs a script under the real start command and prints it (SHRUN-3)."""
+    probe_dir = _make_private_dir("shell-probe-")
+    try:
+        probe = probe_dir / "probe.sh"
+        probe.write_text(_PROBE_SCRIPT, encoding="utf-8")
+        process = await asyncio.create_subprocess_exec(
+            *shell_argv,
+            "-c",
+            DOT_SOURCE,
+            str(probe),
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+            cwd=cwd,
+            env=env,
+        )
+        stdout, _ = await process.communicate()
+    finally:
+        shutil.rmtree(probe_dir, ignore_errors=True)
+    return stdout == _PROBE_ANSWER
+
+
+def _not_posix(params: Mapping[str, Any]) -> ValueError:
+    shell = setting(params, "shell", DEFAULT_SHELL).strip()
+    return ValueError(
+        f"Shell '{shell}' is not a POSIX shell. "
+        "Shell Script supports only sh, bash, dash, zsh, ksh."
+    )
 
 
 def _read_capture(path: str) -> bytes:
@@ -158,7 +195,7 @@ class ShellScriptPlugin(PluginBase):
             "category": "system",
             "proxy_support": "unsupported",
             "description": (
-                "Runs a shell script on the WAVE server under the shell named in its Shell "
+                "Runs a shell script on the WAVE host under the shell named in its Shell "
                 "row, with arguments, input variables and variable exports read back as the "
                 "types of the WAVE variables they bind to."
             ),
@@ -172,7 +209,7 @@ class ShellScriptPlugin(PluginBase):
                     "enum_values": ["source", "file"],
                     "description": (
                         "Source runs the script typed here. File runs a script file from "
-                        "Test Data, Artifacts or the WAVE server."
+                        "Test Data, Artifacts or the WAVE host."
                     ),
                 },
                 shell_parameter(NOUN, DEFAULT_SHELL),
@@ -194,7 +231,7 @@ class ShellScriptPlugin(PluginBase):
                     "required_when": {"field": "script_type", "values": ["file"]},
                     "description": (
                         "The script file to run: testdata://, artifact:// or an absolute or "
-                        "relative path on the WAVE server. It runs under the shell named "
+                        "relative path on the WAVE host. It runs under the shell named "
                         "above, whatever its first line says."
                     ),
                 },
@@ -248,7 +285,6 @@ class ShellScriptPlugin(PluginBase):
     async def execute(self, context: dict[str, Any]) -> dict[str, Any]:
         params = context["parameters"]
         logger = context["logger"]
-        logger.info(start_line(params, NOUN, "shell", DEFAULT_SHELL))
         patterns = compile_patterns(params)
         names = list(setting(params, "script_variables", []))
         source_mode = setting(params, "script_type", "source") == "source"
@@ -256,11 +292,13 @@ class ShellScriptPlugin(PluginBase):
         try:
             start_error: str | None = None
             capture_path = ""
+            posix = True
             try:
                 env = build_environment(context, setting(params, "input_vars", {}), "input_vars")
                 arguments = argument_texts(setting(params, "arguments", []), "arguments")
                 cwd = resolve_working_dir(working_dir_setting(params), context)
                 shell_argv = resolve_shell(setting(params, "shell", DEFAULT_SHELL), env, cwd)
+                posix = await _runs_posix(shell_argv, env, cwd)
                 script_path = (
                     ""
                     if source_mode
@@ -278,6 +316,9 @@ class ShellScriptPlugin(PluginBase):
                 start_error = f"Could not start the script: {exc.strerror}"
             except (ValueError, NullValueError) as exc:
                 start_error = str(exc)
+            if not posix:
+                raise _not_posix(params)
+            logger.info(start_line(params, NOUN, "shell", DEFAULT_SHELL))
             if start_error is not None:
                 return not_started(params, start_error, logger, NOUN)
             argv = [
@@ -287,8 +328,9 @@ class ShellScriptPlugin(PluginBase):
                 script_path,
                 *arguments,
             ]
-            spec = launch_spec(params, context, argv, cwd, env, patterns)
-            outcome = await run_local_process(spec, stop_reporter(context))
+            spec = launch_spec(params, context, argv, cwd, env, patterns, match_apart)
+            with pattern_process():
+                outcome = await run_local_process(spec, stop_reporter(context))
             outputs = stream_values(outcome)
             timeout = setting(params, "timeout", 300)
             message, reason = judge_outcome(outcome, NOUN, timeout, spec.secret_streams)

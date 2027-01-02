@@ -36,11 +36,9 @@ def map_api_error(
         return f"Kubernetes API authentication failed: {message}"
     if status == 403:
         return f"Kubernetes API permission denied: {message}"
-    if body.get("reason") == "Conflict":
-        return (
-            f"Kubernetes rejected the update to {kind} '{name}' "
-            f"because it changed on the cluster first: {message}"
-        )
+    if status == 409:
+        # The cluster's text already names the object and the conflict.
+        return f"Kubernetes refused the change: {message}"
     return f"Kubernetes could not {target}{scope}: {message}"
 
 

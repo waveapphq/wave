@@ -142,6 +142,7 @@ function SettingsRowGroupRow({
   return (
     <div
       data-testid={testId}
+      data-faded-row={muted ? '' : undefined}
       className={cn(
         'flex',
         top ? 'items-start' : 'items-center',

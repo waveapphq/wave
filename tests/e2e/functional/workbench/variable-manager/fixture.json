@@ -1,0 +1,136 @@
+{
+  "name": "Vmgr Edit After Reload E2E",
+  "version": "1.0.0",
+  "description": "A paused debug run takes a Current edit of count, the page reloads, and a second Current edit must reach the paused run. Gate pauses before count is read; Read Count logs it; Done is the bookend.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "gate",
+        "type": "workflowNode",
+        "position": {
+          "x": 320,
+          "y": 140
+        },
+        "data": {
+          "label": "Gate",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Gate",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'gate'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "read-count",
+        "type": "workflowNode",
+        "position": {
+          "x": 320,
+          "y": 260
+        },
+        "data": {
+          "label": "Read Count",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Read Count",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'count={count}'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "done",
+        "type": "workflowNode",
+        "position": {
+          "x": 320,
+          "y": 380
+        },
+        "data": {
+          "label": "Done",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Done",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'vmgr-reload-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "start-node",
+        "target": "gate",
+        "type": "default"
+      },
+      {
+        "id": "e2",
+        "source": "gate",
+        "target": "read-count",
+        "type": "default"
+      },
+      {
+        "id": "e3",
+        "source": "read-count",
+        "target": "done",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "count": {
+      "value": 3,
+      "type": "integer",
+      "scope": "test"
+    }
+  },
+  "metadata": {}
+}

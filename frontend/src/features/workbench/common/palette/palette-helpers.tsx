@@ -7,6 +7,7 @@
 import { useState, useCallback, type DragEvent } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { startPaletteDrag } from './palette-drag-preview'
 
 // ============================================================================
 // localStorage Persistence
@@ -92,14 +93,8 @@ export function DraggableItem({
   colorClass,
 }: Readonly<DraggableItemProps>) {
   const handleDragStart = useCallback(
-    (e: DragEvent) => {
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = 'move'
-        e.dataTransfer.setData(
-          'application/wave-block',
-          JSON.stringify({ id: itemId, name, type: itemType, source: 'palette' })
-        )
-      }
+    (e: DragEvent<HTMLElement>) => {
+      startPaletteDrag(e, { id: itemId, name, type: itemType, source: 'palette' })
     },
     [itemId, name, itemType]
   )

@@ -149,7 +149,6 @@ export function buildModalExpressionKeymap(singleLine: boolean) {
       {
         key: 'Enter',
         run: (view) => {
-          /* v8 ignore next 4 - COV-JSDOM-013 */
           if (completionStatus(view.state) === 'active') {
             acceptCompletion(view)
             return true
@@ -162,7 +161,6 @@ export function buildModalExpressionKeymap(singleLine: boolean) {
       {
         key: 'Tab',
         run: (view) => {
-          /* v8 ignore next 4 - COV-JSDOM-013 */
           if (completionStatus(view.state) === 'active') {
             acceptCompletion(view)
             return true

@@ -106,8 +106,9 @@ function makeSource(
   return createPythonServerCompletionSource(variables, interpreter)
 }
 
+// Asked as Ctrl+Space asks, so the catalog answers at any place.
 function contextFor(doc: string, pos: number = doc.length): CompletionContext {
-  return new CompletionContext(EditorState.create({ doc }), pos, false)
+  return new CompletionContext(EditorState.create({ doc }), pos, true)
 }
 
 /** Invoke a source and let the debounce window and the server answer land. */

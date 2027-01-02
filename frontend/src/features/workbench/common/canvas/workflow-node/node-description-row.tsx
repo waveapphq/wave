@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 
+const CHEVRON_RESERVE_CLASS = 'pr-5'
+
 interface NodeDescriptionRowProps {
   /** The text's id, which describes the Block's body button. */
   id?: string
@@ -22,9 +24,12 @@ export function NodeDescriptionRow({ id, description, expanded, onOverflowChange
 
   const recomputeOverflow = useCallback(() => {
     const el = textRef.current
-    /* v8 ignore next - COV-DEF-018 */
     if (!el) return
+    // Measure against the text's full width; the chevron room is reserved only when that overflows.
+    const reserved = el.classList.contains(CHEVRON_RESERVE_CLASS)
+    if (reserved) el.classList.remove(CHEVRON_RESERVE_CLASS)
     const next = el.scrollHeight > el.clientHeight + 1
+    if (reserved) el.classList.add(CHEVRON_RESERVE_CLASS)
     setOverflows(next)
     if (reportedRef.current === next) return
     reportedRef.current = next
@@ -36,13 +41,8 @@ export function NodeDescriptionRow({ id, description, expanded, onOverflowChange
   }, [recomputeOverflow, description, expanded])
 
   useEffect(() => {
-    /* v8 ignore next - COV-SSR-004 */
-    if (typeof ResizeObserver === 'undefined') return
-    const el = textRef.current
-    /* v8 ignore next - COV-DEF-018 */
-    if (!el) return
     const ro = new ResizeObserver(() => recomputeOverflow())
-    ro.observe(el)
+    ro.observe(textRef.current as HTMLDivElement)
     return () => ro.disconnect()
   }, [recomputeOverflow])
 
@@ -59,7 +59,7 @@ export function NodeDescriptionRow({ id, description, expanded, onOverflowChange
         className={cn(
           'text-xs leading-snug text-muted-foreground whitespace-pre-wrap break-words min-w-0 flex-1',
           !expanded && 'line-clamp-2',
-          reserveChevronGap && 'pr-5',
+          reserveChevronGap && CHEVRON_RESERVE_CLASS,
         )}
       >
         {description}

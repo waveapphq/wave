@@ -6,7 +6,6 @@
  */
 
 import type { ColumnDef } from '@tanstack/react-table'
-/* v8 ignore next - COV-V8-006: V8 coverage merge non-deterministically drops this import across forks pool */
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn, secureRandomInt } from '@/lib/utils'
 import type { DataTableColumnMeta } from './types'
@@ -33,7 +32,6 @@ export function DataTableSkeleton<TData>({
           )}
           {columns.map((col, colIndex) => {
             const meta = col.meta as DataTableColumnMeta | undefined
-            /* v8 ignore next - COV-V8-003: V8 tracks ?? fallback as branch */
             const width = meta?.skeletonWidth ?? `w-[${60 + secureRandomInt(30)}%]`
             const height = meta?.skeletonHeight ?? 'h-4'
 
@@ -45,7 +43,7 @@ export function DataTableSkeleton<TData>({
                   meta?.sticky === 'left' && 'sticky left-0 bg-card',
                   meta?.sticky === 'right' && 'sticky right-0 bg-card',
                 )}
-              > {/* v8 ignore next - COV-V8-003: V8 tracks cn() as branch */}
+              >
                 <Skeleton data-testid="skeleton-bar" className={cn(height, width)} />
               </td>
             )

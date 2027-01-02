@@ -98,3 +98,9 @@ class TestGenuineRemovalStillSaysRemoved:
         reason = result["blocked"]["minor"].lower()
         assert "removed" in reason
         assert "renamed" not in reason
+
+
+def test_a_parameter_with_no_name_is_not_compared() -> None:
+    from wavecore.api.services.functions import _versioning
+
+    assert set(_versioning._index_params([{"type": "string"}, {"name": "a"}])) == {"a"}

@@ -1,5 +1,5 @@
+export { ProfileFormModal } from './modal'
 export {
-  ProfileFormModal,
   WAVE_TYPES,
   type WaveType,
   type Parameter,
@@ -8,4 +8,4 @@ export {
   type ProfileFormData,
   type ProfileTypeSchemaField,
   type ProfileFormModalProps,
-} from './modal'
+} from './types'

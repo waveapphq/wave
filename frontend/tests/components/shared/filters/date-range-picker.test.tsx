@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { DateRangePicker } from '@/components/shared/filters/date-range-picker'
 import type { DateRangeValue } from '@/lib/date-range'
@@ -125,37 +125,36 @@ describe('DateRangePicker - interactions', () => {
 })
 
 describe('DateRangePicker - double-click reset', () => {
-  it('double-clicking a day fires the preventDefault + setRange-to-single handler', async () => {
+  it('double-clicking a day prevents the default and sets a single-day range', async () => {
     const user = userEvent.setup()
     const year = new Date().getFullYear()
-    // Start in custom view with a range already selected so date buttons
-    // render with full context.
     const value: DateRangeValue = {
       kind: 'custom',
-      from: new Date(`${year}-04-01T00:00:00.000Z`).toISOString(),
-      to: new Date(`${year}-04-10T23:59:59.000Z`).toISOString(),
+      from: new Date(`${year}-04-01T00:00:00.000`).toISOString(),
+      to: new Date(`${year}-04-10T23:59:59.000`).toISOString(),
     }
     setup({ value })
 
     await user.click(screen.getByTestId('filter-date'))
     const dialog = await screen.findByRole('dialog')
-    // Any rendered day button works; pick the first. react-day-picker
-    // renders a <button> for each day in the visible month via the
-    // `DayButton` component override that carries our `onDoubleClick`.
-    const dayButtons = dialog.querySelectorAll('button')
-    const dayButton = Array.from(dayButtons).find((b) =>
-      /^\d+$/.test((b.textContent ?? '').trim()),
-    )
-    expect(dayButton, 'a day button should exist in the calendar').toBeDefined()
-    act(() => {
-      dayButton!.dispatchEvent(
-        new MouseEvent('dblclick', { bubbles: true, cancelable: true }),
+    const selectedDays = () =>
+      Array.from(dialog.querySelectorAll('[role="gridcell"][aria-selected="true"]')).map((cell) =>
+        cell.getAttribute('data-day'),
       )
+    expect(selectedDays()).toHaveLength(10)
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled()
+
+    const dayButton = dialog.querySelector(`[data-day="${year}-04-05"] button`)
+    expect(dayButton).not.toBeNull()
+    const doubleClick = new MouseEvent('dblclick', { bubbles: true, cancelable: true })
+    act(() => {
+      dayButton!.dispatchEvent(doubleClick)
     })
-    // No assertion on the `range` state directly - it's React-internal;
-    // the DoubleClick handler running without throwing + without closing
-    // the popover is sufficient proof the branch executed.
-    expect(dialog).toBeDefined()
+
+    expect(doubleClick.defaultPrevented).toBe(true)
+    expect(selectedDays()).toEqual([`${year}-04-05`])
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: 'To hour' })).toBeDisabled()
   })
 })
 
@@ -196,9 +195,25 @@ describe('DateRangePicker - custom view edge cases', () => {
     await user.click(screen.getByTestId('filter-date'))
     const applyBtn = await screen.findByRole('button', { name: /apply/i })
     expect(applyBtn).toBeDisabled()
-    // Force the click anyway to prove handleApply exits early on the
-    // endBeforeStart guard - onChange must not fire.
+    // A disabled button fires no click, so onChange must not fire.
     await user.click(applyBtn).catch(() => undefined)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('clicking the selected day again clears the range', async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    setup({ onChange })
+    await user.click(screen.getByTestId('filter-date'))
+    await user.click(screen.getByText('Custom range'))
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled()
+
+    const selectedDay = screen.getByRole('dialog').querySelector<HTMLElement>('[data-selected] button')!
+    await expect(user.click(selectedDay)).resolves.toBeUndefined()
+
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled()
+    expect(screen.getByLabelText('From hour')).toBeDisabled()
+    expect(screen.getByLabelText('To hour')).toBeDisabled()
     expect(onChange).not.toHaveBeenCalled()
   })
 })
@@ -224,6 +239,56 @@ describe('DateRangePicker - custom Apply flow', () => {
     expect(onChange).toHaveBeenCalledTimes(1)
     const emitted = onChange.mock.calls[0][0] as { kind: string }
     expect(emitted.kind).toBe('custom')
+  })
+})
+
+describe('DateRangePicker - custom view controls', () => {
+  const value: DateRangeValue = {
+    kind: 'custom',
+    from: new Date('2026-04-01T08:15:00').toISOString(),
+    to: new Date('2026-04-05T17:30:00').toISOString(),
+  }
+
+  async function openCustomView(onChange = vi.fn()) {
+    const user = userEvent.setup()
+    setup({ value, onChange })
+    await user.click(screen.getByTestId('filter-date'))
+    await screen.findByRole('button', { name: 'Apply' })
+    return { user, onChange }
+  }
+
+  async function pick(label: string, option: string) {
+    fireEvent.keyDown(screen.getByLabelText(label), { key: 'ArrowDown' })
+    fireEvent.keyDown(await screen.findByRole('option', { name: option }), { key: 'Enter' })
+  }
+
+  it('goes back to the presets', async () => {
+    const { user } = await openCustomView()
+
+    await user.click(screen.getByRole('button', { name: 'Presets' }))
+
+    expect(screen.getByRole('radio', { name: 'All time' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the minutes when an hour is picked', async () => {
+    const { user, onChange } = await openCustomView()
+
+    await pick('From hour', '09')
+    await user.click(screen.getByRole('button', { name: 'Apply' }))
+
+    const { from } = onChange.mock.calls[0][0] as { from: string }
+    expect(from).toBe(new Date('2026-04-01T09:15:00').toISOString())
+  })
+
+  it('keeps the hour when minutes are picked', async () => {
+    const { user, onChange } = await openCustomView()
+
+    await pick('From minute', '45')
+    await user.click(screen.getByRole('button', { name: 'Apply' }))
+
+    const { from } = onChange.mock.calls[0][0] as { from: string }
+    expect(from).toBe(new Date('2026-04-01T08:45:00').toISOString())
   })
 })
 

@@ -1,7 +1,7 @@
 /**
  * V-BACKUP-01: Backup & Restore - Create and Periodic Sections
  *
- * Phase: no-data (parallel). The schedule frame (P7-P9)
+ * Phase: fixture (parallel). The schedule frame (P7-P9)
  * draws the fresh-install schedule over the real read and stages only: a PUT is refused by the spec.
  * Design Decisions: SETTINGS-1 through SETTINGS-16 (existing settings page), SETTINGS-18, SETTINGS-21,
  *   BACKUP-1
@@ -12,7 +12,7 @@
  *
  * Pass Criteria - Navigation (N1-N3):
  * 1. Backup nav item visible in settings navigation
- * 2. Seven total navigation sections (General, Environments, Variables, MCP Server, WAVE Server, Backup, About) plus the Network group toggle
+ * 2. The section list in order: the open General group with its four pages, Environments, Variables, the Network toggle, MCP Server, WAVE Server, Backup, About
  * 3. Navigating to /settings/backup shows backup tab content
  *
  * Pass Criteria - Tab Structure (T1-T2):
@@ -346,16 +346,28 @@ test.describe('V-BACKUP-01: Navigation', () => {
     await expect(backupNav).toContainText('Backup')
   })
 
-  test('V-BACKUP-01-N2: seven total navigation sections', async ({ page }) => {
+  test('V-BACKUP-01-N2: the section list holds every entry in order', async ({ page }) => {
     await page.goto('/settings')
     await waitForSettingsPageLoad(page)
 
-    const navItems = page.locator('[data-testid="settings-nav"] button')
-    // Seven section entries plus the collapsed Network group's toggle.
-    await expect(navItems, 'Should have 7 sections plus the Network toggle').toHaveCount(8)
+    const navItems = page.locator('[data-testid="settings-nav"] :is(a, button)')
+    // General is open on /settings; Network is collapsed to its toggle.
+    await expect(navItems).toHaveText([
+      'General',
+      'Logging',
+      'Workbench',
+      'Time Zone',
+      'Secret Masking',
+      'Environments',
+      'Variables',
+      'Network',
+      'MCP Server',
+      'WAVE Server',
+      'Backup',
+      'About',
+    ])
 
     // Verify all sections exist
-    await expect(page.locator('[data-testid="settings-nav-general"]')).toBeVisible()
     await expect(page.locator('[data-testid="settings-nav-environments"]')).toBeVisible()
     await expect(page.locator('[data-testid="settings-nav-variables"]')).toBeVisible()
     await expect(page.locator('[data-testid="settings-nav-mcp"]')).toBeVisible()
@@ -624,7 +636,7 @@ test.describe('V-BACKUP-01: Create Backup Section', () => {
     // No Include-credentials toggle.
     await expect(
       createSection.locator('[data-testid="include-credentials-toggle"]'),
-      'legacy include-credentials toggle removed'
+      'no include-credentials toggle'
     ).toHaveCount(0)
 
     // Secret values picker present with Mask default.
@@ -864,10 +876,10 @@ test.describe('V-BACKUP-01: Periodic Backup Section', () => {
 
     const periodicSection = page.locator('[data-testid="periodic-backup-section"]')
 
-    // Legacy periodic include-credentials toggle is gone.
+    // No periodic include-credentials toggle.
     await expect(
       periodicSection.locator('[data-testid="periodic-include-credentials-toggle"]'),
-      'legacy periodic include-credentials toggle removed'
+      'no periodic include-credentials toggle'
     ).toHaveCount(0)
 
     // Secret values picker present with Mask default.

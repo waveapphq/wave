@@ -28,6 +28,7 @@ import {
 import { useTemplateValidation } from '@/features/workbench/hooks/use-template-validation'
 import { useFunctionScope } from '@/features/functions/canvas/use-function-scope'
 import { createExpressionHighlighter, type DecorationIssue } from '@/features/workbench/lib/codemirror/expression-decorations'
+import { decorationSeverity } from '@/features/workbench/lib/expression-validation/types'
 import { createValidationTooltip } from '@/features/workbench/lib/codemirror/expression-tooltips'
 import {
   expressionEditorTheme,
@@ -205,7 +206,7 @@ export function ExpressionInput({
       validationIssues.map((i) => ({
         from: i.from,
         to: i.to,
-        severity: i.type === 'unknown_variable' ? 'warning' : 'error',
+        severity: decorationSeverity(i),
       })),
     [validationIssues]
   )
@@ -293,7 +294,6 @@ export function ExpressionInput({
       tooltips({ parent: document.body }),
       // Read-only history canvas: block edits but keep selection/copy and
       // autocomplete/tooltips working so users can still inspect.
-      /* v8 ignore next - COV-BRANCH-198 */
       readOnly ? EditorState.readOnly.of(true) : [],
       suggestionList({
         override: [completionSource],
@@ -333,7 +333,7 @@ export function ExpressionInput({
       className={cn(
         'rounded-md border bg-background',
         'transition-shadow min-w-0 w-full max-w-full overflow-hidden',
-        isFocused && 'ring-2 ring-ring',
+        isFocused && 'ring-1 ring-ring',
         isInvalid && 'border-destructive',
         !isInvalid && (hasExpressionIssues || unchecked) && 'border-amber-500',
         !isInvalid && !hasExpressionIssues && !unchecked && 'border-input'

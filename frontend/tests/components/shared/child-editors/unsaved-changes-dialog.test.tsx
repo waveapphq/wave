@@ -10,6 +10,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 
 import { UnsavedChangesDialog } from '@/components/shared/child-editors/unsaved-changes-dialog'
+import { expectBusyButton } from '../../../utils/busy-button'
 
 function renderDialog(overrides: Partial<Parameters<typeof UnsavedChangesDialog>[0]> = {}) {
   const props = {
@@ -110,8 +111,7 @@ describe('UnsavedChangesDialog', () => {
 
     expect(screen.getByTestId('unsaved-keep-editing')).toBeDisabled()
     expect(screen.getByTestId('unsaved-close')).toBeDisabled()
-    expect(screen.getByTestId('unsaved-save')).toBeDisabled()
-    expect(screen.getByTestId('unsaved-save-spinner')).toBeInTheDocument()
+    expectBusyButton(screen.getByTestId('unsaved-save'), 'Save')
   })
 
   it('takes the test ids its host already uses', () => {

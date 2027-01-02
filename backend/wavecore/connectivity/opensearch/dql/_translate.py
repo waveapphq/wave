@@ -35,19 +35,34 @@ def to_query(node: Node, fields: FieldList) -> dict[str, Any]:
 
 
 def _translate(node: Node, fields: FieldList, nested: str) -> dict[str, Any]:
-    if isinstance(node, And):
-        return {"bool": {"filter": [_translate(child, fields, nested) for child in node.children]}}
-    if isinstance(node, Or):
-        return _should([_translate(child, fields, nested) for child in node.children])
-    if isinstance(node, Not):
-        return {"bool": {"must_not": _translate(node.child, fields, nested)}}
-    if isinstance(node, Nested):
-        path = full_name(nested, node.path.text())
-        query = _translate(node.child, fields, path)
-        return {"nested": {"path": path, "query": query, "score_mode": "none"}}
-    if isinstance(node, Range):
-        return _range(node, fields, nested)
-    return _is(node, fields, nested)
+    top: list[Any] = [None]
+    waiting: list[tuple[Any, Any, Node, str]] = [(top, 0, node, nested)]
+    while waiting:
+        holder, place, node, nested = waiting.pop()
+        if isinstance(node, And | Or):
+            queries: list[Any] = [None] * len(node.children)
+            holder[place] = (
+                {"bool": {"filter": queries}} if isinstance(node, And) else _should(queries)
+            )
+            children = [
+                (queries, index, child, nested) for index, child in enumerate(node.children)
+            ]
+            waiting.extend(reversed(children))
+        elif isinstance(node, Not):
+            inside: dict[str, Any] = {"must_not": None}
+            holder[place] = {"bool": inside}
+            waiting.append((inside, "must_not", node.child, nested))
+        elif isinstance(node, Nested):
+            path = full_name(nested, node.path.text())
+            inside = {"path": path, "query": None, "score_mode": "none"}
+            holder[place] = {"nested": inside}
+            waiting.append((inside, "query", node.child, path))
+        elif isinstance(node, Range):
+            holder[place] = _range(node, fields, nested)
+        else:
+            holder[place] = _is(node, fields, nested)
+    translated: dict[str, Any] = top[0]
+    return translated
 
 
 def _is(node: Is, fields: FieldList, nested: str) -> dict[str, Any]:

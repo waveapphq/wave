@@ -8,7 +8,7 @@
  * port/bind), the backend card's live session count, the browser-session
  * roster with the "You" self marker and the deep-link highlight, one-click
  * per-row Disconnect, and the confirmation-gated Disconnect Others / All.
- * Wording is pinned to the approved wireframes.
+ * Wording is pinned to the wireframes.
  *
  * The Backend Server card carries the lock-marked, copyable Data folder fact
  * (WSRV-10, REQ-4.7.13) with the Config file fact under it (WSRV-11,
@@ -26,9 +26,10 @@ import type { ServerStatus } from '@/features/settings/api/sessions'
 import { WaveServerTab, type WaveServerTabProps } from '@/features/settings/page/wave-server-tab'
 import { copyText } from '@/lib/clipboard'
 import { rememberOwnSession } from '@/lib/session-identity'
+import { clickAndCatch, whileDialogsFade } from '../../../utils/confirm-dialog-press'
 
 vi.mock('@/lib/clipboard', () => ({
-  copyText: vi.fn<(text: string) => Promise<boolean>>().mockResolvedValue(true),
+  copyText: vi.fn<(text: string) => Promise<boolean>>(async () => true),
 }))
 
 const sectionErrorSpy = vi.hoisted(() => vi.fn())
@@ -36,8 +37,12 @@ const sectionErrorSpy = vi.hoisted(() => vi.fn())
 vi.mock('@/features/settings/components/section-error', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('@/features/settings/components/section-error')>()
-  sectionErrorSpy.mockImplementation(actual.SectionError)
   return { ...actual, SectionError: sectionErrorSpy }
+})
+
+beforeEach(async () => {
+  const actual = await vi.importActual<typeof import('@/features/settings/components/section-error')>('@/features/settings/components/section-error')
+  sectionErrorSpy.mockImplementation(actual.SectionError)
 })
 
 // ============================================================================
@@ -454,6 +459,23 @@ describe('WaveServerTab', () => {
       expect(props.onDisconnect).toHaveBeenCalledWith(OTHER_ID)
     })
 
+    it('a second press on Disconnect while the dialog fades out disconnects once', async () => {
+      const user = userEvent.setup()
+      const onDisconnect = vi.fn()
+      await whileDialogsFade(async () => {
+        renderTab({ onDisconnect })
+        const otherRow = screen.getByTestId(`server-session-row-${OTHER_ID}`)
+        await user.click(within(otherRow).getByRole('button', { name: 'Disconnect' }))
+        const confirm = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Disconnect' })
+
+        expect(clickAndCatch(confirm)).toEqual([])
+        expect(confirm).toBeInTheDocument()
+        expect(clickAndCatch(confirm)).toEqual([])
+
+        expect(onDisconnect).toHaveBeenCalledExactlyOnceWith(OTHER_ID)
+      })
+    })
+
     it('canceling the row disconnect never calls onDisconnect', async () => {
       const user = userEvent.setup()
       const { props } = renderTab()
@@ -526,12 +548,12 @@ describe('WaveServerTab', () => {
   })
 
   describe('Target session highlight', () => {
-    it('rings the targeted row and scrolls it into view, with no legacy chip', () => {
+    it('rings the targeted row and scrolls it into view, with no workbench chip', () => {
       renderTab({ targetSessionId: OTHER_ID })
 
       const target = screen.getByTestId(`server-session-row-${OTHER_ID}`)
       expect(target).toHaveAttribute('data-highlighted', 'true')
-      // The confusing "From your workbench" chip is gone; role pills convey state.
+      // No "From your workbench" chip; role pills convey state.
       expect(screen.queryByText('From your workbench')).not.toBeInTheDocument()
 
       const ownRow = screen.getByTestId(`server-session-row-${OWN_ID}`)

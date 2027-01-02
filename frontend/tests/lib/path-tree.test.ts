@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Shared flat-path to nested-tree builder and its subtree byte rollup.
  *

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * OpenSearch descriptor tests (REQ-3.4.1.15, REQ-3.3.2.2, REQ-3.3.2.3, REQ-3.3.2.5, REQ-3.3.2.6, REQ-3.3.3.1,
  * REQ-3.3.3.2, REQ-3.3.3.6, REQ-3.1.3.16, REQ-5.1.4).
@@ -510,7 +511,7 @@ describe('registration', () => {
   })
 
   it('registers the inputs, outputs, groups and mask fields the opensearch module exports', async () => {
-    // The global afterEach resets modules, so load the registry and the module from the same graph.
+    // Load the registry and the module from the same module graph.
     const registry = (await import(/* @vite-ignore */ REGISTRY_MODULE)) as {
       PLUGIN_INPUTS: typeof PLUGIN_INPUTS
       PLUGIN_OUTPUTS: typeof PLUGIN_OUTPUTS

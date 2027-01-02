@@ -1,0 +1,262 @@
+{
+  "name": "HTTPS Close At Once E2E Test",
+  "version": "1.0.0",
+  "description": "Three HTTP Blocks on WAVE against TLS servers the spec starts: an HTTP/1.0 reply with a length, an HTTP/1.0 reply that ends at the close, and an HTTP/1.1 reply with Connection: close; each server closes right after its reply.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "28eb95a7-51fc-55ce-a48e-4396fceb095f",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "HTTP 1.0 length",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "HTTP/1.0 reply with a length, then the server closes",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'{http10_base}/len'",
+              "proxy_mode": "off"
+            },
+            "outputBindings": {
+              "status_code": "h10_status",
+              "body": "h10_body"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "091a7e6b-d2b9-5cf5-ae89-eb67953964d8",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "HTTP 1.0 to close",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "HTTP/1.0 reply that ends where the server closes",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'{http10_base}/eof'",
+              "proxy_mode": "off"
+            },
+            "outputBindings": {
+              "status_code": "eof_status",
+              "body": "eof_body"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "43069714-ca89-5943-86b9-90776298c698",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "HTTP connection close",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "HTTP/1.1 reply with Connection: close",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 30,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'{close_base}/close'",
+              "proxy_mode": "off"
+            },
+            "outputBindings": {
+              "status_code": "close_status",
+              "body": "close_body"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "02aa78da-fab0-5b74-9b39-3c45578f734c",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 310
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'close-at-once len={h10_status} eof={eof_status} close={close_status} close-at-once-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-28eb95a7-51fc-55ce-a48e-4396fceb095f",
+        "source": "start-node",
+        "target": "28eb95a7-51fc-55ce-a48e-4396fceb095f",
+        "type": "default"
+      },
+      {
+        "id": "e-28eb95a7-51fc-55ce-a48e-4396fceb095f-091a7e6b-d2b9-5cf5-ae89-eb67953964d8",
+        "source": "28eb95a7-51fc-55ce-a48e-4396fceb095f",
+        "target": "091a7e6b-d2b9-5cf5-ae89-eb67953964d8",
+        "type": "default"
+      },
+      {
+        "id": "e-091a7e6b-d2b9-5cf5-ae89-eb67953964d8-43069714-ca89-5943-86b9-90776298c698",
+        "source": "091a7e6b-d2b9-5cf5-ae89-eb67953964d8",
+        "target": "43069714-ca89-5943-86b9-90776298c698",
+        "type": "default"
+      },
+      {
+        "id": "e-43069714-ca89-5943-86b9-90776298c698-02aa78da-fab0-5b74-9b39-3c45578f734c",
+        "source": "43069714-ca89-5943-86b9-90776298c698",
+        "target": "02aa78da-fab0-5b74-9b39-3c45578f734c",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "http10_base": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "close_base": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "h10_status": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "h10_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "eof_status": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "eof_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "close_status": {
+      "value": 0,
+      "type": "integer",
+      "scope": "test"
+    },
+    "close_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

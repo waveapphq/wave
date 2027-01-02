@@ -36,8 +36,7 @@ router = APIRouter(tags=["Suites"])
 async def get_suite_tests(suite_id: str) -> dict[str, Any]:
     """Get tests belonging to a suite.
 
-    Returns tests either from the suite's tests array or from tests
-    with parent_suite metadata matching this suite's name.
+    Returns the tests of the suite's tests array.
 
     Args:
         suite_id: Suite UUID

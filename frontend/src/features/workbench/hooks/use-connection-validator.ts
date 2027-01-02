@@ -118,9 +118,7 @@ function findNodeScope(
         return `${source}:${handle}`
       }
       // Continue tracing backwards
-      if (!visited.has(source)) {
-        queue.push(source)
-      }
+      queue.push(source)
     }
   }
 

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * OpenSearch details page tests (REQ-3.4.1.15, REQ-3.3.2.2, REQ-3.3.2.3, REQ-3.3.2.5, REQ-3.3.2.6, REQ-3.3.3.1,
  * REQ-3.3.3.2, REQ-3.3.3.6); OS-1, OS-2, OS-7, OS-8, OS-9, OS-11, OS-16.
@@ -109,9 +110,9 @@ const PARAMETER_LINES = [
   '- **API Key**: An API key the cluster issued; a secret (Authentication)',
   '- **Bearer Token**: A token such as a JSON Web Token; a secret (Authentication)',
   "- **Verify Server Certificate**: Check the cluster's certificate against CA Certificate when one is given, otherwise against the certificates WAVE trusts (Settings > Network > Certificates) (default: on) (TLS / Certificates, https only)",
-  '- **CA Certificate**: The CA certificate: a file path, a variable reference or a PEM string; when set, it is the only certificate this block trusts (TLS / Certificates, https only)',
-  '- **Client Certificate**: A client certificate for mutual TLS: a file path, a variable reference or a PEM string (TLS / Certificates, https only)',
-  '- **Client Key**: The private key of the client certificate: a file path or a PEM string; a secret (TLS / Certificates, https only)',
+  '- **CA Certificate**: The CA certificate: a file path, a `testdata://` or `artifact://` file, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as; when set, it is the only certificate this block trusts (TLS / Certificates, https only)',
+  '- **Client Certificate**: A client certificate for mutual TLS: a file path, a `testdata://` or `artifact://` file, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as (TLS / Certificates, https only)',
+  '- **Client Key**: The private key of the client certificate: a file path, a `testdata://` or `artifact://` file, or a PEM string; a relative path starts at the home folder of the account the block runs as; a secret (TLS / Certificates, https only)',
   '- **Time field**: The date field the window reads (default: `@timestamp`) (Advanced)',
   '- **Connect timeout**: Seconds to wait for the cluster to accept the connection and finish the TLS handshake (default: 30) (Advanced)',
   '- **On error**: Fail the block, or Record and continue (default: Fail the block) (Failure Handling)',
@@ -358,9 +359,9 @@ describe('OpenSearch documentation', () => {
       expect(details()).not.toContain('shows a summary when a profile is bound')
     })
 
-    it('says a time slot with no documents shows 0 (OS-8)', () => {
+    it('says a time slot with no documents is still a row, with 0 or empty cells (OS-8)', () => {
       expect(sectionLines('Results in Aggregate')).toContain(
-        '- A time slot with no documents shows 0, so a quiet minute is still a row',
+        '- A time slot with no documents is still a row: Count, Sum, Unique count, Increase and Custom (JSON) show 0 there, and Average, Min, Max and Percentile are empty',
       )
     })
 

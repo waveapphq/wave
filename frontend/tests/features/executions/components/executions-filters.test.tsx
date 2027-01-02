@@ -361,6 +361,21 @@ describe('ExecutionsFilters', () => {
     })
   })
 
+  describe('User Filter', () => {
+    it('lists the given users', async () => {
+      const { userEvent } = await import('@testing-library/user-event')
+      const user = userEvent.setup()
+      const onFilterChange = vi.fn()
+      renderExecutionsFilters({ allUsers: ['wparker', 'mlopez'], onFilterChange })
+
+      await user.click(screen.getByTestId('filter-user'))
+      expect(screen.getByText('wparker')).toBeInTheDocument()
+      await user.click(screen.getByText('mlopez'))
+
+      expect(onFilterChange).toHaveBeenCalledWith(expect.objectContaining({ user: ['mlopez'] }))
+    })
+  })
+
   describe('Columns Toggle', () => {
     it('renders Columns button', () => {
       renderExecutionsFilters()

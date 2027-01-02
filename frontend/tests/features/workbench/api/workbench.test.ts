@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Workbench API Client Tests - V-CANVAS-14 / REQ-3.2.1.1
  *
@@ -32,6 +33,25 @@ describe('Workbench API', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  describe('getSessionStatus', () => {
+    it('reads the end of a session that is over', async () => {
+      const ended = { session_id: 'session-1', status: 'stopped', current_block: null, progress: null }
+      vi.mocked(apiClient.get).mockResolvedValue({ data: ended, meta: { requestId: '' }, status: 200 })
+
+      expect(workbenchApi).toHaveProperty('getSessionStatus')
+      await expect(workbenchApi.getSessionStatus('session-1')).resolves.toEqual(ended)
+      expect(apiClient.get).toHaveBeenCalledExactlyOnceWith('/workbench/session-1/status')
+    })
+
+    it('rejects with 404 for a session this start of WAVE never had', async () => {
+      const gone = Object.assign(new Error("Workbench session 'session-1' not found or expired"), { status: 404 })
+      vi.mocked(apiClient.get).mockRejectedValue(gone)
+
+      expect(workbenchApi).toHaveProperty('getSessionStatus')
+      await expect(workbenchApi.getSessionStatus('session-1')).rejects.toBe(gone)
+    })
   })
 
   describe('startRun', () => {
@@ -146,69 +166,10 @@ describe('Workbench API', () => {
     })
   })
 
-  describe('getStatus', () => {
-    it('returns status for existing session', async () => {
-      vi.mocked(apiClient.get).mockResolvedValue({
-        data: {
-          session_id: 'session-123',
-          status: 'running',
-          current_block: { block_id: 'b1', block_name: 'Test Block' },
-          progress: { current: 5, total: 10, percentage: 50 },
-        },
-        meta: { requestId: 'test-req-id' },
-        status: 200,
-      })
+  it('offers no session status read, which nothing calls', () => {
+    expect(workbenchApi.getCurrentSession).toBeDefined()
 
-      const result = await workbenchApi.getStatus('session-123')
-
-      expect(apiClient.get).toHaveBeenCalledWith(
-        '/workbench/session-123/status'
-      )
-      expect(result?.status).toBe('running')
-      expect(result?.progress?.percentage).toBe(50)
-    })
-
-    it('returns null for 404 response', async () => {
-      vi.mocked(apiClient.get).mockRejectedValue(
-        Object.assign(new Error('Session not found'), {
-          type: 'not_found',
-          status: 404,
-          isRetryable: false,
-        })
-      )
-
-      const result = await workbenchApi.getStatus('expired-session')
-
-      expect(result).toBeNull()
-    })
-
-    it('throws error on non-404 failure', async () => {
-      vi.mocked(apiClient.get).mockRejectedValue(
-        Object.assign(new Error('Database error'), {
-          type: 'server',
-          status: 500,
-          isRetryable: true,
-        })
-      )
-
-      await expect(workbenchApi.getStatus('session-123')).rejects.toThrow(
-        'Database error'
-      )
-    })
-
-    it('throws error on non-404 client error', async () => {
-      vi.mocked(apiClient.get).mockRejectedValue(
-        Object.assign(new Error('Internal Server Error'), {
-          type: 'server',
-          status: 500,
-          isRetryable: true,
-        })
-      )
-
-      await expect(workbenchApi.getStatus('session-123')).rejects.toThrow(
-        'Internal Server Error'
-      )
-    })
+    expect(Object.keys(workbenchApi)).not.toContain('getStatus')
   })
 
   describe('getCurrentSession', () => {
@@ -348,6 +309,20 @@ describe('Workbench API', () => {
 
       expect(apiClient.delete).toHaveBeenCalledWith('/workbench/session')
       expect(result.cleared).toBe(true)
+    })
+
+    it('sends the choices of a reset', async () => {
+      vi.mocked(apiClient.delete).mockResolvedValue({
+        data: { cleared: true },
+        meta: { requestId: 'test-req-id' },
+        status: 200,
+      })
+      const reset = { console_logs: false, variable_values: true, input_values: false, files: true }
+      const clear = workbenchApi.clearSession as (choices: typeof reset) => Promise<unknown>
+
+      await clear(reset)
+
+      expect(apiClient.delete).toHaveBeenCalledWith('/workbench/session', reset)
     })
 
     it('succeeds when no session exists (idempotent)', async () => {
@@ -679,5 +654,34 @@ describe('Workbench API', () => {
         })
       ).rejects.toThrow('Session is not paused')
     })
+  })
+})
+
+describe('Workbench logs (REQ-3.4.2.7)', () => {
+  const answer = (data: unknown) => ({ data, meta: { requestId: 'r' }, status: 200 })
+
+  it('reads a filtered page of the open canvas with its counts', async () => {
+    const page = { lines: [], lowest_level: 'INFO', all: 4207, visible: 38, errors: 2 }
+    vi.mocked(apiClient.get).mockResolvedValue(answer(page))
+    expect(workbenchApi).toHaveProperty('getSessionLogs')
+    const query = { level: 'WARN', errorsOnly: false, systemLogs: false, from: 12, offset: 500, limit: 500 } as const
+    await expect(workbenchApi.getSessionLogs(query)).resolves.toEqual(page)
+    const url = new URL(vi.mocked(apiClient.get).mock.lastCall![0], 'http://wave')
+    expect(url.pathname).toBe('/workbench/session/logs')
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      level: 'WARN',
+      errors_only: 'false',
+      system_logs: 'false',
+      from: '12',
+      offset: '500',
+      limit: '500',
+    })
+  })
+
+  it('changes the level of a run that goes', async () => {
+    vi.mocked(apiClient.patch).mockResolvedValue(answer({ session_id: 's-1', level: 'DEBUG' }))
+    expect(workbenchApi).toHaveProperty('updateLogLevel')
+    await workbenchApi.updateLogLevel('s-1', 'DEBUG')
+    expect(apiClient.patch).toHaveBeenCalledWith('/workbench/s-1/log-level', { level: 'DEBUG' })
   })
 })

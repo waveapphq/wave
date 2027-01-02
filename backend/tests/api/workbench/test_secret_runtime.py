@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
+from tests import cache_support
 from tests.api.services.workbench.parallel_harness import edge, for_each_node
 from tests.api.workbench.conftest import make_test_record
 from wavecore.api.services import log_streaming_service
@@ -256,11 +257,9 @@ class TestProfileCredentialInjection:
 
     @pytest.fixture(autouse=True)
     def _reset_profiles(self) -> Generator[None, None, None]:
-        from wavecore.api.services.profiles import _common as profile_common
-
-        profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         yield
-        profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
 
     @staticmethod
     def _seed_profile() -> str:
@@ -610,6 +609,61 @@ class TestS10CredentialRegistration:
 
         assert "pw-classified" in registry.scan_values()
 
+    def test_run_registry_leaves_a_client_key_path_visible_and_hides_key_text(self) -> None:
+        """REQ-4.5.16: a Client Key path shows in the log; key text and other credentials hide."""
+        from wavecore.core.plugin_registry import clear_registry, register_plugin
+
+        class _TlsCredPlugin:
+            @property
+            def metadata(self) -> dict[str, Any]:
+                return {
+                    "id": "stub-tls-cred",
+                    "version": "1.0.0",
+                    "parameters": [
+                        {"name": "client_key", "type": "string", "secret": True},
+                        {"name": "password", "type": "string", "secret": True},
+                    ],
+                }
+
+        key_path = "/home/u/client-key.der"
+        password_path = "/home/u/password-file.txt"
+        key_text = "\n".join(
+            [
+                "-----BEGIN PRIVATE KEY-----",
+                "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC",
+                "-----END PRIVATE KEY-----",
+                "",
+            ]
+        )
+
+        def node(node_id: str, values: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "id": node_id,
+                "data": {
+                    "elementType": "stub-tls-cred",
+                    "nodeType": "plugin",
+                    "version": "1.0.0",
+                    "config": {"values": values},
+                },
+            }
+
+        nodes = [
+            node("by-path", {"client_key": key_path, "password": password_path}),
+            node("by-text", {"client_key": key_text, "password": ""}),
+        ]
+
+        clear_registry()
+        try:
+            register_plugin(_TlsCredPlugin())
+            registry = workbench_service._build_run_secret_registry([], {}, nodes=nodes)
+        finally:
+            clear_registry()
+
+        scan = registry.scan_values()
+        assert key_path not in scan
+        assert key_text in scan
+        assert password_path in scan
+
 
 class TestSecretSchemaExtraction:
     """Secret outputs seed from model as well as dict output schemas; the input-parameter
@@ -789,8 +843,15 @@ class TestSecretOutputPropagation:
         assert result["variables"]["captured_token"] == {
             "value": "********",
             "type": "string",
+            "given": True,
+            "currentEdit": None,
         }
-        assert result["variables"]["code"] == {"value": 200, "type": "integer"}
+        assert result["variables"]["code"] == {
+            "value": 200,
+            "type": "integer",
+            "given": True,
+            "currentEdit": None,
+        }
 
 
 class TestUnmaskSecretsNodeOption:
@@ -1269,6 +1330,8 @@ class TestSecretOutputOverride:
         assert result["variables"]["captured_token"] == {
             "value": "tok-fr0m-res0lt-99",
             "type": "string",
+            "given": True,
+            "currentEdit": None,
         }
 
 

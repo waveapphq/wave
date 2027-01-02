@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Parallel Control Parameter Schema Tests
  *

@@ -1,4 +1,4 @@
-/** Test graph builder for nesting shapes: any container in any slot of any container, at any depth (see functional/nesting/README.md). */
+/** Test graph builder for nesting shapes: any container in any slot of any container, at any depth (see integration/control-blocks/nesting/README.md). */
 
 import {
   controlNode,

@@ -4,10 +4,10 @@ export const inputs: InputParam[] = [
   param('conditions', 'Conditions', 'array', true, 'Assertion conditions evaluated each round', {
     noExpression: true,
   }),
-  param('timeout', 'Timeout', 'integer', true, 'Maximum time to wait in milliseconds', {
+  param('timeout', 'Timeout (ms)', 'integer', true, 'Maximum time to wait in milliseconds', {
     minimum: 1,
   }),
-  param('check_interval', 'Check Interval', 'integer', false, 'Interval between condition checks in milliseconds', {
+  param('check_interval', 'Check Interval (ms)', 'integer', false, 'Interval between condition checks in milliseconds', {
     defaultValue: 1000,
     minimum: 1,
   }),
@@ -18,7 +18,7 @@ export const inputs: InputParam[] = [
     noExpression: true,
   }),
   param('fail_current_scope', 'Fail Current Scope', 'boolean', false, 'Fail the block and stop the flow when the wait gives up', {
-    defaultValue: false,
+    defaultValue: true,
     noExpression: true,
   }),
 ]

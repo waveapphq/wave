@@ -31,6 +31,23 @@ function badValueMessage(index: number): string {
   return `Part #${index}: "value" must be a quoted string or a {{ expression }}`
 }
 
+/** The strip message of a part with a missing field, `index` counted from 0. */
+export function missingFieldsMessage(kind: 'text' | 'file', index: number): string {
+  return kind === 'text'
+    ? `Part #${index}: text parts need "name" and "value"`
+    : `Part #${index}: file parts need "name" and "source"`
+}
+
+/** An empty name or file source counts as missing (REQ-5.2.7.3). */
+function isMissing(raw: unknown): boolean {
+  return raw === undefined || raw === ''
+}
+
+/** Which required fields of a part are missing: its name, or a file part's source. */
+export function missingPartFields(part: Part): { name: boolean; source: boolean } {
+  return { name: isMissing(part.name), source: part.kind === 'file' && isMissing(part.source) }
+}
+
 /** Serialize one part: a text expression value renders as a bare {{ expr }},
  *  every other field as a JSON-quoted string. */
 function serializePart(part: Part, isExpr: boolean): string {
@@ -64,7 +81,6 @@ function partStructureErrors(
   for (const key of Object.keys(entry)) {
     if (!allowed.has(key)) errors.push(`Part #${index}: unknown key "${key}"`)
   }
-  const contentField = kind === 'text' ? 'value' : 'source'
   // name and a file source must be plain quoted strings (a bare {{ }} = sentinel rejects).
   const nameLike = kind === 'text' ? ['name'] : ['name', 'source']
   for (const field of nameLike) {
@@ -77,13 +93,8 @@ function partStructureErrors(
   if (kind === 'text' && entry.value !== undefined && typeof entry.value !== 'string') {
     errors.push(badValueMessage(index))
   }
-  if (entry.name === undefined || entry[contentField] === undefined) {
-    errors.push(
-      kind === 'text'
-        ? `Part #${index}: text parts need "name" and "value"`
-        : `Part #${index}: file parts need "name" and "source"`,
-    )
-  }
+  const contentMissing = kind === 'file' ? isMissing(entry.source) : entry.value === undefined
+  if (isMissing(entry.name) || contentMissing) errors.push(missingFieldsMessage(kind, index))
   return errors
 }
 

@@ -227,6 +227,39 @@ describe('WorkflowNode Action Dispatch', () => {
       await user.click(screen.getByRole('menuitem', { name: /^open$/i }))
       expect(mockWorkflowStore.pushDrill).toHaveBeenCalledWith('node-1')
     })
+
+    it('the dig-in glyph on a local Function opens its body, like the Open item', async () => {
+      mockWorkflowStore.nodes = [
+        {
+          id: 'node-1',
+          type: 'workflow-node',
+          position: { x: 100, y: 100 },
+          data: {
+            label: 'Function_1',
+            elementType: 'function',
+            functionLifecycle: 'local',
+            localDefinition: { workflow: { nodes: [], edges: [] }, inputs: [], outputs: [] },
+            version: '1.0',
+          } as unknown as (typeof mockWorkflowStore.nodes)[number]['data'],
+        },
+      ]
+      const user = userEvent.setup()
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      render(
+        <Wrapper>
+          <WorkflowNode
+            id="node-1"
+            data={{ label: 'Function_1', elementType: 'function', nodeType: 'function', functionLifecycle: 'local' }}
+            selected={true}
+            dragging={false}
+          />
+        </Wrapper>,
+      )
+      expect(mockWorkflowStore.pushDrill).not.toHaveBeenCalled()
+
+      await user.click(screen.getByTestId('node-dig-in'))
+      expect(mockWorkflowStore.pushDrill).toHaveBeenCalledWith('node-1')
+    })
   })
 
   describe('Deferred Actions (no-op)', () => {
@@ -451,6 +484,29 @@ describe('WorkflowNode Action Dispatch', () => {
       fireEvent.contextMenu(screen.getByTestId('workflow-node-node-1'), { clientX: 150, clientY: 200 })
 
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    })
+
+    it('right-click on the body of an unselected Block selects it, and leaves a selected Block as it is', async () => {
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const data = { label: 'HTTP Client', elementType: 'http-client', version: '2.18' }
+      const { rerender } = render(
+        <Wrapper>
+          <WorkflowNode id="node-1" data={data} selected={false} dragging={false} />
+        </Wrapper>
+      )
+      expect(mockWorkflowStore.selectNode).not.toHaveBeenCalled()
+
+      fireEvent.contextMenu(screen.getByTestId('workflow-node-body-node-1'), { clientX: 150, clientY: 200 })
+      expect(mockWorkflowStore.selectNode).toHaveBeenCalledWith('node-1')
+
+      mockWorkflowStore.selectNode.mockClear()
+      rerender(
+        <Wrapper>
+          <WorkflowNode id="node-1" data={data} selected={true} dragging={false} />
+        </Wrapper>
+      )
+      fireEvent.contextMenu(screen.getByTestId('workflow-node-body-node-1'), { clientX: 150, clientY: 200 })
+      expect(mockWorkflowStore.selectNode).not.toHaveBeenCalled()
     })
 
     it('right-click context menu dispatches actions to store', async () => {

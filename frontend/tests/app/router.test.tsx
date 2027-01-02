@@ -5,8 +5,8 @@
  * navigation functionality that enables seamless client-side routing.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor, within, fireEvent, cleanup, configure } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest'
+import { act, render, screen, waitFor, within, fireEvent, cleanup, configure } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import {
@@ -15,19 +15,19 @@ import {
   AppRouterProvider,
 } from '../../src/app/router'
 import { ToastProvider } from '@/components/ui/toast'
+import { openPage } from '@/lib/route-utils'
+import { environmentRow } from '../utils/environment-window'
+import { authMockState } from '../setup'
 
 // Lazy-loaded route containers depend on useToast. These tests render routes
 // via RouterProvider directly, bypassing the App-level ToastProvider wiring.
 // Stub useToast so the tests stay focused on routing behavior, not toast.
-const { mockToastError } = vi.hoisted(() => ({ mockToastError: vi.fn() }))
-
-vi.mock('@/components/ui/toast', async () => {
-  const actual = await vi.importActual<typeof import('@/components/ui/toast')>(
-    '@/components/ui/toast'
-  )
+// Stable value, as the real ToastProvider memoizes its context.
+const { mockToastError, mockToastValue } = vi.hoisted(() => {
+  const mockToastError = vi.fn()
   return {
-    ...actual,
-    useToast: () => ({
+    mockToastError,
+    mockToastValue: {
       toasts: [],
       toast: vi.fn(),
       success: vi.fn(),
@@ -35,9 +35,17 @@ vi.mock('@/components/ui/toast', async () => {
       warning: vi.fn(),
       info: vi.fn(),
       dismiss: vi.fn(),
-      dismissAll: vi.fn(),
-      maxToasts: 3,
-    }),
+    },
+  }
+})
+
+vi.mock('@/components/ui/toast', async () => {
+  const actual = await vi.importActual<typeof import('@/components/ui/toast')>(
+    '@/components/ui/toast'
+  )
+  return {
+    ...actual,
+    useToast: () => mockToastValue,
   }
 })
 
@@ -103,12 +111,13 @@ vi.mock('@/features/profiles/api/crud', () => ({
   fetchProfileTypes: async () => [],
   fetchProfileTypeSchema: async () => ({ fields: [] }),
   fetchAllTags: async () => [],
-  fetchEnvironments: async () => [],
+  fetchProfileEnvironments: async () => [],
   fetchProfile: async () => null,
   createProfile: async () => ({}),
   updateProfile: async () => ({}),
   deleteProfile: async () => undefined,
   duplicateProfile: async () => ({}),
+  transformApiProfile: (profile: unknown) => profile,
 }))
 
 // Mock environments API to provide environments for components that use useEnvironments hook
@@ -172,11 +181,9 @@ vi.mock('@/features/settings/page/network-proxy-blocks-tab', () => ({
 // Save original fetch to restore it after tests that override it
 const originalFetch = global.fetch
 
-// Silence console.error for expected network errors in route rendering
 beforeEach(() => {
   // Restore original fetch before each test to prevent state leakage
   global.fetch = originalFetch
-  vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
 afterEach(() => {
@@ -259,6 +266,14 @@ describe('Router Configuration', () => {
       expect(sectionRoute).toBeDefined()
     })
 
+    it('defines the settings/general/:page route beside settings/:section', () => {
+      const rootRoute = routeConfig.find((r) => r.path === '/')
+      const generalRoute = rootRoute?.children?.find((r) => r.path === 'settings/general/:page')
+      expect(rootRoute?.children?.find((r) => r.path === 'settings/:section')).toBeDefined()
+      expect(generalRoute).toBeDefined()
+      expect(generalRoute?.element).toBeDefined()
+    })
+
     it('defines the settings/network/proxy/:subpage route beside settings/network/:page', () => {
       const rootRoute = routeConfig.find((r) => r.path === '/')
       const proxyRoute = rootRoute?.children?.find(
@@ -311,22 +326,99 @@ describe('Router Configuration', () => {
         expect(navElements.length).toBeGreaterThan(0)
       })
     })
-  })
-})
 
-describe('Route Rendering', () => {
-  // All route rendering tests need a working fetch mock because MainLayout/sidebar
-  // components may trigger API calls during render. Without this, the global
-  // fallback mock from setup.ts rejects all calls, which can prevent lazy-loaded
-  // page components from rendering (especially under CI timing).
-  beforeEach(() => {
-    global.fetch = vi.fn().mockImplementation(() => {
-      return Promise.resolve({
+    it('opens the page of a link drawn outside the router', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
         ok: true,
         status: 200,
         json: () => Promise.resolve({
           success: true,
           data: [],
+          pagination: { total: 0, page: 1, per_page: 25, total_pages: 1 },
+        }),
+      })
+      // The test setup replaces window.location with a fixed copy; the document keeps the real address.
+      const pathname = () => new URL(document.URL).pathname
+      const start = pathname()
+      // The app's router is one shared instance, so its address goes back.
+      onTestFinished(async () => {
+        act(() => openPage(start))
+        await waitFor(() => expect(pathname()).toBe(start))
+      })
+      render(<AppRouterProvider />)
+      expect(start).not.toBe('/suites')
+      expect(screen.queryByTestId('suites-page')).not.toBeInTheDocument()
+
+      act(() => openPage('/suites'))
+
+      await waitFor(() => expect(pathname()).toBe('/suites'))
+      expect(await screen.findByTestId('suites-page')).toBeInTheDocument()
+    })
+  })
+})
+
+// What the detail routes read: each record carries the status its page shows.
+const ROUTE_SUITE = {
+  id: 'suite-456',
+  name: 'Router Suite',
+  description: null,
+  version: '1.0.0',
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+  tests: [],
+  tests_count: 0,
+  status: 'never_run',
+  last_run: null,
+  tags: [],
+  variables: {},
+  metadata: {},
+}
+const ROUTE_REGRESSION = {
+  id: 'regression-789',
+  name: 'Router Regression',
+  description: null,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+  suites: [],
+  suites_count: 0,
+  tests_count: 0,
+  status: 'never_run',
+  last_run: null,
+  tags: [],
+  variables: {},
+}
+const ROUTE_EXECUTION = {
+  id: 'exec-101',
+  name: 'Router Suite',
+  entity_type: 'suite',
+  entity_id: 'suite-456',
+  environment_id: 'env-1',
+  status: 'passed',
+  counts: { total: 0, passed: 0, failed: 0, pending: 0, skipped: 0, excluded: 0 },
+  started_at: '2026-01-01T00:00:00Z',
+  ended_at: '2026-01-01T00:01:00Z',
+  duration: 60,
+  triggered_by: 'manual',
+  tests: [],
+  suites: [],
+}
+const ROUTE_DETAILS: ReadonlyArray<readonly [RegExp, unknown]> = [
+  [/^\/suites\/suite-456$/, ROUTE_SUITE],
+  [/^\/regressions\/regression-789$/, ROUTE_REGRESSION],
+  [/^\/executions\/exec-101$/, ROUTE_EXECUTION],
+]
+
+describe('Route Rendering', () => {
+  // Every route needs fetch answers: the fallback that setup.ts installs rejects the calls of the layout.
+  beforeEach(() => {
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      const path = new URL(url).pathname
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({
+          success: true,
+          data: ROUTE_DETAILS.find(([pattern]) => pattern.test(path))?.[1] ?? [],
           pagination: { total: 0, page: 1, per_page: 25, total_pages: 1 },
         }),
       })
@@ -487,43 +579,25 @@ describe('Route Rendering', () => {
   })
 
   describe('Suites Routes', () => {
-    it('renders suites list at /suites', async () => {
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/suites'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      await waitFor(() => {
-        // SuitesPage component uses suites-page testid
-        expect(screen.getByTestId('suites-page')).toBeInTheDocument()
-      })
-    })
-
-    it('renders suite detail at /suites/:suiteId', async () => {
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/suites/suite-456'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      // SuiteDetailPage shows loading state while fetching suite data
-      await waitFor(() => {
-        expect(screen.getByTestId('suite-detail-loading')).toBeInTheDocument()
-      })
-    })
-
-    it('renders suite detail at /suites/:suiteId/edit (same component as detail)', async () => {
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/suites/suite-456/edit'],
-      })
-
-      render(<RouterProvider router={router} />)
-
+    it.each([
+      // SuitesPage component uses suites-page testid
+      ['renders suites list at /suites', '/suites', 'suites-page'],
+      ['renders suite detail at /suites/:suiteId', '/suites/suite-456', 'suite-detail-page'],
       // Edit route uses the same SuiteDetailPage component
-      // It shows loading state while fetching suite data
+      [
+        'renders suite detail at /suites/:suiteId/edit (same component as detail)',
+        '/suites/suite-456/edit',
+        'suite-detail-page',
+      ],
+    ])('%s', async (_name, path, testId) => {
+      const router = createMemoryRouter(routeConfig, {
+        initialEntries: [path],
+      })
+
+      render(<RouterProvider router={router} />)
+
       await waitFor(() => {
-        expect(screen.getByTestId('suite-detail-loading')).toBeInTheDocument()
+        expect(screen.getByTestId(testId)).toBeInTheDocument()
       })
     })
 
@@ -541,41 +615,27 @@ describe('Route Rendering', () => {
   })
 
   describe('Regressions Routes', () => {
-    it('renders regressions list at /regressions', async () => {
+    it.each([
+      ['renders regressions list at /regressions', '/regressions', 'regressions-page'],
+      [
+        'renders regression detail at /regressions/:regressionId',
+        '/regressions/regression-789',
+        'regression-detail-page',
+      ],
+      [
+        'renders regression edit at /regressions/:regressionId/edit',
+        '/regressions/regression-789/edit',
+        'regression-detail-page',
+      ],
+    ])('%s', async (_name, path, testId) => {
       const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/regressions'],
+        initialEntries: [path],
       })
 
       render(<RouterProvider router={router} />)
 
       await waitFor(() => {
-        expect(screen.getByTestId('regressions-page')).toBeInTheDocument()
-      })
-    })
-
-    it('renders regression detail at /regressions/:regressionId', async () => {
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/regressions/regression-789'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      // RegressionDetailPage shows loading state while fetching regression
-      // data (no API mock is configured for this router-level smoke test).
-      await waitFor(() => {
-        expect(screen.getByTestId('regression-detail-loading')).toBeInTheDocument()
-      })
-    })
-
-    it('renders regression edit at /regressions/:regressionId/edit', async () => {
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/regressions/regression-789/edit'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      await waitFor(() => {
-        expect(screen.getByTestId('regression-detail-loading')).toBeInTheDocument()
+        expect(screen.getByTestId(testId)).toBeInTheDocument()
       })
     })
 
@@ -622,9 +682,12 @@ describe('Route Rendering', () => {
 
       render(<RouterProvider router={router} />)
 
+      // The loading state shares the page's test id, so the loaded status badge proves the page.
       await waitFor(() => {
+        expect(screen.queryByTestId('execution-detail-loading')).not.toBeInTheDocument()
         expect(screen.getByTestId('execution-detail-page')).toBeInTheDocument()
       })
+      expect(screen.getAllByText('Passed').length).toBeGreaterThan(0)
     })
 
     it('renders the historical test canvas page at /executions/history/:runId', async () => {
@@ -644,8 +707,24 @@ describe('Route Rendering', () => {
 
   })
 
-  // Settings Route and Workbench Route tests removed - lazy loading causes test pollution.
-  // These routes are fully tested in their respective container test files.
+  // Settings and Workbench routes are tested in their container test files.
+
+  describe('Login Route', () => {
+    afterEach(() => {
+      authMockState.isAuthenticated = true
+    })
+
+    it('shows the login page at /login', async () => {
+      authMockState.isAuthenticated = false
+      const router = createMemoryRouter(routeConfig, {
+        initialEntries: ['/login'],
+      })
+
+      render(<RouterProvider router={router} />)
+
+      expect(await screen.findByTestId('login-page')).toHaveTextContent('Login Page')
+    })
+  })
 
   describe('User Route', () => {
     it('renders user page at /user', async () => {
@@ -725,44 +804,29 @@ describe('Route Rendering', () => {
     })
   })
 
-  // Profiles list route test removed - lazy loading causes test pollution.
-  // ProfilesListContainer is fully tested in its own test file.
-
   describe('Profiles Routes', () => {
 
-    it('renders profile create at /profiles/new', async () => {
+    it.each([
+      ['renders profile create at /profiles/new', '/profiles/new', 'profile-create-page'],
+      [
+        'renders profile detail at /profiles/:profileId',
+        '/profiles/profile-789',
+        'profile-detail-page',
+      ],
+      [
+        'renders profile edit at /profiles/:profileId/edit',
+        '/profiles/profile-789/edit',
+        'profile-edit-page',
+      ],
+    ])('%s', async (_name, path, testId) => {
       const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/profiles/new'],
+        initialEntries: [path],
       })
 
       render(<RouterProvider router={router} />)
 
       await waitFor(() => {
-        expect(screen.getByTestId('profile-create-page')).toBeInTheDocument()
-      })
-    })
-
-    it('renders profile detail at /profiles/:profileId', async () => {
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/profiles/profile-789'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      await waitFor(() => {
-        expect(screen.getByTestId('profile-detail-page')).toBeInTheDocument()
-      })
-    })
-
-    it('renders profile edit at /profiles/:profileId/edit', async () => {
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/profiles/profile-789/edit'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      await waitFor(() => {
-        expect(screen.getByTestId('profile-edit-page')).toBeInTheDocument()
+        expect(screen.getByTestId(testId)).toBeInTheDocument()
       })
     })
   })
@@ -868,9 +932,25 @@ describe('Route Rendering', () => {
   })
 
   describe('Settings Proxy Routes', () => {
-    it('renders the Settings container at /settings/network/proxy/setup', async () => {
+    it.each([
+      [
+        'renders the Settings container at /settings/network/proxy/setup',
+        '/settings/network/proxy/setup',
+        'network-proxy-setup-tab',
+      ],
+      [
+        'renders the Settings container at /settings/network/proxy/blocks',
+        '/settings/network/proxy/blocks',
+        'network-proxy-blocks-tab',
+      ],
+      [
+        'renders the Proxy Setup page for the bare /settings/network/proxy path',
+        '/settings/network/proxy',
+        'network-proxy-setup-tab',
+      ],
+    ])('%s', async (_name, path, tabTestId) => {
       const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/settings/network/proxy/setup'],
+        initialEntries: [path],
       })
 
       render(<RouterProvider router={router} />)
@@ -878,35 +958,7 @@ describe('Route Rendering', () => {
       await waitFor(() => {
         expect(screen.getByTestId('settings-page')).toBeInTheDocument()
       })
-      expect(screen.getByTestId('network-proxy-setup-tab')).toBeInTheDocument()
-      expect(screen.queryByText(/page not found/i)).not.toBeInTheDocument()
-    })
-
-    it('renders the Settings container at /settings/network/proxy/blocks', async () => {
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/settings/network/proxy/blocks'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      await waitFor(() => {
-        expect(screen.getByTestId('settings-page')).toBeInTheDocument()
-      })
-      expect(screen.getByTestId('network-proxy-blocks-tab')).toBeInTheDocument()
-      expect(screen.queryByText(/page not found/i)).not.toBeInTheDocument()
-    })
-
-    it('renders the Proxy Setup page for the bare /settings/network/proxy path', async () => {
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/settings/network/proxy'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      await waitFor(() => {
-        expect(screen.getByTestId('settings-page')).toBeInTheDocument()
-      })
-      expect(screen.getByTestId('network-proxy-setup-tab')).toBeInTheDocument()
+      expect(screen.getByTestId(tabTestId)).toBeInTheDocument()
       expect(screen.queryByText(/page not found/i)).not.toBeInTheDocument()
     })
   })
@@ -917,29 +969,35 @@ describe('Route Rendering', () => {
     // workbench page; the real workbench container does not fully settle
     // inside the router-test harness.
 
-    it('hides breadcrumb on /suites/:suiteId/edit (suite detail has its own header)', async () => {
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/suites/suite-456/edit'],
-      })
-
-      render(<RouterProvider router={router} />)
-
+    it.each([
       // Suite detail routes hide the standard breadcrumb - the page has its own header
-      await waitFor(() => {
-        expect(screen.getByTestId('suite-detail-loading')).toBeInTheDocument()
-      })
-      expect(screen.queryByRole('navigation', { name: /breadcrumb/i })).not.toBeInTheDocument()
-    })
-
-    it('hides route breadcrumb on /regressions/:regressionId/edit (detail manages own breadcrumb)', async () => {
+      [
+        'hides breadcrumb on /suites/:suiteId/edit (suite detail has its own header)',
+        '/suites/suite-456/edit',
+        'suite-detail-page',
+      ],
+      [
+        'hides route breadcrumb on /regressions/:regressionId/edit (detail manages own breadcrumb)',
+        '/regressions/regression-789/edit',
+        'regression-detail-page',
+      ],
+      // Breadcrumb should be hidden on list pages per design
+      [
+        'hides breadcrumb on /regressions list page (per design)',
+        '/regressions',
+        'regressions-page',
+      ],
+      // Breadcrumb should be hidden on list pages per design
+      ['hides breadcrumb on /executions list page (per design)', '/executions', 'executions-page'],
+    ])('%s', async (_name, path, testId) => {
       const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/regressions/regression-789/edit'],
+        initialEntries: [path],
       })
 
       render(<RouterProvider router={router} />)
 
       await waitFor(() => {
-        expect(screen.getByTestId('regression-detail-loading')).toBeInTheDocument()
+        expect(screen.getByTestId(testId)).toBeInTheDocument()
       })
       expect(screen.queryByRole('navigation', { name: /breadcrumb/i })).not.toBeInTheDocument()
     })
@@ -966,36 +1024,6 @@ describe('Route Rendering', () => {
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/regressions')
       })
-    })
-
-    it('hides breadcrumb on /regressions list page (per design)', async () => {
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/regressions'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      await waitFor(() => {
-        expect(screen.getByTestId('regressions-page')).toBeInTheDocument()
-      })
-
-      // Breadcrumb should be hidden on list pages per design
-      expect(screen.queryByRole('navigation', { name: /breadcrumb/i })).not.toBeInTheDocument()
-    })
-
-    it('hides breadcrumb on /executions list page (per design)', async () => {
-      const router = createMemoryRouter(routeConfig, {
-        initialEntries: ['/executions'],
-      })
-
-      render(<RouterProvider router={router} />)
-
-      await waitFor(() => {
-        expect(screen.getByTestId('executions-page')).toBeInTheDocument()
-      })
-
-      // Breadcrumb should be hidden on list pages per design
-      expect(screen.queryByRole('navigation', { name: /breadcrumb/i })).not.toBeInTheDocument()
     })
 
   })
@@ -1125,11 +1153,9 @@ describe('TestsListPage Integration', () => {
   }
 
   let originalFetch: typeof global.fetch
-  let fetchCallCount = 0
 
   beforeEach(() => {
     originalFetch = global.fetch
-    fetchCallCount = 0
   })
 
   afterEach(() => {
@@ -1140,7 +1166,6 @@ describe('TestsListPage Integration', () => {
     // Mock fetch to fail first time (for /tests), then succeed on retry
     let testsCallCount = 0
     global.fetch = vi.fn().mockImplementation((url: string) => {
-      fetchCallCount++
       if (url.includes('/tests')) {
         testsCallCount++
         if (testsCallCount === 1) {
@@ -1475,11 +1500,13 @@ describe('TestsListPage Integration', () => {
     })
 
     // Also verify API was called with search param
-    const fetchCalls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls
-    const searchCall = fetchCalls.find((call: unknown[]) =>
-      typeof call[0] === 'string' && call[0].includes('search=login')
-    )
-    expect(searchCall).toBeTruthy()
+    await waitFor(() => {
+      const fetchCalls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls
+      const searchCall = fetchCalls.find((call: unknown[]) =>
+        typeof call[0] === 'string' && call[0].includes('search=login')
+      )
+      expect(searchCall).toBeTruthy()
+    })
   })
 
   it('handles bulk duplicate action', async () => {
@@ -1558,7 +1585,6 @@ describe('TestsListPage Integration', () => {
   })
 
   it('handles bulk duplicate action error', async () => {
-    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const fetchMock = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
       // Clone API fails
@@ -1614,16 +1640,17 @@ describe('TestsListPage Integration', () => {
     })
     await user.click(screen.getByRole('menuitem', { name: /Duplicate/i }))
 
-    // The reason is named in a titled toast, not only in the console.
+    // The refused Test and its reason are named in a titled toast.
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith('Internal Server Error', 'Duplicate Failed')
+      expect(mockToastError).toHaveBeenCalledWith(
+        '0 of 1 tests were duplicated. Not duplicated: "Test One" (Internal Server Error).',
+        'Duplicate Failed',
+      )
     })
 
-    consoleSpy.mockRestore()
   })
 
   it('handles bulk duplicate action error with non-Error thrown', async () => {
-    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const fetchMock = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
       // Clone API throws a string (non-Error)
@@ -1676,12 +1703,14 @@ describe('TestsListPage Integration', () => {
     })
     await user.click(screen.getByRole('menuitem', { name: /Duplicate/i }))
 
-    // A string rejection reaches the toast verbatim.
+    // A string rejection reaches the toast as the reason.
     await waitFor(() => {
-      expect(mockToastError).toHaveBeenCalledWith('network failure', 'Duplicate Failed')
+      expect(mockToastError).toHaveBeenCalledWith(
+        '0 of 1 tests were duplicated. Not duplicated: "Test One" (network failure).',
+        'Duplicate Failed',
+      )
     })
 
-    consoleSpy.mockRestore()
   })
 
   it('handles bulk export action', async () => {
@@ -1701,7 +1730,6 @@ describe('TestsListPage Integration', () => {
       return Promise.reject(new Error('Unknown URL'))
     })
 
-    const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     const user = userEvent.setup()
     const router = createMemoryRouter(routeConfig, {
       initialEntries: ['/tests'],
@@ -1735,10 +1763,9 @@ describe('TestsListPage Integration', () => {
     await waitFor(() => {
       expect(screen.getByText(/Export/i)).toBeInTheDocument()
     })
-    consoleSpy.mockRestore()
   })
 
-  it('handles bulk run action', async () => {
+  it('offers no Run in the Mass Action menu of the Tests list (REQ-5.2.1.35)', async () => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url.includes('/tests')) {
         return Promise.resolve({
@@ -1774,20 +1801,17 @@ describe('TestsListPage Integration', () => {
     })
     await user.click(screen.getByRole('checkbox', { name: /Select Test One/i }))
 
-    // Open bulk actions menu and click Run
+    // Open the bulk actions menu
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /1 selected/i })).toBeInTheDocument()
     })
     await user.click(screen.getByRole('button', { name: /1 selected/i }))
     await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /^Run$/i })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: /Delete/i })).toBeInTheDocument()
     })
-    await user.click(screen.getByRole('menuitem', { name: /^Run$/i }))
 
-    // Bulk run navigates to /executions/new with test ids
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/executions/new')
-    })
+    expect(screen.queryByRole('menuitem', { name: /^Run$/i })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/tests')
   })
 
   it('handles bulk delete action', async () => {
@@ -2111,6 +2135,12 @@ describe('TestsListPage Integration', () => {
           json: () => Promise.resolve(mockSuitesData),
         })
       }
+      if (url.endsWith('/workbench/session')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(null) })
+      }
+      if (url.includes('/workbench/session/artifacts')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [] }) })
+      }
       return Promise.reject(new Error('Unknown URL'))
     })
 
@@ -2137,19 +2167,16 @@ describe('TestsListPage Integration', () => {
     // Wait for dialog to open and environments to load
     await waitFor(() => {
       expect(screen.getByRole('dialog')).toBeInTheDocument()
-      expect(screen.getByTestId('all-environments')).toBeInTheDocument()
+      expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
     })
 
     // Wait for environments to populate (they load asynchronously from mock)
     await waitFor(() => {
-      const allEnvsSection = screen.getByTestId('all-environments')
-      expect(within(allEnvsSection).getByText('Production')).toBeInTheDocument()
+      expect(environmentRow('Production')).toBeInTheDocument()
     })
 
-    // Select an environment (find by name within all-environments section)
-    const allEnvsSection = screen.getByTestId('all-environments')
-    const productionEnv = within(allEnvsSection).getByText('Production')
-    fireEvent.click(productionEnv.closest('button')!)
+    // Select an environment
+    fireEvent.click(environmentRow('Production'))
 
     // Click Run button
     const dialogRunButton = screen.getByRole('button', { name: /^Run$/i })
@@ -3523,11 +3550,13 @@ describe('SuitesListPage Integration', () => {
     })
 
     // Verify API was called with search param
-    const fetchCalls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls
-    const searchCall = fetchCalls.find((call: unknown[]) =>
-      typeof call[0] === 'string' && call[0].includes('search=test')
-    )
-    expect(searchCall).toBeTruthy()
+    await waitFor(() => {
+      const fetchCalls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls
+      const searchCall = fetchCalls.find((call: unknown[]) =>
+        typeof call[0] === 'string' && call[0].includes('search=test')
+      )
+      expect(searchCall).toBeTruthy()
+    })
   })
 
   it('handles bulk duplicate error', async () => {
@@ -3595,7 +3624,7 @@ describe('SuitesListPage Integration', () => {
       if (url.includes('/clone') && options?.method === 'POST') {
         return Promise.resolve({
           ok: true,
-          json: () => Promise.resolve({ data: { id: 'cloned-suite', name: 'Suite (Copy)' } }),
+          json: () => Promise.resolve({ cloned: [{ original_id: 'suite-1', cloned_id: 'cloned-suite' }], failed: [] }),
         })
       }
       if (url.includes('/suites')) {
@@ -3646,7 +3675,6 @@ describe('SuitesListPage Integration', () => {
   })
 
   it('handles bulk export', async () => {
-    const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
 
     global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url.includes('/suites')) {
@@ -3694,10 +3722,9 @@ describe('SuitesListPage Integration', () => {
       expect(screen.getByText(/Export Suite/i)).toBeInTheDocument()
     })
 
-    consoleSpy.mockRestore()
   })
 
-  it('handles bulk run navigation', async () => {
+  it('offers no Run in the Mass Action menu of the Suites list (REQ-5.2.1.36)', async () => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url.includes('/suites')) {
         return Promise.resolve({
@@ -3728,22 +3755,17 @@ describe('SuitesListPage Integration', () => {
     const rowCheckboxes = screen.getAllByTestId('row-checkbox')
     await user.click(rowCheckboxes[0])
 
-    // Open bulk actions menu and click Run
+    // Open the bulk actions menu
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /1 selected/i })).toBeInTheDocument()
     })
     await user.click(screen.getByRole('button', { name: /1 selected/i }))
-
     await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /Run/i })).toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: /Delete/i })).toBeInTheDocument()
     })
-    await user.click(screen.getByRole('menuitem', { name: /Run/i }))
 
-    // Wait for navigation to executions page
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/executions/new')
-      expect(router.state.location.search).toContain('suites=suite-1')
-    })
+    expect(screen.queryByRole('menuitem', { name: /^Run$/i })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/suites')
   })
 
   it('handles confirm bulk delete with finally block', async () => {
@@ -3751,7 +3773,7 @@ describe('SuitesListPage Integration', () => {
       if (url.includes('/batch') && options?.method === 'DELETE') {
         return Promise.resolve({
           ok: true,
-          json: () => Promise.resolve({ deleted: ['suite-1'] }),
+          json: () => Promise.resolve({ deleted: ['suite-1'], failed: [] }),
         })
       }
       if (url.includes('/suites')) {
@@ -4117,6 +4139,12 @@ describe('SuitesListPage Integration', () => {
           json: () => Promise.resolve(mockSuitesListData),
         })
       }
+      if (url.endsWith('/workbench/session')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(null) })
+      }
+      if (url.includes('/workbench/session/artifacts')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ items: [] }) })
+      }
       return Promise.reject(new Error('Unknown URL'))
     })
 
@@ -4143,19 +4171,16 @@ describe('SuitesListPage Integration', () => {
     // Wait for RunDialog to open and environments to load
     await waitFor(() => {
       expect(screen.getByRole('dialog')).toBeInTheDocument()
-      expect(screen.getByTestId('all-environments')).toBeInTheDocument()
+      expect(screen.getByTestId('run-dialog-content')).toBeInTheDocument()
     })
 
     // Wait for environments to populate (they load asynchronously from mock)
     await waitFor(() => {
-      const allEnvsSection = screen.getByTestId('all-environments')
-      expect(within(allEnvsSection).getByText('Production')).toBeInTheDocument()
+      expect(environmentRow('Production')).toBeInTheDocument()
     })
 
-    // Select an environment (find by name within all-environments section)
-    const allEnvsSection = screen.getByTestId('all-environments')
-    const productionEnv = within(allEnvsSection).getByText('Production')
-    fireEvent.click(productionEnv.closest('button')!)
+    // Select an environment
+    fireEvent.click(environmentRow('Production'))
 
     // Click Run button using fireEvent
     const dialogRunButton = screen.getByRole('button', { name: /^Run$/i })
@@ -4168,7 +4193,6 @@ describe('SuitesListPage Integration', () => {
   })
 
   it('does not open the Run dialog when the suite tests read fails', async () => {
-    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const fetchMock = vi.fn().mockImplementation((url: string) => {
       if (url.includes('/suites/') && url.includes('/tests')) {
@@ -4209,7 +4233,6 @@ describe('SuitesListPage Integration', () => {
     // file stubs out.
     expect(screen.queryByRole('dialog')).toBeNull()
 
-    consoleSpy.mockRestore()
   })
 
   it('handles duplicate suite from row actions', async () => {
@@ -4421,6 +4444,16 @@ describe('SuitesListPage Integration', () => {
 
   it('handles edit suite from row actions', async () => {
     global.fetch = vi.fn().mockImplementation((url: string) => {
+      const path = new URL(url).pathname
+      if (path === '/suites/suite-1') {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ success: true, data: { ...ROUTE_SUITE, id: 'suite-1' } }),
+        })
+      }
+      if (path === '/suites/suite-1/tests') {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ success: true, data: [] }) })
+      }
       if (url.includes('/suites')) {
         return Promise.resolve({
           ok: true,
@@ -4456,6 +4489,7 @@ describe('SuitesListPage Integration', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/suites/suite-1')
     })
+    expect(await screen.findByTestId('suite-detail-page')).toBeInTheDocument()
   })
 
   it('handles new suite button click', async () => {
@@ -4849,7 +4883,20 @@ describe('DashboardPageWrapper Integration', () => {
     meta: { timestamp: '2025-01-15T12:00:00Z', errors: [] },
   }
 
-  it('handles navigation when clicking metric cards', async () => {
+  it.each([
+    ['handles navigation when clicking metric cards', 'metric-card-tests', '/tests'],
+    ['handles navigation when clicking Suites metric card', 'metric-card-suites', '/suites'],
+    [
+      'handles navigation when clicking Regressions metric card',
+      'metric-card-regressions',
+      '/regressions',
+    ],
+    [
+      'handles navigation when clicking Executions metric card',
+      'metric-card-executions',
+      '/executions',
+    ],
+  ])('%s', async (_name, cardTestId, expectedPath) => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve(mockDashboardData),
@@ -4864,96 +4911,15 @@ describe('DashboardPageWrapper Integration', () => {
 
     // Wait for dashboard to load
     await waitFor(() => {
-      expect(screen.getByTestId('metric-card-tests')).toBeInTheDocument()
+      expect(screen.getByTestId(cardTestId)).toBeInTheDocument()
     })
 
-    // Click the Tests metric card
-    await user.click(screen.getByTestId('metric-card-tests'))
+    // Click the metric card
+    await user.click(screen.getByTestId(cardTestId))
 
-    // Verify navigation to tests page
+    // Verify navigation to the card's page
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/tests')
-    })
-  })
-
-  it('handles navigation when clicking Suites metric card', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(mockDashboardData),
-    })
-
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    const router = createMemoryRouter(routeConfig, {
-      initialEntries: ['/dashboard'],
-    })
-
-    render(<RouterProvider router={router} />)
-
-    // Wait for dashboard to load
-    await waitFor(() => {
-      expect(screen.getByTestId('metric-card-suites')).toBeInTheDocument()
-    })
-
-    // Click the Suites metric card
-    await user.click(screen.getByTestId('metric-card-suites'))
-
-    // Verify navigation to suites page
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/suites')
-    })
-  })
-
-  it('handles navigation when clicking Regressions metric card', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(mockDashboardData),
-    })
-
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    const router = createMemoryRouter(routeConfig, {
-      initialEntries: ['/dashboard'],
-    })
-
-    render(<RouterProvider router={router} />)
-
-    // Wait for dashboard to load
-    await waitFor(() => {
-      expect(screen.getByTestId('metric-card-regressions')).toBeInTheDocument()
-    })
-
-    // Click the Regressions metric card
-    await user.click(screen.getByTestId('metric-card-regressions'))
-
-    // Verify navigation to regressions page
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/regressions')
-    })
-  })
-
-  it('handles navigation when clicking Executions metric card', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(mockDashboardData),
-    })
-
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-    const router = createMemoryRouter(routeConfig, {
-      initialEntries: ['/dashboard'],
-    })
-
-    render(<RouterProvider router={router} />)
-
-    // Wait for dashboard to load
-    await waitFor(() => {
-      expect(screen.getByTestId('metric-card-executions')).toBeInTheDocument()
-    })
-
-    // Click the Executions metric card
-    await user.click(screen.getByTestId('metric-card-executions'))
-
-    // Verify navigation to executions page
-    await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/executions')
+      expect(router.state.location.pathname).toBe(expectedPath)
     })
   })
 
@@ -5074,5 +5040,14 @@ describe('RegressionsListPage Integration', () => {
       expect(screen.getByText('Auth Suite')).toBeInTheDocument()
       expect(screen.getByText('API Suite')).toBeInTheDocument()
     })
+  })
+})
+
+describe('Profiles API mock', () => {
+  it("the mocked profiles API module has exactly the real module's exports", async () => {
+    const mocked = await import('@/features/profiles/api/crud')
+    const real = await vi.importActual<typeof import('@/features/profiles/api/crud')>('@/features/profiles/api/crud')
+
+    expect(Object.keys(mocked).sort()).toEqual(Object.keys(real).sort())
   })
 })

@@ -1,10 +1,4 @@
-/**
- * WorkflowCanvas Component - REQ-3.1.1.1 Drag-and-drop interface
- *
- * React Flow canvas for visual workflow building.
- * Handles palette drops, node placement, and edge creation.
- * Always shows Start node, auto-connects when dropping near free outputs.
- */
+/** WorkflowCanvas: the React Flow canvas for building a workflow (REQ-3.1.1.1). */
 
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -15,10 +9,12 @@ import {
   ReactFlowProvider,
   SelectionMode,
   useReactFlow,
+  useStoreApi,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { glidePhase } from '@/features/workbench/lib/mirror-glide'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
 import { ToastContext } from '@/components/ui/toast'
 import { useQuickAddShortcut } from '@/features/workbench/hooks/use-quick-add-shortcut'
@@ -29,10 +25,10 @@ import {
   QUICK_ADD_BUILTINS,
   type QuickAddItem,
 } from '@/features/workbench/lib/quick-add-catalog'
-import { WorkflowNode } from '../workflow-node'
+import { WorkflowNode } from '../workflow-node/node'
 import { StartNodeFlow } from '../empty-state/start-node-flow'
 import { OnboardingNodeFlow } from '../empty-state/onboarding-node-flow'
-import { NoteNode } from '../note-node'
+import { NoteNode } from '../note-node/note-node'
 import { ElementConfigModal } from '@/features/workbench/common/element-config'
 import { FunctionBlockWindow } from '@/features/functions/canvas/function-config-modal'
 import { FunctionLifecycleDialogs } from '@/features/functions/canvas/function-lifecycle-dialogs'
@@ -42,16 +38,19 @@ import { InteractionsHintPopover } from '../chrome/interactions-hint-bar'
 import { HintPopoverToggle } from '../chrome/hint-bar-toggle'
 import { CanvasReadOnlyProvider, useCanvasReadOnly } from '../read-only-context'
 
-import { AUTO_PAN_SPEED, isBlockFullyVisible, useThemeSafe } from './canvas-constants'
+import { AUTO_PAN_SPEED, CANVAS_MIN_ZOOM, getSourceHandleCenter, isBlockFullyVisible, useThemeSafe } from './canvas-constants'
 import { GhostEdge } from './ghost-edge'
 import { useCanvasNodes } from './use-canvas-nodes'
 import { useCanvasEdges } from './use-canvas-edges'
-import { useCanvasFitView } from './use-canvas-fitview'
+import { CANVAS_FIT_PADDING, useCanvasFitView } from './use-canvas-fitview'
 import { useCanvasFocus } from '@/features/workbench/hooks/use-canvas-focus'
+import { useCanvasBringIntoView } from '@/features/workbench/hooks/use-canvas-bring-into-view'
 import { useCanvasDrop } from './use-canvas-drop'
 import { useCanvasConnections } from './use-canvas-connections'
 import { useCanvasInteractions } from './use-canvas-interactions'
 import { useConfigModal } from './use-config-modal'
+
+const CONTROLS_FIT_VIEW_OPTIONS = { padding: CANVAS_FIT_PADDING }
 
 // Custom node types registry
 const nodeTypes = {
@@ -126,8 +125,7 @@ function DirtySheetDeleteDialog() {
   )
 }
 
-/** Drilling while a config sheet has unsaved edits asks first (scope
- *  changes reset sheet form state). */
+/** Drilling with unsaved config sheet edits asks first, since a scope change resets the sheet. */
 function DirtySheetDrillDialog() {
   const pendingDrillAction = useWorkflowStore((s) => s.pendingDrillAction)
   const confirmPendingDrill = useWorkflowStore((s) => s.confirmPendingDrill)
@@ -180,15 +178,12 @@ function SecretPromotionDialog() {
 interface WorkflowCanvasInnerProps {
   className?: string
   executionStatus?: string
+  /** Something of a run is left although the status is Idle; the menu's Reset clears it. */
+  hasRunRemains?: boolean
   onReset?: () => void
-  /** Live workbench session id - threaded into the canvas context menu so
-   *  toggle items can PATCH a running engine. Undefined when no live session. */
+  /** Live workbench session id, so context-menu toggles can PATCH a running engine. */
   sessionId?: string
-  /**
-   * Paint-only mode for the historical test canvas. Disables drag,
-   * connect, drop, context menus, keyboard shortcuts, and the config
-   * modal so the canvas shows a static snapshot.
-   */
+  /** Paint-only mode for the history canvas: no drag, connect, drop, menus, shortcuts or config. */
   readOnly?: boolean
 }
 
@@ -207,10 +202,8 @@ const EMPTY_READONLY_HANDLERS = {
   onNodeDragStop: undefined,
 } as const
 
-/**
- * Inner canvas component (needs ReactFlowProvider)
- */
-function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, readOnly = false }: Readonly<WorkflowCanvasInnerProps>) {
+/** Inner canvas component (needs ReactFlowProvider). */
+function WorkflowCanvasInner({ className, executionStatus, hasRunRemains, onReset, sessionId, readOnly = false }: Readonly<WorkflowCanvasInnerProps>) {
   const isExecuting = executionStatus === 'running' || executionStatus === 'paused'
   const interactionLocked = readOnly || isExecuting
   // Concrete, not `undefined`: RF ignores undefined updates, leaving a stale MAX that kills drag after a read-only->editable transition.
@@ -220,10 +213,10 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
 
   const viewport = useWorkflowStore((state) => state.viewport)
   const isCanvasReady = useWorkflowStore((state) => state.isCanvasReady)
+  const mirrorGlidePhase = useWorkflowStore((state) => glidePhase(state.mirrorGlide))
 
   // Hint popover state - ephemeral, no localStorage persistence (REQ-4.2.5)
   const [hintPopoverOpen, setHintPopoverOpen] = useState(false)
-  /* v8 ignore next 3 - COV-BRANCH-141 */
   const handleHintPopoverToggle = useCallback(() => {
     setHintPopoverOpen((prev) => !prev)
   }, [])
@@ -246,6 +239,7 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
 
   // Quick-add popover (REQ-4.2.5, CANVAS-223..226)
   const { screenToFlowPosition } = useReactFlow()
+  const rfStoreApi = useStoreApi()
   const toast = use(ToastContext)
   const { isOpen: quickAddOpen, setIsOpen: setQuickAddOpen } = useQuickAddShortcut({
     disabled: interactionLocked,
@@ -271,9 +265,18 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
         viewportCenter,
         drilledFunctionIds,
         isPlacementVisible: (position) => isBlockFullyVisible(position, topLeft, bottomRight),
+        resolveHandleCenter: (nodeId, sourceHandle) => {
+          const internalNode = rfStoreApi.getState().nodeLookup.get(nodeId)
+          if (!internalNode) return null
+          // With no handle named, the anchor's own center (CANVAS-249).
+          const located = sourceHandle
+            ? internalNode
+            : { measured: internalNode.measured, internals: { positionAbsolute: internalNode.internals.positionAbsolute } }
+          return getSourceHandleCenter(located, sourceHandle)
+        },
       })
     },
-    [screenToFlowPosition, validate, toast, drilledFunctionIds],
+    [screenToFlowPosition, rfStoreApi, validate, toast, drilledFunctionIds],
   )
 
   // Edge connection and relocation
@@ -315,6 +318,7 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
   // Fit view effect
   useCanvasFitView()
   useCanvasFocus()
+  useCanvasBringIntoView()
 
   // UI interactions (selection, context menus, keyboard)
   const {
@@ -339,9 +343,7 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
     reactFlowWrapperRef: reactFlowWrapper,
   })
 
-  // Compose drag-stop: proximity auto-connect runs first (its commit is
-  // suppressed by the open drag operation), then endDragOperation closes
-  // the drag and emits the single post-drag history entry.
+  // Proximity auto-connect runs first, then endDragOperation writes the single history entry.
   const composedNodeDragStop = useCallback(
     (event: React.MouseEvent, node: Parameters<typeof handleNodeDragStop>[1]) => {
       handleNodeDragStop(event, node)
@@ -357,16 +359,10 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
   const bgColor = resolvedTheme === 'dark' ? '#09090B' : '#FAFAFA'
   const gridColor = resolvedTheme === 'dark' ? '#27272A' : '#E4E4E7'
 
-  // Set tabIndex and keydown listener programmatically to avoid SonarQube
-  // flagging event handlers on non-interactive elements (role="application"
-  // makes this interactive but static analysis cannot detect that).
-  // Skipped entirely in read-only mode: the history canvas has no
-  // keyboard actions to dispatch.
+  // tabIndex and keydown are set in code for static analysis; read-only mode has no keyboard actions.
   useEffect(() => {
     if (readOnly) return
-    const el = reactFlowWrapper.current
-    /* v8 ignore next - COV-DEF-110 */
-    if (!el) return
+    const el = reactFlowWrapper.current as HTMLDivElement
     el.tabIndex = 0
     const onKeyDown = (e: KeyboardEvent) =>
       handleKeyDown(e as unknown as React.KeyboardEvent)
@@ -374,16 +370,7 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
     return () => el.removeEventListener('keydown', onKeyDown)
   }, [handleKeyDown, readOnly])
 
-  // Memoize the handler bundle so identity is stable across renders.
-  // Without this, every render rebuilds the object and React Flow sees
-  // fresh function refs for onConnect/onDrop/onNodeDrag/etc., which
-  // triggers its internal pointer/drag effect to re-register
-  // listeners. If a re-register lands mid-drag (proximity/snap state
-  // updates fire a handful of renders per second during a drag),
-  // d3-drag drops pointer capture and the edge never commits -
-  // surfaced as the flaky "dropped an edge but it didn't stick"
-  // behavior. The inner handlers are `useCallback`d upstream so the
-  // dep list keeps memo hits across renders.
+  // A stable handler bundle keeps React Flow from re-registering drag listeners mid-drag.
   const interactiveHandlers = useMemo(
     () =>
       readOnly
@@ -425,6 +412,7 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
       ref={reactFlowWrapper}
       data-testid="workflow-canvas"
       data-readonly={readOnly ? 'true' : undefined}
+      data-mirror-glide={mirrorGlidePhase}
       role="application"
       aria-roledescription="workflow canvas"
       aria-label="Workflow canvas"
@@ -462,12 +450,12 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
         nodeDragThreshold={dragThreshold}
         autoPanSpeed={AUTO_PAN_SPEED}
         fitView={false}
+        minZoom={CANVAS_MIN_ZOOM}
         selectNodesOnDrag={false}
         selectionMode={SelectionMode.Partial}
         selectionKeyCode="Shift"
         proOptions={{ hideAttribution: true }}
         style={{ backgroundColor: bgColor }}
-        /* v8 ignore next 3 - COV-BRANCH-142 */
         connectionLineStyle={relocatingEdgeId
           ? { stroke: 'transparent', strokeWidth: 0 }
           : { stroke: '#71717A', strokeWidth: 2 }
@@ -485,6 +473,7 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
         />
         <Controls
           showInteractive={false}
+          fitViewOptions={CONTROLS_FIT_VIEW_OPTIONS}
           className={resolvedTheme === 'dark' ? 'react-flow-controls-dark' : ''}
         />
       </ReactFlow>
@@ -495,7 +484,6 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
       )}
 
       {/* Relocation ghost edge - from original source's egress to cursor/snap target */}
-      {/* v8 ignore next 3 - COV-BRANCH-143 */}
       {!readOnly && relocatingEdgeId && relocDragPos && relocatingEdgeRef.current && (
         <GhostEdge sourceNodeId={relocatingEdgeRef.current.source} sourceHandleId={relocatingEdgeRef.current.sourceHandle} targetPos={relocDragPos} testId="relocation-ghost-edge" />
       )}
@@ -508,6 +496,7 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
           flowPosition={{ x: canvasMenuState.flowX, y: canvasMenuState.flowY }}
           onClose={() => setCanvasMenuState((s) => ({ ...s, open: false }))}
           executionStatus={executionStatus}
+          hasRunRemains={hasRunRemains}
           onReset={onReset}
           sessionId={sessionId}
         />
@@ -549,7 +538,6 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
       </div>
 
       {/* Keyboard shortcut hint popover (REQ-4.2.5) */}
-      {/* v8 ignore next 4 - COV-BRANCH-164 */}
       {hintPopoverOpen && (
         <div className="absolute bottom-12 right-2 z-20 w-64 rounded-md border bg-popover text-popover-foreground shadow-md">
           <InteractionsHintPopover open={hintPopoverOpen} />
@@ -561,22 +549,20 @@ function WorkflowCanvasInner({ className, executionStatus, onReset, sessionId, r
   )
 }
 
-/**
- * WorkflowCanvas Component
- * Wraps inner canvas with ReactFlowProvider
- */
+/** WorkflowCanvas: wraps the inner canvas in a ReactFlowProvider. */
 interface WorkflowCanvasProps {
   className?: string
   executionStatus?: string
+  hasRunRemains?: boolean
   onReset?: () => void
   sessionId?: string
   readOnly?: boolean
 }
 
-export function WorkflowCanvas({ className, executionStatus, onReset, sessionId, readOnly }: Readonly<WorkflowCanvasProps>) {
+export function WorkflowCanvas({ className, executionStatus, hasRunRemains, onReset, sessionId, readOnly }: Readonly<WorkflowCanvasProps>) {
   return (
     <ReactFlowProvider>
-      <WorkflowCanvasInner className={className} executionStatus={executionStatus} onReset={onReset} sessionId={sessionId} readOnly={readOnly} />
+      <WorkflowCanvasInner className={className} executionStatus={executionStatus} hasRunRemains={hasRunRemains} onReset={onReset} sessionId={sessionId} readOnly={readOnly} />
     </ReactFlowProvider>
   )
 }

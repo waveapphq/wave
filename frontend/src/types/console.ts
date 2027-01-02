@@ -22,6 +22,8 @@ export interface LogEntry {
   sequence?: number
   seq?: number
   run_id?: string
+  /** Written by this tab, so no filter hides it. */
+  fromTab?: boolean
   variant?: 'success' | 'error' | 'warning' | 'paused' | 'suite-banner' | 'regression-banner'
 }
 
@@ -33,3 +35,34 @@ export interface DisplaySettings {
   showSystemLogs: boolean
   fontSize: number
 }
+
+/** Which lines of a log a read or a download takes. */
+export interface LogFilter {
+  level: LogLevel
+  /** Every ERROR and FATAL line, whatever the level and the system logs say. */
+  errorsOnly: boolean
+  systemLogs: boolean
+}
+
+/** What the server counts over every line of a console, loaded or not. */
+export interface LogCounts {
+  all: number
+  /** The lines the filter lets through. */
+  visible: number
+  errors: number
+  /** The lowest level any line was written at; null while there is none. */
+  lowest_level: LogLevel | null
+}
+
+/** What Clear console took out of a console's reach. */
+export interface ClearedConsole {
+  /** The place in the log after the last cleared line. */
+  place: number
+  /** How many errors stood before it. */
+  errors: number
+  /** The time of the last cleared line, in milliseconds. */
+  until: number
+}
+
+/** How many lines one page of older lines holds. */
+export const LOG_PAGE_SIZE = 100

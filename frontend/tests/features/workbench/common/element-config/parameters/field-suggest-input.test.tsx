@@ -327,14 +327,14 @@ describe('FieldSuggestInput', () => {
     })
 
     it.each([['connecting'], ['reading']] as const)(
-      'shows Getting fields... while the pull is %s',
+      'shows Getting fields… while the pull is %s',
       async (state) => {
         const user = userEvent.setup()
         renderInput({ context: suggest({ fields: null, indexes: null, state }) })
 
         await user.click(screen.getByRole('combobox', { name: 'Time field' }))
 
-        expect(screen.getByText('Getting fields...')).toBeInTheDocument()
+        expect(screen.getByText('Getting fields…')).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Get fields' })).not.toBeInTheDocument()
         expect(screen.queryAllByRole('option')).toHaveLength(0)
       },
@@ -359,7 +359,7 @@ describe('FieldSuggestInput', () => {
       await user.click(screen.getByRole('combobox', { name: 'Time field' }))
 
       expect(screen.queryByRole('button', { name: 'Get fields' })).not.toBeInTheDocument()
-      expect(screen.queryByText('Getting fields...')).not.toBeInTheDocument()
+      expect(screen.queryByText('Getting fields…')).not.toBeInTheDocument()
       expect(
         screen.queryByRole('button', { name: 'Could not get fields. Try again' }),
       ).not.toBeInTheDocument()
@@ -477,14 +477,14 @@ describe('FieldSuggestInput - the Index pattern row footer', () => {
     expect(context.start).not.toHaveBeenCalled()
   })
 
-  it.each([['connecting'], ['reading']] as const)('shows Getting indexes... while the pull is %s', async (state) => {
+  it.each([['connecting'], ['reading']] as const)('shows Getting indexes… while the pull is %s', async (state) => {
     const user = userEvent.setup()
     renderIndexRow({ state })
 
     await openIndexRow(user)
 
-    expect(screen.getByText('Getting indexes...')).toBeInTheDocument()
-    expect(screen.queryByText('Getting fields...')).not.toBeInTheDocument()
+    expect(screen.getByText('Getting indexes…')).toBeInTheDocument()
+    expect(screen.queryByText('Getting fields…')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Get indexes' })).not.toBeInTheDocument()
   })
 
@@ -507,7 +507,7 @@ describe('FieldSuggestInput - the Index pattern row footer', () => {
     await openIndexRow(user)
 
     expect(screen.queryByRole('button', { name: 'Get indexes' })).not.toBeInTheDocument()
-    expect(screen.queryByText('Getting indexes...')).not.toBeInTheDocument()
+    expect(screen.queryByText('Getting indexes…')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Could not get indexes. Try again' })).not.toBeInTheDocument()
   })
 
@@ -566,7 +566,7 @@ describe('FieldSuggestInput - a blank Index pattern', () => {
     expect(line.closest('button')).toBeNull()
     expect(screen.queryAllByRole('button')).toHaveLength(0)
     expect(screen.queryAllByRole('option')).toHaveLength(0)
-    expect(screen.queryByText('Getting fields...')).not.toBeInTheDocument()
+    expect(screen.queryByText('Getting fields…')).not.toBeInTheDocument()
     await user.click(line)
     expect(context.start).not.toHaveBeenCalled()
   })

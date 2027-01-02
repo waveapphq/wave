@@ -9,7 +9,7 @@
  * - Connection specifications: stroke width, arrow style, animations
  */
 
-import { createContext, createElement, useContext, useRef, type ReactNode } from 'react'
+import { createContext, createElement, useContext, type ReactNode } from 'react'
 import { createStore, useStore, type StateCreator } from 'zustand'
 import { subscribeWithSelector, persist } from 'zustand/middleware'
 import { secureRandomId } from '@/lib/utils'
@@ -30,6 +30,7 @@ import {
   applyInputsMutationAtPath,
   applyOutputsMutationAtPath,
   isScopeReadOnly,
+  findNodeDeepById,
   type DrillEntry,
 } from '@/features/functions/canvas/inner-workflow'
 import { reconcileBindingsToContract } from '@/features/functions/lib/edit-mode-draft'
@@ -52,7 +53,16 @@ import {
   type BlockFieldInput,
   type NameRename,
 } from '@/features/workbench/lib/saved-block-fields'
+import { allNodes, rewriteNodes } from '@/features/workbench/lib/node-tree'
 import { functionScopeNames, type ScopeBody } from '@/features/workbench/lib/function-scope-rows'
+import { EMPTY_VIEW_MEMORY, scopeViewOf, withScopeView, type ViewMemory } from '@/features/workbench/lib/view-memory'
+import {
+  glideMoves,
+  glideProgress,
+  placeGliding,
+  type GlideMoves,
+  type MirrorGlide,
+} from '@/features/workbench/lib/mirror-glide'
 import type { ElementTypes } from '@/lib/variable-validation'
 import { validateVariableName } from '@/features/workbench/hooks/use-variable-name-validation'
 
@@ -184,6 +194,8 @@ interface HistoryEntry {
   variables?: WorkflowVariable[]
   timestamp: number
   isInitialState?: boolean
+  /** A baseline that is the undo floor but not a saved state: the canvas reads as unsaved until a save. */
+  unsaved?: boolean
   operationDescription?: string
 }
 
@@ -210,41 +222,11 @@ interface EditModePublishOptions {
   targetContract?: BlockFieldContract
 }
 
-export interface DebugOptions {
-  pauseOnFirstBlock: boolean
-  pauseOnErrors: boolean
-}
-
-const DEBUG_OPTIONS_STORAGE_KEY = 'wave.workbench.debugOptions'
-
-const DEFAULT_DEBUG_OPTIONS: DebugOptions = {
-  pauseOnFirstBlock: false,
-  pauseOnErrors: false,
-}
-
-function loadDebugOptionsFromStorage(): DebugOptions {
-  try {
-    const raw = globalThis.localStorage.getItem(DEBUG_OPTIONS_STORAGE_KEY)
-    if (!raw) return { ...DEFAULT_DEBUG_OPTIONS }
-    const parsed = JSON.parse(raw) as Partial<DebugOptions>
-    return {
-      pauseOnFirstBlock: !!parsed.pauseOnFirstBlock,
-      pauseOnErrors: !!parsed.pauseOnErrors,
-    }
-  } catch {
-    // localStorage can throw if the browser sandbox blocks it, or JSON.parse
-    // can throw on a corrupt payload. Either way, fall back to defaults.
-    return { ...DEFAULT_DEBUG_OPTIONS }
-  }
-}
-
-function persistDebugOptions(options: DebugOptions): void {
-  globalThis.localStorage.setItem(DEBUG_OPTIONS_STORAGE_KEY, JSON.stringify(options))
-}
-
 interface FitViewOptions {
   padding?: number
   duration?: number
+  /** Fit these bounds with the rendered nodes: a watched build's finished test (WATCH-8). */
+  bounds?: Rect
 }
 
 interface FocusOptions {
@@ -277,7 +259,6 @@ interface WorkflowState {
   // Debug state
   breakpoints: Set<string>
   pausedNodeId: string | null
-  debugOptions: DebugOptions
 
   // Runtime skip - transient, never saved (CANVAS-72)
   skippedNodeIds: string[]
@@ -364,6 +345,12 @@ interface WorkflowState {
   // Currently editing test (persists across route changes)
   editingTestId: string | null
   editingTestName: string | null
+  /** The test a load is opening, while it runs: the breadcrumb names no other test meanwhile (REQ-5.2.1.25). */
+  openingTestId: string | null
+  /** That load only brings back the tab's last test, so a mirrored frame ends it. */
+  restoringTest: boolean
+  /** The test whose own read failed: the address still names it, and nothing is loading. */
+  failedTestId: string | null
   // Suite membership of the editing test. Needed so workbench listeners
   // (e.g. ``regression-variables-changed``) can filter updates to events
   // that actually concern the currently-open test.
@@ -393,6 +380,8 @@ interface WorkflowState {
   // FitView coordination with React Flow
   fitViewRequested: boolean
   fitViewOptions: FitViewOptions | null
+  /** The view left on each scope of the open Test, kept across drills and page changes (REQ-3.1.1.1). */
+  viewMemory: ViewMemory
 
   // Focus Current coordination with React Flow (watch-mode jump + navigation)
   focusRequested: boolean
@@ -408,6 +397,16 @@ interface WorkflowState {
   mirrorLastChangeNodeId: string | null
   mirrorChangeTick: number
 
+  // Where the watched build in progress ends up, or null when none streams (WATCH-8)
+  mirrorBuildBounds: Rect | null
+
+  // The staying Blocks of a watched change on their way to their new places
+  mirrorGlide: MirrorGlide | null
+
+  // Keep-a-new-Block-in-view coordination with React Flow (WATCH-8)
+  bringIntoViewRequested: boolean
+  bringIntoViewNodeId: string | null
+
   // Edge drag state (for dynamic ingress "+" handle visibility)
   isDraggingEdge: boolean
   draggingEdgeSourceId: string | null
@@ -417,6 +416,8 @@ interface WorkflowState {
   isDragging: boolean
   isInTransaction: boolean
   dragStartState: { nodes: NodeType[]; edges: EdgeType[]; variables: WorkflowVariable[] } | null
+  /** The open grouped step's Undo description: a move or a resize. */
+  dragOperationDescription: string
   transactionStartState: { nodes: NodeType[]; edges: EdgeType[]; variables: WorkflowVariable[] } | null
   groupingDebounceTimer: ReturnType<typeof setTimeout> | null
 
@@ -427,15 +428,17 @@ interface WorkflowState {
   setNodeTree: (nodes: NodeType[], options?: { skipDirty?: boolean }) => void
   setEdges: (edges: EdgeType[], options?: { skipDirty?: boolean }) => void
   /** Mirror-apply a holder's draft snapshot at root: no history, never dirty. */
-  applyMirroredGraph: (snapshot: {
-    nodes: NodeType[]
-    edges: EdgeType[]
-    variables: WorkflowVariable[]
-  }) => void
+  applyMirroredGraph: (snapshot: MirroredGraph) => void
+  /** Mirror-apply as applyMirroredGraph, with every shown Block the snapshot moves gliding to its new place. */
+  glideMirroredGraph: (snapshot: MirroredGraph) => void
+  /** End a running glide with every Block on its new place. */
+  finishMirrorGlide: () => void
   /** Stamp every Shared instance, at any depth and in every history entry, with its pinned contract. */
   applyFunctionContracts: (versions: VersionsByFunction) => void
   addNode: (node: NodeType) => void
   updateNode: (id: string, updates: Partial<NodeType>) => void
+  /** Expands or collapses a Block's description as one Undo step, drill-aware (REQ-5.2.1.24). */
+  toggleDescriptionExpanded: (id: string) => void
   updateNodeWithGrouping: (id: string, updates: Partial<NodeType>) => void
   removeNode: (id: string) => void
   addEdge: (edge: EdgeType) => void
@@ -490,6 +493,8 @@ interface WorkflowState {
     persisted?: boolean,
   ) => void
   applyEditModeDropped: (nodeId: string, nodeData: Record<string, unknown>) => void
+  /** Drops every change of the library Function opened on its own and shows its published body again. */
+  revertFunctionView: () => void
   applyEditModePublished: (
     nodeId: string,
     nodeData: Record<string, unknown>,
@@ -542,9 +547,10 @@ interface WorkflowState {
   toggleBreakpoint: (nodeId: string) => void
   getBreakpointList: () => string[]
   clearBreakpoints: () => void
+  /** Puts back the breakpoints a live Debug run's session holds (REQ-3.2.2.3). */
+  setBreakpoints: (nodeIds: readonly string[]) => void
   clearBreakpointsOnTestClose: () => void
   setPausedNodeId: (nodeId: string | null) => void
-  setDebugOptions: (options: DebugOptions) => void
 
   // Disable/Skip/Unlink (CANVAS-71, CANVAS-72, CANVAS-145)
   toggleDisable: (nodeId: string) => void
@@ -564,16 +570,18 @@ interface WorkflowState {
   clearPulseValidationNodeId: (nodeId: string) => void
 
   setViewport: (viewport: ViewportState) => void
-  zoomIn: () => void
-  zoomOut: () => void
-  fitView: (options?: FitViewOptions) => void
   setCanvasReady: (ready: boolean) => void
   requestFitView: (options?: FitViewOptions) => void
   acknowledgeFitView: () => void
+  rememberView: (viewport: ViewportState) => void
+  recallView: () => ViewportState | null
   requestFocus: (nodeId: string, options?: FocusOptions) => void
   acknowledgeFocus: () => void
   setMirrorActiveNodeId: (id: string | null) => void
   signalMirrorChange: (id: string | null) => void
+  setMirrorBuildBounds: (bounds: Rect | null) => void
+  requestBringIntoView: (nodeId: string) => void
+  acknowledgeBringIntoView: () => void
   setDirty: (dirty: boolean) => void
   resetZoom: () => void
 
@@ -600,10 +608,16 @@ interface WorkflowState {
   startDragOperation: () => void
   endDragOperation: () => void
   cancelDragOperation: () => void
+  /** Open one Undo step for a user resize of a Block or a Note (REQ-3.1.1.1). */
+  startResizeOperation: (nodeId: string) => void
+  endResizeOperation: () => void
   transaction: (callback: () => void, description?: string) => void
 
   markSaved: () => void
-  reset: () => void
+  /** Floor the undo stack at the shown canvas, which is unsaved work (a surface this tab took over). */
+  markUnsaved: () => void
+  /** keepSkipMarks: a load of the Test a live run runs keeps that run's Skip marks (REQ-3.2.2.2). */
+  reset: (options?: { keepSkipMarks?: boolean }) => void
   clearError: () => void
 
   // Undo/redo gating inputs
@@ -676,13 +690,19 @@ interface WorkflowState {
   getEdgesBySource: (sourceId: string) => EdgeType[]
   getEdgesByTarget: (targetId: string) => EdgeType[]
   hasUnsavedChanges: () => boolean
-  /** The variables as of the last save (the dirty baseline). Used to tell whether
+  /** The variables of the undo floor (the last save, or a surface taken over). Used to tell whether
    *  a secret's value is still unsaved (visible) vs persisted (masked). */
   getSavedVariables: () => WorkflowVariable[]
-  /** The canvas nodes as of the last save (canonical, so Local Function bodies are in them). */
+  /** The canvas nodes of the undo floor (canonical, so Local Function bodies are in them). */
   getSavedNodes: () => NodeType[]
   isNodeSelected: (nodeId: string) => boolean
   prefersReducedMotion: () => boolean
+}
+
+interface MirroredGraph {
+  nodes: NodeType[]
+  edges: EdgeType[]
+  variables: WorkflowVariable[]
 }
 
 // Default node dimensions when not measured yet
@@ -694,6 +714,11 @@ interface Rect {
   y: number
   width: number
   height: number
+}
+
+function sameRect(a: Rect | null, b: Rect | null): boolean {
+  if (a === null || b === null) return a === b
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 }
 
 /** Strip the transient `localDefinition` stamped by `pushSharedDrill` from
@@ -721,10 +746,11 @@ function mergeNodeDataDeep(
   patch: Record<string, unknown>,
   clearEditModeMarkers: boolean,
 ): NodeType[] {
-  let mutated = false
-  const next = nodes.map((node) => {
-    if (node.id === targetId) {
-      mutated = true
+  const isTarget = (node: NodeType) => node.id === targetId
+  return rewriteNodes(
+    nodes,
+    (node) => {
+      if (!isTarget(node)) return node
       const merged: Record<string, unknown> = { ...node.data, ...patch }
       if (clearEditModeMarkers) {
         delete merged.editMode
@@ -732,67 +758,29 @@ function mergeNodeDataDeep(
         delete merged.upstreamLink
       }
       return { ...node, data: merged as NodeType['data'] }
-    }
-    const localDef = node.data.localDefinition as
-      | {
-          workflow: { nodes: NodeType[]; edges: EdgeType[] }
-          inputs: unknown[]
-          outputs: unknown[]
-          variables?: WorkflowVariable[]
-        }
-      | undefined
-    if (!localDef?.workflow?.nodes) return node
-    const innerNext = mergeNodeDataDeep(
-      localDef.workflow.nodes,
-      targetId,
-      patch,
-      clearEditModeMarkers,
-    )
-    if (innerNext === localDef.workflow.nodes) return node
-    mutated = true
-    return {
-      ...node,
-      data: {
-        ...node.data,
-        localDefinition: {
-          ...localDef,
-          workflow: { ...localDef.workflow, nodes: innerNext },
-        },
-      },
-    }
-  })
-  return mutated ? next : nodes
+    },
+    (node) => !isTarget(node),
+  )
 }
 
 
-/** Recursively find a node by id (top-level + nested localDefinition bodies). */
-function findNodeDeep(nodes: NodeType[], targetId: string): NodeType | null {
-  for (const node of nodes) {
-    if (node.id === targetId) return node
-    const localDef = node.data?.localDefinition as
-      | { workflow?: { nodes?: NodeType[] } }
-      | undefined
-    const innerNodes = localDef?.workflow?.nodes
-    if (Array.isArray(innerNodes)) {
-      const found = findNodeDeep(innerNodes, targetId)
-      if (found) return found
-    }
+const MOVE_DESCRIPTION = 'Move block'
+
+/** Open a grouped Undo step: snapshot the canvas until the pointer is released. */
+function openGroupedOperation(
+  state: Pick<WorkflowState, 'nodes' | 'edges' | 'variables'>,
+  description: string,
+): Pick<WorkflowState, 'isDragging' | 'dragStartState' | 'dragOperationDescription'> {
+  return {
+    isDragging: true,
+    dragStartState: { nodes: [...state.nodes], edges: [...state.edges], variables: [...state.variables] },
+    dragOperationDescription: description,
   }
-  return null
 }
 
-/** True when any node in ``nodes`` (or nested local-Function bodies) carries an
- *  edit-mode marker. Drives the close-time edit-mode nag. Mirrors
- *  ``findNodeDeep``'s deep walk but matches on the editMode predicate. */
+/** True when any node, those of nested Function bodies included, carries an edit-mode marker. */
 function anyEditModeNode(nodes: NodeType[]): boolean {
-  for (const node of nodes) {
-    if ((node.data as Record<string, unknown>)?.editMode === true) return true
-    const localDef = node.data?.localDefinition as
-      | { workflow?: { nodes?: NodeType[] } }
-      | undefined
-    const innerNodes = localDef?.workflow?.nodes
-    if (Array.isArray(innerNodes) && anyEditModeNode(innerNodes)) return true
-  }
+  for (const node of allNodes(nodes)) if ((node.data as Record<string, unknown>)?.editMode === true) return true
   return false
 }
 
@@ -803,29 +791,12 @@ function replaceNodeDataDeep(
   targetId: string,
   data: Record<string, unknown>,
 ): NodeType[] {
-  let mutated = false
-  const next = nodes.map((node) => {
-    if (node.id === targetId) {
-      mutated = true
-      return { ...node, data: { ...data } as NodeType['data'] }
-    }
-    const localDef = node.data.localDefinition
-    if (!localDef?.workflow?.nodes) return node
-    const innerNext = replaceNodeDataDeep(localDef.workflow.nodes, targetId, data)
-    if (innerNext === localDef.workflow.nodes) return node
-    mutated = true
-    return {
-      ...node,
-      data: {
-        ...node.data,
-        localDefinition: {
-          ...localDef,
-          workflow: { ...localDef.workflow, nodes: innerNext },
-        },
-      },
-    }
-  })
-  return mutated ? next : nodes
+  const isTarget = (node: NodeType) => node.id === targetId
+  return rewriteNodes(
+    nodes,
+    (node) => (isTarget(node) ? { ...node, data: { ...data } as NodeType['data'] } : node),
+    (node) => !isTarget(node),
+  )
 }
 
 /** Canonical structural equality of two history snapshots:
@@ -865,12 +836,33 @@ function findBaselineEntry(history: HistoryEntry[]): HistoryEntry | undefined {
   return history.find((entry) => entry.isInitialState) ?? history[0]
 }
 
-/** Derived dirty: canonical(current canvas) != canonical(saved baseline). */
-function computeDerivedDirty(
-  state: Pick<WorkflowState, 'nodes' | 'edges' | 'variables' | 'history' | 'isDirty'>,
+type DirtyState = Pick<
+  WorkflowState,
+  'nodes' | 'edges' | 'variables' | 'history' | 'isDirty' | 'functionViewMode' | 'functionViewBaseline'
+>
+
+/** A body in the form two of them compare in, whatever is selected or measured on the canvas. */
+function comparableBody({ workflow, inputs, outputs, variables }: FunctionBodyBaseline): unknown {
+  return { inputs, outputs, variables, nodes: canonicalizeNodes(workflow.nodes), edges: canonicalizeEdges(workflow.edges) }
+}
+
+/** A library Function opened on its own has changes once its edited body differs from the published one, not by edit mode alone (VIEW-10). */
+function viewBodyChanged(
+  { nodes }: DirtyState,
+  baseline: NonNullable<DirtyState['functionViewBaseline']>,
 ): boolean {
+  const data = nodes.find((node) => node.id === baseline.nodeId)?.data as Record<string, unknown> | undefined
+  if (data?.editMode !== true) return false
+  const body = (data.localDefinition ?? data.draft) as FunctionBodyBaseline
+  return !canonicalEqual(comparableBody(body), comparableBody(baseline.body))
+}
+
+/** Derived dirty: canonical(current canvas) != canonical(saved baseline). */
+function computeDerivedDirty(state: DirtyState): boolean {
+  if (state.functionViewMode && state.functionViewBaseline) return viewBodyChanged(state, state.functionViewBaseline)
   const baseline = findBaselineEntry(state.history)
   if (!baseline) return state.isDirty
+  if (baseline.unsaved) return true
   return !(
     canonicalEqual(canonicalizeNodes(state.nodes), canonicalizeNodes(baseline.nodes)) &&
     canonicalEqual(canonicalizeEdges(state.edges), canonicalizeEdges(baseline.edges)) &&
@@ -894,7 +886,7 @@ function releaseRemovedNodeRefs(
   WorkflowState,
   'openConfigNodeIds' | 'lastInteractedNodeId' | 'dirtyConfigNodeIds'
 > {
-  const stillInTree = (id: string): boolean => findNodeDeep(remainingNodes, id) !== null
+  const stillInTree = (id: string): boolean => findNodeDeepById(remainingNodes, id) !== null
   return {
     openConfigNodeIds: state.openConfigNodeIds.filter(stillInTree),
     dirtyConfigNodeIds: state.dirtyConfigNodeIds.filter(stillInTree),
@@ -921,7 +913,7 @@ function reconcileRestoredState(
   const active = walkActiveSubtree(nodes, restored.edges, restored.variables, drillPath)
   const activeNodeIds = new Set(active.nodes.map(pluckId))
   const activeEdgeIds = new Set(active.edges.map(pluckId))
-  const inTree = (id: string | null): boolean => id !== null && findNodeDeep(nodes, id) !== null
+  const inTree = (id: string | null): boolean => id !== null && findNodeDeepById(nodes, id) !== null
   const breakpoints = new Set([...state.breakpoints].filter((id) => inTree(id)))
 
   return {
@@ -971,7 +963,7 @@ function normalizePickOutEntry(entry: HistoryEntry, params: PickOutParams): Hist
 function rewriteLiveNodes(state: WorkflowState, params: PickOutParams): NodeType[] {
   const { nodeId, nodeData, mode, targetContract } = params
   // The contract the Block followed before the publish: its new choice inputs start on their defaults.
-  const previousInputs = (findNodeDeep(state.nodes, nodeId)?.data as Record<string, unknown> | undefined)?.resolvedInputs
+  const previousInputs = (findNodeDeepById(state.nodes, nodeId)?.data as Record<string, unknown> | undefined)?.resolvedInputs
   const previous = Array.isArray(previousInputs) ? { inputs: previousInputs as BlockFieldInput[], outputs: [] } : undefined
   let nodes =
     mode === 'first-publish'
@@ -981,7 +973,7 @@ function rewriteLiveNodes(state: WorkflowState, params: PickOutParams): NodeType
     nodes = stripSharedDrillStamps(nodes, { only: new Set([nodeId]) })
   }
   if (targetContract) {
-    const current = findNodeDeep(nodes, nodeId)
+    const current = findNodeDeepById(nodes, nodeId)
     if (current) {
       const reconciled = reconcileBindingsToContract(
         current.data as Record<string, unknown>,
@@ -1012,7 +1004,7 @@ function pickOutTipDescription(mode: PickOutMode, label: string, oldVersion: str
  */
 function computePickOutState(state: WorkflowState, params: PickOutParams): Partial<WorkflowState> {
   const { nodeId, nodeData, mode } = params
-  const currentData = (findNodeDeep(state.nodes, nodeId)?.data ?? {}) as Record<string, unknown>
+  const currentData = (findNodeDeepById(state.nodes, nodeId)?.data ?? {}) as Record<string, unknown>
   const upstream = currentData.upstreamLink as { sourceVersion?: string } | undefined
   const oldVersion =
     upstream?.sourceVersion ?? (currentData.functionVersion as string | undefined) ?? ''
@@ -1062,6 +1054,8 @@ function computePickOutState(state: WorkflowState, params: PickOutParams): Parti
     variables: state.variables,
     history,
     isDirty: state.isDirty,
+    functionViewMode: state.functionViewMode,
+    functionViewBaseline: state.functionViewBaseline,
   })
   return { ...reconciled, history, historyIndex, isDirty }
 }
@@ -1113,9 +1107,6 @@ export function rectangleIntersectsNode(rect: Rect, node: NodeType): boolean {
   )
 }
 
-const MIN_ZOOM = 0.25
-const MAX_ZOOM = 2
-const ZOOM_STEP = 0.1
 const DEFAULT_PASTE_OFFSET = 20
 const TEXT_INPUT_DEBOUNCE_MS = 500
 
@@ -1413,6 +1404,11 @@ const applyUpdatesToVariable =
   (v: WorkflowVariable): WorkflowVariable =>
     v.id === id ? { ...v, ...updates } : v
 
+/** The library View of a Function that is gone. */
+export function isMissingFunctionView(state: Pick<WorkflowState, 'functionViewMode' | 'nodes'>): boolean {
+  return state.functionViewMode !== null && state.nodes[0]?.data.missingVersion === true
+}
+
 /** A rename reaches every name site of one scope: its blocks and, inside a Function, its Expression / Template outputs. */
 function renameInScope(nodes: NodeType[], drillPath: DrillEntry[], oldName: string, newName: string): NodeType[] {
   const rename = renameTo(oldName, newName)
@@ -1597,6 +1593,51 @@ function cancelPendingGroupingCommit(get: GetState, set: SetPartial): void {
   set({ groupingDebounceTimer: null })
 }
 
+/** A drill shows the scope's kept view, or fits it on its first open (REQ-3.1.1.1). */
+function scopeViewRequest(
+  state: WorkflowState,
+  drillPath: ReadonlyArray<DrillEntry>,
+): Pick<WorkflowState, 'fitViewRequested' | 'fitViewOptions' | 'viewport'> {
+  const { editingTestId, functionViewMode, canvasGeneration } = state
+  const kept = scopeViewOf(state.viewMemory, { editingTestId, functionViewMode, canvasGeneration, drillPath })
+  return { fitViewRequested: true, fitViewOptions: { duration: 0 }, viewport: kept ?? state.viewport }
+}
+
+/** Hold the moving Blocks where they show until the view has framed the finished test, then ease them over. */
+function startMirrorGlide(get: GetState, set: SetPartial, moves: GlideMoves): void {
+  let startedAt: number | null = null
+  const step = (now: number): void => {
+    if (startedAt === null && get().fitViewRequested) {
+      set({ mirrorGlide: { moves, startedAt, frame: requestAnimationFrame(step) } })
+      return
+    }
+    startedAt ??= now
+    const progress = glideProgress(now - startedAt)
+    set({
+      nodes: placeGliding(get().nodes, moves, progress),
+      mirrorGlide: progress < 1 ? { moves, startedAt, frame: requestAnimationFrame(step) } : null,
+    })
+  }
+  set({
+    nodes: placeGliding(get().nodes, moves, 0),
+    mirrorGlide: { moves, startedAt, frame: requestAnimationFrame(step) },
+  })
+}
+
+/** Stop a running glide's next step; the caller says where the Blocks end up. */
+function stopMirrorGlide(get: GetState): void {
+  const glide = get().mirrorGlide
+  if (glide) cancelAnimationFrame(glide.frame)
+}
+
+/** End a running glide with every moving Block on its new place. */
+function endMirrorGlide(get: GetState, set: SetPartial): void {
+  const glide = get().mirrorGlide
+  if (!glide) return
+  cancelAnimationFrame(glide.frame)
+  set({ nodes: placeGliding(get().nodes, glide.moves, 1), mirrorGlide: null })
+}
+
 /** Undo/redo are unavailable while executing or saving. */
 function historyGateBlocked(state: WorkflowState): boolean {
   return (
@@ -1701,7 +1742,6 @@ function buildInitializer(
     selectedEdgeIds: [],
     breakpoints: new Set<string>(),
     pausedNodeId: null,
-    debugOptions: loadDebugOptionsFromStorage(),
     skippedNodeIds: [],
     nodeIssues: new Map(),
     nodeSyntaxIssues: new Map(),
@@ -1734,6 +1774,9 @@ function buildInitializer(
     saveInFlight: false,
     drillPath: [],
     editingTestId: null,
+    openingTestId: null,
+    restoringTest: false,
+    failedTestId: null,
     editingTestName: null,
     editingTestSuiteIds: [],
     functionViewMode: null,
@@ -1745,12 +1788,17 @@ function buildInitializer(
     isCanvasReady: false,
     fitViewRequested: false,
     fitViewOptions: null,
+    viewMemory: EMPTY_VIEW_MEMORY,
     focusRequested: false,
     focusNodeId: null,
     focusOptions: null,
     mirrorActiveNodeId: null,
     mirrorLastChangeNodeId: null,
     mirrorChangeTick: 0,
+    mirrorBuildBounds: null,
+    mirrorGlide: null,
+    bringIntoViewRequested: false,
+    bringIntoViewNodeId: null,
     isDraggingEdge: false,
     draggingEdgeSourceId: null,
     setDraggingEdge: (isDragging, sourceId = null) =>
@@ -1758,6 +1806,7 @@ function buildInitializer(
     isDragging: false,
     isInTransaction: false,
     dragStartState: null,
+    dragOperationDescription: MOVE_DESCRIPTION,
     transactionStartState: null,
     groupingDebounceTimer: null,
 
@@ -1793,12 +1842,35 @@ function buildInitializer(
     },
 
     applyMirroredGraph: (snapshot) => {
+      endMirrorGlide(get, set)
+      // A watching tab keeps no undo of its own: its history starts at the surface it shows.
+      cancelPendingGroupingCommit(get, set)
+      if (get().restoringTest) {
+        // A load applies to the canvas generation it started on; the hidden canvas shows again with this frame.
+        set((state) => ({ openingTestId: null, restoringTest: false, canvasGeneration: state.canvasGeneration + 1 }))
+        get().requestFitView({ duration: 0 })
+      }
       set({
         nodes: snapshot.nodes,
         edges: snapshot.edges,
         variables: snapshot.variables,
         isDirty: false,
+        history: [makeBaselineEntry(snapshot.nodes, snapshot.edges, snapshot.variables, 'Mirrored surface')],
+        historyIndex: 0,
       })
+    },
+
+    glideMirroredGraph: (snapshot) => {
+      endMirrorGlide(get, set)
+      const shown = get().nodes
+      get().applyMirroredGraph(snapshot)
+      if (get().prefersReducedMotion()) return
+      const moves = glideMoves(shown, snapshot.nodes)
+      if (moves.size > 0) startMirrorGlide(get, set, moves)
+    },
+
+    finishMirrorGlide: () => {
+      endMirrorGlide(get, set)
     },
 
     applyFunctionContracts: (versions) => {
@@ -1840,6 +1912,15 @@ function buildInitializer(
         if (!activeAfter.nodes.some(byId(id))) return state
         return { nodes: newRoot, isDirty: true }
       })
+    },
+
+    toggleDescriptionExpanded: (id) => {
+      // The chevron is on a drawn Block, so the Block is in the active scope.
+      const node = get().getActiveNodes().find(byId(id))!
+      flushPendingGroupingCommit(get, set)
+      const expanded = !node.data?.descriptionExpanded
+      get().updateNode(id, { data: { ...node.data, descriptionExpanded: expanded } })
+      get().commitHistory(expanded ? 'Expand description' : 'Collapse description')
     },
 
     updateNodeWithGrouping: (id, updates) => {
@@ -2244,6 +2325,17 @@ function buildInitializer(
       }))
     },
 
+    revertFunctionView: () => {
+      // Only a Function in edit mode has changes to drop, and its root and its baseline were set together.
+      const { nodeId, body } = get().functionViewBaseline!
+      const root = get().nodes.find((node) => node.id === nodeId)!
+      const { editMode: _editMode, draft: _draft, upstreamLink: _link, localDefinition: _body, ...data } =
+        root.data as Record<string, unknown>
+      get().applyEditModeDropped(nodeId, data)
+      get().pushSharedDrill(nodeId, body)
+      get().markSaved()
+    },
+
     hasEditModeNodes: () => anyEditModeNode(get().nodes),
 
     applyEditModePublished: (nodeId, nodeData, options) => {
@@ -2469,16 +2561,15 @@ function buildInitializer(
       set({ breakpoints: new Set<string>() })
     },
 
+    setBreakpoints: (nodeIds) => {
+      set({ breakpoints: new Set(nodeIds) })
+    },
+
     clearBreakpointsOnTestClose: () => {
       set({ breakpoints: new Set<string>() })
     },
 
     setPausedNodeId: (nodeId) => set({ pausedNodeId: nodeId }),
-
-    setDebugOptions: (options) => {
-      persistDebugOptions(options)
-      set({ debugOptions: options })
-    },
 
     toggleDisable: (nodeId) => {
       const state = get()
@@ -2514,8 +2605,7 @@ function buildInitializer(
     toggleSkip: (nodeId) => {
       const state = get()
       const active = walkActiveSubtree(state.nodes, state.edges, state.variables, state.drillPath)
-      const node = active.nodes.find(byId(nodeId))
-      if (!node) return
+      if (!active.nodes.some(byId(nodeId))) return
 
       set((currentState) => ({
         skippedNodeIds: currentState.skippedNodeIds.includes(nodeId)
@@ -2528,8 +2618,7 @@ function buildInitializer(
     unlinkNode: (nodeId) => {
       const state = get()
       const active = walkActiveSubtree(state.nodes, state.edges, state.variables, state.drillPath)
-      const node = active.nodes.find(byId(nodeId))
-      if (!node) return
+      if (!active.nodes.some(byId(nodeId))) return
 
       // Find nodes that will lose ingress edges when this node is unlinked
       const affectedTargets = new Set<string>()
@@ -2608,62 +2697,17 @@ function buildInitializer(
     },
 
     setViewport: (viewport) => {
-      set({ viewport })
-    },
-
-    zoomIn: () => {
-      set((state) => ({
-        viewport: {
-          ...state.viewport,
-          zoom: Math.min(state.viewport.zoom + ZOOM_STEP, MAX_ZOOM),
-        },
-      }))
-    },
-
-    zoomOut: () => {
-      set((state) => ({
-        viewport: {
-          ...state.viewport,
-          zoom: Math.max(state.viewport.zoom - ZOOM_STEP, MIN_ZOOM),
-        },
-      }))
-    },
-
-    fitView: (_options?: FitViewOptions) => {
-      const state = get()
-      if (state.nodes.length === 0) return
-
-      // Calculate bounding box of all nodes
-      const minX = Math.min(...state.nodes.map((n) => n.position.x))
-      const maxX = Math.max(...state.nodes.map((n) => n.position.x + (n.width ?? 200)))
-      const minY = Math.min(...state.nodes.map((n) => n.position.y))
-      const maxY = Math.max(...state.nodes.map((n) => n.position.y + (n.height ?? 100)))
-
-      const width = maxX - minX
-      const height = maxY - minY
-
-      // Assuming canvas size of 1000x800 for calculation
-      const canvasWidth = 1000
-      const canvasHeight = 800
-
-      const scaleX = canvasWidth / (width || 1)
-      const scaleY = canvasHeight / (height || 1)
-      const zoom = Math.min(Math.max(Math.min(scaleX, scaleY) * 0.9, MIN_ZOOM), MAX_ZOOM)
-
-      const centerX = (minX + maxX) / 2
-      const centerY = (minY + maxY) / 2
-
-      set({
-        viewport: {
-          x: canvasWidth / 2 - centerX * zoom,
-          y: canvasHeight / 2 - centerY * zoom,
-          zoom,
-        },
-      })
+      // Only a shown view is kept: a hidden canvas or a pending fit still shows another scope's view.
+      set((state) =>
+        state.isCanvasReady && !state.fitViewRequested
+          ? { viewport, viewMemory: withScopeView(state.viewMemory, state, viewport) }
+          : { viewport },
+      )
     },
 
     setCanvasReady: (ready: boolean) => {
-      set({ isCanvasReady: ready })
+      // Hiding the canvas withdraws a fit asked for before it: only a later fit reveals it (REQ-3.1.1.12.4).
+      set(ready ? { isCanvasReady: true } : { isCanvasReady: false, fitViewRequested: false, fitViewOptions: null })
     },
 
     // Request React Flow to fit the view (actual fitting happens in WorkflowCanvas)
@@ -2681,6 +2725,12 @@ function buildInitializer(
         fitViewOptions: null,
       })
     },
+
+    rememberView: (viewport) => {
+      set((state) => ({ viewMemory: withScopeView(state.viewMemory, state, viewport) }))
+    },
+
+    recallView: () => scopeViewOf(get().viewMemory, get()),
 
     requestFocus: (nodeId: string, options?: FocusOptions) => {
       set({
@@ -2710,6 +2760,19 @@ function buildInitializer(
         mirrorLastChangeNodeId: id,
         mirrorChangeTick: id === null ? state.mirrorChangeTick : state.mirrorChangeTick + 1,
       }))
+    },
+
+    setMirrorBuildBounds: (bounds: Rect | null) => {
+      // Every frame of one build repeats its bounds: keep the object, so the view frames once.
+      set((state) => (sameRect(state.mirrorBuildBounds, bounds) ? state : { mirrorBuildBounds: bounds }))
+    },
+
+    requestBringIntoView: (nodeId: string) => {
+      set({ bringIntoViewRequested: true, bringIntoViewNodeId: nodeId })
+    },
+
+    acknowledgeBringIntoView: () => {
+      set({ bringIntoViewRequested: false, bringIntoViewNodeId: null })
     },
 
     setDirty: (dirty: boolean) => {
@@ -2773,6 +2836,8 @@ function buildInitializer(
           variables,
           history: state.history,
           isDirty: state.isDirty,
+          functionViewMode: state.functionViewMode,
+          functionViewBaseline: state.functionViewBaseline,
         }),
         lastAnnouncement: announcement,
         announcementSeq: state.announcementSeq + 1,
@@ -2826,6 +2891,8 @@ function buildInitializer(
           variables,
           history: state.history,
           isDirty: state.isDirty,
+          functionViewMode: state.functionViewMode,
+          functionViewBaseline: state.functionViewBaseline,
         }),
         lastAnnouncement: announcement,
         announcementSeq: state.announcementSeq + 1,
@@ -2894,6 +2961,8 @@ function buildInitializer(
     },
 
     paste: (offset?: Position) => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
       if (!state.clipboard || state.clipboard.nodes.length === 0) return
 
@@ -2940,6 +3009,8 @@ function buildInitializer(
     },
 
     cut: () => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
 
       // Copy first (sets clipboardSource to 'copy')
@@ -2975,6 +3046,8 @@ function buildInitializer(
     },
 
     duplicate: () => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
       const active = walkActiveSubtree(state.nodes, state.edges, state.variables, state.drillPath)
       const selectedNodes = active.nodes.filter((n) => state.selectedNodeIds.includes(n.id))
@@ -3040,6 +3113,8 @@ function buildInitializer(
 
     // Batch operations (REQ-5.2.1.24)
     deleteSelected: () => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
       if (state.selectedNodeIds.length === 0 && state.selectedEdgeIds.length === 0) return
 
@@ -3096,6 +3171,8 @@ function buildInitializer(
     },
 
     disconnectSelected: () => {
+      // A read-only scope takes no structural edit (VIEW-5).
+      if (get().isCurrentScopeReadOnly()) return
       const state = get()
       if (state.selectedNodeIds.length === 0 && state.selectedEdgeIds.length === 0) return
 
@@ -3141,15 +3218,17 @@ function buildInitializer(
 
     // Operation grouping (REQ-5.2.1.24)
     startDragOperation: () => {
+      set(openGroupedOperation(get(), MOVE_DESCRIPTION))
+    },
+
+    startResizeOperation: (nodeId) => {
       const state = get()
-      set({
-        isDragging: true,
-        dragStartState: {
-          nodes: [...state.nodes],
-          edges: [...state.edges],
-          variables: [...state.variables],
-        },
-      })
+      const description = findNodeDeepById(state.nodes, nodeId)?.type === 'noteNode' ? 'Resize note' : 'Resize block'
+      set(openGroupedOperation(state, description))
+    },
+
+    endResizeOperation: () => {
+      get().endDragOperation()
     },
 
     /**
@@ -3169,7 +3248,7 @@ function buildInitializer(
 
       if (!hasDisplacement) {
         // No movement - just clear the drag flags, no commit
-        set({ isDragging: false, dragStartState: null })
+        set({ isDragging: false, dragStartState: null, dragOperationDescription: MOVE_DESCRIPTION })
         return
       }
 
@@ -3180,13 +3259,14 @@ function buildInitializer(
           edges: [...currentState.edges],
           variables: [...currentState.variables],
           timestamp: Date.now(),
-          operationDescription: 'Move block',
+          operationDescription: currentState.dragOperationDescription,
         }
         return {
           ...appendHistoryEntry(currentState, entry),
           isDirty: computeDerivedDirty(currentState),
           isDragging: false,
           dragStartState: null,
+          dragOperationDescription: MOVE_DESCRIPTION,
         }
       })
     },
@@ -3202,6 +3282,7 @@ function buildInitializer(
         variables: state.dragStartState.variables,
         isDragging: false,
         dragStartState: null,
+        dragOperationDescription: MOVE_DESCRIPTION,
       })
     },
 
@@ -3288,12 +3369,25 @@ function buildInitializer(
       })
     },
 
+    markUnsaved: () => {
+      cancelPendingGroupingCommit(get, set)
+      const state = get()
+      const floor = makeBaselineEntry(
+        canonicalizeNodes(state.nodes),
+        canonicalizeEdges(state.edges),
+        state.variables,
+        'Unsaved work',
+      )
+      set({ isDirty: true, history: [{ ...floor, unsaved: true }], historyIndex: 0 })
+    },
+
     /**
      * Reset the canvas to an empty draft and floor the undo stack with an
      * empty baseline so `canUndo() === false` immediately after.
      */
-    reset: () => {
+    reset: (options) => {
       cancelPendingGroupingCommit(get, set)
+      stopMirrorGlide(get)
       clearScriptSyntaxIssues()
       set({
         nodes: [],
@@ -3303,9 +3397,7 @@ function buildInitializer(
         selectedEdgeIds: [],
         breakpoints: new Set<string>(),
         pausedNodeId: null,
-        // debugOptions is a per-browser user preference (localStorage
-        // persistence); it must NOT be wiped by workflow resets.
-        skippedNodeIds: [],
+        skippedNodeIds: options?.keepSkipMarks ? get().skippedNodeIds : [],
         nodeIssues: new Map(),
         nodeSyntaxIssues: new Map(),
         catalogPulls: new Map(),
@@ -3332,6 +3424,9 @@ function buildInitializer(
         executionStatus: 'idle',
         saveInFlight: false,
         editingTestId: null,
+        openingTestId: null,
+        restoringTest: false,
+        failedTestId: null,
         editingTestName: null,
         editingTestSuiteIds: [],
         functionViewMode: null,
@@ -3349,9 +3444,14 @@ function buildInitializer(
         mirrorActiveNodeId: null,
     mirrorLastChangeNodeId: null,
     mirrorChangeTick: 0,
+        mirrorBuildBounds: null,
+        mirrorGlide: null,
+        bringIntoViewRequested: false,
+        bringIntoViewNodeId: null,
         isDragging: false,
         isInTransaction: false,
         dragStartState: null,
+        dragOperationDescription: MOVE_DESCRIPTION,
         transactionStartState: null,
         groupingDebounceTimer: null,
         drillPath: [],
@@ -3414,7 +3514,8 @@ function buildInitializer(
       if (node.data.functionLifecycle !== 'local') return
       if (!node.data.localDefinition) return
       const entry: DrillEntry = { nodeId, label: node.data.label }
-      set({ drillPath: [...state.drillPath, entry] })
+      const drillPath = [...state.drillPath, entry]
+      set({ drillPath, ...scopeViewRequest(state, drillPath) })
     },
 
     pushSharedDrill: (nodeId, resolvedDefinition) => {
@@ -3438,7 +3539,8 @@ function buildInitializer(
           ? inject(state.nodes)
           : applyMutationAtPath(state.nodes, state.drillPath, inject)
       const entry: DrillEntry = { nodeId, label: node.data.label }
-      set({ nodes: newRoot, drillPath: [...state.drillPath, entry] })
+      const drillPath = [...state.drillPath, entry]
+      set({ nodes: newRoot, drillPath, ...scopeViewRequest(state, drillPath) })
     },
 
     refreshSharedDrillBody: (nodeId, resolvedDefinition) => {
@@ -3458,6 +3560,8 @@ function buildInitializer(
 
     isCurrentScopeReadOnly: () => {
       const state = get()
+      // The view of a deleted Function holds only its missing Block: nothing in it can be edited (VIEW-5).
+      if (isMissingFunctionView(state)) return true
       return isScopeReadOnly(state.nodes, state.drillPath)
     },
 
@@ -3468,6 +3572,7 @@ function buildInitializer(
       set({
         drillPath: nextPath,
         nodes: cleanupSharedDrillResidue(state.nodes, state.drillPath, nextPath),
+        ...scopeViewRequest(state, nextPath),
       })
     },
 
@@ -3479,6 +3584,7 @@ function buildInitializer(
       set({
         drillPath: nextPath,
         nodes: cleanupSharedDrillResidue(state.nodes, state.drillPath, nextPath),
+        ...scopeViewRequest(state, nextPath),
       })
     },
 
@@ -3488,6 +3594,7 @@ function buildInitializer(
       set({
         drillPath: [],
         nodes: cleanupSharedDrillResidue(state.nodes, state.drillPath, []),
+        ...scopeViewRequest(state, []),
       })
     },
 
@@ -3635,17 +3742,12 @@ export function WorkflowStoreProvider({
   store,
 }: Readonly<{
   children: ReactNode
-  /** Caller-owned store. If omitted, a transient instance is created. */
-  store?: WorkflowStoreApi
+  /** Caller-owned store. */
+  store: WorkflowStoreApi
 }>) {
-  const storeRef = useRef<WorkflowStoreApi | null>(null)
-  /* v8 ignore next - COV-UNREACH-018 */
-  storeRef.current ??= store ?? createWorkflowStore({ persistKey: null })
-  /* v8 ignore next - COV-UNREACH-018 */
-  const effectiveStore = store ?? storeRef.current
   return createElement(
     WorkflowStoreContext.Provider,
-    { value: effectiveStore },
+    { value: store },
     children,
   )
 }
@@ -3686,4 +3788,5 @@ export type {
   WorkflowState,
   SelectNodeOptions,
   Rect,
+  FitViewOptions,
 }

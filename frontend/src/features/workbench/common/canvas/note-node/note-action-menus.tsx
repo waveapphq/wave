@@ -49,8 +49,7 @@ export function NoteColorPicker({
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-6 w-6 p-0"
+          size="icon-2xs"
           data-testid="note-color-picker"
           aria-label="Change note color"
         >

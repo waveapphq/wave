@@ -27,21 +27,17 @@
  * - PROFILE-53: Delete blocked when Usage > 0
  */
 
-import { useRef, useState } from 'react'
-import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { SheetLayer } from '@/components/shared/sheet-layer'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { FieldRevealContext } from '@/components/shared/fields/field-reveal'
 import {
   ChildEditorsProvider,
   useChildEditorScope,
 } from '@/components/shared/child-editors/child-editor-scope'
 import { UnsavedChangesDialog } from '@/components/shared/child-editors/unsaved-changes-dialog'
 import { formErrorsNote, saveBlockedNote } from '@/lib/child-editors'
-
-// Re-export types for backward compatibility
-export type { WaveType, Parameter, Environment, Profile, ProfileFormData, ProfileTypeSchemaField, ProfileFormModalProps } from './types'
-export { WAVE_TYPES } from './types'
 
 import type { ProfileFormModalProps } from './types'
 import { useProfileForm } from './use-profile-form'
@@ -53,6 +49,8 @@ import { ModalFooter } from './modal-footer'
 import { CopyValuesModal } from './copy-values-modal'
 import { ConvertTypeDialog } from './convert-type-dialog'
 import { ChangeTypeDialog } from './change-type-dialog'
+
+const NO_IDS: ReadonlySet<string> = new Set()
 
 // ============================================================================
 // Main Component
@@ -85,6 +83,13 @@ export function ProfileFormModal({
   const childEditors = useChildEditorScope()
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false)
 
+  // After a Create or Save that shows the hidden problems, the first one scrolls into view; focus stays (FIELDERR-3).
+  const formRef = useRef<HTMLFormElement>(null)
+  const { revealed } = form.revealValue
+  useEffect(() => {
+    if (revealed) formRef.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: 'nearest' })
+  }, [revealed])
+
   // Children write through their own save paths first, so the submit must read the form after them.
   const submitRef = useRef(form.handleSubmit)
   submitRef.current = form.handleSubmit
@@ -94,8 +99,11 @@ export function ProfileFormModal({
   }
 
   const hasChanges = form.isDirty || childEditors.hasChanges
+  // PROFILE-8: a profile in use keeps its saved parameters locked; added rows stay editable until saved.
+  const lockedIds: ReadonlySet<string> =
+    form.isEditMode && profile && form.profileUsage > 0 ? new Set(profile.parameters.map((p) => p.id)) : NO_IDS
   const blockedNote = (action: string) =>
-    saveBlockedNote(form.isFormValid ? null : formErrorsNote('settings', action), childEditors.children, action)
+    saveBlockedNote(form.settingsErrorShown ? formErrorsNote('settings', action) : null, childEditors.children, action)
   const footerNote = blockedNote(form.isEditMode ? 'Save' : 'Create')
 
   const submitWithChildren = (event: { preventDefault: () => void }) => {
@@ -114,42 +122,34 @@ export function ProfileFormModal({
 
   return (
     <>
-      <DialogPrimitive.Root open={open} onOpenChange={(isOpen) => !isOpen && requestClose()}>
-        <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay
-            data-testid="dialog-overlay"
-            className="fixed inset-0 z-50 bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
-          />
-          <DialogPrimitive.Content
+      <ChildEditorsProvider scope={childEditors}>
+        <Dialog open={open} onOpenChange={(isOpen) => !isOpen && requestClose()}>
+          <DialogContent
+            floatingSheet
+            hideCloseButton
+            preventCloseOnClickOutside
+            preventCloseOnEscape
             aria-busy={loading ? 'true' : 'false'}
-            onInteractOutside={(e) => e.preventDefault()}
-            onEscapeKeyDown={(e) => e.preventDefault()}
-            className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain p-4 duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
+            className="block max-w-2xl overflow-y-auto overscroll-contain"
           >
-            {/* Flex-centered, not transform-centered, so the sheets in this layer stay viewport-relative. */}
-            <SheetLayer>
-            <ChildEditorsProvider scope={childEditors}>
-            {/* my-auto centers while it fits and collapses on overflow, keeping the footer reachable. */}
-            <div className="relative my-auto w-full max-w-2xl border bg-background p-6 shadow-lg sm:rounded-lg">
             {/* Header */}
             <div data-testid="modal-header" className="flex items-center justify-between mb-4">
-              <DialogPrimitive.Title className="text-lg font-semibold">
+              <DialogTitle className="text-lg font-semibold tracking-normal">
                 {form.isEditMode ? 'Edit Profile' : 'Create Profile'}
-              </DialogPrimitive.Title>
-              <DialogPrimitive.Description className="sr-only">
+              </DialogTitle>
+              <DialogDescription className="sr-only">
                 {form.isEditMode ? 'Edit an existing connection profile' : 'Create a new connection profile'}
-              </DialogPrimitive.Description>
-              <DialogPrimitive.Close asChild>
+              </DialogDescription>
+              <DialogClose asChild>
                 <Button
                   data-testid="modal-close"
                   variant="ghost"
-                  size="sm"
+                  size="icon-xs"
                   aria-label="Close"
-                  className="h-6 w-6 p-0"
                 >
                   <X className="h-4 w-4" />
                 </Button>
-              </DialogPrimitive.Close>
+              </DialogClose>
             </div>
 
             {/* Unsaved changes indicator */}
@@ -166,7 +166,8 @@ export function ProfileFormModal({
               </div>
             )}
 
-            <form onSubmit={submitWithChildren} className="space-y-4">
+            <FieldRevealContext value={form.revealValue}>
+            <form ref={formRef} onSubmit={submitWithChildren} className="space-y-4">
               <MetadataFields
                 nameInputRef={form.nameInputRef}
                 name={form.formData.name}
@@ -209,24 +210,20 @@ export function ProfileFormModal({
                 onCopyValuesClick={() => form.setCopyModalOpen(true)}
               />
 
-              {(() => {
-                const profileUsage = profile?.usage ?? 0
-                return (
-                  <ParametersSection
-                    parameters={form.formData.parameters}
-                    selectedEnvId={form.selectedEnvId}
-                    valueErrors={form.valueErrors}
-                    plainTextNames={form.plainTextNames}
-                    loading={loading}
-                    structureLocked={form.isEditMode && profileUsage > 0}
-                    usage={profileUsage}
-                    onAddParameter={form.handleAddParameter}
-                    onUpdateParameter={form.handleUpdateParameter}
-                    onUpdateParameterValue={form.handleUpdateParameterValue}
-                    onDeleteParameter={form.handleDeleteParameter}
-                  />
-                )
-              })()}
+              <ParametersSection
+                parameters={form.formData.parameters}
+                selectedEnvId={form.selectedEnvId}
+                valueErrors={form.valueErrors}
+                plainTextNames={form.plainTextNames}
+                declaredSecretNames={form.declaredSecretNames}
+                loading={loading}
+                lockedIds={lockedIds}
+                usage={form.profileUsage}
+                onAddParameter={form.handleAddParameter}
+                onUpdateParameter={form.handleUpdateParameter}
+                onUpdateParameterValue={form.handleUpdateParameterValue}
+                onDeleteParameter={form.handleDeleteParameter}
+              />
 
               <ModalFooter
                 isEditMode={form.isEditMode}
@@ -239,12 +236,10 @@ export function ProfileFormModal({
                 onDelete={form.handleDelete}
               />
             </form>
-            </div>
-            </ChildEditorsProvider>
-            </SheetLayer>
-          </DialogPrimitive.Content>
-        </DialogPrimitive.Portal>
-      </DialogPrimitive.Root>
+            </FieldRevealContext>
+          </DialogContent>
+        </Dialog>
+      </ChildEditorsProvider>
 
       <UnsavedChangesDialog
         open={showUnsavedDialog}

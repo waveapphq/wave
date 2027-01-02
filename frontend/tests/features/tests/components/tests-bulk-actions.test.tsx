@@ -7,16 +7,16 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TestsBulkActions } from '@/features/tests/components/tests-bulk-actions'
+import { clickAndCatch, whileDialogsFade } from '../../../utils/confirm-dialog-press'
 
 describe('TestsBulkActions', () => {
   const defaultProps = {
     selectedCount: 2,
     totalCount: 10,
     selectionModeActive: true,
-    onRun: vi.fn(),
     onExport: vi.fn(),
     onDuplicate: vi.fn(),
     onAddToSuite: vi.fn(),
@@ -44,31 +44,13 @@ describe('TestsBulkActions', () => {
     expect(onExitSelectionMode).toHaveBeenCalled()
   })
 
-  it('calls onRun when Run menu item is clicked', async () => {
-    const onRun = vi.fn()
-    const user = userEvent.setup()
-    render(<TestsBulkActions {...defaultProps} onRun={onRun} />)
-
-    // Open menu
-    await user.click(screen.getByRole('button', { name: /2 selected/i }))
-    await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /Run/i })).toBeInTheDocument()
-    })
-    await user.click(screen.getByRole('menuitem', { name: /Run/i }))
-
-    expect(onRun).toHaveBeenCalled()
-  })
-
   it('calls onExport when Export menu item is clicked', async () => {
     const onExport = vi.fn()
     const user = userEvent.setup()
     render(<TestsBulkActions {...defaultProps} onExport={onExport} />)
 
     await user.click(screen.getByRole('button', { name: /2 selected/i }))
-    await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /Export/i })).toBeInTheDocument()
-    })
-    await user.click(screen.getByRole('menuitem', { name: /Export/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /Export/i }))
 
     expect(onExport).toHaveBeenCalled()
   })
@@ -79,10 +61,7 @@ describe('TestsBulkActions', () => {
     render(<TestsBulkActions {...defaultProps} onDuplicate={onDuplicate} />)
 
     await user.click(screen.getByRole('button', { name: /2 selected/i }))
-    await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /Duplicate/i })).toBeInTheDocument()
-    })
-    await user.click(screen.getByRole('menuitem', { name: /Duplicate/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /Duplicate/i }))
 
     expect(onDuplicate).toHaveBeenCalled()
   })
@@ -93,10 +72,7 @@ describe('TestsBulkActions', () => {
     render(<TestsBulkActions {...defaultProps} onDelete={onDelete} />)
 
     await user.click(screen.getByRole('button', { name: /2 selected/i }))
-    await waitFor(() => {
-      expect(screen.getByRole('menuitem', { name: /Delete/i })).toBeInTheDocument()
-    })
-    await user.click(screen.getByRole('menuitem', { name: /Delete/i }))
+    await user.click(await screen.findByRole('menuitem', { name: /Delete/i }))
 
     expect(onDelete).toHaveBeenCalled()
   })
@@ -164,8 +140,8 @@ describe('TestsBulkActions', () => {
 
     await user.click(screen.getByRole('button', { name: /0 selected/i }))
     await waitFor(() => {
-      const runItem = screen.getByRole('menuitem', { name: /Run/i })
-      expect(runItem).toHaveAttribute('aria-disabled', 'true')
+      const exportItem = screen.getByRole('menuitem', { name: /Export/i })
+      expect(exportItem).toHaveAttribute('aria-disabled', 'true')
     })
   })
 
@@ -244,5 +220,26 @@ describe('TestsBulkActions', () => {
     // Confirm - should still work even with empty suite name fallback
     await user.click(screen.getByRole('button', { name: /^Add$/i }))
     expect(onAddToSuite).toHaveBeenCalledWith('suite-1')
+  })
+
+  it.each([
+    ['Add', 'bulk-action-add-to-suite', 'onAddToSuite'],
+    ['Remove', 'bulk-action-remove-from-suite', 'onRemoveFromSuite'],
+  ] as const)('a second press on %s while its dialog fades out runs it once', async (label, testId, handler) => {
+    const user = userEvent.setup()
+    const onRun = vi.fn()
+    await whileDialogsFade(async () => {
+      render(<TestsBulkActions {...defaultProps} selectedTestSuiteIds={['suite-1']} {...{ [handler]: onRun }} />)
+      await user.click(screen.getByRole('button', { name: /2 selected/i }))
+      await user.click(screen.getByTestId(testId))
+      await user.click(screen.getByRole('option', { name: 'Suite One' }))
+      const confirm = within(await screen.findByRole('alertdialog')).getByRole('button', { name: label })
+
+      expect(clickAndCatch(confirm)).toEqual([])
+      expect(confirm).toBeInTheDocument()
+      expect(clickAndCatch(confirm)).toEqual([])
+
+      expect(onRun).toHaveBeenCalledExactlyOnceWith('suite-1')
+    })
   })
 })

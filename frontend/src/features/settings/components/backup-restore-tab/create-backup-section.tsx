@@ -23,6 +23,7 @@ import * as backupApi from '@/features/settings/api/backup'
 import { errorMessage } from './utils'
 import { downloadBlob } from '@/lib/download-blob'
 import type { ExportSecretsMode } from '@/types/import-export'
+import { SettingsSectionHeader } from '@/features/settings/components/settings-section-header'
 import {
   BACKUP_SECRETS_DESCRIPTIONS,
   BACKUP_SECRETS_WARNING,
@@ -90,11 +91,11 @@ export function CreateBackupSection() {
   }
 
   return (
-    <div data-testid="create-backup-section" className="space-y-4">
-      <h2 className="text-lg font-semibold">Create Backup</h2>
-      <p className="text-sm text-muted-foreground">
-        Select entity types to include in the backup archive.
-      </p>
+    <div data-testid="create-backup-section" className="space-y-6">
+      <SettingsSectionHeader
+        title="Create Backup"
+        subtitle="Select entity types to include in the backup archive."
+      />
 
       <EntitySelector selected={selectedEntities} onChange={setSelectedEntities} />
 
@@ -173,10 +174,11 @@ export function CreateBackupSection() {
 
       <Button
         onClick={() => { handleCreate().catch(reportFailure) }}
-        disabled={creating || selectedEntities.length === 0}
+        disabled={selectedEntities.length === 0}
+        loading={creating}
+        leftIcon={<Download className="h-4 w-4 mr-2" />}
       >
-        <Download className="h-4 w-4 mr-2" />
-        {creating ? 'Creating…' : 'Create & Download'}
+        Create &amp; Download
       </Button>
     </div>
   )

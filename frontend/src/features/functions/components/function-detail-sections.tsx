@@ -6,10 +6,11 @@
  * Description column. Usage lists the consuming Tests/Functions inline.
  */
 
-import { type ReactNode, useState } from 'react'
+import { type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { MarkdownContent } from '@/components/shared/markdown-content'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { cn } from '@/lib/utils'
 import type {
   FunctionInput,
@@ -25,14 +26,14 @@ interface CollapsibleSectionProps {
 }
 
 function CollapsibleSection({ id, title, defaultOpen = false, children }: Readonly<CollapsibleSectionProps>) {
-  const [open, setOpen] = useState(defaultOpen)
+  const [open, setOpen] = useSessionLayoutState(`functions.detail.${id}.open`, defaultOpen)
   return (
     <div className="overflow-hidden rounded-md border border-border">
       <button
         type="button"
         data-testid={`section-toggle-${id}`}
         aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => setOpen(!open)}
         className="flex w-full items-center gap-2 p-3 text-sm font-medium transition-colors hover:bg-muted/50"
       >
         <ChevronRight className={cn('h-4 w-4 transition-transform', open && 'rotate-90')} />

@@ -1198,8 +1198,8 @@ class TestRegressionVariableValidation:
         assert result["variables"]["timeout"]["type"] == "integer"
         assert result["variables"]["enabled"]["type"] == "boolean"
 
-    def test_create_with_computed_variable(self) -> None:
-        """Test creating regression with computed (expression) variable."""
+    def test_create_with_expression_variable(self) -> None:
+        """Test creating regression with an expression variable."""
         from wavecore.api.services.regressions import service as regression_service
 
         clear_regression_storage()
@@ -1211,14 +1211,14 @@ class TestRegressionVariableValidation:
                     "base": {"type": "string", "default": "https://api.example.com"},
                     "url": {
                         "type": "string",
-                        "computed": True,
-                        "expression": "f'{base}/v1'",
+                        "isExpression": True,
+                        "value": "f'{base}/v1'",
                     },
                 },
             }
         )
 
-        assert result["variables"]["url"]["computed"] is True
+        assert result["variables"]["url"]["isExpression"] is True
 
     def test_create_with_secret_variable(self) -> None:
         """Test creating regression with secret variable marking."""
@@ -1748,15 +1748,6 @@ class TestListAllTags:
         assert result.count("quarterly") == 1
         assert set(result) == {"quarterly", "production", "staging", "development"}
 
-    def test_find_suites_by_parent_regression_empty_name(self) -> None:
-        """Empty regression name returns empty list immediately."""
-        from wavecore.api.services.regressions.service import (
-            _find_suites_by_parent_regression,
-        )
-
-        result = _find_suites_by_parent_regression("", None, None)
-        assert result == []
-
 
 def _regression_history(suite_id: str) -> list[dict[str, Any]]:
     """Two history rows, each with the snapshot a Regression row carries."""
@@ -1883,14 +1874,13 @@ class TestPersistRegressionDocument:
         again = _regression_document("Was Here", id=was_here["id"])
 
         with _failing_regression_history_write():
+            new_copy = copy.deepcopy(new)
+            history = _regression_history(new["suites"][0])
             with pytest.raises(OSError, match=r"^disk full$"):
-                regression_service.persist_regression_document(
-                    copy.deepcopy(new), _regression_history(new["suites"][0])
-                )
+                regression_service.persist_regression_document(new_copy, history)
+            history = _regression_history(again["suites"][0])
             with pytest.raises(OSError, match=r"^disk full$"):
-                regression_service.persist_regression_document(
-                    again, _regression_history(again["suites"][0])
-                )
+                regression_service.persist_regression_document(again, history)
 
         assert not get_regression_dir(new["id"]).exists()
         assert get_regression_dir(was_here["id"]).is_dir()
@@ -1928,3 +1918,121 @@ class TestListRegressionDocuments:
         second_rows = by_id[second["id"]][1]
         assert [row["version"] for row in second_rows] == ["1.0.0", "1.1.0"]
         assert [row["snapshot"]["description"] for row in second_rows] == ["", "Changed"]
+
+
+class TestRegressionStorageGuards:
+    """The other side of each guard in the Regression storage and versions."""
+
+    @staticmethod
+    def _stored(**fields: Any) -> dict[str, Any]:
+        from wavecore.api.services.regressions import _storage
+
+        regression = {"id": str(uuid.uuid4()), "name": "Stored", "version": "1.0.0", **fields}
+        _storage._save_regression(regression)
+        return regression
+
+    @pytest.fixture(autouse=True)
+    def _empty_storage(self) -> None:
+        clear_regression_storage()
+
+    def test_deleting_the_files_of_an_unknown_regression_changes_nothing(self) -> None:
+        from wavecore.api.services.regressions import _storage
+
+        kept = self._stored()
+
+        _storage._delete_regression_files(str(uuid.uuid4()))
+
+        assert load_regression_file(kept["id"])["name"] == "Stored"
+
+    def test_a_listing_passes_over_files_and_empty_folders(self) -> None:
+        from wavecore.api.services.regressions import _storage
+        from wavecore.api.services.storage_paths import get_regressions_storage_path
+
+        kept = self._stored()
+        (get_regressions_storage_path() / "note.txt").write_text("text", encoding="utf-8")
+        (get_regressions_storage_path() / str(uuid.uuid4())).mkdir()
+
+        assert [r["id"] for r in _storage._list_all_regressions()] == [kept["id"]]
+
+    def test_a_listing_with_no_folder_is_empty(self) -> None:
+        from wavecore.api.services.regressions import _storage
+        from wavecore.api.services.storage_paths import get_regressions_storage_path
+
+        folder = get_regressions_storage_path()
+        if folder.exists():
+            folder.rmdir()
+
+        with patch.object(_storage, "_ensure_storage_dir"):
+            assert _storage._list_all_regressions() == []
+
+    def test_only_the_suites_of_the_regression_count(self) -> None:
+        from wavecore.api.services.regressions import _storage, service
+        from wavecore.api.services.suites import service as suites
+
+        rows = {
+            "s-1": {"id": "s-1", "name": "A", "tests": [1]},
+            "s-2": {"id": "s-2", "name": "B", "tests": [1, 2]},
+        }
+        regression = {"name": "R", "suites": ["s-1"]}
+        with patch.object(suites, "get_suite", side_effect=rows.get):
+            assert _storage._get_regression_tests_count(regression) == 1
+            found = service._find_suites_by_ids(regression["suites"], suites, MagicMock())
+
+        assert [suite["id"] for suite in found] == ["s-1"]
+
+    def test_an_unknown_suite_is_left_out(self) -> None:
+        from wavecore.api.services.regressions import service
+
+        suites = MagicMock()
+        suites.get_suite.side_effect = [None, {"id": "s-2", "name": "B", "tests": []}]
+
+        found = service._find_suites_by_ids(["s-1", "s-2"], suites, MagicMock())
+
+        assert [suite["id"] for suite in found] == ["s-2"]
+
+    def test_the_first_run_of_a_regression_gives_its_status(self) -> None:
+        from wavecore.api.services.regressions import _storage
+
+        runs = [
+            {"entity_id": "r-1", "status": "passed", "started_at": "new"},
+            {"entity_id": "r-1", "status": "failed", "started_at": "old"},
+            {"status": "failed"},
+        ]
+        with patch.object(
+            _storage.execution_service, "list_executions", return_value={"executions": runs}
+        ):
+            assert _storage._batch_regression_execution_info() == {"r-1": ("passed", "new")}
+
+    @pytest.mark.parametrize(
+        ("snapshot", "expected"),
+        [
+            ({}, ("now", ["s-now"], {})),
+            ({"description": "then"}, ("then", ["s-now"], {})),
+            ({"suites": ["s-then"]}, ("now", ["s-then"], {})),
+        ],
+    )
+    def test_a_version_gives_only_the_fields_its_snapshot_holds(
+        self, snapshot: dict[str, Any], expected: tuple[str, list[str], dict[str, Any]]
+    ) -> None:
+        from wavecore.api.services.regressions import _storage, version_service
+
+        stored = self._stored(description="now", suites=["s-now"], variables={})
+        _storage._save_versions(stored["id"], [{"version": "0.9.0", "snapshot": snapshot}])
+
+        found = version_service.get_regression_version(stored["id"], "0.9.0")
+
+        assert found is not None
+        description, suites, variables = expected
+        assert found["description"] == description
+        assert found["suites"] == suites
+        assert found["variables"] == variables
+
+    def test_a_version_update_without_a_description_keeps_it(self) -> None:
+        from wavecore.api.services.regressions import _storage, version_service
+
+        stored = self._stored(description="kept", variables={})
+        _storage._save_versions(stored["id"], [{"version": "1.0.0"}])
+
+        version_service.update_regression_version(stored["id"], "1.0.0", {})
+
+        assert load_regression_file(stored["id"])["description"] == "kept"

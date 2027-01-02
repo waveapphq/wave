@@ -637,23 +637,47 @@ describe('useConfigModal', () => {
       expect(mockSetEdges).not.toHaveBeenCalled()
     })
 
-    it('Assert mode change removes every egress (as today): Split to Single', () => {
+    it('Assert Split to Single moves the pass edge to the single output and removes the fail edge', () => {
       saveBlock('assert', { mode: 'split' }, { mode: 'single' }, [edgeFrom('e-pass', 'pass'), edgeFrom('e-fail', 'fail'), OTHER_EDGE])
 
+      expect(mockSetEdges).toHaveBeenLastCalledWith([{ id: 'e-pass', source: 'node-1', target: 'e-pass-target' }, OTHER_EDGE])
+    })
+
+    it('Assert Split to Single with only a fail edge removes it', () => {
+      saveBlock('assert', { mode: 'split' }, { mode: 'single' }, [edgeFrom('e-fail', 'fail'), OTHER_EDGE])
+
       expect(mockSetEdges).toHaveBeenLastCalledWith([OTHER_EDGE])
     })
 
-    it('Assert mode change removes every egress (as today): Single to Split', () => {
+    it('Assert Split to Single on a Block that never stored a mode (Split by default) keeps the pass edge on the single output', () => {
+      saveBlock('assert', undefined, { mode: 'single' }, [edgeFrom('e-pass', 'pass'), edgeFrom('e-fail', 'fail'), OTHER_EDGE])
+
+      expect(savedHandles()).toEqual([['e-pass', null], ['e-other', 'catch']])
+    })
+
+    it('Assert Single to Split moves the single output edge to pass', () => {
       saveBlock('assert', { mode: 'single' }, { mode: 'split' }, [edgeFrom('e-out'), OTHER_EDGE])
 
-      expect(mockSetEdges).toHaveBeenLastCalledWith([OTHER_EDGE])
+      expect(mockSetEdges).toHaveBeenLastCalledWith([{ ...edgeFrom('e-out'), sourceHandle: 'pass' }, OTHER_EDGE])
     })
 
-    it('Assert mode change removes every egress: Single to Split also removes a pass edge the single mode never drew', () => {
-      // A mode change drops every connection out of the Assert, also one whose handle the new mode has.
-      saveBlock('assert', { mode: 'single' }, { mode: 'split' }, [edgeFrom('e-out'), edgeFrom('e-pass', 'pass'), OTHER_EDGE])
+    it('Assert mode change with no edge out of the Block writes no edges', () => {
+      saveBlock('assert', { mode: 'split' }, { mode: 'single' }, [OTHER_EDGE])
 
-      expect(mockSetEdges).toHaveBeenLastCalledWith([OTHER_EDGE])
+      expect(mockSetEdges).not.toHaveBeenCalled()
+    })
+
+    it('Assert Split to Single writes the Block and its kept link in one undo step', () => {
+      saveBlock('assert', { mode: 'split' }, { mode: 'single' }, [edgeFrom('e-pass', 'pass'), edgeFrom('e-fail', 'fail'), OTHER_EDGE])
+      expect(mockSetEdges).toHaveBeenCalledTimes(1)
+
+      expect(mockTransaction).toHaveBeenCalledTimes(1)
+      const writes = mockTransaction.mock.calls[0][0]
+      mockUpdateNode.mockClear()
+      mockSetEdges.mockClear()
+      writes()
+      expect(mockUpdateNode).toHaveBeenCalledTimes(1)
+      expect(mockSetEdges).toHaveBeenCalledTimes(1)
     })
 
     it('removed branch id removes its edges: If/Else keeps the other branches', () => {

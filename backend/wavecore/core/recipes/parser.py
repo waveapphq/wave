@@ -4,11 +4,12 @@ The parser owns document shape and step-keyword recognition; catalog,
 construct-shape, and expression checks belong to the validator.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Any
 
 import yaml
 
+from wavecore.core.nested_walk import Below, visit_in_order
 from wavecore.core.recipes.model import (
     ALL_STEP_SIBLING_KEYS,
     COMPARISON_KEYS,
@@ -48,6 +49,12 @@ _CONDITION_LISTS = {"while": "conditions", "assert": "that", "wait_until": "that
 
 
 def _walk_steps(steps: list[Any], path_prefix: str, findings: list[dict[str, Any]]) -> None:
+    visit_in_order(_check_steps, steps, path_prefix, findings)
+
+
+def _check_steps(
+    steps: list[Any], path_prefix: str, findings: list[dict[str, Any]]
+) -> Iterator[Below]:
     for index, step in enumerate(steps):
         path = f"{path_prefix}[{index}]"
         if not isinstance(step, dict):
@@ -89,7 +96,7 @@ def _walk_steps(steps: list[Any], path_prefix: str, findings: list[dict[str, Any
             step[keyword].setdefault("on", step[keyword].pop(True))
         _check_unknown_keys(keyword, step, path, findings)
         for prefix, child_steps in child_sections(keyword, step[keyword]):
-            _walk_steps(child_steps, f"{path}.{prefix}", findings)
+            yield Below((child_steps, f"{path}.{prefix}", findings))
 
 
 def _article(word: str) -> str:
@@ -191,15 +198,21 @@ def _conditions(keyword: str, value: dict[str, Any]) -> list[tuple[str, Any]]:
 
 def _check_condition_keys(condition: Any, path: str, findings: list[dict[str, Any]]) -> None:
     """A group takes only `group`, and its conditions are checked at their own places."""
-    if not isinstance(condition, dict):
-        return
-    if "group" not in condition:
-        _check_step_keys(condition, COMPARISON_KEYS, "a comparison condition", path, findings)
-        return
-    _check_step_keys(condition, GROUP_KEYS, "a condition group", path, findings)
-    items = condition["group"]
-    for index, item in enumerate(items if isinstance(items, list) else []):
-        _check_condition_keys(item, f"{path}.group[{index}]", findings)
+    waiting = [(condition, path)]
+    while waiting:
+        current, place = waiting.pop()
+        if not isinstance(current, dict):
+            continue
+        if "group" not in current:
+            _check_step_keys(current, COMPARISON_KEYS, "a comparison condition", place, findings)
+            continue
+        _check_step_keys(current, GROUP_KEYS, "a condition group", place, findings)
+        items = current["group"]
+        places = [
+            (item, f"{place}.group[{index}]")
+            for index, item in enumerate(items if isinstance(items, list) else [])
+        ]
+        waiting.extend(reversed(places))
 
 
 def _check_nested_keys(

@@ -31,7 +31,10 @@ MCP_PORT_MAX: Final[int] = 65535
 COMPRESSION_LEVEL_MIN: Final[int] = 1
 COMPRESSION_LEVEL_MAX: Final[int] = 9
 MAX_BACKUPS_MIN: Final[int] = 1
+TEXT_SIZE_MIN: Final[int] = 10
+TEXT_SIZE_MAX: Final[int] = 18
 _MAX_BACKUPS_KEY: Final[str] = "backup.schedule.max_backups"
+_TEXT_SIZE_KEY: Final[str] = "workbench.console.text_size"
 # The number rule owns this cap; the config package cannot import it while it loads.
 MAX_INTEGER_DIGITS: Final[int] = 19
 
@@ -75,11 +78,26 @@ SECTION_DEFAULTS: Final[dict[str, dict[str, Any]]] = {
             "last_run_status": None,
         },
     },
+    "workbench": {
+        "runtime_options": {
+            "reset_state_on_run": False,
+            "pause_on_errors": False,
+            "pause_on_first_block": False,
+        },
+        "console": {
+            "timestamps": True,
+            "level": True,
+            "source": True,
+            "system_logs": True,
+            "text_size": 12,
+        },
+    },
 }
 
 # The secret cipher owns this prefix; the config package cannot import it.
 _SEALED_PREFIX: Final[str] = "wave:enc:v1:"
 
+_LEVEL_RULE: Final[str] = f"must be one of {', '.join(LOG_LEVELS)}"
 _BOOLEAN_RULE: Final[str] = "must be true or false"
 _TEXT_RULE: Final[str] = "must be text"
 _SECTION_RULE: Final[str] = "must be a section"
@@ -223,7 +241,8 @@ def _is_timestamp_or_null(value: Any, _section: Mapping[str, Any]) -> bool:
 
 # Config file order; a key's own rule comes before a rule that reads another key.
 _RULES: Final[tuple[tuple[str, str, _Check], ...]] = (
-    ("logging.level", f"must be one of {', '.join(LOG_LEVELS)}", _is_log_level),
+    ("logging.level", _LEVEL_RULE, _is_log_level),
+    ("logging.run_level", _LEVEL_RULE, _is_log_level),
     *((f"secret_masking.{flag}", _BOOLEAN_RULE, _is_boolean) for flag in MASKING_FLAGS),
     ("network.ssh_hosts.lock_trusted_hosts", _BOOLEAN_RULE, _is_boolean),
     (
@@ -314,6 +333,20 @@ _RULES: Final[tuple[tuple[str, str, _Check], ...]] = (
         "must be success, failed or null",
         _one_of(("success", "failed", None)),
     ),
+    *(
+        (f"workbench.runtime_options.{option}", _BOOLEAN_RULE, _is_boolean)
+        for option in SECTION_DEFAULTS["workbench"]["runtime_options"]
+    ),
+    *(
+        (f"workbench.console.{option}", _BOOLEAN_RULE, _is_boolean)
+        for option in SECTION_DEFAULTS["workbench"]["console"]
+        if option != "text_size"
+    ),
+    (
+        _TEXT_SIZE_KEY,
+        f"must be a whole number from {TEXT_SIZE_MIN} to {TEXT_SIZE_MAX}",
+        _whole_number(TEXT_SIZE_MIN, TEXT_SIZE_MAX),
+    ),
 )
 
 
@@ -346,6 +379,7 @@ WHOLE_NUMBER_SETTINGS: Final[dict[str, tuple[int, int | None]]] = {
     "mcp.port": (MCP_PORT_MIN, MCP_PORT_MAX),
     _MAX_BACKUPS_KEY: (MAX_BACKUPS_MIN, None),
     "backup.schedule.compression_level": (COMPRESSION_LEVEL_MIN, COMPRESSION_LEVEL_MAX),
+    _TEXT_SIZE_KEY: (TEXT_SIZE_MIN, TEXT_SIZE_MAX),
 }
 
 

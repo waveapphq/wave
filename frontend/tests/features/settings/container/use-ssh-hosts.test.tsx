@@ -291,6 +291,57 @@ describe('useSshHosts', () => {
     })
   })
 
+  describe('the policy the canvas stamps (REQ-4.5.14)', () => {
+    it('takes the policy of every page read', async () => {
+      const lockedStrict: HostKeyPolicy = { lock_trusted_hosts: true, default_block_action: 'strict' }
+      mockFetchSshHosts.mockResolvedValueOnce({ policy: lockedStrict, hosts: [HOST_DB1] })
+      expect(useSshHostPolicyStore.getState().defaultBlockAction).toBe('disabled')
+
+      const view = await renderLoaded()
+
+      expect(useSshHostPolicyStore.getState().defaultBlockAction).toBe('strict')
+      expect(useSshHostPolicyStore.getState().locked).toBe(true)
+
+      mockFetchSshHosts.mockResolvedValueOnce(SAVED_VIEW)
+      view.rerender({ active: false })
+      view.rerender({ active: true })
+      await flush()
+      expect(mockFetchSshHosts).toHaveBeenCalledTimes(2)
+      expect(useSshHostPolicyStore.getState().defaultBlockAction).toBe('accept-new')
+      expect(useSshHostPolicyStore.getState().locked).toBe(false)
+    })
+
+    it('takes the policy of a read that Try Again makes', async () => {
+      mockFetchSshHosts.mockRejectedValueOnce(apiError(READ_FAILURE, 500))
+      const { result } = renderSshHosts(true)
+      await flush()
+      expect(result.current.status).toBe('failed')
+      expect(useSshHostPolicyStore.getState().defaultBlockAction).toBe('disabled')
+
+      act(() => {
+        result.current.retry()
+      })
+      await flush()
+
+      expect(result.current.status).toBe('loaded')
+      expect(useSshHostPolicyStore.getState().defaultBlockAction).toBe('accept-new')
+    })
+
+    it('leaves the policy as it is when the page read fails', async () => {
+      act(() => {
+        useSshHostPolicyStore.getState().set({ lock_trusted_hosts: true, default_block_action: 'strict' })
+      })
+      mockFetchSshHosts.mockRejectedValueOnce(apiError(READ_FAILURE, 500))
+
+      const { result } = renderSshHosts(true)
+      await flush()
+
+      expect(result.current.status).toBe('failed')
+      expect(useSshHostPolicyStore.getState().defaultBlockAction).toBe('strict')
+      expect(useSshHostPolicyStore.getState().locked).toBe(true)
+    })
+  })
+
   describe('default policy before a read lands', () => {
     it('holds DEFAULT_HOST_KEY_POLICY until the first read lands', async () => {
       const read = deferred<SshHostsView>()
@@ -623,7 +674,8 @@ describe('useSshHosts', () => {
       expect(result.current.policy).toEqual({ lock_trusted_hosts: true, default_block_action: 'strict' })
       expect(result.current.hosts).toEqual(stagedBefore)
       expect(hostNames(result.current.hosts)).toEqual(['db1', 'db1'])
-      expect(useSshHostPolicyStore.getState().defaultBlockAction).toBe('disabled')
+      // The store keeps the policy the page read, never the staged one.
+      expect(useSshHostPolicyStore.getState().defaultBlockAction).toBe('accept-new')
       expect(useSshHostPolicyStore.getState().locked).toBe(false)
       expect(mockFetchSshHosts).toHaveBeenCalledTimes(1)
     })

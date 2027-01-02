@@ -6,7 +6,7 @@ Supports YAML and JSON formats with complete fidelity preservation.
 """
 
 import json
-from collections.abc import Callable
+from collections.abc import Iterator
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -16,6 +16,7 @@ import yaml
 
 from wavecore.core.blocks.validator import BlockValidator
 from wavecore.core.blocks.version_manager import BlockVersionManager
+from wavecore.core.nested_walk import Step, find_cycle, run_walk
 from wavecore.models.blocks import Block
 
 _EXT_YAML = ".yaml"
@@ -121,36 +122,6 @@ class BlockExporter:
         else:  # json
             return json.dumps(block_dict, indent=2, default=str)
 
-    def export_to_file(self, block: Block, filepath: Path, file_format: str | None = None) -> None:
-        """
-        Export a block to a file.
-
-        Args:
-            block: Block to export
-            filepath: Target file path
-            file_format: Export format (auto-detected from extension if None)
-
-        Raises:
-            ExportError: If export fails
-        """
-        # Auto-detect format from file extension
-        if file_format is None:
-            if filepath.suffix.lower() in (_EXT_YAML, ".yml"):
-                file_format = "yaml"
-            elif filepath.suffix.lower() == ".json":
-                file_format = "json"
-            else:
-                raise ExportError(f"Cannot auto-detect format from extension: {filepath.suffix}")
-
-        # Export to string
-        content = self.export_to_string(block, file_format)
-
-        # Write to file
-        try:
-            filepath.write_text(content, encoding="utf-8")
-        except Exception as e:
-            raise ExportError(f"Failed to write file: {e}") from e
-
     def export_batch(
         self,
         blocks: list[Block],
@@ -171,14 +142,15 @@ class BlockExporter:
         result = BatchExportResult()
         exported_ids: set[tuple[str, str]] = set()
 
-        def export_block_with_deps(block: Block) -> None:
-            """Recursively export block and its dependencies."""
+        def _export_step(block: Block) -> Step[None]:
+            """The block after its dependencies."""
             block_key = (block.id, block.version)
             if block_key in exported_ids:
                 return
 
             if include_dependencies:
-                self._export_dependencies(block, block_registry, result, export_block_with_deps)
+                for dep_block in self._dependencies_of(block, block_registry, result):
+                    yield (dep_block,)
 
             result.exported_blocks[block.id] = block
             result.exported_count += 1
@@ -187,35 +159,33 @@ class BlockExporter:
         # Export all blocks
         for block in blocks:
             try:
-                export_block_with_deps(block)
+                run_walk(_export_step, block)
             except Exception as e:
                 result.errors.append(f"Failed to export block '{block.id}': {e}")
                 result.success = False
 
         return result
 
-    def _export_dependencies(
+    def _dependencies_of(
         self,
         block: Block,
         block_registry: dict[str, dict[str, Block]] | None,
         result: BatchExportResult,
-        export_func: Callable[[Block], None],
-    ) -> None:
+    ) -> Iterator[Block]:
         """
-        Export dependencies for a single block.
+        The blocks a single block depends on.
 
         Args:
             block: Block whose dependencies to export
             block_registry: Registry of available blocks
             result: Batch result to accumulate warnings
-            export_func: Recursive export function
         """
         for dep in block.dependencies:
             if dep.component_type != "block":
                 continue
             dep_block = self._resolve_dependency(dep, block_registry)
             if dep_block is not None:
-                export_func(dep_block)
+                yield dep_block
             else:
                 result.warnings.append(
                     f"Dependency '{dep.component_id}' version "
@@ -404,43 +374,6 @@ class BlockImporter:
         if not feedback.is_valid:
             error_msgs = [f"{e.component}: {e.message}" for e in feedback.errors]
             raise ImportError(f"Validation failed: {'; '.join(error_msgs)}")
-
-    def import_from_file(
-        self,
-        filepath: Path,
-        file_format: str | None = None,
-        conflict_resolution: ConflictResolution = ConflictResolution.REJECT,
-    ) -> Block:
-        """
-        Import a block from a file.
-
-        Args:
-            filepath: Path to file to import
-            file_format: Import format (auto-detected if None)
-            conflict_resolution: Strategy for handling conflicts
-
-        Returns:
-            Imported block
-
-        Raises:
-            ImportError: If import fails
-        """
-        # Auto-detect format from file extension
-        if file_format is None:
-            if filepath.suffix.lower() in (_EXT_YAML, ".yml"):
-                file_format = "yaml"
-            elif filepath.suffix.lower() == ".json":
-                file_format = "json"
-            else:
-                raise ImportError(f"Cannot auto-detect format from extension: {filepath.suffix}")
-
-        # Read file content
-        try:
-            content = filepath.read_text(encoding="utf-8")
-        except Exception as e:
-            raise ImportError(f"Failed to read file: {e}") from e
-
-        return self.import_from_string(content, file_format, conflict_resolution)
 
     def import_batch(
         self,
@@ -771,23 +704,10 @@ class BlockImporter:
             True if a cycle exists
         """
         visited: set[str] = set()
-        rec_stack: set[str] = set()
-
-        def dfs(node: str) -> bool:
-            visited.add(node)
-            rec_stack.add(node)
-            for neighbor in graph.get(node, set()):
-                if neighbor in rec_stack:
-                    return True
-                if neighbor not in visited and dfs(neighbor):
-                    return True
-            rec_stack.discard(node)
-            return False
-
-        for node_id in graph:
-            if node_id not in visited and dfs(node_id):
-                return True
-        return False
+        return any(
+            find_cycle(node, lambda name: graph.get(name, set()), visited, set(), []) is not None
+            for node in graph
+        )
 
     def _order_by_dependencies(self, blocks: list[Block]) -> list[Block]:
         """

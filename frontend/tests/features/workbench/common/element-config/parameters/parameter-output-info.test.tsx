@@ -9,6 +9,8 @@
  * Design decisions: FNCFG-1, FNCFG-2.
  */
 
+import '../../../../../utils/tree-sitter-setup'
+import '@/features/workbench/common/element-config/parameters/parameter-table'
 import { describe, it, expect } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 

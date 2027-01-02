@@ -4,9 +4,23 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import userEvent from '@testing-library/user-event'
 import type { SuiteDetail, SuiteTestEntry } from '@/features/suites/api/types'
 import { ToastProvider, ToastContainer } from '@/components/ui/toast'
+
+// The real drag context runs; its handlers are kept for the drag tests, since jsdom has no pointer layout.
+const dragContext = vi.hoisted(() => ({ props: null as null | import('@dnd-kit/core').DndContextProps }))
+vi.mock('@dnd-kit/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@dnd-kit/core')>()
+  return {
+    ...actual,
+    DndContext: (props: import('@dnd-kit/core').DndContextProps) => {
+      dragContext.props = props
+      return <actual.DndContext {...props} />
+    },
+  }
+})
 
 // Mock the suite API module
 vi.mock('@/features/suites/api/crud', () => ({
@@ -30,6 +44,7 @@ vi.mock('@/hooks/use-environments', () => ({
     useEnvironmentsMock(primary)
     return {
       environments: [{ id: 'env-1', name: 'Development' }],
+      readLatest: async () => [{ id: 'env-1', name: 'Development' }],
       loading: false,
       error: null,
     }
@@ -38,6 +53,8 @@ vi.mock('@/hooks/use-environments', () => ({
 
 vi.mock('@/features/executions/api/executions', () => ({
   startExecution: vi.fn(),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
 }))
 
 vi.mock('@/features/regressions/api/crud', () => ({
@@ -61,12 +78,15 @@ import { SuiteDetailPage } from '@/features/suites/container/suite-detail-page'
 import {
   fetchSuiteDetail,
   fetchSuitesTags,
+  fetchSuiteTests,
   updateSuite,
   deleteSuite,
 } from '@/features/suites/api/crud'
 import { fetchRegressionDetail } from '@/features/regressions/api/crud'
 import { exportSuite } from '@/features/suites/api/export-import'
 import { usePageBlockStore } from '@/stores/page-block-store'
+import { expectBusyButton, expectRestingButton } from '../../../utils/busy-button'
+import { address, query, step } from '../../../utils/address-router'
 
 const mockFetchSuiteDetail = vi.mocked(fetchSuiteDetail)
 const mockFetchSuitesTags = vi.mocked(fetchSuitesTags)
@@ -96,19 +116,26 @@ const mockTests: SuiteTestEntry[] = [
   { id: 't2', name: 'Logout Test', status: 'failed', lastRun: '2026-03-01T10:00:00Z', tags: [], createdAt: '2026-03-01T00:00:00Z', updatedAt: '2026-03-01T00:00:00Z' },
 ]
 
+type AddressRouter = ReturnType<typeof createMemoryRouter>
+
 function renderWithRoute(entry: string) {
-  return render(
+  const router = createMemoryRouter(
+    [
+      { path: '/suites/:suiteId', element: <SuiteDetailPage /> },
+      { path: '/suites', element: <div data-testid="suites-list">Suites List</div> },
+      { path: '/regressions/:regressionId', element: <div data-testid="regression-page" /> },
+      { path: '/workbench', element: <div data-testid="test-edit">Test Edit</div> },
+      { path: '/dashboard', element: <div data-testid="dashboard" /> },
+    ],
+    { initialEntries: ['/suites', entry] },
+  )
+  const view = render(
     <ToastProvider>
-      <MemoryRouter initialEntries={[entry]}>
-        <Routes>
-          <Route path="/suites/:suiteId" element={<SuiteDetailPage />} />
-          <Route path="/suites" element={<div data-testid="suites-list">Suites List</div>} />
-          <Route path="/workbench" element={<div data-testid="test-edit">Test Edit</div>} />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={router} />
       <ToastContainer />
     </ToastProvider>
   )
+  return { ...view, router }
 }
 
 function renderWithRouter(suiteId = 'suite-1') {
@@ -355,13 +382,16 @@ describe('SuiteDetailPage', () => {
     expect(screen.getByTestId('suite-tests-table')).toBeInTheDocument()
   })
 
-  it('navigates to test edit page when edit button is clicked', async () => {
+  it('the name and the pencil of a Test are links to it in the Workbench (REQ-5.2.1.5)', async () => {
     renderWithRouter()
 
     await waitFor(() => {
       expect(screen.getByTestId('suite-detail-page')).toBeInTheDocument()
     })
 
+    const href = '/workbench?editTest=t1&suiteId=suite-1'
+    expect(screen.getAllByTestId('test-edit-btn')[0]).toHaveAttribute('href', href)
+    expect(screen.getByRole('link', { name: 'Login Test' })).toHaveAttribute('href', href)
     fireEvent.click(screen.getAllByTestId('test-edit-btn')[0])
 
     await waitFor(() => {
@@ -615,6 +645,20 @@ describe('SuiteDetailPage', () => {
     expect(screen.getByTestId('suite-detail-page')).toBeInTheDocument()
   })
 
+  it('announces a failed reload after a save as an alert (REQ-5.2.1.22)', async () => {
+    renderWithRouter()
+    await screen.findByTestId('suite-detail-page')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    mockFetchSuiteDetail.mockRejectedValue(new Error('Reload failed'))
+    mockUpdateSuite.mockResolvedValue(mockSuite)
+    fireEvent.click(screen.getByTestId('edit-details-btn'))
+    fireEvent.click(await screen.findByTestId('edit-dialog-save'))
+
+    const line = await screen.findByText('Reload failed')
+    expect(within(screen.getByTestId('suite-detail-page')).getByRole('alert')).toBe(line)
+  })
+
   // =========================================================================
   // Test Edit Mode
   // =========================================================================
@@ -659,6 +703,31 @@ describe('SuiteDetailPage', () => {
 
     // Grip handles should appear
     expect(screen.getAllByTestId('dnd-grip-handle')).toHaveLength(2)
+  })
+
+  it('keeps the word Save beside its spinner while the tests are saved', async () => {
+    mockUpdateSuite.mockReturnValue(new Promise(() => {}))
+    renderWithRouter()
+    fireEvent.click(await screen.findByTestId('edit-tests-btn'))
+    expectRestingButton(screen.getByTestId('save-tests-btn'), 'Save')
+    fireEvent.click(screen.getAllByTestId('test-exclude-btn')[0])
+
+    fireEvent.click(screen.getByTestId('save-tests-btn'))
+
+    await waitFor(() => expect(screen.getByTestId('save-tests-btn')).toBeDisabled())
+    expectBusyButton(screen.getByTestId('save-tests-btn'), 'Save')
+  })
+
+  it('keeps the word Delete beside its spinner while the Suite is deleted', async () => {
+    mockDeleteSuite.mockReturnValue(new Promise(() => {}))
+    renderWithRouter()
+    fireEvent.click(await screen.findByTestId('suite-delete-btn'))
+    expectRestingButton(screen.getByTestId('delete-confirm-btn'), 'Delete')
+
+    fireEvent.click(screen.getByTestId('delete-confirm-btn'))
+
+    await waitFor(() => expect(screen.getByTestId('delete-confirm-btn')).toBeDisabled())
+    expectBusyButton(screen.getByTestId('delete-confirm-btn'), 'Delete')
   })
 
   it('cancel exits edit mode without API call', async () => {
@@ -737,8 +806,8 @@ describe('SuiteDetailPage', () => {
     })
   })
 
-  it('shows error banner on save failure and stays in edit mode', async () => {
-    mockUpdateSuite.mockRejectedValue(new Error('Save failed'))
+  it('reports a failed save in a toast and stays in edit mode with the edits (REQ-5.2.1.19)', async () => {
+    mockUpdateSuite.mockRejectedValue(new Error('The disk is full'))
 
     renderWithRouter()
 
@@ -754,8 +823,9 @@ describe('SuiteDetailPage', () => {
 
     // Error should be displayed after the rejected promise
     await waitFor(() => {
-      expect(screen.getByText('Save failed')).toBeInTheDocument()
+      expect(screen.getByText('Save Failed')).toBeInTheDocument()
     })
+    expect(screen.getByText('The disk is full')).toBeInTheDocument()
 
     // Should still be in edit mode
     expect(screen.getByTestId('save-tests-btn')).toBeInTheDocument()
@@ -845,8 +915,8 @@ describe('SuiteDetailPage', () => {
     vi.mocked(fetchTests).mockResolvedValue({
       success: true,
       data: [
-        { id: 'pt1', name: 'Picker Test 1', version: '1.0.0', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', tags: ['smoke'], metadata: { status: 'passed' } },
-        { id: 'pt2', name: 'Picker Test 2', version: '1.0.0', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', tags: [], metadata: { status: 'failed' } },
+        { id: 'pt1', name: 'Picker Test 1', version: '1.0.0', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', metadata: { status: 'passed', tags: ['smoke'] } },
+        { id: 'pt2', name: 'Picker Test 2', version: '1.0.0', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', metadata: { status: 'failed', tags: [] } },
       ],
       pagination: { total: 60, page: 1, per_page: 25, total_pages: 3 },
     })
@@ -859,7 +929,7 @@ describe('SuiteDetailPage', () => {
       suiteNames: [],
       status: (t.metadata?.status ?? 'never_run') as ReturnType<typeof transformApiTest>['status'],
       lastRun: null,
-      tags: t.tags ?? [],
+      tags: t.metadata.tags ?? [],
       createdAt: null,
       updatedAt: null,
     }))
@@ -974,11 +1044,7 @@ describe('SuiteDetailPage - blocking reads', () => {
   it('sits in the loading shell when the route carries no suite id', async () => {
     render(
       <ToastProvider>
-        <MemoryRouter initialEntries={['/suites']}>
-          <Routes>
-            <Route path="/suites" element={<SuiteDetailPage />} />
-          </Routes>
-        </MemoryRouter>
+        <RouterProvider router={createMemoryRouter([{ path: '/suites', element: <SuiteDetailPage /> }], { initialEntries: ['/suites'] })} />
       </ToastProvider>
     )
 
@@ -1025,7 +1091,7 @@ describe('SuiteDetailPage - blocking reads', () => {
 
   it('reports the reason when the suite export fails', async () => {
     vi.mocked(exportSuite).mockRejectedValue(new Error('Export failed: Not Found'))
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     renderWithRouter()
     await waitFor(() => expect(screen.getByTestId('suite-detail-page')).toBeInTheDocument())
@@ -1034,11 +1100,15 @@ describe('SuiteDetailPage - blocking reads', () => {
     fireEvent.click(await screen.findByTestId('export-button'))
 
     expect(await screen.findByText('Export failed: Not Found')).toBeInTheDocument()
+    expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+      'Export failed:',
+      expect.objectContaining({ message: 'Export failed: Not Found' })
+    )
   })
 
   it('passes a non-Error export rejection through verbatim', async () => {
     vi.mocked(exportSuite).mockRejectedValue('not an error object')
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     renderWithRouter()
     await waitFor(() => expect(screen.getByTestId('suite-detail-page')).toBeInTheDocument())
@@ -1048,6 +1118,7 @@ describe('SuiteDetailPage - blocking reads', () => {
 
     expect(await screen.findByText('not an error object')).toBeInTheDocument()
     expect(screen.getByText('Export Failed')).toBeInTheDocument()
+    expect(consoleError).toHaveBeenCalledExactlyOnceWith('Export failed:', 'not an error object')
   })
 
   // ==========================================================================
@@ -1108,6 +1179,18 @@ describe('SuiteDetailPage - blocking reads', () => {
       expect(screen.getByTestId('delete-confirmation-dialog')).toBeInTheDocument()
     })
     expect(screen.queryByTestId('delete-suite-error')).not.toBeInTheDocument()
+  })
+
+  it('announces the reason of a failed delete as an alert in the Delete Suite window (REQ-5.2.1.22)', async () => {
+    mockDeleteSuite.mockRejectedValueOnce(Object.assign(new Error('backend unavailable'), { status: 500 }))
+    await openDeleteDialog()
+    const dialog = screen.getByRole('dialog', { name: 'Delete Suite' })
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('delete-confirm-btn'))
+
+    await within(dialog).findByText('backend unavailable')
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('backend unavailable')
   })
 
   it('falls back to a generic reason when the delete rejects with a non-Error', async () => {
@@ -1182,5 +1265,711 @@ describe('SuiteDetailPage - blocking reads', () => {
 
     expect(usePageBlockStore.getState().block).toBeNull()
     expect(mockFetchSuiteDetail).toHaveBeenCalledTimes(detailCalls)
+  })
+})
+
+describe('SuiteDetailPage - what a person drives on the page', () => {
+  const COLLISIONS = [
+    { variable: 'env', this_type: 'string', other_suite: 'Nightly', other_suite_id: 'suite-9', other_type: 'boolean' },
+  ]
+  const collisionError = (details: Record<string, unknown> = {}) =>
+    Object.assign(new Error('Variable type collision'), { details: { collisions: COLLISIONS, ...details } })
+
+  beforeEach(() => {
+    mockFetchSuiteDetail.mockResolvedValue({ suite: mockSuite, tests: mockTests })
+    mockFetchSuitesTags.mockResolvedValue(['smoke'])
+    mockFetchRegressionDetail.mockResolvedValue({ regression: { id: 'reg-9', name: 'Nightly' } } as never)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  async function openPage() {
+    renderWithRouter()
+    await screen.findByTestId('suite-detail-page')
+  }
+
+  /** The page under a route whose suite id can leave the address. */
+  async function openPageWithLeavingId() {
+    const router = createMemoryRouter(
+      [
+        { path: '/suites/:suiteId?', element: <SuiteDetailPage /> },
+        { path: '/workbench', element: <div data-testid="test-edit" /> },
+      ],
+      { initialEntries: ['/suites/suite-1'] },
+    )
+    render(
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    )
+    await screen.findByTestId('suite-detail-page')
+    const leave = () => act(async () => { await router.navigate('/suites') })
+    return { router, leave }
+  }
+
+  async function clickOption(name: string) {
+    const option = await screen.findByRole('option', { name })
+    await act(async () => {
+      fireEvent.click(option)
+    })
+  }
+
+  /** Clicks a column header and lets the table settle its page. */
+  async function sortBy(header: HTMLElement) {
+    await act(async () => {
+      fireEvent.click(header)
+    })
+  }
+
+  const shownTests = () => screen.getAllByTestId('test-name').map((cell) => cell.textContent)
+
+  async function openPicker() {
+    const { fetchTests, fetchTestsTags, transformApiTest } = await import('@/features/tests/api/crud')
+    vi.mocked(fetchTests).mockResolvedValue({
+      success: true,
+      data: [{ id: 'pt1', name: 'Picker Test 1' }],
+      pagination: { total: 1, page: 1, per_page: 25, total_pages: 1 },
+    } as never)
+    vi.mocked(fetchTestsTags).mockResolvedValue(['api'])
+    vi.mocked(transformApiTest).mockImplementation(
+      (t) => ({ id: t.id, name: t.name, status: 'passed', tags: [] }) as unknown as ReturnType<typeof transformApiTest>,
+    )
+    fireEvent.click(screen.getByTestId('edit-tests-btn'))
+    fireEvent.click(screen.getByTestId('add-tests-button'))
+    await screen.findByText('Picker Test 1')
+    return vi.mocked(fetchTests)
+  }
+
+  it('filters the tests by search', async () => {
+    await openPage()
+    expect(shownTests()).toEqual(['Login Test', 'Logout Test'])
+
+    fireEvent.change(within(screen.getByTestId('search-input')).getByRole('searchbox'), { target: { value: 'LOGIN' } })
+
+    await waitFor(() => expect(shownTests()).toEqual(['Login Test']))
+  })
+
+  it('filters the tests by status', async () => {
+    await openPage()
+
+    fireEvent.click(screen.getByTestId('filter-status'))
+    await clickOption('Failed')
+
+    expect(shownTests()).toEqual(['Logout Test'])
+  })
+
+  it('filters the tests by tag', async () => {
+    await openPage()
+
+    fireEvent.click(screen.getByTestId('filter-tags'))
+    await clickOption('smoke')
+
+    expect(shownTests()).toEqual(['Login Test'])
+  })
+
+  it('shows the tests that carry any of two picked tags (REQ-5.2.1.36)', async () => {
+    mockFetchSuiteDetail.mockResolvedValue({
+      suite: mockSuite,
+      tests: [mockTests[0], { ...mockTests[1], tags: ['regression'] }],
+    })
+    await openPage()
+    fireEvent.click(screen.getByTestId('filter-tags'))
+    await clickOption('smoke')
+    expect(shownTests()).toEqual(['Login Test'])
+
+    await clickOption('regression')
+
+    expect(shownTests()).toEqual(['Login Test', 'Logout Test'])
+  })
+
+  it.each([
+    ['the collisions', collisionError(), 'env'],
+    ['the message of an error', new Error('Disk full'), 'Disk full'],
+    ['a general text for a reason that is no error', 'refused', 'Failed to save'],
+  ])('names %s when the variables cannot be saved', async (_case, reason, text) => {
+    mockUpdateSuite.mockRejectedValue(reason)
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-variables-btn'))
+    const dialog = await screen.findByTestId('edit-variables-dialog')
+    expect(dialog).not.toHaveTextContent(text)
+    renameFirstVariable()
+
+    fireEvent.click(screen.getByTestId('edit-dialog-save'))
+
+    await waitFor(() => expect(dialog).toHaveTextContent(text))
+  })
+
+  it('opens the details of a suite without a description with an empty field and no change', async () => {
+    mockFetchSuiteDetail.mockResolvedValue({ suite: { ...mockSuite, description: null }, tests: mockTests })
+    await openPage()
+
+    fireEvent.click(screen.getByTestId('edit-details-btn'))
+    expect(await screen.findByTestId('edit-details-description')).toHaveValue('')
+    fireEvent.click(screen.getByTestId('edit-dialog-cancel'))
+
+    await waitFor(() => expect(screen.queryByTestId('edit-details-dialog')).not.toBeInTheDocument())
+  })
+
+  it('duplicates and deletes the selected variables', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-variables-btn'))
+    const dialog = await screen.findByTestId('edit-variables-dialog')
+    const rows = () => within(dialog).getAllByTestId('variable-editor-row')
+    expect(rows()).toHaveLength(1)
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Select base_url' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate' }))
+    expect(rows()).toHaveLength(2)
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Select base_url' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    expect(rows()).toHaveLength(1)
+    expect(within(dialog).queryByRole('checkbox', { name: 'Select base_url' })).not.toBeInTheDocument()
+  })
+
+  it('shows the created and updated times once their columns are on', async () => {
+    await openPage()
+    expect(screen.queryByTestId('test-created-at')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('test-updated-at')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /columns/i }))
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Created At' }))
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Updated At' }))
+
+    expect(screen.getAllByTestId('test-created-at')).toHaveLength(2)
+    expect(screen.getAllByTestId('test-updated-at')).toHaveLength(2)
+  })
+
+  it('hides a column that is shown', async () => {
+    await openPage()
+    expect(screen.getByRole('columnheader', { name: 'Status' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /columns/i }))
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Status' }))
+
+    expect(screen.queryByRole('columnheader', { name: 'Status' })).not.toBeInTheDocument()
+  })
+
+  it('sorts the tests by their place in the suite when the Order header is clicked', async () => {
+    await openPage()
+    const name = screen.getByRole('columnheader', { name: 'Name' })
+    await sortBy(name)
+    await sortBy(name)
+    expect(shownTests()).toEqual(['Logout Test', 'Login Test'])
+    const header = screen.getByRole('columnheader', { name: 'Order' })
+
+    await sortBy(header)
+    expect(header).toHaveAttribute('aria-sort', 'ascending')
+    expect(shownTests()).toEqual(['Login Test', 'Logout Test'])
+
+    await sortBy(header)
+    expect(header).toHaveAttribute('aria-sort', 'descending')
+    expect(shownTests()).toEqual(['Logout Test', 'Login Test'])
+  })
+
+  it('shows the tags once their column is on and sorts the tests by them', async () => {
+    await openPage()
+    expect(screen.queryByTestId('test-tags')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /columns/i }))
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Tags' }))
+    expect(screen.getAllByTestId('test-tags').map((cell) => cell.textContent)).toEqual(['smoke', ''])
+    // The open menu hides the page from roles.
+    const header = screen.getByRole('columnheader', { name: 'Tags', hidden: true })
+
+    await sortBy(header)
+    expect(shownTests()).toEqual(['Logout Test', 'Login Test'])
+
+    await sortBy(header)
+    expect(shownTests()).toEqual(['Login Test', 'Logout Test'])
+  })
+
+  it('opens the run dialog of the suite from the header', async () => {
+    vi.mocked(fetchSuiteTests).mockResolvedValue(mockTests as never)
+    await openPage()
+    expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('suite-run-btn'))
+
+    const dialog = await screen.findByTestId('run-dialog-content')
+    expect(fetchSuiteTests).toHaveBeenCalledExactlyOnceWith('suite-1')
+    expect(dialog).toHaveTextContent('Test Suite')
+    expect(dialog).toHaveTextContent('Login Test')
+  })
+
+  it('saves nothing when the changed variables are discarded', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-variables-btn'))
+    await screen.findByTestId('edit-variables-dialog')
+    renameFirstVariable()
+
+    fireEvent.click(screen.getByTestId('edit-dialog-cancel'))
+    fireEvent.click(await screen.findByTestId('unsaved-discard'))
+
+    await waitFor(() => expect(screen.queryByTestId('edit-variables-dialog')).not.toBeInTheDocument())
+    expect(mockUpdateSuite).not.toHaveBeenCalled()
+  })
+
+  it('tells the workbench of the saved variables, with no tests when the suite names none', async () => {
+    const suite = { ...mockSuite, testIds: undefined as unknown as string[] }
+    mockFetchSuiteDetail.mockResolvedValue({ suite, tests: mockTests })
+    mockUpdateSuite.mockResolvedValue(suite)
+    const heard = vi.fn()
+    globalThis.addEventListener('suite-variables-changed', heard)
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-variables-btn'))
+    await screen.findByTestId('edit-variables-dialog')
+    renameFirstVariable()
+
+    fireEvent.click(screen.getByTestId('edit-dialog-save'))
+
+    await waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+    globalThis.removeEventListener('suite-variables-changed', heard)
+    expect((heard.mock.calls[0][0] as CustomEvent).detail).toEqual(
+      expect.objectContaining({ suiteId: 'suite-1', testIds: [] }),
+    )
+    await screen.findByTestId('suite-detail-page')
+  })
+
+  it('downloads the exported suite and closes the dialog', async () => {
+    vi.mocked(exportSuite).mockResolvedValue(new Blob(['x']))
+    const createObjectURL = vi.fn(() => 'blob:suite')
+    const revokeObjectURL = vi.fn()
+    Object.assign(URL, { createObjectURL, revokeObjectURL })
+    let downloaded = ''
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloaded = this.download
+    })
+    await openPage()
+    fireEvent.click(screen.getByTestId('suite-export-btn'))
+
+    fireEvent.click(await screen.findByTestId('export-button'))
+
+    await waitFor(() => expect(screen.queryByTestId('export-dialog')).not.toBeInTheDocument())
+    expect(exportSuite).toHaveBeenCalledWith('suite-1', { format: 'yaml', secrets: 'mask' })
+    expect(click).toHaveBeenCalledTimes(1)
+    expect(downloaded).toBe('Test Suite.yaml')
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:suite')
+  })
+
+  it('reads the picker by search and tag', async () => {
+    await openPage()
+    const fetchTests = await openPicker()
+    expect(fetchTests).toHaveBeenLastCalledWith({ page: 1, per_page: 25 })
+
+    fireEvent.change(within(screen.getByTestId('test-picker-search')).getByRole('searchbox'), { target: { value: 'log' } })
+    await waitFor(() => expect(fetchTests).toHaveBeenLastCalledWith({ page: 1, per_page: 25, search: 'log' }))
+
+    fireEvent.click(screen.getByTestId('test-picker-tag-filter'))
+    await clickOption('api')
+    await waitFor(() =>
+      expect(fetchTests).toHaveBeenLastCalledWith({ page: 1, per_page: 25, search: 'log', tags: ['api'] })
+    )
+  })
+
+  it('adds the picked tests after the ones the suite holds', async () => {
+    mockUpdateSuite.mockResolvedValue(mockSuite)
+    await openPage()
+    await openPicker()
+
+    fireEvent.click(screen.getByTestId('test-picker-test-row'))
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('test-picker-add-btn'))
+    })
+
+    expect(shownTests()).toEqual(['Login Test', 'Logout Test', 'Picker Test 1'])
+    fireEvent.click(screen.getByTestId('save-tests-btn'))
+    await waitFor(() => expect(mockUpdateSuite).toHaveBeenCalledWith('suite-1', { tests: ['t1', 't2', 'pt1'] }))
+    await screen.findByTestId('edit-tests-btn')
+  })
+
+  it('excludes the selected tests in one action', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-tests-btn'))
+    fireEvent.click(screen.getByRole('button', { name: /mass action/i }))
+    fireEvent.click(screen.getAllByTestId('row-checkbox')[0])
+
+    fireEvent.click(screen.getByTestId('selection-counter'))
+    fireEvent.click(await screen.findByTestId('bulk-action-exclude'))
+
+    await waitFor(() => expect(shownTests()).toEqual(['Logout Test']))
+  })
+
+  it('leaving selection mode clears the selection', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-tests-btn'))
+    fireEvent.click(screen.getByRole('button', { name: /mass action/i }))
+    fireEvent.click(screen.getAllByTestId('row-checkbox')[0])
+    expect(screen.getAllByTestId('row-checkbox')[0]).toBeChecked()
+
+    fireEvent.click(screen.getByTestId('selection-close'))
+    expect(screen.queryByTestId('row-checkbox')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /mass action/i }))
+    expect(screen.getAllByTestId('row-checkbox')[0]).not.toBeChecked()
+  })
+
+  it('reorders the tests by a drag', async () => {
+    mockUpdateSuite.mockResolvedValue(mockSuite)
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-tests-btn'))
+    expect(shownTests()).toEqual(['Login Test', 'Logout Test'])
+
+    act(() => dragContext.props!.onDragEnd!({ active: { id: 't2' }, over: { id: 't1' } } as never))
+
+    expect(shownTests()).toEqual(['Logout Test', 'Login Test'])
+    fireEvent.click(screen.getByTestId('save-tests-btn'))
+    await waitFor(() => expect(mockUpdateSuite).toHaveBeenCalledWith('suite-1', { tests: ['t2', 't1'] }))
+    await screen.findByTestId('edit-tests-btn')
+  })
+
+  it.each([
+    ['with the ids the answer names', { conflicting_test_ids: ['t1'] }, ['Logout Test']],
+    ['with no ids when the answer names none', {}, ['Login Test', 'Logout Test']],
+  ])('offers to remove the tests in conflict %s', async (_case, details, left) => {
+    mockUpdateSuite.mockRejectedValue(collisionError(details))
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-tests-btn'))
+    fireEvent.click(screen.getByTestId('save-tests-btn'))
+
+    const modal = await screen.findByTestId('collision-resolution-modal')
+    expect(modal).toHaveTextContent('env')
+    const fix = within(modal).queryByTestId('collision-fix')
+    if (fix) fireEvent.click(fix)
+    else fireEvent.keyDown(modal, { key: 'Escape' })
+
+    await waitFor(() => expect(screen.queryByTestId('collision-resolution-modal')).not.toBeInTheDocument())
+    expect(shownTests()).toEqual(left)
+  })
+
+  it('closing the collision window keeps both tests', async () => {
+    mockUpdateSuite.mockRejectedValue(collisionError({ conflicting_test_ids: ['t1'] }))
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-tests-btn'))
+    fireEvent.click(screen.getByTestId('save-tests-btn'))
+
+    fireEvent.click(await screen.findByTestId('collision-cancel'))
+
+    await waitFor(() => expect(screen.queryByTestId('collision-resolution-modal')).not.toBeInTheDocument())
+    expect(shownTests()).toEqual(['Login Test', 'Logout Test'])
+  })
+
+  it('reports a save refused for a reason that is no error', async () => {
+    mockUpdateSuite.mockRejectedValue('refused')
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-tests-btn'))
+
+    fireEvent.click(screen.getByTestId('save-tests-btn'))
+
+    expect(await screen.findByText('Save Failed')).toBeInTheDocument()
+  })
+
+  it('goes back to the Regression the person came from', async () => {
+    renderWithRoute('/suites/suite-1?regressionId=reg-9')
+    await screen.findByTestId('suite-detail-page')
+
+    fireEvent.click(screen.getByTestId('detail-back-btn'))
+
+    expect(await screen.findByTestId('regression-page')).toBeInTheDocument()
+  })
+
+  it('opens the Regression the person came from by its name in the header', async () => {
+    renderWithRoute('/suites/suite-1?regressionId=reg-9')
+
+    fireEvent.click(await screen.findByRole('link', { name: 'Nightly' }))
+
+    expect(await screen.findByTestId('regression-page')).toBeInTheDocument()
+  })
+
+  describe('once the suite id has left the address', () => {
+    it('saves no details', async () => {
+      const { leave } = await openPageWithLeavingId()
+      fireEvent.click(screen.getByTestId('edit-details-btn'))
+      await screen.findByTestId('edit-details-dialog')
+      await leave()
+
+      fireEvent.click(screen.getByTestId('edit-dialog-save'))
+
+      await waitFor(() => expect(screen.queryByTestId('edit-details-dialog')).not.toBeInTheDocument())
+      expect(mockUpdateSuite).not.toHaveBeenCalled()
+    })
+
+    it('saves no variables', async () => {
+      const { leave } = await openPageWithLeavingId()
+      fireEvent.click(screen.getByTestId('edit-variables-btn'))
+      await screen.findByTestId('edit-variables-dialog')
+      renameFirstVariable()
+      await leave()
+
+      fireEvent.click(screen.getByTestId('edit-dialog-save'))
+
+      await waitFor(() => expect(screen.queryByTestId('edit-variables-dialog')).not.toBeInTheDocument())
+      expect(mockUpdateSuite).not.toHaveBeenCalled()
+    })
+
+    it('saves no tests', async () => {
+      const { leave } = await openPageWithLeavingId()
+      fireEvent.click(screen.getByTestId('edit-tests-btn'))
+      await leave()
+
+      fireEvent.click(screen.getByTestId('save-tests-btn'))
+
+      expect(mockUpdateSuite).not.toHaveBeenCalled()
+      expect(screen.getByTestId('save-tests-btn')).toBeEnabled()
+    })
+
+    it('exports nothing', async () => {
+      const { leave } = await openPageWithLeavingId()
+      fireEvent.click(screen.getByTestId('suite-export-btn'))
+      await screen.findByTestId('export-dialog')
+      await leave()
+
+      fireEvent.click(screen.getByTestId('export-button'))
+
+      expect(exportSuite).not.toHaveBeenCalled()
+    })
+
+    it('opens a test with no suite in the address', async () => {
+      const { router, leave } = await openPageWithLeavingId()
+      await leave()
+
+      fireEvent.click(screen.getAllByTestId('test-edit-btn')[0])
+
+      await screen.findByTestId('test-edit')
+      expect(router.state.location.search).toBe('?editTest=t1')
+    })
+  })
+})
+
+describe('SuiteDetailPage - the address of its table and what leaving it asks', () => {
+  const COLLISION = Object.assign(new Error('Variable type collision'), {
+    status: 409,
+    details: { collisions: [{ variable: 'env', this_type: 'string', other_test: 'Login Test', other_test_id: 't1', other_type: 'integer' }] },
+  })
+
+  beforeEach(() => {
+    usePageBlockStore.setState({ block: null, retrying: false, retiredOwners: new Set() })
+    mockUpdateSuite.mockReset()
+    mockFetchSuiteDetail.mockResolvedValue({ suite: mockSuite, tests: mockTests })
+    mockFetchSuitesTags.mockResolvedValue(['smoke'])
+    mockFetchRegressionDetail.mockResolvedValue({ regression: { id: 'reg-9', name: 'Nightly' } } as never)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const shown = () => screen.getAllByTestId('test-name').map((cell) => cell.textContent)
+  const leaveQuestion = () => screen.queryByRole('dialog', { name: 'Unsaved changes' })
+
+  async function openAt(entry = '/suites/suite-1') {
+    const user = userEvent.setup()
+    const view = renderWithRoute(entry)
+    await screen.findByTestId('suite-detail-page')
+    return { user, router: view.router }
+  }
+
+  /** Edit mode with the first row taken out. */
+  async function openWithUnsavedList(entry?: string) {
+    const opened = await openAt(entry)
+    await opened.user.click(screen.getByTestId('edit-tests-btn'))
+    await opened.user.click(screen.getAllByTestId('test-exclude-btn')[0])
+    expect(shown()).toEqual(['Logout Test'])
+    return opened
+  }
+
+  it('opens with the search, status and tags of its address (REQ-5.2.1.50)', async () => {
+    await openAt('/suites/suite-1?status=failed')
+    expect(shown()).toEqual(['Logout Test'])
+  })
+
+  it('a search and a status are each one step, and Back undoes them (REQ-5.2.1.50)', async () => {
+    const { user, router } = await openAt('/suites/suite-1?regressionId=reg-9')
+    expect(shown()).toEqual(['Login Test', 'Logout Test'])
+    await user.type(screen.getByRole('searchbox'), 'login')
+    await waitFor(() => expect(shown()).toEqual(['Login Test']))
+    expect(query(router).get('search')).toBe('login')
+    expect(query(router).get('regressionId')).toBe('reg-9')
+    await user.click(screen.getByTestId('filter-status'))
+    await user.click(await screen.findByRole('option', { name: 'Passed' }))
+    await waitFor(() => expect(query(router).get('status')).toBe('passed'))
+
+    await step(router, -1)
+    expect(query(router).get('status')).toBeNull()
+    expect(query(router).get('search')).toBe('login')
+    await step(router, -1)
+    expect(address(router)).toBe('/suites/suite-1?regressionId=reg-9')
+    await waitFor(() => expect(shown()).toEqual(['Login Test', 'Logout Test']))
+  })
+
+  it('a page of its table stands in the address (REQ-5.2.1.50)', async () => {
+    mockFetchSuiteDetail.mockResolvedValue({
+      suite: mockSuite,
+      tests: Array.from({ length: 12 }, (_, i) => ({
+        ...mockTests[0],
+        id: `row-${i}`,
+        name: `Row ${String(i + 1).padStart(2, '0')}`,
+      })),
+    })
+    const { user, router } = await openAt('/suites/suite-1?pageSize=10')
+    expect(shown()).toHaveLength(10)
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(shown()[0]).toBe('Row 11')
+    expect(query(router).get('page')).toBe('2')
+
+    await step(router, -1)
+
+    expect(shown()[0]).toBe('Row 01')
+  })
+
+  it('the Status filter offers the six statuses', async () => {
+    const { user } = await openAt()
+    await user.click(screen.getByTestId('filter-status'))
+
+    await screen.findByRole('option', { name: 'Passed' })
+    expect(screen.getAllByRole('option').map((option) => option.textContent?.trim())).toEqual([
+      'Running',
+      'Passed',
+      'Failed',
+      'Stopped',
+      'Skipped',
+      'Never Run',
+    ])
+  })
+
+  it('Back is a link', async () => {
+    await openAt()
+
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/suites')
+  })
+
+  it.each([
+    ['Back', (router: AddressRouter) => router.navigate(-1), 'suites-list'],
+    ['another page', (router: AddressRouter) => router.navigate('/dashboard'), 'dashboard'],
+  ])('leaving with an unsaved list by %s asks, and Discard leaves (REQ-5.2.1.36)', async (_way, leave, landing) => {
+    const { user, router } = await openWithUnsavedList()
+    await act(async () => { await leave(router) })
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    expect(question).toHaveTextContent('You have unsaved changes. What would you like to do?')
+    expect(router.state.location.pathname).toBe('/suites/suite-1')
+    await user.click(within(question).getByRole('button', { name: 'Discard' }))
+    expect(await screen.findByTestId(landing)).toBeInTheDocument()
+    expect(mockUpdateSuite).not.toHaveBeenCalled()
+  })
+
+  it('Cancel stays with the edits', async () => {
+    const { user, router } = await openWithUnsavedList()
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    await user.click(within(question).getByRole('button', { name: 'Cancel' }))
+
+    expect(leaveQuestion()).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/suites/suite-1')
+    expect(shown()).toEqual(['Logout Test'])
+    expect(screen.getByTestId('save-tests-btn')).toBeInTheDocument()
+  })
+
+  it('Save saves the list and leaves', async () => {
+    mockUpdateSuite.mockResolvedValue({} as never)
+    const { user } = await openWithUnsavedList()
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    await user.click(within(question).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByTestId('suites-list')).toBeInTheDocument()
+    expect(mockUpdateSuite).toHaveBeenCalledExactlyOnceWith('suite-1', { tests: ['t2'] })
+  })
+
+  it('a Save that fails stays with the edits and says why', async () => {
+    mockUpdateSuite.mockRejectedValue(new Error('The disk is full'))
+    const { user, router } = await openWithUnsavedList()
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    await user.click(within(question).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText('Save Failed')).toBeInTheDocument()
+    expect(screen.getByText('The disk is full')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/suites/suite-1')
+    expect(shown()).toEqual(['Logout Test'])
+  })
+
+  it('the question waits behind the window about conflicting variables', async () => {
+    mockUpdateSuite.mockRejectedValue(COLLISION)
+    const { user, router } = await openWithUnsavedList()
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    await user.click(within(question).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByTestId('collision-resolution-modal')).toBeInTheDocument()
+    expect(leaveQuestion()).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('collision-cancel'))
+    expect(router.state.location.pathname).toBe('/suites/suite-1')
+    expect(shown()).toEqual(['Logout Test'])
+  })
+
+  it('edit mode with the list unchanged asks nothing', async () => {
+    const { user } = await openAt()
+    await user.click(screen.getByTestId('edit-tests-btn'))
+
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    expect(await screen.findByTestId('suites-list')).toBeInTheDocument()
+  })
+
+  it('a Test just added shows its real Status and Last Run before the save (REQ-5.2.1.36)', async () => {
+    const { fetchTests, fetchTestsTags, transformApiTest } = await import('@/features/tests/api/crud')
+    vi.mocked(fetchTests).mockResolvedValue({
+      success: true,
+      data: [{ id: 'pt1', name: 'Picker Test 1' }],
+      pagination: { total: 1, page: 1, per_page: 25, total_pages: 1 },
+    } as never)
+    vi.mocked(fetchTestsTags).mockResolvedValue([])
+    vi.mocked(transformApiTest).mockReturnValue({
+      id: 'pt1',
+      name: 'Picker Test 1',
+      status: 'failed',
+      lastRun: new Date(Date.now() - 5 * 60_000).toISOString(),
+      tags: [],
+      createdAt: null,
+      updatedAt: null,
+    } as never)
+    const { user } = await openAt()
+    await user.click(screen.getByTestId('edit-tests-btn'))
+    await user.click(screen.getByTestId('add-tests-button'))
+    await user.click(await screen.findByTestId('test-picker-test-row'))
+    await user.click(screen.getByTestId('test-picker-add-btn'))
+    expect(shown().at(-1)).toBe('Picker Test 1')
+
+    const row = screen.getByText('Picker Test 1').closest('tr')!
+    expect(row).toHaveTextContent('Failed')
+    expect(within(row).getByTestId('test-last-run')).toHaveTextContent('5 min ago')
+    expect(mockUpdateSuite).not.toHaveBeenCalled()
+  })
+
+  it('a filter step in edit mode asks nothing and keeps the edits', async () => {
+    const { user, router } = await openWithUnsavedList()
+    await user.type(screen.getByRole('searchbox'), 'logout')
+    await waitFor(() => expect(query(router).get('search')).toBe('logout'))
+    expect(leaveQuestion()).not.toBeInTheDocument()
+
+    await step(router, -1)
+
+    expect(leaveQuestion()).not.toBeInTheDocument()
+    expect(screen.getByTestId('save-tests-btn')).toBeInTheDocument()
+    expect(shown()).toEqual(['Logout Test'])
+  })
+
+  it('Back leads to the Regression the person came from', async () => {
+    await openAt('/suites/suite-1?regressionId=reg-9')
+
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/regressions/reg-9')
   })
 })

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Python tools API client tests - PYRUN-19 / REQ-3.4.1.2.
  *

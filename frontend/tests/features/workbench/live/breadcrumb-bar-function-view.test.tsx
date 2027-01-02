@@ -13,8 +13,6 @@ vi.mock('@/features/regressions/api/crud', () => ({ fetchRegressionDetail: vi.fn
 vi.mock('@/features/executions/api/executions', () => ({ fetchExecution: vi.fn() }))
 
 import { LiveBreadcrumbBar } from '@/features/workbench/live/breadcrumb-bar'
-import { FunctionViewLeaveNotice } from '@/features/workbench/live/edit-mode-notice'
-import { useFunctionViewLeave } from '@/features/workbench/live/use-function-view-leave'
 import { useWorkflowStore, type NodeType } from '@/features/workbench/stores/workflow-store'
 import type { SharedFunctionBody } from '@/features/functions/canvas/shared-function-body'
 
@@ -93,14 +91,10 @@ function LocationProbe() {
   return <output data-testid="location">{`${pathname}${search}`}</output>
 }
 
-const clearDraft = vi.fn()
-
 function ViewHarness() {
-  const leave = useFunctionViewLeave({ onCanvasClosed: vi.fn(), clearDraft })
   return (
     <>
-      <LiveBreadcrumbBar status="idle" />
-      <FunctionViewLeaveNotice open={leave.noticeOpen} onAcknowledge={leave.acknowledge} onCancel={leave.cancel} />
+      <LiveBreadcrumbBar status="idle" onReset={vi.fn()} onOpenArtifacts={vi.fn()} onOpenTestData={vi.fn()} />
       <LocationProbe />
     </>
   )
@@ -222,23 +216,46 @@ describe('LiveBreadcrumbBar - library View at its own root', () => {
 
     await user.click(screen.getByTestId('breadcrumb-back-arrow'))
 
-    expect(screen.queryByTestId('function-view-leave-notice')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(drillIds()).toEqual([ROOT_ID])
     expect(locationText()).toBe('/functions/fn-outer')
   })
 
   it('the back arrow in edit mode returns to the detail page with no notice and keeps the draft', async () => {
     const user = userEvent.setup()
-    clearDraft.mockClear()
     openViewAtRoot(true)
     renderBar()
 
     await user.click(screen.getByTestId('breadcrumb-back-arrow'))
 
-    expect(screen.queryByTestId('function-view-leave-notice')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(locationText()).toBe('/functions/fn-outer')
     expect(useWorkflowStore.getState().functionViewMode).not.toBeNull()
     expect(rootInEditMode()).toBe(true)
-    expect(clearDraft).not.toHaveBeenCalled()
+  })
+})
+
+describe('LiveBreadcrumbBar - Test Data (TDATA-3)', () => {
+  const testData = () => screen.queryByTestId('breadcrumb-testdata-chip')
+
+  it.each([
+    ['at its root', () => openViewAtRoot(false)],
+    ['in edit mode', () => openViewAtRoot(true)],
+    ['inside a nested Function', () => openViewDrilledIntoInner(false)],
+  ])('has no Test Data in a Function opened on its own, %s', (_where, open) => {
+    open()
+    renderBar()
+    expect(screen.getByRole('button', { name: 'Session artifacts' })).toBeInTheDocument()
+    expect(testData()).not.toBeInTheDocument()
+  })
+
+  it('keeps Test Data in a Function opened from inside a Test', () => {
+    const store = useWorkflowStore.getState()
+    store.reset()
+    store.setEditingTest('test-1', 'Orders')
+    store.setNodes([sharedFunction('call', 'Outer', 'fn-outer')], { skipDirty: true })
+    store.pushSharedDrill('call', OUTER_BODY)
+    renderBar()
+    expect(testData()).toBeInTheDocument()
   })
 })

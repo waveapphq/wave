@@ -400,9 +400,13 @@ describe('createSqlCompletionSource - parameters', () => {
 describe('createSqlCompletionSource - template regions', () => {
   it('answers exactly as the template source inside {{ in Template kind', () => {
     const doc = 'SELECT * FROM orders WHERE id = {{ '
-    const result = complete(doc, { template: true, parameterNames: PARAMETER_NAMES, tables: SAMPLE_TABLES })
+    const result = complete(
+      doc,
+      { template: true, parameterNames: PARAMETER_NAMES, tables: SAMPLE_TABLES },
+      { explicit: true },
+    )
     const expected = createTemplateCompletionSource(VARIABLES, true)(
-      new CompletionContext(stateFor(doc), doc.length, false),
+      new CompletionContext(stateFor(doc), doc.length, true),
     )
 
     expect(labelsOf(result)).toEqual(labelsOf(expected))
@@ -421,7 +425,7 @@ describe('createSqlCompletionSource - template regions', () => {
   })
 
   it('answers with the template source at a table position inside {{', () => {
-    const result = complete('SELECT * FROM {{ ', { template: true })
+    const result = complete('SELECT * FROM {{ ', { template: true }, { explicit: true })
 
     expect(labelsOf(result)).toContain('usr')
     expect(labelsOf(result)).not.toContain(GET_TABLES)

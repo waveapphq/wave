@@ -89,9 +89,10 @@ class TestVariableAccessBasics:
         """Verify an exception inside the block does not strand the variable."""
         variables: dict[str, Any] = {"count": 1}
         access = variable_access(variables)
+        failure = RuntimeError("boom")
         with pytest.raises(RuntimeError, match="^boom$"):
             async with access.update(["count"]):
-                raise RuntimeError("boom")
+                raise failure
         assert await asyncio.wait_for(access.read("count"), timeout=1.0) == 1
 
 
@@ -313,3 +314,22 @@ class TestAccessIsPerVariable:
             timeout=2.0,
         )
         assert variables["a"] == variables["b"]
+
+
+async def test_a_reader_that_leaves_while_another_reads_wakes_no_writer() -> None:
+    import asyncio
+
+    from tests.timing_support import drain_loop
+    from wavecore.core.variables import atomic
+
+    guard = atomic._ReaderWriterGuard()
+    await guard.acquire_read()
+    await guard.acquire_read()
+    writer = asyncio.create_task(guard.acquire_write())
+
+    await guard.release_read()
+    await drain_loop()
+    assert not writer.done()
+
+    await guard.release_read()
+    await writer

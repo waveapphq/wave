@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * child-editors - what a parent derives from the floating editors open beneath it.
  *

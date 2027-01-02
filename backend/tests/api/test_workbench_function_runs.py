@@ -165,16 +165,16 @@ def _build_local_function_def(
                     "type": "workflowNode",
                     "data": {
                         "label": "inner",
-                        "elementType": "log",
-                        "nodeType": "plugin",
+                        "elementType": "variable-setter",
+                        "nodeType": "control",
                         "version": "1.0.0",
                         "config": {
-                            "values": {"message": body_message, "level": "INFO"},
+                            "values": {"variables": {"result": body_message}},
                             "profileBindings": [],
-                            "outputBindings": {"line": "result"},
+                            "outputBindings": {},
                         },
                         "displayName": "inner",
-                        "expressionFields": ["message"],
+                        "expressionFields": ["variables.result"],
                         "templateFields": [],
                     },
                 }
@@ -864,15 +864,15 @@ def _build_function_def_with_chained_body() -> dict[str, Any]:
                     "type": "workflowNode",
                     "data": {
                         "label": "log_b",
-                        "elementType": "log",
-                        "nodeType": "plugin",
+                        "elementType": "variable-setter",
+                        "nodeType": "control",
                         "version": "1.0.0",
                         "config": {
-                            "values": {"message": "'second'", "level": "INFO"},
+                            "values": {"variables": {"result": "'second'"}},
                             "profileBindings": [],
-                            "outputBindings": {"line": "result"},
+                            "outputBindings": {},
                         },
-                        "expressionFields": ["message"],
+                        "expressionFields": ["variables.result"],
                     },
                 },
             ],
@@ -1069,9 +1069,7 @@ class TestFunctionBodyShapeCoverage:
     def test_function_body_exception_stops_parent_flow(self, client: TestClient) -> None:
         """An inner plugin exception stops the Function's flow AND propagates
         as an exception to the parent scope, stopping it too (same shape as
-        a top-level plugin exception at root level). Per the user's clarified
-        model: exceptions always stop the current scope and propagate upward
-        unless caught by a wrapping Try/Catch.
+        a top-level plugin exception at root level) unless a Try/Catch wraps it.
         """
         test_id = _create_test_with_throwing_function(client)
         env_id = _seed_environment()
@@ -1529,15 +1527,15 @@ class TestFunctionInputBindingEvaluation:
                             "type": "workflowNode",
                             "data": {
                                 "label": "echo",
-                                "elementType": "log",
-                                "nodeType": "plugin",
+                                "elementType": "variable-setter",
+                                "nodeType": "control",
                                 "version": "1.0.0",
                                 "config": {
-                                    "values": {"message": "x", "level": "INFO"},
+                                    "values": {"variables": {"result": "x"}},
                                     "profileBindings": [],
-                                    "outputBindings": {"line": "result"},
+                                    "outputBindings": {},
                                 },
-                                "expressionFields": ["message"],
+                                "expressionFields": ["variables.result"],
                             },
                         }
                     ],

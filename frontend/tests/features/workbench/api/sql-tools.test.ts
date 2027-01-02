@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * SQL tools API client: the wire shapes of the check and catalog calls.
  *

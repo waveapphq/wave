@@ -39,7 +39,7 @@ The SSH Session Open plugin opens a stateful SSH connection that stays alive acr
 - **Private Key**: Inline PEM content or the path of a key file on the WAVE host; a relative path starts at the home folder of the account WAVE runs under (secret)
 - **Parent Session**: Session ID of an open session to chain through (multi-hop)
 - **Passphrase**: Unlocks an encrypted private key (secret)
-- **Host Key Verification**: strict / accept-new / disabled, checked against WAVE's trusted hosts list; while trusted hosts are locked in Settings, accept-new acts as strict (default: disabled; a newly placed block takes the Settings default)
+- **Host Key Verification**: Strict / Accept New / Disabled, checked against WAVE's trusted hosts list; while trusted hosts are locked in Settings, Accept New acts as Strict (default: Disabled; a newly placed block takes the Settings default)
 - **Connect Timeout**: Connection timeout in seconds (default: 30)
 - **Keep-Alive Interval**: Seconds between keepalive probes; 0 disables (default: 0)
 - **Keep-Alive Max Count**: Unanswered probes before the connection counts as lost (default: 3)

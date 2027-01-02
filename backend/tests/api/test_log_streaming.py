@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 
+from tests import log_streaming_support
 from wavecore.api.services import log_streaming_service, storage_paths
 from wavecore.api.services.executions import _storage as _exec_storage
 
@@ -30,9 +31,9 @@ from wavecore.api.services.executions import _storage as _exec_storage
 def tmp_storage(tmp_path: Any) -> Any:
     storage_paths.set_base_path(Path(tmp_path))
     _exec_storage._clear_storage()
-    log_streaming_service._clear_cache()
+    log_streaming_support.clear_log_streaming()
     yield tmp_path
-    log_streaming_service._clear_cache()
+    log_streaming_support.clear_log_streaming()
     _exec_storage._clear_storage()
 
 
@@ -131,6 +132,25 @@ class TestTrackedSessions:
         log_streaming_service.add_log(child_id, "INFO", "c", "Plugin")
         entries = _exec_storage._load_test_logs(tracked_execution, run_id)
         assert [e["seq"] for e in entries] == [0, 1, 2]
+
+    def test_a_lone_surrogate_is_written_and_read_back_as_its_escape(
+        self, tracked_execution: str
+    ) -> None:
+        """REQ-4.6.9: a character UTF-8 cannot write reaches the run log as its typed escape."""
+        child_id = str(uuid.uuid4())
+        run_id = str(uuid.uuid4())
+        log_streaming_service.register_log_sink(child_id, tracked_execution, run_id)
+
+        entry = log_streaming_service.add_log(
+            child_id, "DEBUG", "Inputs: {'path': 'zz/x\udce9 café'}", "SFTP : Stats"
+        )
+
+        expected = "Inputs: {'path': 'zz/x\\udce9 café'}"
+        assert entry["message"] == expected
+        stored = log_streaming_service.fetch_run_logs(tracked_execution, run_id)
+        assert [e["message"] for e in stored] == [expected]
+        log_file = _exec_storage._log_file(tracked_execution, run_id)
+        assert "udce9" in log_file.read_bytes().decode("utf-8", errors="strict")
 
     def test_append_is_o1_no_rewrite(self, tracked_execution: str) -> None:
         """Writing a 101st log should not rewrite the first 100 entries.
@@ -379,27 +399,6 @@ async def test_broadcast_respects_subscription_level(tracked_execution: str) -> 
     log_streaming_service.clear_broadcast_manager()
 
 
-@pytest.mark.asyncio
-async def test_broadcast_log_helper_skips_persistence() -> None:
-    manager = _FakeManager()
-    ws = _FakeWebSocket()
-    manager.active_connections["c1"] = ws
-    session_id = "transient"
-    manager.subscribe("c1", f"log:{session_id}", "DEBUG")
-    await log_streaming_service.broadcast_log(
-        session_id, "INFO", "out-of-band", "Plugin", manager  # type: ignore[arg-type]
-    )
-    assert len(ws.sent) == 1
-    # No persisted entries, no disk trace.
-    assert log_streaming_service.get_logs(session_id) == []
-
-
-def test_add_log_and_broadcast_returns_entry(tmp_storage: Any) -> None:
-    session_id = str(uuid.uuid4())
-    entry = log_streaming_service.add_log_and_broadcast(session_id, "INFO", "hello", "Plugin")
-    assert entry["message"] == "hello"
-
-
 # ---------------------------------------------------------------------------
 # Public helpers
 # ---------------------------------------------------------------------------
@@ -541,62 +540,6 @@ async def test_broadcast_entry_swallows_send_errors(
     for _ in range(3):
         await asyncio.sleep(0)
     log_streaming_service.clear_broadcast_manager()
-
-
-@pytest.mark.asyncio
-async def test_broadcast_log_ignores_non_subscribers() -> None:
-    """Connections not subscribed to the log topic are untouched."""
-    manager = _FakeManager()
-    ws = _FakeWebSocket()
-    manager.active_connections["c1"] = ws
-    # Subscribe to a DIFFERENT topic.
-    manager.subscribe("c1", "log:other-session", "DEBUG")
-    await log_streaming_service.broadcast_log(
-        "target", "INFO", "m", "Plugin", manager  # type: ignore[arg-type]
-    )
-    assert ws.sent == []
-
-
-@pytest.mark.asyncio
-async def test_broadcast_log_skips_connection_without_level() -> None:
-    """broadcast_log drops a subscribed connection that has no level."""
-    manager = _FakeManager()
-    ws = _FakeWebSocket()
-    manager.active_connections["c1"] = ws
-    manager._metadata["c1"] = _FakeMetadata({"log:target"})
-    # No level recorded for ('c1', 'target').
-    await log_streaming_service.broadcast_log(
-        "target", "INFO", "m", "Plugin", manager  # type: ignore[arg-type]
-    )
-    assert ws.sent == []
-
-
-@pytest.mark.asyncio
-async def test_broadcast_log_drops_entries_below_subscription_level() -> None:
-    manager = _FakeManager()
-    ws = _FakeWebSocket()
-    manager.active_connections["c1"] = ws
-    manager.subscribe("c1", "log:target", "ERROR")
-    await log_streaming_service.broadcast_log(
-        "target", "INFO", "m", "Plugin", manager  # type: ignore[arg-type]
-    )
-    assert ws.sent == []
-
-
-@pytest.mark.asyncio
-async def test_broadcast_log_swallows_send_errors() -> None:
-    manager = _FakeManager()
-
-    class _FailingWS:
-        async def send_json(self, _: dict[str, Any]) -> None:
-            raise RuntimeError("boom")
-
-    manager.active_connections["bad"] = _FailingWS()  # type: ignore[assignment]
-    manager.subscribe("bad", "log:target", "DEBUG")
-    # Should not raise despite the failing socket.
-    await log_streaming_service.broadcast_log(
-        "target", "INFO", "m", "Plugin", manager  # type: ignore[arg-type]
-    )
 
 
 # ---------------------------------------------------------------------------

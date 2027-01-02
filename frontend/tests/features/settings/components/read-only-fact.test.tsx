@@ -15,7 +15,7 @@ import { copyText } from '@/lib/clipboard'
 import { ReadOnlyFact } from '@/features/settings/components/read-only-fact'
 
 vi.mock('@/lib/clipboard', () => ({
-  copyText: vi.fn<(text: string) => Promise<boolean>>().mockResolvedValue(true),
+  copyText: vi.fn<(text: string) => Promise<boolean>>(async () => true),
 }))
 
 const DATA_FOLDER = '/srv/wave/data'

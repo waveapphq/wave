@@ -1,0 +1,131 @@
+{
+  "name": "Edit value sheet header",
+  "version": "1.0.0",
+  "description": "One code row per editor kind",
+  "variables": {},
+  "metadata": {},
+  "workflow": {
+    "nodes": [
+      {
+        "id": "5aa80a8a-f39e-4698-a697-262980be514e",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "Py script",
+          "elementType": "python",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Py script",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "total = 1 + 2\nprint(total)",
+              "stream_output": true
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "f3e26c8e-5915-4b42-8604-ad447f41580f",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 200
+        },
+        "data": {
+          "label": "SQL query",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "SQL query",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "sqlite",
+              "file": "artifact://header-probe.db",
+              "script_type": "source",
+              "sql": "SELECT 1;"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "138115a1-ff08-46ee-8333-6e4e6f53883d",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 300
+        },
+        "data": {
+          "label": "OS query",
+          "elementType": "opensearch",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "OS query",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "http://127.0.0.1:9",
+              "index": "logs-*",
+              "mode": "search",
+              "query_language": "dql",
+              "query": "log.level: ERROR"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start",
+        "source": "start-node",
+        "target": "5aa80a8a-f39e-4698-a697-262980be514e",
+        "type": "default"
+      },
+      {
+        "id": "e-py-sql",
+        "source": "5aa80a8a-f39e-4698-a697-262980be514e",
+        "target": "f3e26c8e-5915-4b42-8604-ad447f41580f",
+        "type": "default"
+      },
+      {
+        "id": "e-sql-os",
+        "source": "f3e26c8e-5915-4b42-8604-ad447f41580f",
+        "target": "138115a1-ff08-46ee-8333-6e4e6f53883d",
+        "type": "default"
+      }
+    ]
+  }
+}

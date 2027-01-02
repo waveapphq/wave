@@ -10,8 +10,9 @@
 
 import * as React from 'react'
 import { validateVariableName } from '@/features/workbench/hooks/use-variable-name-validation'
-import { literalNumberProblem, numberBoundError } from '@/features/workbench/lib/validation/number-bounds'
+import { literalNumberProblem, numberBoundError } from '@/lib/number-bounds'
 import { afterPress } from '@/lib/after-press'
+import { useFieldRevealScope, type FieldRevealValue } from '@/components/shared/fields/field-reveal'
 import type {
   Parameter,
   ProfileFormData,
@@ -69,6 +70,8 @@ export interface UseProfileFormReturn {
   valueErrors: Record<string, string>
   /** Names of the fields the type marks plain text; their value editors offer no format. */
   plainTextNames: ReadonlySet<string>
+  /** Names of the secret fields the form's typed type declares; their Secret box stays checked. */
+  declaredSecretNames: ReadonlySet<string>
   selectedEnvId: string
   selectedEnv: Environment | undefined
 
@@ -99,6 +102,10 @@ export interface UseProfileFormReturn {
   isDirty: boolean
   /** The form's own fields are complete and valid, whatever its loading state. */
   isFormValid: boolean
+  /** A problem of the form's own fields shows, so Create or Save is held with the note. */
+  settingsErrorShown: boolean
+  /** What the parameter rows read for the error rule (FIELDERR-3). */
+  revealValue: FieldRevealValue
   canSubmit: boolean
   isEditMode: boolean
   profileUsage: number
@@ -149,7 +156,11 @@ export function useProfileForm({
   const [envSelectOpen, setEnvSelectOpen] = React.useState(false)
   const [envSearch, setEnvSearch] = React.useState('')
   const [copyModalOpen, setCopyModalOpen] = React.useState(false)
-  const [selectedEnvId, setSelectedEnvId] = React.useState(environments[0]?.id ?? '')
+  // The picked environment while the list holds it, else the first one.
+  const [pickedEnvId, setPickedEnvId] = React.useState('')
+  const selectedEnvId = environments.some((env) => env.id === pickedEnvId)
+    ? pickedEnvId
+    : (environments[0]?.id ?? '')
 
   // Form state
   const [formData, setFormData] = React.useState<ProfileFormData>({
@@ -168,7 +179,6 @@ export function useProfileForm({
   const handleFieldChange = (field: string, value: unknown) => {
     if (field === 'name') nameVisitedRef.current = true
     setFormData((prev) => ({ ...prev, [field]: value }))
-    /* v8 ignore start - COV-BRANCH-163 */
     if (errors[field]) {
       setErrors((prev) => {
         const next = { ...prev }
@@ -176,8 +186,15 @@ export function useProfileForm({
         return next
       })
     }
-    /* v8 ignore stop */
   }
+
+  // The fields the form's typed type declares, once its schema is read; custom reads none (REQ-4.7.4).
+  const declaredFields = typeSchema?.type === formData.type ? typeSchema.fields : NO_FIELDS
+  const declaredNames = React.useMemo(() => new Set(declaredFields.map((field) => field.name)), [declaredFields])
+  const declaredSecretNames = React.useMemo(
+    () => new Set(declaredFields.filter((field) => field.secret).map((field) => field.name)),
+    [declaredFields],
+  )
 
   // Parameter handlers (delegated to dedicated hook)
   const paramHandlers = useParameterHandlers({
@@ -188,18 +205,19 @@ export function useProfileForm({
     environments,
     onFetchTypeSchema,
     onTypeSchemaRead: setTypeSchema,
+    declaredNames,
+    declaredSecretNames,
     handleFieldChange,
     setTypeSelectOpen,
     setTypeSearch,
   })
 
-  // Initialize form when profile changes or mode changes
+  // The form resets only when it opens or its profile or mode changes, never on a new environments array.
   React.useEffect(() => {
     if (mode === 'edit' && profile) {
       const data: ProfileFormData = {
         name: profile.name,
         type: profile.type,
-        /* v8 ignore next - COV-BRANCH-163 */
         description: profile.description ?? '',
         tags: [...profile.tags],
         parameters: profile.parameters.map(p => ({
@@ -220,9 +238,9 @@ export function useProfileForm({
       setFormData(data)
       setOriginalData(data)
     }
-    setSelectedEnvId(environments[0]?.id ?? '')
+    setPickedEnvId('')
     setErrors({})
-  }, [mode, profile, open, environments])
+  }, [mode, profile, open])
 
   // An edit reads its type's schema once on open for the value bounds; a failed read checks nothing.
   const readTypeSchema = React.useEffectEvent((type: string) => {
@@ -255,7 +273,6 @@ export function useProfileForm({
   // Validation
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {}
-    /* v8 ignore next 3 - COV-BRANCH-147: V8 tracks if-branch + assignment as separate branches */
     if (!formData.name.trim()) {
       newErrors.name = 'Name is required'
     }
@@ -292,10 +309,8 @@ export function useProfileForm({
     [typeSchema, formData.type],
   )
 
-  const isFormValid = React.useMemo(() => {
-    if (formData.name.trim().length === 0 || formData.type.trim().length === 0 || hasValueErrors) {
-      return false
-    }
+  const fieldsValid = formData.name.trim().length > 0 && formData.type.trim().length > 0 && !hasValueErrors
+  const parametersValid = React.useMemo(() => {
     const nameExists = (name: string, excludeId: string) =>
       formData.parameters.some((p) => p.id !== excludeId && p.name === name)
     // Every parameter must have a non-empty, valid name - an unnamed param is
@@ -305,8 +320,15 @@ export function useProfileForm({
         p.name.trim().length > 0 &&
         validateVariableName(p.name, { variableId: p.id, nameExists }) === null,
     )
-  }, [formData.name, formData.type, formData.parameters, hasValueErrors])
-  const canSubmit = !loading && isFormValid
+  }, [formData.parameters])
+  const isFormValid = fieldsValid && parametersValid
+  // A parameter's hidden problem holds nothing until it shows; Create then shows it (FIELDERR-1, FIELDERR-3).
+  const reveal = useFieldRevealScope(parametersValid)
+  // An empty Name holds Create only once its message shows (FIELDERR-1); a wrong typed value holds it at once.
+  const nameErrorShown = errors.name !== undefined
+  const settingsErrorShown =
+    formData.type.trim().length === 0 || hasValueErrors || nameErrorShown || reveal.errorShown
+  const canSubmit = !loading && !settingsErrorShown
 
   const handleNameBlur = () => {
     if (nameVisitedRef.current && formData.name.trim() === '') {
@@ -319,27 +341,29 @@ export function useProfileForm({
   }
 
   const handleEnvironmentSelect = (envId: string) => {
-    setSelectedEnvId(envId)
+    setPickedEnvId(envId)
     setEnvSelectOpen(false)
   }
 
   const handleSubmit = (e: { preventDefault: () => void }) => {
     e.preventDefault()
-    /* v8 ignore next 3 - COV-BRANCH-148: V8 tracks early-return branch separately */
-    if (!validateForm()) {
+    // Create shows every hidden problem at once, the Name and the rows together (FIELDERR-1).
+    const nameValid = validateForm()
+    if (!parametersValid) reveal.reveal()
+    if (!nameValid || !parametersValid) {
       return
     }
     onSubmit({
       ...formData,
       name: formData.name.trim(),
       description: formData.description.trim(),
+      declaredSecretNames,
     })
   }
 
   const handleDelete = () => {
-    if (profile) {
-      onDelete(profile.id)
-    }
+    // Delete shows only while an existing profile is edited.
+    onDelete(profile!.id)
   }
 
   // Computed values
@@ -350,7 +374,6 @@ export function useProfileForm({
   if (canDelete) {
     deleteTitle = 'Delete profile'
   } else {
-    /* v8 ignore next - COV-BRANCH-163 */
     deleteTitle = `Cannot delete: in use by ${profileUsage} ${profileUsage === 1 ? 'test' : 'tests'}`
   }
 
@@ -380,6 +403,7 @@ export function useProfileForm({
     errors,
     valueErrors,
     plainTextNames,
+    declaredSecretNames,
     selectedEnvId,
     selectedEnv,
     typeSelectOpen,
@@ -397,6 +421,8 @@ export function useProfileForm({
     pendingType: paramHandlers.pendingType,
     isDirty,
     isFormValid,
+    settingsErrorShown,
+    revealValue: reveal.value,
     canSubmit,
     isEditMode,
     profileUsage,

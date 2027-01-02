@@ -26,7 +26,10 @@ vi.mock('@/components/shared/draggable-sheet', () => ({
 }))
 
 import { refocusSheet } from '@/components/shared/draggable-sheet'
-import { useVariableInspectors } from '@/features/workbench/common/variables/variable-inspect-modal/use-variable-inspectors'
+import {
+  useRestoredWatchers,
+  useVariableInspectors,
+} from '@/features/workbench/common/variables/variable-inspect-modal/use-variable-inspectors'
 
 beforeEach(() => {
   vi.mocked(refocusSheet).mockClear()
@@ -257,5 +260,88 @@ describe('useVariableInspectors - watchers only (VMGR-106)', () => {
   it('returns the watcher API only: the pencil opens the window, never a watcher in edit', () => {
     const { result } = renderHook(() => useVariableInspectors())
     expect(Object.keys(result.current).sort()).toEqual(['close', 'isOpen', 'open', 'openIds'])
+  })
+})
+
+describe('useRestoredWatchers - the watchers a stored list brought back (REQ-3.1.3.11)', () => {
+  const STORAGE_KEY = 'var-mgr.open-inspectors'
+
+  function setStored(testId: string, names: string[]) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ testId, names }))
+  }
+
+  /** Both hooks with one key, in the order the Variable Manager calls them. */
+  function renderBoth(initialKey: string | null) {
+    return renderHook(
+      ({ key }: { key: string | null }) => ({
+        inspectors: useVariableInspectors(key),
+        restored: useRestoredWatchers(key),
+      }),
+      { initialProps: { key: initialKey } },
+    )
+  }
+
+  it('marks the stored names of the key on mount, and no other name', () => {
+    setStored('test-1', ['var-a', 'var-b'])
+
+    const { result } = renderBoth('test-1')
+    expect(result.current.inspectors.openIds).toEqual(['var-a', 'var-b'])
+
+    expect(result.current.restored.isRestored('var-a')).toBe(true)
+    expect(result.current.restored.isRestored('var-b')).toBe(true)
+    expect(result.current.restored.isRestored('var-c')).toBe(false)
+  })
+
+  it('marks nothing for a stored list of another test', () => {
+    setStored('test-OTHER', ['var-a'])
+
+    const { result } = renderBoth('test-1')
+
+    expect(result.current.inspectors.openIds).toEqual([])
+    expect(result.current.restored.isRestored('var-a')).toBe(false)
+  })
+
+  it('marks the stored names when the key arrives after mount', () => {
+    setStored('test-1', ['var-a'])
+    const { result, rerender } = renderBoth(null)
+    expect(result.current.restored.isRestored('var-a')).toBe(false)
+
+    rerender({ key: 'test-1' })
+
+    expect(result.current.inspectors.openIds).toEqual(['var-a'])
+    expect(result.current.restored.isRestored('var-a')).toBe(true)
+  })
+
+  it('marks nothing after a switch to another test, since the switch clears the stored list', () => {
+    setStored('test-1', ['var-a'])
+    const { result, rerender } = renderBoth('test-1')
+    expect(result.current.restored.isRestored('var-a')).toBe(true)
+
+    rerender({ key: 'test-2' })
+
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+    expect(result.current.restored.isRestored('var-a')).toBe(false)
+  })
+
+  it('settle drops only the settled name', () => {
+    setStored('test-1', ['var-a', 'var-b'])
+    const { result } = renderBoth('test-1')
+
+    act(() => result.current.restored.settle('var-a'))
+
+    expect(result.current.restored.isRestored('var-a')).toBe(false)
+    expect(result.current.restored.isRestored('var-b')).toBe(true)
+    expect(result.current.inspectors.openIds).toEqual(['var-a', 'var-b'])
+  })
+
+  it('settle of a name that was never restored changes nothing', () => {
+    setStored('test-1', ['var-a'])
+    const { result } = renderBoth('test-1')
+    const before = result.current.restored.isRestored
+
+    act(() => result.current.restored.settle('var-z'))
+
+    expect(result.current.restored.isRestored).toBe(before)
+    expect(result.current.restored.isRestored('var-a')).toBe(true)
   })
 })

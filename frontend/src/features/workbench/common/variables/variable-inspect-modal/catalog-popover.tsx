@@ -1,22 +1,17 @@
 /**
  * CatalogPopover - the search over a loaded catalog of a script editor: one row per item whose name holds the
- * query, its detail beside the name and its children under it (SQL-12, OS-13).
+ * query, its detail beside the name and its children under it; above 50 rows only those in view are drawn (SQL-12, OS-13).
  *
  * REQ-3.4.1.6: SQL database operations
  * REQ-3.3.2.6: OpenSearch query editor
  */
 
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
-import {
-  Command,
-  CommandEmpty,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command'
+import { Command, CommandEmpty, CommandInput, CommandItem } from '@/components/ui/command'
+import { useVirtualCommandList, VirtualCommandList, type VirtualRowProps } from '@/components/ui/virtual-command-list'
 
 /** One entry of a catalog: a table with its columns as children, or a field with its types as the detail. */
 export interface CatalogItem {
@@ -55,11 +50,63 @@ function ItemName({ name, needle }: Readonly<{ name: string; needle: string }>) 
   return (
     <>
       {name.slice(0, at)}
-      <span data-testid="tables-popover-match" className="underline underline-offset-2">
+      <span data-testid="catalog-popover-match" className="underline underline-offset-2">
         {name.slice(at, at + needle.length)}
       </span>
       {name.slice(at + needle.length)}
     </>
+  )
+}
+
+// About one row with its columns line under it; each drawn row is measured.
+const ROW_ESTIMATE_PX = 44
+
+/** One row: its name with the match underlined, its detail beside it, its children under it. */
+function CatalogRow({
+  item,
+  value,
+  needle,
+  onPick,
+  rowProps,
+}: Readonly<{
+  item: CatalogItem
+  value: string
+  needle: string
+  onPick: (name: string) => void
+  rowProps: VirtualRowProps
+}>) {
+  return (
+    <CommandItem
+      {...rowProps}
+      value={value}
+      onSelect={() => onPick(item.name)}
+      data-testid={`catalog-popover-item-${item.name}`}
+      className="flex-col items-start gap-0.5"
+    >
+      <span className="flex w-full items-baseline gap-2">
+        <span className="min-w-0 flex-1 break-all font-mono text-[13px] leading-[18px]" translate="no">
+          <ItemName name={item.name} needle={needle} />
+        </span>
+        {item.detail === '' ? null : (
+          <span
+            data-testid={`catalog-popover-detail-${item.name}`}
+            className="shrink-0 font-mono text-[11px] leading-4 text-muted-foreground"
+            translate="no"
+          >
+            {item.detail}
+          </span>
+        )}
+      </span>
+      {item.children ? (
+        <span
+          data-testid={`catalog-popover-columns-${item.name}`}
+          className="w-full truncate whitespace-pre font-mono text-[11px] leading-4 text-muted-foreground"
+          translate="no"
+        >
+          {item.children.map((child) => child.name).join('  ')}
+        </span>
+      ) : null}
+    </CommandItem>
   )
 }
 
@@ -72,12 +119,13 @@ function CatalogSearch({
   const [query, setQuery] = useState('')
   const needle = query.trim().toLowerCase()
   // Only the name filters, so the underline always shows why a row is listed.
-  const kept = items
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => item.name.toLowerCase().includes(needle))
+  const kept = useMemo(() => items.filter((item) => item.name.toLowerCase().includes(needle)), [items, needle])
+  // Rows go by position: two schemas may hold tables of the same name.
+  const positions = useMemo(() => kept.map((_, index) => String(index)), [kept])
+  const list = useVirtualCommandList(positions, needle, ROW_ESTIMATE_PX)
 
   return (
-    <Command shouldFilter={false}>
+    <Command shouldFilter={false} value={list.value} onValueChange={list.onValueChange} onKeyDown={list.onKeyDown}>
       <CommandInput
         aria-label={nouns.searchLabel}
         placeholder={nouns.searchPlaceholder}
@@ -87,43 +135,14 @@ function CatalogSearch({
         onValueChange={setQuery}
         autoFocus
       />
-      <CommandList>
+      <VirtualCommandList
+        list={list}
+        renderRow={(index, rowProps) => (
+          <CatalogRow item={kept[index]} value={String(index)} needle={needle} onPick={onPick} rowProps={rowProps} />
+        )}
+      >
         <CommandEmpty>{items.length === 0 ? nouns.emptyText : nouns.noMatchText}</CommandEmpty>
-        {/* Keyed by position: two schemas may hold tables of the same name. */}
-        {kept.map(({ item, index }) => (
-          <CommandItem
-            key={index}
-            value={String(index)}
-            onSelect={() => onPick(item.name)}
-            data-testid={`tables-popover-item-${item.name}`}
-            className="flex-col items-start gap-0.5"
-          >
-            <span className="flex w-full items-baseline gap-2">
-              <span className="min-w-0 flex-1 break-all font-mono text-[13px] leading-[18px]" translate="no">
-                <ItemName name={item.name} needle={needle} />
-              </span>
-              {item.detail === '' ? null : (
-                <span
-                  data-testid={`tables-popover-detail-${item.name}`}
-                  className="shrink-0 font-mono text-[11px] leading-4 text-muted-foreground"
-                  translate="no"
-                >
-                  {item.detail}
-                </span>
-              )}
-            </span>
-            {item.children ? (
-              <span
-                data-testid={`tables-popover-columns-${item.name}`}
-                className="w-full truncate whitespace-pre font-mono text-[11px] leading-4 text-muted-foreground"
-                translate="no"
-              >
-                {item.children.map((child) => child.name).join('  ')}
-              </span>
-            ) : null}
-          </CommandItem>
-        ))}
-      </CommandList>
+      </VirtualCommandList>
     </Command>
   )
 }
@@ -149,7 +168,7 @@ export function CatalogPopover({
         <PopoverTrigger asChild>{children}</PopoverTrigger>
       </ConditionalTooltip>
       <PopoverContent
-        data-testid="tables-popover"
+        data-testid="catalog-popover"
         aria-label={nouns.listLabel}
         side="top"
         align="start"

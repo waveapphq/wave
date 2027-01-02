@@ -26,7 +26,9 @@ import pytest
 import yaml
 from cryptography.hazmat.primitives import hashes
 
+from tests.plugins.home_support import take_home_away
 from tests.plugins.http.tls_material import Credential, make_credential
+from tests.timing_support import HeldSleeps
 from wavecore.api.exceptions import ValidationException
 
 
@@ -387,7 +389,7 @@ class TestCreateBackup:
         from wavecore.api.services.backup.service import create_backup
         from wavecore.api.services.environments import service as environment_service
 
-        # Clear autouse seed environment to make count deterministic
+        # Clear autouse seed environment to make count deterministic: Prod and the built-in Local
         environment_service._clear_storage()
         environment_service.create_environment("Prod", tags=["prod"])
 
@@ -395,7 +397,7 @@ class TestCreateBackup:
 
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             manifest = json.loads(zf.read("manifest.json"))
-            assert manifest["entity_counts"]["environments"] == 1
+            assert manifest["entity_counts"]["environments"] == 2
 
     def test_create_backup_with_profiles(self, temp_storage_path: Path) -> None:
         """Backup includes profile entities."""
@@ -429,7 +431,8 @@ class TestCreateBackup:
 
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             text = zf.read("profiles/Rates.yaml").decode("utf-8")
-        assert "e-05" not in text and "e+20" not in text
+        assert "e-05" not in text
+        assert "e+20" not in text
         assert "value: 0.00001" in text
         assert "big: 100000000000000000000.0" in text
         assert yaml.safe_load(text)["config"] == profile["config"]
@@ -475,7 +478,8 @@ class TestCreateBackup:
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             manifest = json.loads(zf.read("manifest.json"))
             assert manifest["entity_counts"]["tests"] == 1
-            assert manifest["entity_counts"]["environments"] == 1
+            # E1 and the built-in Local
+            assert manifest["entity_counts"]["environments"] == 2
 
     def test_create_backup_json_format(self, temp_storage_path: Path) -> None:
         """Backup in JSON format serializes entities as JSON."""
@@ -491,10 +495,11 @@ class TestCreateBackup:
             manifest = json.loads(zf.read("manifest.json"))
             assert manifest["format"] == "json"
             env_files = [n for n in zf.namelist() if n.startswith("environments/")]
-            assert len(env_files) == 1
-            assert env_files[0].endswith(".json")
-            data = json.loads(zf.read(env_files[0]))
-            assert data["name"] == "JsonEnv"
+            # JsonEnv and the built-in Local
+            assert len(env_files) == 2
+            assert all(name.endswith(".json") for name in env_files)
+            names = sorted(json.loads(zf.read(name))["name"] for name in env_files)
+            assert names == ["JsonEnv", "Local"]
 
     def test_create_backup_manifest_structure(self, temp_storage_path: Path) -> None:
         """Manifest contains all required fields."""
@@ -768,7 +773,8 @@ class TestCreateBackup:
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             manifest = json.loads(zf.read("manifest.json"))
             assert manifest["entity_counts"]["tests"] == 1
-            assert manifest["entity_counts"]["environments"] == 1
+            # E1 and the built-in Local
+            assert manifest["entity_counts"]["environments"] == 2
             assert manifest["entity_counts"]["profiles"] == 1
             assert manifest["entity_counts"]["suites"] == 1
             assert manifest["entity_counts"]["regressions"] == 1
@@ -787,7 +793,7 @@ class TestCreateBackup:
         from wavecore.api.services.suites import service as suite_service
         from wavecore.api.services.tests import service as test_service
 
-        # The Environments part holds the one environment conftest seeds.
+        # The Environments part holds the one environment conftest seeds and the built-in Local.
         test_service.create_test({"name": "T1", "workflow": {"nodes": [], "edges": []}})
         profile_service.create_profile("P1", "custom", config={})
         suite_service.create_suite({"name": "S1", "tests": []})
@@ -800,7 +806,7 @@ class TestCreateBackup:
 
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             manifest = json.loads(zf.read("manifest.json"))
-        assert manifest["entity_counts"] == dict.fromkeys(_BACKUP_PARTS, 1)
+        assert manifest["entity_counts"] == {**dict.fromkeys(_BACKUP_PARTS, 1), "environments": 2}
         assert list(manifest["entity_counts"]) == list(_BACKUP_PARTS)
 
     @pytest.mark.parametrize("entity_type", ["tests", "suites", "regressions"])
@@ -2539,6 +2545,16 @@ class TestResolveSaveDirectory:
 
         assert resolve_save_directory("wave-backups") == wave_home / "wave-backups"
 
+    def test_a_missing_home_folder_keeps_the_relative_save_folder_under_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """REQ-3.4.3.12: the no-home refusal is for Blocks; Settings keep resolving the value."""
+        from wavecore.api.services.backup.scheduler import resolve_save_directory
+
+        missing = take_home_away(monkeypatch, tmp_path, "home-missing")
+
+        assert resolve_save_directory("wave-backups") == Path(str(missing)) / "wave-backups"
+
 
 class TestSharedBackupBounds:
     """The backup checks share their bounds with the startup checks (REQ-4.7.20)."""
@@ -3169,9 +3185,17 @@ class TestSchedulerLoop:
         assert recorded.get("last_run") is None
         assert recorded.get("last_run_status") is None
 
-    def test_cancellation(self, tmp_path: Path, load_config: Callable[..., Any]) -> None:
+    def test_cancellation(
+        self,
+        tmp_path: Path,
+        load_config: Callable[..., Any],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
         """Scheduler loop handles cancellation gracefully."""
         from wavecore.api.services.backup.scheduler import _scheduler_loop
+
+        sleeps = HeldSleeps()
+        monkeypatch.setattr("wavecore.api.services.backup.scheduler.asyncio", sleeps)
 
         # A yearly cron never fires during the test
         load_config(
@@ -3189,19 +3213,20 @@ class TestSchedulerLoop:
         loop = asyncio.new_event_loop()
         task = loop.create_task(_scheduler_loop())
 
-        async def cancel_after_brief() -> bool:
-            await asyncio.sleep(0.05)
+        async def cancel_once_waiting() -> bool:
+            await sleeps.wait_held()
             waiting = not task.done()
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
             return waiting
 
-        waiting = loop.run_until_complete(cancel_after_brief())
+        waiting = loop.run_until_complete(cancel_once_waiting())
         loop.close()
 
         assert waiting is True
         assert task.cancelled()
+        assert len(sleeps.canceled) == 1
 
 
 class TestStartStopScheduler:
@@ -4303,3 +4328,21 @@ class TestRestoreBackupNetworkTrust:
         assert result == {"certificates": _result_part(imported=1)}
         assert _host_keys(hosts_file) == []
         assert set(_certificate_pems(certificates_file)) == {_certificate_id(authorities["root"])}
+
+
+async def test_a_backup_time_already_past_waits_for_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from wavecore.api.services.backup import scheduler
+
+    sleeps = HeldSleeps()
+    monkeypatch.setattr(scheduler, "asyncio", sleeps)
+    schedules = [{"enabled": True, "cron": "* * * * *"}, {"enabled": False}]
+    with (
+        patch.object(scheduler, "get_schedule", side_effect=schedules),
+        patch.object(scheduler, "croniter") as cron,
+    ):
+        cron.return_value.get_next.return_value = 0.0
+        await scheduler._scheduler_loop()
+
+    assert sleeps.delays == []

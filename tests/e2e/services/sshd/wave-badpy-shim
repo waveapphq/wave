@@ -1,9 +1,20 @@
 #!/bin/sh
 # The interpreter probe runs for real; every other command fails on stderr with nothing on stdout.
-case "${SSH_ORIGINAL_COMMAND:-}" in
-  *sys.version_info*)
-    exec /bin/sh -c "$SSH_ORIGINAL_COMMAND"
-    ;;
-esac
+# The probe carries its program in base64, so the shim decodes it to tell the probe from the worker.
+is_probe() {
+  case "$1" in
+    *sys.version_info*) return 0 ;;
+    *b64decode\(*)
+      printf '%s' "$1" | sed -n "s/.*b64decode('\([A-Za-z0-9+\/=]*\)').*/\1/p" \
+        | base64 -d 2>/dev/null | grep -q 'sys\.version_info'
+      return $?
+      ;;
+  esac
+  return 1
+}
+
+if is_probe "${SSH_ORIGINAL_COMMAND:-}"; then
+  exec /bin/sh -c "$SSH_ORIGINAL_COMMAND"
+fi
 echo "ModuleNotFoundError: No module named 'encodings'" >&2
 exit 1

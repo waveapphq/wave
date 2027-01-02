@@ -3,13 +3,8 @@
  *
  * Layout with SidebarProvider, AppSidebar, breadcrumb, and content area.
  * Adapts behavior based on:
- * - Viewport size: Auto-collapse when sidebar would exceed 20% of viewport width
+ * - Viewport size: Auto-collapse in a window of 1200 px or less (REQ-5.2.1.29)
  * - Route type: Canvas routes have zero content padding and hide standard breadcrumb
- *
- * Sidebar Behavior:
- * - Normal viewport (sidebar <20% of width): Follows user preference (cookie)
- * - Small viewport (sidebar >=20% of width): Auto-collapses, but user CAN expand
- * - User override: Remembered until viewport goes large and back to small
  */
 
 import React, { Suspense, useEffect, useRef, useCallback, type ReactNode } from 'react'
@@ -38,14 +33,11 @@ import { useSidebarStore } from '@/stores/sidebar-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { useDataEpoch } from '@/services/connection-monitor'
 
-const SIDEBAR_EXPANDED_WIDTH = 240 // px - matches CSS --sidebar-width
-const VIEWPORT_THRESHOLD = SIDEBAR_EXPANDED_WIDTH * 5 // 1200px - auto-collapse below this
+/** The widest window, in px, that opens with the menu collapsed. */
+const NARROW_WINDOW_WIDTH = 1200
 
-/**
- * Check if current viewport is "small" (below 5x sidebar width threshold)
- */
 function isSmallViewport(): boolean {
-  return globalThis.window.innerWidth <= VIEWPORT_THRESHOLD
+  return globalThis.window.innerWidth <= NARROW_WINDOW_WIDTH
 }
 
 type BreadcrumbEntry = { label: string; href?: string }
@@ -58,16 +50,11 @@ type BreadcrumbEntry = { label: string; href?: string }
  * renders during the brief render of the `/new` redirect target.
  */
 function buildResourceBreadcrumb(
-  pathname: string,
   basePath: string,
   label: string,
   newLabel: string,
 ): BreadcrumbEntry[] {
-  const items: BreadcrumbEntry[] = [{ label, href: basePath }]
-  if (pathname === `${basePath}/new`) {
-    items.push({ label: newLabel })
-  }
-  return items
+  return [{ label, href: basePath }, { label: newLabel }]
 }
 
 /**
@@ -80,10 +67,6 @@ function RouteBreadcrumb(): ReactNode {
 
   // Build breadcrumb items based on current path
   const getBreadcrumbItems = (): BreadcrumbEntry[] => {
-    // Dashboard
-    /* v8 ignore next 2 - COV-UNREACH-001 */
-    if (pathname === '/dashboard') return [{ label: 'Dashboard' }]
-
     // Tests - only detail pages show breadcrumb.
     // /tests/new redirects to /workbench so never reaches this breadcrumb code.
     if (pathname.startsWith('/tests') && params.testId && !pathname.endsWith('/edit')) {
@@ -92,12 +75,12 @@ function RouteBreadcrumb(): ReactNode {
 
     // Suites - reachable only on the brief /suites/new redirect transition
     if (pathname.startsWith('/suites')) {
-      return buildResourceBreadcrumb(pathname, '/suites', 'Suites', 'New Suite')
+      return buildResourceBreadcrumb('/suites', 'Suites', 'New Suite')
     }
 
     // Regressions - reachable only on the brief /regressions/new redirect transition
     if (pathname.startsWith('/regressions')) {
-      return buildResourceBreadcrumb(pathname, '/regressions', 'Regressions', 'New Regression')
+      return buildResourceBreadcrumb('/regressions', 'Regressions', 'New Regression')
     }
 
     // Note: /workbench and /executions detail routes hide this breadcrumb
@@ -148,61 +131,33 @@ export function MainLayout(): ReactNode {
   // Check if current route is a canvas route (for styling, not sidebar behavior)
   const isCanvas = isCanvasRoute(pathname)
 
-  // Use sidebar store for localStorage persistence
-  const sidebarStore = useSidebarStore()
-  const { isCollapsed, setCollapsed, initializeFromStorage } = sidebarStore
-
-  // Initialize from localStorage on mount
-  useEffect(() => {
-    initializeFromStorage()
-  }, [initializeFromStorage])
+  const isCollapsed = useSidebarStore((state) => state.isCollapsed)
+  const setCollapsed = useSidebarStore((state) => state.setCollapsed)
+  const collapseForNarrowWindow = useSidebarStore((state) => state.collapseForNarrowWindow)
+  const restoreCollapsed = useSidebarStore((state) => state.restoreCollapsed)
+  const initializeFromStorage = useSidebarStore((state) => state.initializeFromStorage)
 
   // Convert collapsed state to open state for SidebarProvider
   const sidebarOpen = !isCollapsed
 
-  // Track previous viewport state for transition detection
-  const wasSmallViewport = useRef(isSmallViewport())
-
-  // Track if user has manually toggled (to not override their preference on resize)
-  const userHasToggled = useRef(false)
-
-  // Handle viewport resize - auto-collapse/expand based on 5x threshold (1200px)
+  // Only a window that opens narrow or crosses the limit changes the menu, so one opened by hand stays open.
   useEffect(() => {
+    let wasSmall = isSmallViewport()
+    initializeFromStorage()
+    if (wasSmall) collapseForNarrowWindow()
+
     const handleResize = () => {
-      const currentlySmall = isSmallViewport()
-      const previouslySmall = wasSmallViewport.current
-
-      // Only auto-change if viewport crossed the threshold
-      if (currentlySmall !== previouslySmall) {
-        if (currentlySmall && !previouslySmall) {
-          // Viewport shrunk below threshold - auto-collapse
-          setCollapsed(true)
-        } else if (!currentlySmall && previouslySmall && !userHasToggled.current) {
-          // Viewport grew above threshold AND user hasn't manually toggled - auto-expand
-          setCollapsed(false)
-        }
-        wasSmallViewport.current = currentlySmall
-      }
+      const isSmall = isSmallViewport()
+      if (isSmall === wasSmall) return
+      wasSmall = isSmall
+      if (isSmall) collapseForNarrowWindow()
+      else restoreCollapsed()
     }
-
-    // Initial check
-    if (isSmallViewport() && !isCollapsed) {
-      setCollapsed(true)
-    }
-
     globalThis.window.addEventListener('resize', handleResize)
     return () => globalThis.window.removeEventListener('resize', handleResize)
-  }, [isCollapsed, setCollapsed])
+  }, [collapseForNarrowWindow, initializeFromStorage, restoreCollapsed])
 
-  // Handle sidebar state changes from user interaction
-  // User's manual toggle is always persisted to localStorage
-  const handleSidebarChange = useCallback(
-    (open: boolean) => {
-      userHasToggled.current = true
-      setCollapsed(!open)
-    },
-    [setCollapsed]
-  )
+  const handleSidebarChange = useCallback((open: boolean) => setCollapsed(!open), [setCollapsed])
 
   // Get preload registry functions for predictive loading
   const { preloadDetailPage, preloadEditPage, preloadLivePage, preloadWithPriority } =
@@ -279,7 +234,6 @@ export function MainLayout(): ReactNode {
   // Content padding: canvas routes and entity detail pages have zero padding (they manage their own layout)
   const contentPadding = isCanvas || isSuiteDetail || isRegressionDetail || isExecutionDetail || isFunctionDetail || isReportDetail || isArtifactDetail ? 'px-0' : 'px-4'
 
-  /* v8 ignore next - COV-BRANCH-130 */
   const motionClass = reducedMotion ? '' : 'transition-opacity duration-300'
 
   return (
@@ -290,7 +244,7 @@ export function MainLayout(): ReactNode {
         {/* Mobile header with hamburger menu - only visible on mobile */}
         <header className="flex h-14 items-center gap-2 border-b border-default px-4 md:hidden">
           <SidebarTrigger>
-            <Button variant="ghost" size="icon" className="h-8 w-8">
+            <Button variant="ghost" size="icon-sm">
               <Menu className="h-5 w-5" />
               <span className="sr-only">Toggle sidebar</span>
             </Button>

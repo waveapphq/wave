@@ -5,7 +5,7 @@
  */
 
 import { expect, type Page } from '@playwright/test'
-import { waitForCanvasBoxStable, waitForCanvasLoad } from './canvas'
+import { readViewport, waitForCanvasBoxStable, waitForCanvasLoad } from './canvas'
 import { BACKEND_PORT } from './config'
 import { configSheet, openNodeSheet } from './workbench'
 import { setStringParam, stringParamBox } from './param-config'
@@ -42,13 +42,6 @@ export async function collapsePalette(page: Page) {
  * Drag a Log from the palette to an ABSOLUTE page coordinate (the proximity
  * auto-connect tests measure their drop point off a node's own box, so they
  * cannot use the canvas-relative `dragPaletteItemToCanvas`).
- *
- * The drag is retried up to 3 times for the same reason that helper retries:
- * under CPU load the React scheduler can re-render the palette item between
- * dragstart and drop, the drag source is detached, and React Flow never
- * receives a drop, so no node is created at all. Each attempt re-fills the
- * search input and waits two animation frames so the filtered palette has
- * committed and painted before the drag starts.
  */
 export async function dropLogAt(page: Page, absX: number, absY: number) {
   await expandPalette(page)
@@ -56,35 +49,23 @@ export async function dropLogAt(page: Page, absX: number, absY: number) {
   const nodes = page.locator('[data-testid^="workflow-node-"][data-nodetype]')
   const nodesBefore = await nodes.count()
 
-  let lastError: unknown
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await searchInput.fill('log')
-    const paletteItem = page.locator('[data-testid="palette-item-log"]')
-    await expect(paletteItem).toBeVisible()
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-        )
-    )
-    const itemBox = await paletteItem.boundingBox()
-    expect(itemBox, 'Log palette item must be visible').not.toBeNull()
+  await searchInput.fill('log')
+  const paletteItem = page.locator('[data-testid="palette-item-log"]')
+  await expect(paletteItem).toBeVisible()
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  )
+  const itemBox = await paletteItem.boundingBox()
+  expect(itemBox, 'Log palette item must be visible').not.toBeNull()
 
-    await page.mouse.move(itemBox!.x + itemBox!.width / 2, itemBox!.y + itemBox!.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(absX, absY, { steps: 5 })
-    await page.mouse.up()
-
-    try {
-      await expect(nodes).toHaveCount(nodesBefore + 1, { timeout: 3000 })
-      lastError = undefined
-      break
-    } catch (e) {
-      lastError = e
-      await page.waitForTimeout(500)
-    }
-  }
-  if (lastError !== undefined) throw lastError
+  await page.mouse.move(itemBox!.x + itemBox!.width / 2, itemBox!.y + itemBox!.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(absX, absY, { steps: 5 })
+  await page.mouse.up()
+  await expect(nodes, 'the drop adds one Block').toHaveCount(nodesBefore + 1)
 
   await searchInput.fill('')
   await collapsePalette(page)
@@ -100,6 +81,36 @@ export async function nodeCenter(node: ReturnType<Page['locator']>) {
   const box = await node.boundingBox()
   expect(box, 'Node must be visible').not.toBeNull()
   return { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 }
+}
+
+/** The transform of the React Flow wrapper that holds this Block. */
+async function readTransform(node: ReturnType<Page['locator']>): Promise<string> {
+  return await node.evaluate((el) => {
+    const rfNode = el.closest('.react-flow__node')
+    return rfNode ? (rfNode as HTMLElement).style.transform : ''
+  })
+}
+
+/** Wait until the end of the drag line, in screen pixels, sits on the given point. */
+export async function waitForConnectionEndAt(page: Page, point: { x: number; y: number }) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(({ x, y }) => {
+          const path = document.querySelector<SVGPathElement>('.react-flow__connection-path')
+          const ctm = path?.getScreenCTM()
+          if (!path || !ctm) return Number.POSITIVE_INFINITY
+          const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(ctm)
+          return Math.hypot(end.x - x, end.y - y)
+        }, point),
+      { message: 'the drag line ends on the target handle' },
+    )
+    .toBeLessThanOrEqual(2)
+}
+
+/** Wait until no Block on the canvas is selected. */
+async function waitForNoSelection(page: Page) {
+  await expect(page.locator('[data-testid="workflow-canvas"] [data-selected="true"]')).toHaveCount(0)
 }
 
 export function getWorkflowNodes(page: Page) {
@@ -142,11 +153,21 @@ export async function labelNode(page: Page, node: ReturnType<Page['locator']>, n
  */
 export async function dragNodeBy(page: Page, node: ReturnType<Page['locator']>, dx: number, dy: number) {
   const center = await nodeCenter(node)
+  const before = await readTransform(node)
   await page.mouse.move(center.x, center.y)
   await page.mouse.down()
   await page.mouse.move(center.x + dx, center.y + dy, { steps: 10 })
   await page.mouse.up()
-  await page.waitForTimeout(300)
+  await expect.poll(() => readTransform(node), 'the drag moves the Block').not.toBe(before)
+  let after = await readTransform(node)
+  await expect
+    .poll(async () => {
+      const now = await readTransform(node)
+      const settled = now === after
+      after = now
+      return settled
+    }, { message: 'the Block settles after the drag' })
+    .toBe(true)
 }
 
 /**
@@ -154,7 +175,7 @@ export async function dragNodeBy(page: Page, node: ReturnType<Page['locator']>, 
  * Returns the nodes and canvas bounds for use in tests.
  */
 export async function setupTriangleLayout(page: Page) {
-  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await resetWorkbench(page)
 
   // Collapse variable manager. It shares a resizable row with the canvas, so
@@ -187,9 +208,12 @@ export async function setupTriangleLayout(page: Page) {
   const midX = cx + cw / 2
   const spacingL = Math.min(180, cw * 0.2)
   const spacingR = Math.min(280, cw * 0.3)
-  await dropLogAt(page, midX, cy + ch * 0.42)                // A - center
-  await dropLogAt(page, midX - spacingL, cy + ch * 0.82)     // B - bottom-left
-  await dropLogAt(page, midX + spacingR, cy + ch * 0.82)     // C - bottom-right
+  // The points below are the Blocks' top left corners; a Block (240 by 73 flow px) lands with its center at the pointer.
+  const { zoom } = await readViewport(page)
+  const dropCornerAt = (x: number, y: number) => dropLogAt(page, x + 120 * zoom, y + 36.5 * zoom)
+  await dropCornerAt(midX, cy + ch * 0.42)                // A - center
+  await dropCornerAt(midX - spacingL, cy + ch * 0.82)     // B - bottom-left
+  await dropCornerAt(midX + spacingR, cy + ch * 0.82)     // C - bottom-right
 
   const nodes = getWorkflowNodes(page)
   expect(await nodes.count(), 'Expected 3 Log nodes').toBe(3)
@@ -205,7 +229,7 @@ export async function setupTriangleLayout(page: Page) {
 
   // Deselect all by clicking empty canvas area
   await page.mouse.click(cx + cw * 0.9, cy + ch * 0.2)
-  await page.waitForTimeout(200)
+  await waitForNoSelection(page)
 
   // Connect Start -> A
   const startHandle = page.locator('[data-testid="start-node"] .react-flow__handle')
@@ -215,9 +239,14 @@ export async function setupTriangleLayout(page: Page) {
   await page.mouse.move(startPos.x, startPos.y)
   await page.mouse.down()
   await page.mouse.move(aInPos.x, aInPos.y, { steps: 10 })
-  await page.waitForTimeout(200)
+  await waitForConnectionEndAt(page, aInPos)
   await page.mouse.up()
-  await page.waitForTimeout(300)
+  // The drops may already have wired Start to A, and A to C, by proximity.
+  const aId = (await nodeA.getAttribute('data-testid'))!.replace('workflow-node-', '')
+  await expect(
+    page.locator(`[data-testid^="rf__edge-edge-start-node-${aId}"]`),
+    'the Start to A edge exists',
+  ).toHaveCount(1)
 
   return { nodeA, nodeB, nodeC, cx, cy, cw, ch }
 }
@@ -227,5 +256,5 @@ export async function setupTriangleLayout(page: Page) {
  */
 export async function deselectAll(page: Page, cx: number, cy: number, cw: number, ch: number) {
   await page.mouse.click(cx + cw * 0.9, cy + ch * 0.2)
-  await page.waitForTimeout(200)
+  await waitForNoSelection(page)
 }

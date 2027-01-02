@@ -88,11 +88,18 @@ export function CaseBranchEditor({
   return (
     <div className="space-y-2" data-testid="case-branch-editor">
       {branches.map((branch, idx) => {
+        const shared = {
+          branchId: branch.id,
+          label: branch.label,
+          onLabelChange: (label: string) => updateBranch(branch.id, { label }),
+          onMove: (direction: 'up' | 'down') => moveBranch(branch.id, direction),
+          onDelete: () => deleteBranch(branch.id),
+        }
         if (branch.type === 'default') {
           return (
             <BranchCard
               key={branch.id}
-              branchId={branch.id}
+              {...shared}
               testIdPrefix="default"
               noun="default"
               badge={
@@ -100,14 +107,10 @@ export function CaseBranchEditor({
                   DEFAULT
                 </Badge>
               }
-              label={branch.label}
-              onLabelChange={(label) => updateBranch(branch.id, { label })}
               canMove={false}
               canMoveUp={false}
               canMoveDown={false}
-              onMove={() => undefined}
               canDelete
-              onDelete={() => deleteBranch(branch.id)}
             >
               <p className="text-sm text-muted-foreground italic">
                 Runs when no case matched, or when a case above falls through
@@ -120,7 +123,7 @@ export function CaseBranchEditor({
         return (
           <BranchCard
             key={branch.id}
-            branchId={branch.id}
+            {...shared}
             testIdPrefix="case"
             noun="case"
             badge={
@@ -128,8 +131,6 @@ export function CaseBranchEditor({
                 CASE
               </Badge>
             }
-            label={branch.label}
-            onLabelChange={(label) => updateBranch(branch.id, { label })}
             headerExtra={
               <>
                 <Label htmlFor={`case-break-${branch.id}`} className="cursor-pointer text-xs">
@@ -148,10 +149,8 @@ export function CaseBranchEditor({
             canMove
             canMoveUp={caseIndex > 0}
             canMoveDown={caseIndex < caseCount - 1}
-            onMove={(direction) => moveBranch(branch.id, direction)}
             canDelete
             deleteDisabled={caseCount === 1}
-            onDelete={() => deleteBranch(branch.id)}
           >
             <AssertionBuilder
               assertions={branch.conditions ?? []}

@@ -12,30 +12,46 @@ import asyncio
 import logging
 import uuid
 from collections.abc import AsyncGenerator, Generator
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 
+from tests import log_streaming_support
+from tests.timing_support import drain_loop
 from wavecore.api.services import log_streaming_service
 from wavecore.api.services.executions import _storage as exec_storage
 from wavecore.core.secrets.registry import SecretRegistry
+
+if TYPE_CHECKING:
+    from wavecore.api.websocket.manager import WebSocketManager
 
 SECRET_VALUE = "s3cr3t-t0ken-99"
 
 
 class _RecordingWebSocket:
-    """Records what it received, optionally stalling on its first send."""
+    """Records what it received, optionally holding its first send until released."""
 
-    def __init__(self, first_send_delay: float = 0.0) -> None:
+    def __init__(self, hold_first_send: bool = False) -> None:
         self.sent: list[dict[str, Any]] = []
-        self._first_send_delay = first_send_delay
+        self.sending = asyncio.Event()
+        self._first_send = asyncio.Event()
+        if not hold_first_send:
+            self._first_send.set()
         self._sends = 0
 
     async def send_json(self, payload: dict[str, Any]) -> None:
         self._sends += 1
-        if self._sends == 1 and self._first_send_delay:
-            await asyncio.sleep(self._first_send_delay)
+        if self._sends == 1:
+            self.sending.set()
+            await self._first_send.wait()
         self.sent.append(payload)
+
+    async def end_first_send(self) -> None:
+        """End the held send, once the lines behind it had every chance to overtake it."""
+        await self.sending.wait()
+        await drain_loop()
+        assert self.sent == []
+        self._first_send.set()
 
     @property
     def messages(self) -> list[str]:
@@ -73,13 +89,16 @@ async def _wait_for(websocket: _RecordingWebSocket, count: int, timeout: float =
         await asyncio.sleep(0.005)
 
 
-async def _settle(seconds: float = 0.05) -> None:
-    await asyncio.sleep(seconds)
+async def _settle() -> None:
+    """Wait until every queued line is fanned out and every canceled drainer has ended."""
+    for queue in [*log_streaming_service._session_queues.values()]:
+        await queue.join()
+    await drain_loop()
 
 
 def _reset_log_state() -> None:
     log_streaming_service._session_logs.clear()
-    log_streaming_service._clear_cache()
+    log_streaming_support.clear_log_streaming()
     log_streaming_service.clear_broadcast_manager()
 
 
@@ -96,7 +115,7 @@ async def _clean_log_state() -> AsyncGenerator[None, None]:
 @pytest.fixture
 def manager() -> Generator[_FakeManager, None, None]:
     fake = _FakeManager()
-    log_streaming_service.set_broadcast_manager(fake)  # type: ignore[arg-type]
+    log_streaming_service.set_broadcast_manager(cast("WebSocketManager", fake))
     yield fake
     log_streaming_service.clear_broadcast_manager()
 
@@ -134,24 +153,26 @@ class TestOrderedFanOut:
         self, manager: _FakeManager
     ) -> None:
         session_id = str(uuid.uuid4())
-        websocket = _RecordingWebSocket(first_send_delay=0.05)
+        websocket = _RecordingWebSocket(hold_first_send=True)
         manager.attach("c1", session_id, websocket)
 
         for index in range(10):
             log_streaming_service.add_log(session_id, "INFO", f"line-{index}", "Plugin")
+        await websocket.end_first_send()
         await _wait_for(websocket, 10)
 
         assert websocket.messages == [f"line-{index}" for index in range(10)]
 
     async def test_every_subscriber_sees_the_same_order(self, manager: _FakeManager) -> None:
         session_id = str(uuid.uuid4())
-        slow = _RecordingWebSocket(first_send_delay=0.05)
+        slow = _RecordingWebSocket(hold_first_send=True)
         fast = _RecordingWebSocket()
         manager.attach("c1", session_id, slow)
         manager.attach("c2", session_id, fast)
 
         for index in range(6):
             log_streaming_service.add_log(session_id, "INFO", f"line-{index}", "Plugin")
+        await slow.end_first_send()
         await _wait_for(slow, 6)
         await _wait_for(fast, 6)
 
@@ -161,11 +182,12 @@ class TestOrderedFanOut:
 
     async def test_sequence_numbers_arrive_monotonically(self, manager: _FakeManager) -> None:
         session_id = str(uuid.uuid4())
-        websocket = _RecordingWebSocket(first_send_delay=0.05)
+        websocket = _RecordingWebSocket(hold_first_send=True)
         manager.attach("c1", session_id, websocket)
 
         for index in range(8):
             log_streaming_service.add_log(session_id, "INFO", f"line-{index}", "Plugin")
+        await websocket.end_first_send()
         await _wait_for(websocket, 8)
 
         sequences = [entry["payload"]["sequence"] for entry in websocket.sent]
@@ -175,11 +197,12 @@ class TestOrderedFanOut:
         execution_id = _tracked_execution()
         child_id = str(uuid.uuid4())
         log_streaming_service.register_log_sink(child_id, execution_id, execution_id)
-        parent = _RecordingWebSocket(first_send_delay=0.05)
+        parent = _RecordingWebSocket(hold_first_send=True)
         manager.attach("c1", execution_id, parent)
 
         for index in range(6):
             log_streaming_service.add_log(child_id, "INFO", f"line-{index}", "Plugin")
+        await parent.end_first_send()
         await _wait_for(parent, 6)
 
         assert parent.messages == [f"line-{index}" for index in range(6)]
@@ -189,7 +212,7 @@ class TestOrderedFanOut:
     ) -> None:
         slow_session = str(uuid.uuid4())
         fast_session = str(uuid.uuid4())
-        slow = _RecordingWebSocket(first_send_delay=0.5)
+        slow = _RecordingWebSocket(hold_first_send=True)
         fast = _RecordingWebSocket()
         manager.attach("c1", slow_session, slow)
         manager.attach("c2", fast_session, fast)
@@ -199,7 +222,9 @@ class TestOrderedFanOut:
         await _wait_for(fast, 1)
 
         assert fast.messages == ["fast-line"]
+        assert slow.sending.is_set()
         assert slow.sent == []
+        await slow.end_first_send()
 
 
 class TestFilteringIsUnchanged:
@@ -402,7 +427,7 @@ class TestDrainerLifecycle:
         log_streaming_service.add_log(session_id, "INFO", "first", "Plugin")
         await _wait_for(websocket, 1)
 
-        log_streaming_service._clear_cache()
+        log_streaming_support.clear_log_streaming()
         await _settle()
 
         assert log_streaming_service._session_drainers == {}
@@ -412,27 +437,27 @@ class TestFanOutSurvivesConnectionChurn:
     """A tab connecting or closing mid-broadcast must not kill the stream.
 
     The fan-out walks the manager's live connection map and awaits inside the
-    loop, so a socket registering during that await mutated the dict under the
-    iterator. The resulting error killed the session's drainer task for good:
-    every later line was queued with no consumer, and live output stopped for
-    every subscriber, not just the new one.
+    loop, so a socket registering during that await mutates the dict under the
+    iterator, which would end the drainer task and stop all live output.
     """
 
     async def test_a_tab_connecting_mid_send_does_not_stop_the_stream(
         self, manager: _FakeManager
     ) -> None:
         session_id = str(uuid.uuid4())
-        watcher = _RecordingWebSocket(first_send_delay=0.05)
+        watcher = _RecordingWebSocket(hold_first_send=True)
         manager.attach("c1", session_id, watcher)
 
         log_streaming_service.add_log(session_id, "INFO", "line-0", "Plugin")
         # A second tab attaches while the first send is still in flight.
-        await asyncio.sleep(0.01)
+        await watcher.sending.wait()
+        assert watcher.sending.is_set()
         joiner = _RecordingWebSocket()
         manager.attach("c2", session_id, joiner)
 
         for index in range(1, 4):
             log_streaming_service.add_log(session_id, "INFO", f"line-{index}", "Plugin")
+        await watcher.end_first_send()
         await _wait_for(watcher, 4)
 
         assert watcher.messages == [f"line-{index}" for index in range(4)]
@@ -440,12 +465,14 @@ class TestFanOutSurvivesConnectionChurn:
 
     async def test_the_drainer_survives_the_churn(self, manager: _FakeManager) -> None:
         session_id = str(uuid.uuid4())
-        watcher = _RecordingWebSocket(first_send_delay=0.05)
+        watcher = _RecordingWebSocket(hold_first_send=True)
         manager.attach("c1", session_id, watcher)
 
         log_streaming_service.add_log(session_id, "INFO", "line-0", "Plugin")
-        await asyncio.sleep(0.01)
+        await watcher.sending.wait()
+        assert watcher.sending.is_set()
         manager.attach("c2", session_id, _RecordingWebSocket())
+        await watcher.end_first_send()
         await _wait_for(watcher, 1)
         await _settle()
 
@@ -457,17 +484,19 @@ class TestFanOutSurvivesConnectionChurn:
         self, manager: _FakeManager
     ) -> None:
         session_id = str(uuid.uuid4())
-        watcher = _RecordingWebSocket(first_send_delay=0.05)
+        watcher = _RecordingWebSocket(hold_first_send=True)
         manager.attach("c1", session_id, watcher)
         manager.attach("c2", session_id, _RecordingWebSocket())
 
         log_streaming_service.add_log(session_id, "INFO", "line-0", "Plugin")
-        await asyncio.sleep(0.01)
+        await watcher.sending.wait()
+        assert watcher.sending.is_set()
         manager._metadata.pop("c2", None)
         manager.active_connections.pop("c2", None)
 
         for index in range(1, 4):
             log_streaming_service.add_log(session_id, "INFO", f"line-{index}", "Plugin")
+        await watcher.end_first_send()
         await _wait_for(watcher, 4)
 
         assert watcher.messages == [f"line-{index}" for index in range(4)]
@@ -487,7 +516,8 @@ class TestFanOutSurvivesConnectionChurn:
 
         assert healthy.messages == ["line-1", "line-2"]
         drainer = log_streaming_service._session_drainers.get(session_id)
-        assert drainer is not None and drainer.done() is False
+        assert drainer is not None
+        assert drainer.done() is False
 
     @pytest.mark.parametrize(
         ("session", "logged_session"),

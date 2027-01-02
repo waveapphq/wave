@@ -19,9 +19,11 @@ Behavior under test:
 from __future__ import annotations
 
 import logging
+import os
 import re
 from decimal import Decimal
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -33,6 +35,7 @@ from .conftest import (
     make_function_block,
     make_function_def,
     make_log_node,
+    make_setter_node,
     register_engine_session,
 )
 
@@ -179,7 +182,7 @@ class TestValueCopySemantics:
             name="writes_locally",
             inputs=[{"name": "x", "type": "string", "required": True}],
             outputs=[{"name": "result", "type": "string"}],
-            nodes=[make_log_node("writer", message="'inner'", output_bindings={"line": "result"})],
+            nodes=[make_setter_node("writer", "result", "'inner'")],
             edges=[{"source": "start-node", "target": "writer"}],
         )
         given: dict[str, Any] = {"x": "in"}
@@ -203,8 +206,8 @@ class TestOutputCollection:
             name="two_outputs",
             outputs=[{"name": "a", "type": "string"}, {"name": "b", "type": "string"}],
             nodes=[
-                make_log_node("n1", message="'one'", output_bindings={"line": "a"}),
-                make_log_node("n2", message="'two'", output_bindings={"line": "b"}),
+                make_setter_node("n1", "a", "'one'"),
+                make_setter_node("n2", "b", "'two'"),
             ],
             edges=[
                 {"source": "start-node", "target": "n1"},
@@ -257,7 +260,7 @@ class TestErrorPropagation:
             name="partial_then_fail",
             outputs=[{"name": "good", "type": "string"}, {"name": "bad", "type": "string"}],
             nodes=[
-                make_log_node("first", message="'good-value'", output_bindings={"line": "good"}),
+                make_setter_node("first", "good", "'good-value'"),
                 make_log_node("fail", message="undefined_local"),
             ],
             edges=[
@@ -452,26 +455,6 @@ class TestDeclaredTypesSeedTheBody:
         assert scope["fm"] == [16, Decimal("1.5")]
 
 
-class TestLogOutputsGather:
-    """``_gather_log_outputs`` returns ``{}`` for non-log plugins and when
-    the log plugin's ``message`` parameter is missing."""
-
-    def test_non_log_plugin_returns_empty(self) -> None:
-        from wavecore.core.functions.executor import _gather_log_outputs
-
-        assert _gather_log_outputs("shell-script", {"command": "ls"}) == {}
-
-    def test_log_plugin_with_missing_message_returns_empty(self) -> None:
-        from wavecore.core.functions.executor import _gather_log_outputs
-
-        assert _gather_log_outputs("log", {"level": "INFO"}) == {}
-
-    def test_log_plugin_with_message_returns_line(self) -> None:
-        from wavecore.core.functions.executor import _gather_log_outputs
-
-        assert _gather_log_outputs("log", {"message": "hello"}) == {"line": "hello"}
-
-
 # ---------------------------------------------------------------------------
 # The Function flow on the engine
 # ---------------------------------------------------------------------------
@@ -512,7 +495,7 @@ class TestFunctionFlowOnTheEngine:
             outputs=[{"name": "result", "type": "string"}],
             nodes=[
                 {"id": "marker", "type": "noteNode", "data": {}},
-                make_log_node("echo", message="'after-marker'", output_bindings={"line": "result"}),
+                make_setter_node("echo", "result", "'after-marker'"),
             ],
             edges=[
                 {"source": "start-node", "target": "marker"},
@@ -547,11 +530,7 @@ class TestFunctionFlowOnTheEngine:
         function_def = make_function_def(
             name="engine_output_seed",
             outputs=[{"name": "exit_msg", "type": "string"}],
-            nodes=[
-                make_log_node(
-                    "emit", message="'written-output'", output_bindings={"line": "exit_msg"}
-                )
-            ],
+            nodes=[make_setter_node("emit", "exit_msg", "'written-output'")],
             edges=[{"source": "start-node", "target": "emit"}],
         )
 
@@ -653,8 +632,8 @@ class TestFunctionFlowOnTheEngine:
             name="engine_stopped",
             outputs=[{"name": "result", "type": "string"}],
             nodes=[
-                make_log_node("first", message="'first'", output_bindings={"line": "result"}),
-                make_log_node("second", message="'second'", output_bindings={"line": "result"}),
+                make_setter_node("first", "result", "'first'"),
+                make_setter_node("second", "result", "'second'"),
             ],
             edges=[
                 {"source": "start-node", "target": "first"},
@@ -862,7 +841,7 @@ class TestScopedFunctionDefensiveBranches:
                 {"name": "y", "default": "ok"},
             ],
             outputs=[{"name": "result", "type": "string"}],
-            nodes=[make_log_node("echo", message="y", output_bindings={"line": "result"})],
+            nodes=[make_setter_node("echo", "result", "y")],
             edges=[{"source": "start-node", "target": "echo"}],
         )
 
@@ -887,7 +866,7 @@ class TestScopedFunctionDefensiveBranches:
                 {"name": "z", "default": "fallback"},
             ],
             outputs=[{"name": "result", "type": "string"}],
-            nodes=[make_log_node("echo", message="z", output_bindings={"line": "result"})],
+            nodes=[make_setter_node("echo", "result", "z")],
             edges=[{"source": "start-node", "target": "echo"}],
         )
 
@@ -907,7 +886,7 @@ class TestScopedFunctionDefensiveBranches:
                 {"name": "other", "type": "string"},
             ],
             outputs=[{"name": "result", "type": "string"}],
-            nodes=[make_log_node("echo", message="z", output_bindings={"line": "result"})],
+            nodes=[make_setter_node("echo", "result", "z")],
             edges=[{"source": "start-node", "target": "echo"}],
         )
 
@@ -1118,9 +1097,11 @@ class TestInputNamespaceNullRule:
         from wavecore.core.expressions.errors import NullValueError
         from wavecore.core.functions.executor import _build_input_namespace
 
+        function_def = _inputs_of({"name": "count", **declaration})
+
         with pytest.raises(NullValueError, match=r"^'count' is null$"):
             _build_input_namespace(
-                _inputs_of({"name": "count", **declaration}),
+                function_def,
                 {"count": None},
                 run_alone=False,
                 held={},
@@ -1463,11 +1444,7 @@ class TestTheInputRuleOnAFunctionBlock:
                 {"name": "kept", "type": "string", "default": "d"},
             ],
             nodes=[
-                make_log_node(
-                    "write",
-                    message="'note is null' if note is None else note",
-                    output_bindings={"line": "written"},
-                )
+                make_setter_node("write", "written", "'note is null' if note is None else note")
             ],
             edges=[{"source": "start-node", "target": "write"}],
         )
@@ -1488,10 +1465,12 @@ class TestTheInputRuleOnAFunctionBlock:
         expression: str,
         error: str,
     ) -> None:
+        function_def = make_echo_function("level", _enum_input(value_type, allowed))
+
         with pytest.raises(RuntimeError, match=_anchored(error)):
             await _run_block(
                 session_id,
-                make_echo_function("level", _enum_input(value_type, allowed)),
+                function_def,
                 expressions={"level": expression},
             )
 
@@ -1501,13 +1480,15 @@ class TestTheInputRuleOnAFunctionBlock:
     async def test_a_variable_outside_the_enum_fails_when_the_run_starts(
         self, session_id: str
     ) -> None:
+        function_def = make_echo_function("level", _enum_input("string", ["low", "high"]))
+
         with pytest.raises(
             RuntimeError,
             match=r"^Parameter 'level' must be one of: low, high; Actual value was 'mid'\.$",
         ):
             await _run_block(
                 session_id,
-                make_echo_function("level", _enum_input("string", ["low", "high"])),
+                function_def,
                 expressions={"level": "picked"},
                 variables={"picked": "mid"},
             )
@@ -1559,10 +1540,12 @@ class TestTheInputRuleOnAFunctionBlock:
     async def test_null_given_to_an_enum_input_is_refused(
         self, session_id: str, value_type: str, allowed: list[Any]
     ) -> None:
+        function_def = make_echo_function("level", _enum_input(value_type, allowed))
+
         with pytest.raises(RuntimeError, match=r"^'level' is null$"):
             await _run_block(
                 session_id,
-                make_echo_function("level", _enum_input(value_type, allowed)),
+                function_def,
                 expressions={"level": "None"},
             )
 
@@ -1690,13 +1673,7 @@ class TestInputRuleOnARunAlone:
                 {"name": "size", "type": "integer", "default": 3},
             ],
             outputs=[{"name": "result", "type": "string"}],
-            nodes=[
-                make_log_node(
-                    "echo",
-                    message="str([count is None, limit is None, size])",
-                    output_bindings={"line": "result"},
-                )
-            ],
+            nodes=[make_setter_node("echo", "result", "str([count is None, limit is None, size])")],
             edges=[{"source": "start-node", "target": "echo"}],
         )
 
@@ -1721,13 +1698,7 @@ class TestInputRuleOnARunAlone:
                 {"name": "size", "type": "integer", "default": 3},
             ],
             outputs=[{"name": "result", "type": "string"}],
-            nodes=[
-                make_log_node(
-                    "echo",
-                    message="str([note is None, limit is None, size])",
-                    output_bindings={"line": "result"},
-                )
-            ],
+            nodes=[make_setter_node("echo", "result", "str([note is None, limit is None, size])")],
             edges=[{"source": "start-node", "target": "echo"}],
         )
 
@@ -1807,6 +1778,13 @@ class TestStoppedBeforeTheBody:
 NOT_A_VALID_INTEGER = re.compile(r"^Script variable 'COUNT' is not a valid integer$")
 
 
+@pytest.fixture
+def no_coverage_in_children(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the coverage runner's variables out of the processes a test starts."""
+    for name in [key for key in os.environ if key.startswith("COV_CORE_")]:
+        monkeypatch.delenv(name)
+
+
 def _register_shell_script() -> None:
     """Add Shell Script beside the Log plugin the autouse fixture registers."""
     from wavecore.core.plugin_registry import register_plugin
@@ -1843,6 +1821,7 @@ def _shell_script_node(
     }
 
 
+@pytest.mark.usefixtures("no_coverage_in_children")
 class TestScriptVariableBindings:
     """A script variable is read as the type the Function declares for the
     variable it binds to (SHRUN-6, REQ-3.4.1.1)."""
@@ -1893,6 +1872,7 @@ class TestScriptVariableBindings:
         assert NOT_A_VALID_INTEGER.match(result.error or "")
 
 
+@pytest.mark.usefixtures("no_coverage_in_children")
 class TestPerEntryExpressions:
     """An argument row and an input variable each carry their own expression
     into a Function flow (REQ-3.4.2.2, REQ-3.4.1.1)."""
@@ -1971,13 +1951,7 @@ class TestNullDeclaredDefaults:
             name="null_local",
             variables=[{"name": "v", "type": value_type, "value": None}],
             outputs=[{"name": "result", "type": "string"}],
-            nodes=[
-                make_log_node(
-                    "echo",
-                    message="'null' if v is None else 'held'",
-                    output_bindings={"line": "result"},
-                )
-            ],
+            nodes=[make_setter_node("echo", "result", "'null' if v is None else 'held'")],
             edges=[{"source": "start-node", "target": "echo"}],
         )
 
@@ -2037,7 +2011,7 @@ class TestOutputKind:
     async def test_a_write_replaces_an_expression_output(self, session_id: str) -> None:
         function_def = _kind_function(
             [{"name": "label", "type": "string", "default": "'computed'", "isExpression": True}],
-            nodes=[make_log_node("writer", message="'written'", output_bindings={"line": "label"})],
+            nodes=[make_setter_node("writer", "label", "'written'")],
         )
 
         result = await _run_on_the_engine(function_def, session_id, {"count": 3})
@@ -2254,7 +2228,7 @@ def _locals_function(variables: list[dict[str, Any]], message: str) -> dict[str,
         inputs=[{"name": "count", "type": "integer"}, {"name": "note", "type": "string"}],
         variables=variables,
         outputs=[{"name": "result", "type": "string"}],
-        nodes=[make_log_node("echo", message=message, output_bindings={"line": "result"})],
+        nodes=[make_setter_node("echo", "result", message)],
         edges=[{"source": "start-node", "target": "echo"}],
     )
 
@@ -2417,3 +2391,36 @@ class TestFunctionLocalComputedVariables:
         assert re.match(
             r"^is_expression and is_template are mutually exclusive$", result.error or ""
         ), result.error
+
+
+def test_an_output_the_body_never_set_is_left_out() -> None:
+    from wavecore.core.functions import executor
+
+    outputs: dict[str, Any] = {}
+
+    executor._collect_declared_outputs({"a": 1}, outputs, {"a", "b"})
+
+    assert outputs == {"a": 1}
+
+
+class TestAFailingLiveUpdate:
+    """The Function flow runs on when its live variable update cannot be pushed (REQ-3.1.3.12)."""
+
+    @pytest.mark.asyncio
+    async def test_the_function_flow_runs_to_its_end(
+        self, session_id: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from wavecore.api.app import app
+
+        service = AsyncMock()
+        service.push_variable_change.side_effect = RuntimeError("Push failed")
+        monkeypatch.setattr(app.state, "variable_push_service", service, raising=False)
+        function_def = make_echo_function("x", {"type": "string", "required": True})
+
+        result = await _run(function_def, session_id, {"x": "hello"})
+
+        first_push = service.push_variable_change.call_args_list[0].args[0]
+        assert (first_push["path"], first_push["value"]) == ("x", "hello")
+        assert result.status == "passed", result.error
+        assert result.outputs == {"result": "hello"}
+        assert _block_states(session_id) == {"echo": "passed"}

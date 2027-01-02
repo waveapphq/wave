@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The one condition row check shared by the control windows, the CSV / Excel filters and the canvas:
  * the compare type, the row problem, the value-loss fit, list completeness and the list enumeration.

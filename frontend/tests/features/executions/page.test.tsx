@@ -55,7 +55,6 @@ const mockExecutions: Execution[] = [
     type: 'test',
     triggeredBy: 'John Doe',
     startedAt: '2025-01-15T10:30:00Z',
-    completedAt: '2025-01-15T10:32:34Z',
     duration: 154,
     durationFormatted: '2m 34s',
     status: 'passed',
@@ -67,7 +66,6 @@ const mockExecutions: Execution[] = [
     type: 'suite',
     triggeredBy: 'CI Pipeline',
     startedAt: '2025-01-15T10:00:00Z',
-    completedAt: null,
     duration: null,
     durationFormatted: '-',
     status: 'running',
@@ -79,7 +77,6 @@ const mockExecutions: Execution[] = [
     type: 'regression',
     triggeredBy: 'Scheduled',
     startedAt: '2025-01-15T09:00:00Z',
-    completedAt: '2025-01-15T09:30:00Z',
     duration: 1800,
     durationFormatted: '30m',
     status: 'failed',
@@ -91,7 +88,6 @@ const mockExecutions: Execution[] = [
     type: 'test',
     triggeredBy: 'Jane Doe',
     startedAt: '2025-01-15T08:00:00Z',
-    completedAt: '2025-01-15T08:00:05Z',
     duration: 5,
     durationFormatted: '5s',
     status: 'stopped',
@@ -143,7 +139,6 @@ function renderExecutionsPage(props: Partial<ExecutionsPageProps> = {}) {
     selectedIds: [],
     rowSelection: {},
     onRowSelectionChange: vi.fn(),
-    onViewExecution: vi.fn(),
     onRerunExecution: vi.fn(),
     onStopExecution: vi.fn(),
     onDeleteExecution: vi.fn(),
@@ -166,9 +161,14 @@ function renderExecutionsPage(props: Partial<ExecutionsPageProps> = {}) {
 
 describe('ExecutionsPage', () => {
   describe('Page Structure', () => {
-    it('renders page container with correct testid', () => {
+    it.each([
+      ['renders page container with correct testid', 'executions-page'],
+      ['renders filters section', 'filters-section'],
+      ['renders executions table', 'executions-table'],
+      ['renders pagination controls', 'pagination'],
+    ])('%s', (_title, testId) => {
       renderExecutionsPage()
-      expect(screen.getByTestId('executions-page')).toBeInTheDocument()
+      expect(screen.getByTestId(testId)).toBeInTheDocument()
     })
 
     it('renders page title "Executions" as h1', () => {
@@ -184,21 +184,6 @@ describe('ExecutionsPage', () => {
     it('does NOT render "+ New" button (LIST-8: executions created by running entities)', () => {
       renderExecutionsPage()
       expect(screen.queryByRole('button', { name: /New/i })).not.toBeInTheDocument()
-    })
-
-    it('renders filters section', () => {
-      renderExecutionsPage()
-      expect(screen.getByTestId('filters-section')).toBeInTheDocument()
-    })
-
-    it('renders executions table', () => {
-      renderExecutionsPage()
-      expect(screen.getByTestId('executions-table')).toBeInTheDocument()
-    })
-
-    it('renders pagination controls', () => {
-      renderExecutionsPage()
-      expect(screen.getByTestId('pagination')).toBeInTheDocument()
     })
   })
 
@@ -337,16 +322,11 @@ describe('ExecutionsPage', () => {
       expect(within(rows[1]).queryByTestId('row-action-delete')).not.toBeInTheDocument()
     })
 
-    it('calls onViewExecution when View button is clicked', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleViewExecution = vi.fn()
-
-      renderExecutionsPage({ onViewExecution: handleViewExecution })
+    it('View is a link to the execution (REQ-5.2.1.5)', () => {
+      renderExecutionsPage()
       const firstRow = screen.getAllByTestId('execution-row')[0]
-      await user.click(within(firstRow).getByTestId('row-action-view'))
 
-      expect(handleViewExecution).toHaveBeenCalledWith('exec-1')
+      expect(within(firstRow).getByTestId('row-action-view')).toHaveAttribute('href', '/executions/history/exec-1')
     })
 
     it('calls onRerunExecution when Re-run button is clicked on a terminal execution', async () => {
@@ -819,7 +799,6 @@ describe('ExecutionsPage', () => {
             selectedIds={[]}
             rowSelection={{}}
             onRowSelectionChange={vi.fn()}
-            onViewExecution={vi.fn()}
             onRerunExecution={vi.fn()}
             onStopExecution={vi.fn()}
             onDeleteExecution={vi.fn()}
@@ -866,17 +845,11 @@ describe('ExecutionsPage', () => {
   })
 
   describe('Table Sorting and Row Interaction', () => {
-    it('calls onViewExecution when row is clicked', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleViewExecution = vi.fn()
-
-      renderExecutionsPage({ onViewExecution: handleViewExecution })
+    it('the name is a link to the execution (REQ-5.2.1.5)', () => {
+      renderExecutionsPage()
       const firstRow = screen.getAllByTestId('execution-row')[0]
 
-      await user.click(within(firstRow).getByTestId('execution-name'))
-
-      expect(handleViewExecution).toHaveBeenCalledWith('exec-1')
+      expect(within(firstRow).getByTestId('execution-name')).toHaveAttribute('href', '/executions/history/exec-1')
     })
 
     it('calls onColumnToggle when column visibility is changed', async () => {

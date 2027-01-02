@@ -254,6 +254,20 @@ class TestCreateBackupEndpoint:
 
         assert response.status_code == 400
 
+    def test_create_backup_refuses_a_fractional_compression_level(self, client: TestClient) -> None:
+        response = client.post(
+            "/api/backup/create",
+            json={
+                "entity_types": ["tests"],
+                "format": "yaml",
+                "compression_method": "deflate",
+                "compression_level": 5.5,
+            },
+        )
+
+        assert response.status_code == 400, response.text
+        assert response.json()["error"]["message"] == "Compression level must be between 1 and 9"
+
     def test_create_backup_default_params(self, client: TestClient) -> None:
         """Default parameters are applied when not specified."""
         with patch("wavecore.api.routes.backup.backup_service.create_backup") as mock_create:
@@ -717,7 +731,7 @@ class TestUpdateScheduleEndpoint:
 
 
 class TestDeleteScheduleEndpoint:
-    """DELETE /api/backup/schedule is gone: PUT turns the schedule off (REQ-4.7.20)."""
+    """There is no DELETE /api/backup/schedule: PUT turns the schedule off (REQ-4.7.20)."""
 
     @pytest.fixture
     def client(self) -> TestClient:

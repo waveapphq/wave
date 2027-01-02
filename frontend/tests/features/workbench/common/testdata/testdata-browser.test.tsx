@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 
@@ -801,5 +801,33 @@ describe('TestDataBrowser - pick mode', () => {
 
     expect(document.querySelector('[data-muted="true"]')).toBeNull()
     expect(screen.getByRole('button', { name: 'More actions for users.csv' })).toBeInTheDocument()
+  })
+})
+
+describe('TestDataBrowser - folders kept for the browser session (REQ-5.2.1.50)', () => {
+  const folder = (state: 'Expand' | 'Collapse', name: string) =>
+    screen.getByRole('button', { name: `${state} ${name}` })
+
+  it('come back closed for their own Test, the same in the sheet and the File picker', async () => {
+    const user = userEvent.setup()
+    renderBrowser()
+    await user.click(folder('Collapse', 'fixtures'))
+    expect(folder('Expand', 'fixtures')).toBeInTheDocument()
+    cleanup()
+
+    renderBrowser({ mode: 'pick', selectable: 'file' })
+    expect(folder('Expand', 'fixtures')).toBeInTheDocument()
+    expect(folder('Collapse', 'payloads')).toBeInTheDocument()
+    cleanup()
+
+    renderBrowser({ testId: 'test-43' })
+    expect(folder('Collapse', 'fixtures')).toBeInTheDocument()
+    cleanup()
+
+    renderBrowser({ mode: 'pick', selectable: 'file' })
+    await user.click(folder('Expand', 'fixtures'))
+    cleanup()
+    renderBrowser()
+    expect(folder('Collapse', 'fixtures')).toBeInTheDocument()
   })
 })

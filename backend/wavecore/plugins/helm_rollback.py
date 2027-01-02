@@ -14,6 +14,7 @@ from wavecore.plugins._helm_common import (
     RELEASE_NAMESPACE_DESCRIPTION,
     connection_parameters,
     output_format_parameter,
+    prepare_helm_path,
     release_outputs,
     release_parameter,
     tail_parameters,
@@ -83,4 +84,6 @@ class HelmRollbackPlugin(PluginBase):
 
     async def execute(self, context: dict[str, Any]) -> dict[str, Any]:
         """Roll the release back, then read the landed release with helm status."""
-        return await run_verb(rollback.run, context["parameters"], context)
+        return await run_verb(
+            rollback.run, context["parameters"], context, prepare=prepare_helm_path
+        )

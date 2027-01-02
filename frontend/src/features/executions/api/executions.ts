@@ -20,6 +20,7 @@ import type {
 import { apiClient } from '@/lib/api'
 import { toSnakeCase } from '@/lib/string-case'
 import { formatDuration } from '@/lib/format-duration'
+import type { LogCounts, LogEntry, LogFilter } from '@/types/console'
 
 /**
  * Fetch executions from the API with optional filters
@@ -103,29 +104,19 @@ export async function deleteExecution(executionId: string): Promise<void> {
   await apiClient.delete(`/executions/${executionId}`)
 }
 
-/**
- * Start a new execution
- *
- * Creates a new execution for the specified entity (test, suite, or regression)
- * in the specified environment. When `selectedTests` is supplied, the backend
- * scopes the run to the subset:
- * - For a suite: an array of test IDs.
- * - For a regression: an array of `{ suiteId, testId }` pairs so the same
- *   test id appearing in multiple suites of the regression can be selected
- *   independently per suite context.
- * Tests are atomic, so `selectedTests` is not valid for test-type runs.
- */
 export interface StartExecutionPair {
   suiteId: string
   testId: string
 }
 
-export async function startExecution(params: {
+export interface StartExecutionParams {
   type: string
   id: string
   environmentId: string
   selectedTests?: string[] | StartExecutionPair[]
-}): Promise<{ id: string }> {
+}
+
+function toStartBody(params: StartExecutionParams): Record<string, unknown> {
   const body: Record<string, unknown> = {
     type: params.type,
     id: params.id,
@@ -134,15 +125,29 @@ export async function startExecution(params: {
   if (params.selectedTests !== undefined) {
     body.selected_tests = serializeSelectedTests(params.selectedTests)
   }
-  const response = await apiClient.post<{ id: string }>('/executions', body)
+  return body
+}
+
+/** `selectedTests` holds test IDs for a suite and suite and test pairs for a regression; it is not valid for a test. */
+export async function startExecution(params: StartExecutionParams): Promise<{ id: string }> {
+  const response = await apiClient.post<{ id: string }>('/executions', toStartBody(params))
   return { id: response.data.id }
+}
+
+/** Rejects with the refusal a start would get, and starts nothing. */
+export async function checkExecution(params: StartExecutionParams): Promise<void> {
+  await apiClient.post('/executions/check', toStartBody(params))
+}
+
+/** Whether any run goes: a run of a list, of the Workbench, or one that is paused. */
+export async function fetchRunInProgress(): Promise<boolean> {
+  const response = await apiClient.get<{ in_progress: boolean }>('/executions/in-progress')
+  return response.data.in_progress
 }
 
 function serializeSelectedTests(
   selected: string[] | StartExecutionPair[]
 ): string[] | Array<{ suite_id: string; test_id: string }> {
-  /* v8 ignore next - COV-BRANCH-029: defensive empty-array guard */
-  if (selected.length === 0) return []
   const first = selected[0]
   if (typeof first === 'string') {
     return selected as string[]
@@ -170,10 +175,7 @@ function mapStatus(apiStatus: string): ExecutionStatus {
       return 'skipped'
     default:
       // Unknown status: surface it as the server's value rather than
-      // silently claiming the run is still running. The list used to
-      // fall back to 'running' here, which is why a regression-halted
-      // run (status='skipped') showed up in the list as Running even
-      // after the backend had settled it as skipped.
+      // silently claiming the run is still running.
       return apiStatus.toLowerCase() as ExecutionStatus
   }
 }
@@ -199,19 +201,43 @@ function mapType(typeValue: string): ExecutionType {
  * Transform API response to Execution type for the component
  */
 export function transformApiExecution(apiExecution: ExecutionApiResponse): Execution {
-  // Backend uses entity_type, but tests may use type - handle both
-  const typeValue = apiExecution.type ?? apiExecution.entity_type ?? 'test'
-
   return {
     id: apiExecution.id,
     name: apiExecution.name,
-    type: mapType(typeValue),
+    type: mapType(apiExecution.entity_type),
     status: mapStatus(apiExecution.status),
     triggeredBy: apiExecution.triggered_by,
     startedAt: apiExecution.started_at,
-    completedAt: apiExecution.completed_at,
     duration: apiExecution.duration,
     durationFormatted: formatDuration(apiExecution.duration),
     entityId: apiExecution.entity_id,
   }
+}
+
+export interface ExecutionLogsQuery extends LogFilter {
+  /** The place Clear console left; 0 at first. */
+  from: number
+  /** The `prev_cursor` of the page after the one asked for; the newest page without it. */
+  before?: string
+  /** At most 1000. */
+  limit: number
+}
+
+export interface ExecutionLogsPage extends LogCounts {
+  entries: LogEntry[]
+  prev_cursor: string | null
+}
+
+/** Reads a filtered page of a run's log, newest first, with the counts of every line. */
+export async function getExecutionLogs(executionId: string, query: ExecutionLogsQuery): Promise<ExecutionLogsPage> {
+  const params = new URLSearchParams({
+    level: query.level,
+    errors_only: String(query.errorsOnly),
+    system_logs: String(query.systemLogs),
+    from: String(query.from),
+    limit: String(query.limit),
+  })
+  if (query.before !== undefined) params.set('before', query.before)
+  const response = await apiClient.get<ExecutionLogsPage>(`/executions/${executionId}/logs?${params.toString()}`)
+  return response.data
 }

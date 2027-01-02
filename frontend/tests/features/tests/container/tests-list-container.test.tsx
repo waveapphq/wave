@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { TestsListContainer } from '@/features/tests/container'
@@ -20,6 +20,9 @@ import { ThemeProvider } from '@/design-system/theme-provider'
 import { ToastProvider, ToastContainer } from '@/components/ui/toast'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
+import { startExecution } from '@/features/executions/api/executions'
+import { fetchTests } from '@/features/tests/api/crud'
+import { address, query, step } from '../../../utils/address-router'
 
 // Hoisted mock references for suites API (REQ-9.5.3.5: fetchSuiteNames replaces fetchSuites)
 const suiteMocks = vi.hoisted(() => ({
@@ -35,13 +38,13 @@ const environmentMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/features/settings/api/environments/crud', () => ({
-  fetchEnvironments: vi.fn().mockResolvedValue({
+  fetchEnvironments: vi.fn(async () => ({
     data: [{ id: 'env-1', name: 'Test Environment' }],
     total: 1,
     page: 1,
     per_page: 100,
     pages: 1,
-  }),
+  })),
   fetchEnvironmentNames: environmentMocks.fetchEnvironmentNames,
 }))
 
@@ -49,16 +52,16 @@ vi.mock('@/features/settings/api/environments/crud', () => ({
 // asserts on it, so the module is stubbed rather than routed.
 vi.mock('@/features/tests/api/testdata', () => ({
   testdataApi: {
-    uploadState: vi.fn().mockResolvedValue({ uploads: [], interruptions: [] }),
+    uploadState: vi.fn(async () => ({ uploads: [], interruptions: [] })),
   },
 }))
 
 // Mock the tests API
 vi.mock('@/features/tests/api/crud', () => ({
-  fetchTests: vi.fn().mockResolvedValue({
+  fetchTests: vi.fn(async () => ({
     data: [
-      { id: 'test-1', name: 'Test 1', status: 'passed', last_run: '2025-01-01T00:00:00Z', tags: [] },
-      { id: 'test-2', name: 'Test 2', status: 'failed', last_run: '2025-01-02T00:00:00Z', tags: [] },
+      { id: 'test-1', name: 'Test 1', status: 'passed', last_run: '2025-01-01T00:00:00Z', metadata: { tags: [] } },
+      { id: 'test-2', name: 'Test 2', status: 'failed', last_run: '2025-01-02T00:00:00Z', metadata: { tags: [] } },
     ],
     pagination: {
       total: 2,
@@ -66,8 +69,8 @@ vi.mock('@/features/tests/api/crud', () => ({
       per_page: 25,
       total_pages: 1,
     },
-  }),
-  fetchTestsTags: vi.fn().mockResolvedValue(['api', 'unit']),
+  })),
+  fetchTestsTags: vi.fn(async () => ['api', 'unit']),
   transformApiTest: vi.fn((test) => ({
     id: test.id,
     name: test.name,
@@ -76,20 +79,26 @@ vi.mock('@/features/tests/api/crud', () => ({
     suiteCount: test.suite_count ?? 0,
     suiteIds: test.suite_ids ?? [],
     suiteNames: test.suite_names ?? [],
-    tags: test.tags || [],
+    tags: test.metadata?.tags ?? [],
   })),
-  deleteTest: vi.fn().mockResolvedValue(undefined),
-  cloneTest: vi.fn().mockResolvedValue({ id: 'cloned-test' }),
-  batchDeleteTests: vi.fn().mockResolvedValue(undefined),
-  batchUpdateTests: vi.fn().mockResolvedValue(undefined),
-  updateTestMetadata: vi.fn().mockResolvedValue({}),
-  updateTest: vi.fn().mockResolvedValue({}),
+  deleteTest: vi.fn(async () => undefined),
+  cloneTest: vi.fn(async () => ({ id: 'cloned-test' })),
+  batchDeleteTests: vi.fn(async () => undefined),
+  batchUpdateTests: vi.fn(async () => undefined),
+  updateTestMetadata: vi.fn(async () => ({})),
+  updateTest: vi.fn(async () => ({})),
 }))
+vi.mock('@/features/executions/api/executions', () => ({
+  startExecution: vi.fn(),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
+}))
+
 vi.mock('@/features/tests/api/export-import', () => ({
-  exportTest: vi.fn().mockResolvedValue(new Blob()),
-  exportTests: vi.fn().mockResolvedValue(new Blob()),
-  validateTestImport: vi.fn().mockResolvedValue({ tests: [], total: 0, importable: 0, blocked: 0 }),
-  importTests: vi.fn().mockResolvedValue({ imported: [], skipped: [], fixes_applied: [], total_imported: 0, total_skipped: 0 }),
+  exportTest: vi.fn(async () => new Blob()),
+  exportTests: vi.fn(async () => new Blob()),
+  validateTestImport: vi.fn(async () => ({ tests: [], total: 0, importable: 0, blocked: 0 })),
+  importTests: vi.fn(async () => ({ imported: [], skipped: [], fixes_applied: [], total_imported: 0, total_skipped: 0 })),
 }))
 
 // jsdom has no URL.createObjectURL; the export flow must not hit the real helper
@@ -133,27 +142,21 @@ vi.mock('@/components/shared/dialogs/export-dialog', () => ({
 // is in progress).
 vi.mock('@/features/workbench/api/workbench', () => ({
   workbenchApi: {
-    clearSession: vi.fn().mockResolvedValue({ success: true }),
+    clearSession: vi.fn(async () => ({ success: true })),
     startRun: vi.fn(),
     stopRun: vi.fn(),
-    getStatus: vi.fn(),
-    getCurrentSession: vi.fn().mockResolvedValue(null),
-    getRunningSession: vi.fn().mockResolvedValue(null),
+    getCurrentSession: vi.fn(async () => null),
+    getRunningSession: vi.fn(async () => null),
     updateSkippedNodes: vi.fn(),
-    listSessionArtifacts: vi.fn().mockResolvedValue({ items: [] }),
+    listSessionArtifacts: vi.fn(async () => ({ items: [] })),
   },
 }))
 
 // Mock the suites API (REQ-9.5.3.5: fetchSuiteNames replaces fetchSuites for dropdown)
 vi.mock('@/features/suites/api/crud', () => ({
-  fetchSuiteNames: suiteMocks.fetchSuiteNames.mockResolvedValue([]),
-  fetchSuites: suiteMocks.fetchSuites.mockResolvedValue({
-    data: [],
-    pagination: { total: 0, page: 1, per_page: 25, total_pages: 0 },
-  }),
-  transformApiSuite: suiteMocks.transformApiSuite.mockImplementation(
-    (suite: unknown) => suite
-  ),
+  fetchSuiteNames: suiteMocks.fetchSuiteNames,
+  fetchSuites: suiteMocks.fetchSuites,
+  transformApiSuite: suiteMocks.transformApiSuite,
 }))
 
 // A void-typed prop cannot carry a rejection, so the container reports it. The
@@ -174,7 +177,7 @@ vi.mock('@/features/tests/container/use-test-dialogs', async (importOriginal) =>
 })
 
 // Helper to render TestsListContainer in a router context
-function renderTestsListContainer() {
+function renderTestsListContainer(entry = '/tests', state: unknown = null) {
   // Create modal root for portals
   let modalRoot = document.getElementById('modal-root')
   if (!modalRoot) {
@@ -202,7 +205,8 @@ function renderTestsListContainer() {
       element: <div data-testid="workbench-page">Workbench Page</div>,
     },
   ]
-  const router = createMemoryRouter(routes, { initialEntries: ['/tests'] })
+  const { pathname, search } = new URL(entry, 'http://localhost')
+  const router = createMemoryRouter(routes, { initialEntries: [{ pathname, search, state }] })
   return {
     ...render(<RouterProvider router={router} />),
     router,
@@ -219,14 +223,19 @@ describe('TestsListContainer', () => {
     environmentMocks.fetchEnvironmentNames.mockResolvedValue([
       { id: 'env-1', name: 'Test Environment', tags: [] },
     ])
+    suiteMocks.fetchSuiteNames.mockResolvedValue([])
+    suiteMocks.fetchSuites.mockResolvedValue({
+      data: [],
+      pagination: { total: 0, page: 1, per_page: 25, total_pages: 0 },
+    })
+    suiteMocks.transformApiSuite.mockImplementation((suite: unknown) => suite)
     usePageBlockStore.setState({ block: null, retrying: false, retiredOwners: new Set<string>() })
   })
 
   afterEach(() => {
     localStorage.clear()
     // Do NOT reset useWorkflowStore here: the container is still mounted
-    // when test-file afterEach runs (cleanup() lives in setup.ts afterEach,
-    // which runs later), so a store reset triggers Zustand subscribers on
+    // when this afterEach runs (cleanup() runs later, in setup.ts), so a store reset triggers Zustand subscribers on
     // the live Radix Selects to re-render outside React's act scope. The
     // beforeEach above already resets the store for the next test.
     // Clean up modal root
@@ -234,6 +243,17 @@ describe('TestsListContainer', () => {
     if (modalRoot) {
       document.body.removeChild(modalRoot)
     }
+  })
+
+  it('opens the New Test window when the address asks for it, and a reload does not', async () => {
+    const { router, unmount } = renderTestsListContainer('/tests', { newTest: true })
+    expect(await screen.findByRole('heading', { name: 'New Test' })).toBeInTheDocument()
+    await waitFor(() => expect(router.state.location.state).toBeNull())
+    unmount()
+
+    renderTestsListContainer('/tests', router.state.location.state)
+    expect(await screen.findByTestId('tests-page')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'New Test' })).not.toBeInTheDocument()
   })
 
   // ===========================================================================
@@ -379,6 +399,28 @@ describe('TestsListContainer', () => {
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/workbench')
       })
+    })
+
+    it('names the uploads the open test still has going in the running notice (TDATA-14)', async () => {
+      const user = userEvent.setup()
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      const { testdataApi } = await import('@/features/tests/api/testdata')
+      vi.mocked(workbenchApi.getRunningSession).mockResolvedValueOnce({ testName: 'Live Login Test' })
+      vi.mocked(testdataApi.uploadState).mockImplementation(async (testId: string) => ({
+        uploads: testId === 'running-test-id'
+          ? [{ id: 'u1', folder: '', name: 'users.csv', path: 'users.csv', total_bytes: 100, loaded_bytes: 10, eta_seconds: null, started_at: 1_757_000_000_000, session: 'tab-1' }]
+          : [],
+        interruptions: [],
+      }) as unknown as Awaited<ReturnType<typeof testdataApi.uploadState>>)
+      useWorkflowStore.getState().setEditingTest('running-test-id', 'Live Login Test')
+      useWorkflowStore.getState().markSaved()
+
+      renderTestsListContainer()
+      await waitFor(() => expect(screen.getByTestId('tests-page')).toBeInTheDocument())
+      await user.click(screen.getByRole('button', { name: /new test/i }))
+      await waitFor(() => expect(screen.getByText('Test is Running')).toBeInTheDocument())
+
+      expect(await screen.findByText('1 test data upload is still going.')).toBeInTheDocument()
     })
 
     it('falls back to "Draft Workflow" when the running session has no testName', async () => {
@@ -772,4 +814,166 @@ describe('TestsListContainer', () => {
     })
   })
 
+
+  describe('live refresh every 5 s (REQ-5.2.1.35)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    async function tick(ms: number) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms)
+      })
+    }
+
+    function rowOf(name: string): HTMLElement {
+      return screen.getByText(name).closest('tr') as HTMLElement
+    }
+
+    it('a run start shows on the row within 5 s, and a re-read with no change keeps the row', async () => {
+      const { fetchTests } = await import('@/features/tests/api/crud')
+      const listed = (status: string) => ({
+        data: [
+          { id: 'test-1', name: 'Test 1', status, last_run: '2025-01-01T00:00:00Z', metadata: { tags: [] } },
+          { id: 'test-2', name: 'Test 2', status: 'failed', last_run: '2025-01-02T00:00:00Z', metadata: { tags: [] } },
+        ],
+        pagination: { total: 2, page: 1, per_page: 25, total_pages: 1 },
+      }) as unknown as Awaited<ReturnType<typeof fetchTests>>
+      vi.mocked(fetchTests).mockResolvedValue(listed('passed'))
+      renderTestsListContainer()
+      await screen.findByText('Test 1')
+      const row = rowOf('Test 1')
+      const callsAfterOpen = vi.mocked(fetchTests).mock.calls.length
+
+      await tick(5000)
+      expect(vi.mocked(fetchTests).mock.calls).toHaveLength(callsAfterOpen + 1)
+      expect(rowOf('Test 1')).toBe(row)
+
+      vi.mocked(fetchTests).mockResolvedValue(listed('running'))
+      await tick(5000)
+
+      await waitFor(() => expect(within(rowOf('Test 1')).getByText('Running')).toBeInTheDocument())
+      expect(rowOf('Test 1')).toBe(row)
+    })
+  })
+})
+
+describe('TestsListContainer - a refused start and the address', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.clearAllMocks()
+    useWorkflowStore.getState().reset()
+    environmentMocks.fetchEnvironmentNames.mockResolvedValue([{ id: 'env-1', name: 'Test Environment', tags: [] }])
+    suiteMocks.fetchSuiteNames.mockResolvedValue([])
+    usePageBlockStore.setState({ block: null, retrying: false, retiredOwners: new Set<string>() })
+  })
+
+  it('a refused start shows in the Run dialog with no toast, and goes at the next press of Run (REQ-5.2.7.10)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(startExecution).mockRejectedValueOnce(
+      Object.assign(new Error('The Test "Test 1" has issues.'), { status: 400 }),
+    )
+    const { router } = renderTestsListContainer()
+    await user.click(await screen.findByRole('button', { name: 'Run Test 1' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(await within(dialog).findByRole('button', { name: 'Test Environment' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Run' }))
+    await waitFor(() => expect(startExecution).toHaveBeenCalledTimes(1))
+
+    expect(await within(dialog).findByRole('alert', { name: 'The Test "Test 1" has issues.' })).toBeInTheDocument()
+    expect(screen.queryByText('Run not started')).not.toBeInTheDocument()
+
+    vi.mocked(startExecution).mockResolvedValue({ id: 'exec-1' })
+    await user.click(within(dialog).getByRole('button', { name: 'Run' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/workbench'))
+  })
+
+  it('Run on a Test that was deleted elsewhere says so, and Back to Tests reads the list again (REQ-5.2.1.28)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(startExecution).mockRejectedValueOnce(
+      Object.assign(new Error("Test with ID 'test-1' not found"), {
+        status: 404,
+        details: { missing: { entity: true, environment: false, suites: [], tests: [] } },
+      }),
+    )
+    const { router } = renderTestsListContainer()
+    await user.click(await screen.findByRole('button', { name: 'Run Test 1' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(await within(dialog).findByRole('button', { name: 'Test Environment' }))
+    const reads = vi.mocked(fetchTests).mock.calls.length
+    await user.click(within(dialog).getByRole('button', { name: 'Run' }))
+    await waitFor(() => expect(startExecution).toHaveBeenCalledTimes(1))
+
+    const warning = await screen.findByRole('alertdialog', { name: 'No Longer Available' })
+    expect(warning).toHaveAccessibleDescription('Test "Test 1" was deleted.')
+    await user.click(within(warning).getByRole('button', { name: 'Back to Tests' }))
+
+    await waitFor(() => expect(vi.mocked(fetchTests).mock.calls.length).toBeGreaterThan(reads))
+    expect(router.state.location.pathname).toBe('/tests')
+    expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
+  })
+
+  it('Select New after a deleted Environment keeps the Run window with its list when the list cannot be read again (REQ-5.2.1.28)', async () => {
+    const user = userEvent.setup()
+    vi.mocked(startExecution).mockRejectedValueOnce(
+      Object.assign(new Error("Environment with ID 'env-1' not found"), {
+        status: 404,
+        details: { missing: { entity: false, environment: true, suites: [], tests: [] } },
+      }),
+    )
+    renderTestsListContainer()
+    await user.click(await screen.findByRole('button', { name: 'Run Test 1' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(await within(dialog).findByRole('button', { name: 'Test Environment' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Run' }))
+    const warning = await screen.findByRole('alertdialog', { name: 'No Longer Available' })
+    expect(warning).toHaveAccessibleDescription('Environment "Test Environment" was deleted.')
+    const reads = environmentMocks.fetchEnvironmentNames.mock.calls.length
+    environmentMocks.fetchEnvironmentNames.mockRejectedValue(new Error('Service Unavailable'))
+
+    await user.click(within(warning).getByRole('button', { name: 'Select New' }))
+    await waitFor(() => expect(environmentMocks.fetchEnvironmentNames).toHaveBeenCalledTimes(reads + 1))
+
+    const window = within(await screen.findByRole('dialog'))
+    expect(window.getByRole('button', { name: 'Test Environment' })).not.toHaveAttribute('aria-current', 'true')
+    expect(window.getByRole('status', { name: 'Select an Environment.' })).toBeInTheDocument()
+    expect(window.getByRole('button', { name: 'Run' })).toBeDisabled()
+    expect(usePageBlockStore.getState().block).toBeNull()
+  })
+
+  it('a finished search is one step; Back reads the list as it was (REQ-5.2.1.50)', async () => {
+    const user = userEvent.setup()
+    const { router } = renderTestsListContainer('/tests?status=failed')
+    expect(await screen.findByText('Test 1')).toBeInTheDocument()
+    await user.type(screen.getByRole('searchbox'), 'log')
+    await waitFor(() => expect(query(router).get('search')).toBe('log'))
+    await waitFor(() => expect(fetchTests).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'log' })))
+
+    await step(router, -1)
+
+    expect(address(router)).toBe('/tests?status=failed')
+    await waitFor(() => expect(vi.mocked(fetchTests).mock.lastCall![0]).toMatchObject({ status: ['failed'] }))
+    await waitFor(() => expect(vi.mocked(fetchTests).mock.lastCall![0]!.search).toBeUndefined())
+  })
+
+  it('the Status filter offers the six statuses (REQ-5.2.1.35)', async () => {
+    const user = userEvent.setup()
+    renderTestsListContainer()
+    await screen.findByText('Test 1')
+    await user.click(screen.getByTestId('filter-status'))
+
+    await screen.findByRole('option', { name: 'Passed' })
+    expect(screen.getAllByRole('option').map((option) => option.textContent?.trim())).toEqual([
+      'Running',
+      'Passed',
+      'Failed',
+      'Stopped',
+      'Skipped',
+      'Never Run',
+    ])
+  })
 })

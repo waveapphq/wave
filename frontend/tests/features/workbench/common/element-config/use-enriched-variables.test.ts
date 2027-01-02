@@ -2,13 +2,35 @@
  * Tests for useEnrichedVariables hook.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest'
-import { renderHook } from '@testing-library/react'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { renderHook, waitFor } from '@testing-library/react'
+import type { Profile } from '@/features/profiles/api/types'
+
+const profilesApi = vi.hoisted(() => ({
+  fetchProfiles: vi.fn(),
+  fetchProfile: vi.fn(),
+}))
+
+vi.mock('@/features/profiles/api/crud', () => profilesApi)
+
 import { useEnrichedVariables } from '@/features/workbench/common/element-config/use-enriched-variables'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 
+/** Serves the given profiles by id and as the list; any other id is gone. */
+function serveProfiles(profiles: Profile[]) {
+  profilesApi.fetchProfiles.mockResolvedValue({
+    data: profiles,
+    pagination: { total: profiles.length, page: 1, per_page: 100, total_pages: 1 },
+  })
+  profilesApi.fetchProfile.mockImplementation((id: string) => {
+    const found = profiles.find((profile) => profile.id === id)
+    return found ? Promise.resolve(found) : Promise.reject(new Error(`Profile '${id}' not found`))
+  })
+}
+
 beforeEach(() => {
   useWorkflowStore.getState().reset()
+  serveProfiles([])
 })
 
 describe('useEnrichedVariables', () => {
@@ -77,15 +99,19 @@ describe('useEnrichedVariables', () => {
     expect(dottedTimeout!.type).toBe('integer')
   })
 
-  it('does not add namespace entries when no system variables exist', () => {
+  it.each([
+    ['does not add namespace entries when no system variables exist', 'system'],
+    ['does not add suite namespace entries when no suite variables exist', 'suite'],
+    ['does not add regression namespace entries when no regression variables exist', 'regression'],
+  ])('%s', (_title, namespace) => {
     useWorkflowStore.getState().setVariables([
       { id: 'v1', name: 'my_var', value: 'test', type: 'string' },
     ])
 
     const { result } = renderHook(() => useEnrichedVariables([]))
 
-    expect(result.current.some((v) => v.name === 'system')).toBe(false)
-    expect(result.current.some((v) => v.name.startsWith('system.'))).toBe(false)
+    expect(result.current.some((v) => v.name === namespace)).toBe(false)
+    expect(result.current.some((v) => v.name.startsWith(`${namespace}.`))).toBe(false)
   })
 
   it('includes namespace dotted entries for suite-scope variables from namespace store', () => {
@@ -119,17 +145,6 @@ describe('useEnrichedVariables', () => {
     expect(dottedTimeout!.source).toBe('Suite')
   })
 
-  it('does not add suite namespace entries when no suite variables exist', () => {
-    useWorkflowStore.getState().setVariables([
-      { id: 'v1', name: 'my_var', value: 'test', type: 'string' },
-    ])
-
-    const { result } = renderHook(() => useEnrichedVariables([]))
-
-    expect(result.current.some((v) => v.name === 'suite')).toBe(false)
-    expect(result.current.some((v) => v.name.startsWith('suite.'))).toBe(false)
-  })
-
   it('includes namespace dotted entries for regression-scope variables from namespace store', () => {
     useWorkflowStore.getState().setVariables([
       { id: 'v1', name: 'my_var', value: 'test', type: 'string' },
@@ -161,17 +176,6 @@ describe('useEnrichedVariables', () => {
     expect(dottedParallel!.source).toBe('Regression')
   })
 
-  it('does not add regression namespace entries when no regression variables exist', () => {
-    useWorkflowStore.getState().setVariables([
-      { id: 'v1', name: 'my_var', value: 'test', type: 'string' },
-    ])
-
-    const { result } = renderHook(() => useEnrichedVariables([]))
-
-    expect(result.current.some((v) => v.name === 'regression')).toBe(false)
-    expect(result.current.some((v) => v.name.startsWith('regression.'))).toBe(false)
-  })
-
   it('merges profile bindings with namespace entries', () => {
     useWorkflowStore.getState().setNamespaceVariables('system', [
       { name: 'host', type: 'string' },
@@ -196,6 +200,40 @@ describe('useEnrichedVariables', () => {
     // System namespace entries
     expect(result.current.some((v) => v.name === 'system')).toBe(true)
     expect(result.current.some((v) => v.name === 'system.host')).toBe(true)
+  })
+
+  it('names a bound profile by its current name in the suggestion source, and a deleted one by its stored name (REQ-5.2.7.6)', async () => {
+    serveProfiles([
+      {
+        id: 'p1',
+        name: 'Orders DB v2',
+        type: 'database',
+        description: null,
+        tags: [],
+        usage: 1,
+        config: {},
+        environmentValues: {},
+        environmentsCount: 1,
+        totalEnvironments: 1,
+        hasIncompleteEnvironments: false,
+        createdAt: '2026-09-01T10:00:00Z',
+        updatedAt: '2026-09-02T10:00:00Z',
+      },
+    ])
+
+    const { result } = renderHook(() =>
+      useEnrichedVariables([
+        { profileId: 'p1', profileName: 'Orders DB', profileType: 'database', alias: 'orders', fields: [{ name: 'host', type: 'string' }] },
+        { profileId: 'gone', profileName: 'Retired DB', profileType: 'database', alias: 'retired' },
+      ])
+    )
+    expect(result.current.some((v) => v.name === 'orders')).toBe(true)
+
+    await waitFor(() => {
+      expect(result.current.find((v) => v.name === 'orders')!.source).toBe('Profile: Orders DB v2')
+    })
+    expect(result.current.find((v) => v.name === 'orders.host')!.source).toBe('Profile: Orders DB v2')
+    expect(result.current.find((v) => v.name === 'retired')!.source).toBe('Profile: Retired DB')
   })
 
   // Inside a drilled-in Function autocomplete surfaces only the Function's declared
@@ -239,6 +277,35 @@ describe('useEnrichedVariables', () => {
       expect(names).not.toContain('root_var')
       expect(names).not.toContain('system')
       expect(names).not.toContain('system.host')
+    })
+
+    it('reads a name shared by an input and an output from the input', () => {
+      useWorkflowStore.getState().setNodes([
+        {
+          id: 'fn-1',
+          type: 'workflowNode',
+          position: { x: 0, y: 0 },
+          data: {
+            label: 'Function_1',
+            elementType: 'function',
+            nodeType: 'function',
+            functionLifecycle: 'local',
+            localDefinition: {
+              workflow: { nodes: [], edges: [] },
+              inputs: [{ name: 'order', type: 'string', default: 'A-1' }],
+              outputs: [{ name: 'order', type: 'integer' }],
+              variables: [],
+            },
+          },
+        },
+      ])
+      useWorkflowStore.getState().pushDrill('fn-1')
+
+      const { result } = renderHook(() => useEnrichedVariables([]))
+
+      expect(result.current.filter((v) => v.name === 'order')).toEqual([
+        expect.objectContaining({ type: 'string', source: 'Function input' }),
+      ])
     })
 
     it('names the Block inside the Function that writes a local as its source', () => {

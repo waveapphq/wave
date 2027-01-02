@@ -23,8 +23,12 @@ security:
   secret_key: ""
 
 logging:
-  # DEBUG, INFO, WARN, ERROR or FATAL. WAVE_LOG_LEVEL overrides it at startup.
+  # WAVE Log Level, what the WAVE server writes to its own log: DEBUG, INFO, WARN, ERROR or
+  # FATAL. WAVE_LOG_LEVEL overrides it at startup.
   level: INFO
+  # Run Log Level, what Tests, Suites, Regressions and Functions write when they run: the same
+  # five levels.
+  run_level: INFO
 
 # The settings below are changed in Settings and saved back here.
 secret_masking:
@@ -81,3 +85,17 @@ backup:
     # Written by WAVE after each scheduled run
     last_run: null
     last_run_status: null
+
+# What each Test or Function starts with in the Workbench
+workbench:
+  runtime_options:
+    reset_state_on_run: false
+    pause_on_errors: false
+    pause_on_first_block: false
+  console:
+    timestamps: true
+    level: true
+    source: true
+    system_logs: true
+    # From 10 to 18
+    text_size: 12

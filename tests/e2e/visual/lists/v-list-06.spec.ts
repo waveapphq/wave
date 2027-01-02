@@ -16,8 +16,22 @@
  * - Bulk actions (delete, duplicate)
  */
 
-import { test, expect } from '../../helpers/playwright-fixtures'
+import { test, expect, type Page } from '../../helpers/playwright-fixtures'
 import { exec } from '../../helpers/exec'
+
+/** The next tests list page the server sends back; the second Name click clears the default sort. */
+function listPageAnswered(page: Page): Promise<unknown> {
+  return page.waitForResponse(
+    (response) => response.request().method() === 'GET' && /\/tests\?(.*&)?page=/.test(response.url()),
+  )
+}
+
+/** Two animation frames, so a list the last response filled has painted. */
+function nextPaint(page: Page): Promise<void> {
+  return page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  )
+}
 
 // Helper to wait for tests page to fully load
 async function waitForTestsPageLoad(page: import('@playwright/test').Page) {
@@ -207,9 +221,6 @@ test.describe('V-LIST-06: Tests List Read-Only Functionality', () => {
     // Click to toggle Suite column off
     await suiteToggle.click()
 
-    // Wait for column to be hidden
-    await page.waitForTimeout(300)
-
     // Close the dropdown by pressing Escape
     await page.keyboard.press('Escape')
 
@@ -226,44 +237,24 @@ test.describe('V-LIST-06: Tests List Read-Only Functionality', () => {
     await page.goto('/tests')
     await waitForTestsPageLoad(page)
 
-    // Get initial row count
-    const initialRows = await page.locator('[data-testid="test-row"]').count()
-    expect(initialRows).toBeGreaterThan(0)
+    // The first page holds 25 of the 30 seeded tests
+    const rows = page.locator('[data-testid="test-row"]')
+    await expect(rows).toHaveCount(25)
 
     // Click status filter button
     const statusFilter = page.locator('[data-testid="filter-status"]')
     await statusFilter.click()
-
-    // Wait for popover to open
-    await page.waitForTimeout(200)
-
-    // Find and click the "Passed" checkbox
-    const passedCheckbox = page.getByRole('checkbox', { name: /Passed/i })
-    if (await passedCheckbox.isVisible()) {
-      await passedCheckbox.click()
-    } else {
-      // Alternative: click on item with "Passed" text
-      const passedItem = page.locator('[role="option"], [role="menuitem"]').filter({ hasText: /Passed/i })
-      if (await passedItem.first().isVisible()) {
-        await passedItem.first().click()
-      }
-    }
+    await page.getByRole('option', { name: 'Passed', exact: true }).click()
 
     // Close popover
     await page.keyboard.press('Escape')
 
-    // Wait for table to update
-    await page.waitForTimeout(500)
-
-    // Verify filtering occurred - passed tests should be visible, others hidden
-    const passedBadges = await page.locator('[data-testid="status-badge-passed"]').count()
-    const totalRows = await page.locator('[data-testid="test-row"]').count()
-
-    // If filtering worked, all visible rows should have passed status
-    expect(
-      totalRows,
-      'Status filter should filter the table (LIST-7)'
-    ).toBeLessThanOrEqual(initialRows)
+    // The seed holds 18 passed tests
+    await expect(rows, 'Status filter should filter the table (LIST-7)').toHaveCount(18)
+    await expect(
+      rows.filter({ hasNot: page.locator('[data-testid="status-badge-passed"]') }),
+      'every row left is a passed test'
+    ).toHaveCount(0)
   })
 
   test('V-LIST-06-F3: Sorting works when clicking column headers', async ({
@@ -275,19 +266,21 @@ test.describe('V-LIST-06: Tests List Read-Only Functionality', () => {
     // Get test names before sorting
     const namesBefore = await page.locator('[data-testid="test-name"]').allTextContents()
 
-    // Click on Name column header to sort
+    // Click on Name column header to sort; the list sorts on the server
     const nameHeader = page.locator('th').filter({ hasText: /^Name$/i }).first()
+    let sorted = listPageAnswered(page)
     await nameHeader.click()
-
-    // Wait for sort to apply
-    await page.waitForTimeout(500)
+    await sorted
+    await nextPaint(page)
 
     // Get test names after sorting
     const namesAfterFirst = await page.locator('[data-testid="test-name"]').allTextContents()
 
     // Click again to reverse sort
+    sorted = listPageAnswered(page)
     await nameHeader.click()
-    await page.waitForTimeout(500)
+    await sorted
+    await nextPaint(page)
 
     // Get test names after reverse sort
     const namesAfterSecond = await page.locator('[data-testid="test-name"]').allTextContents()
@@ -345,14 +338,12 @@ test.describe('V-LIST-06: Tests List Mutation Actions', () => {
 
     // Wait for dialog to close and table to refresh
     await expect(confirmDialog).not.toBeVisible({ timeout: 5000 })
-    await page.waitForTimeout(500)
 
     // Verify row count decreased
-    const finalRowCount = await page.locator('[data-testid="test-row"]').count()
-    expect(
-      finalRowCount,
+    await expect(
+      page.locator('[data-testid="test-row"]'),
       'Row count should decrease after delete'
-    ).toBe(initialRowCount - 1)
+    ).toHaveCount(initialRowCount - 1)
 
     // Verify the deleted test is no longer in the list
     const remainingNames = await page.locator('[data-testid="test-name"]').allTextContents()
@@ -372,9 +363,6 @@ test.describe('V-LIST-06: Tests List Mutation Actions', () => {
     // Get initial row count
     const initialRowCount = await page.locator('[data-testid="test-row"]').count()
 
-    // Get name of first test for verification
-    const firstTestName = await page.locator('[data-testid="test-name"]').first().textContent()
-
     // Click menu trigger on first row
     const firstRow = page.locator('[data-testid="test-row"]').first()
     const menuTrigger = firstRow.locator('[data-testid="action-menu-trigger"]')
@@ -387,15 +375,11 @@ test.describe('V-LIST-06: Tests List Mutation Actions', () => {
     // Click Duplicate action
     await duplicateMenuItem.click()
 
-    // Wait for duplication and table refresh (API call + re-render)
-    await page.waitForTimeout(1500)
-
-    // Verify row count increased
-    const finalRowCount = await page.locator('[data-testid="test-row"]').count()
-    expect(
-      finalRowCount,
+    // Verify row count increased once the duplicate and the table refresh land
+    await expect(
+      page.locator('[data-testid="test-row"]'),
       'Row count should increase after duplicate'
-    ).toBe(initialRowCount + 1)
+    ).toHaveCount(initialRowCount + 1)
 
     // Verify a copy of the test exists (with "(Copy)" suffix or similar)
     const allNames = await page.locator('[data-testid="test-name"]').allTextContents()
@@ -422,11 +406,9 @@ test.describe('V-LIST-06: Tests List Bulk Actions', () => {
     const massActionButton = page.getByRole('button', { name: /Mass Action/i })
     await massActionButton.click()
 
-    // Wait for selection mode to activate
-    await page.waitForTimeout(200)
-
-    // Select first two rows
+    // Select first two rows once selection mode shows their checkboxes
     const rows = page.locator('[data-testid="test-row"]')
+    await expect(rows.first().locator('[data-testid="row-checkbox"]')).toBeVisible()
     await rows.nth(0).locator('[data-testid="row-checkbox"]').click()
     await rows.nth(1).locator('[data-testid="row-checkbox"]').click()
 
@@ -452,15 +434,11 @@ test.describe('V-LIST-06: Tests List Bulk Actions', () => {
     const confirmButton = confirmDialog.getByRole('button', { name: /Delete/i })
     await confirmButton.click()
 
-    // Wait for deletion
-    await page.waitForTimeout(1000)
-
     // Verify row count decreased by 2
-    const finalRowCount = await page.locator('[data-testid="test-row"]').count()
-    expect(
-      finalRowCount,
+    await expect(
+      rows,
       'Bulk delete should remove 2 selected tests (BULK-3)'
-    ).toBe(initialRowCount - 2)
+    ).toHaveCount(initialRowCount - 2)
   })
 
   test('V-LIST-06-B2: Bulk Duplicate creates copies of selected tests (BULK-3)', async ({ page }) => {
@@ -474,11 +452,9 @@ test.describe('V-LIST-06: Tests List Bulk Actions', () => {
     const massActionButton = page.getByRole('button', { name: /Mass Action/i })
     await massActionButton.click()
 
-    // Wait for selection mode to activate
-    await page.waitForTimeout(200)
-
-    // Select first row
+    // Select first row once selection mode shows its checkbox
     const rows = page.locator('[data-testid="test-row"]')
+    await expect(rows.first().locator('[data-testid="row-checkbox"]')).toBeVisible()
     await rows.nth(0).locator('[data-testid="row-checkbox"]').click()
 
     // Click on selection counter to open bulk actions dropdown
@@ -492,14 +468,10 @@ test.describe('V-LIST-06: Tests List Bulk Actions', () => {
     // Click Duplicate action
     await duplicateAction.click()
 
-    // Wait for duplication
-    await page.waitForTimeout(1000)
-
     // Verify row count increased by 1
-    const finalRowCount = await page.locator('[data-testid="test-row"]').count()
-    expect(
-      finalRowCount,
+    await expect(
+      rows,
       'Bulk duplicate should add 1 new test (BULK-3)'
-    ).toBe(initialRowCount + 1)
+    ).toHaveCount(initialRowCount + 1)
   })
 })

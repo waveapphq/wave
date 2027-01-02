@@ -77,8 +77,8 @@ export function ExportDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
             Cancel
           </Button>
-          <Button onClick={handleExport} disabled={loading} data-testid="export-button">
-            {loading ? 'Exporting…' : buttonText}
+          <Button onClick={handleExport} loading={loading} data-testid="export-button">
+            {buttonText}
           </Button>
         </DialogFooter>
       </DialogContent>

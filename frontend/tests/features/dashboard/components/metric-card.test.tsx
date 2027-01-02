@@ -15,10 +15,10 @@
  * Component: frontend/src/components/dashboard/metric-card.tsx
  */
 
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { describe, it, expect } from 'vitest'
+import { screen } from '@testing-library/react'
 import { MetricCard } from '@/features/dashboard/components/metric-card'
+import { renderInRouter as render } from '../../../utils/render-in-router'
 
 describe('MetricCard Component', () => {
   describe('Basic Rendering', () => {
@@ -294,7 +294,12 @@ describe('MetricCard Component', () => {
   })
 
   describe('Card Styling', () => {
-    it('applies card base class', () => {
+    it.each([
+      ['applies card base class', 'card'],
+      ['applies rounded corners', 'rounded-lg'],
+      ['applies border styling', 'border'],
+      ['applies card background', 'bg-card'],
+    ])('%s', (_name, className) => {
       render(
         <MetricCard
           label="Tests"
@@ -303,43 +308,7 @@ describe('MetricCard Component', () => {
           testId="metric-card-tests"
         />
       )
-      expect(screen.getByTestId('metric-card-tests')).toHaveClass('card')
-    })
-
-    it('applies rounded corners', () => {
-      render(
-        <MetricCard
-          label="Tests"
-          count={42}
-          subtitle="All passing"
-          testId="metric-card-tests"
-        />
-      )
-      expect(screen.getByTestId('metric-card-tests')).toHaveClass('rounded-lg')
-    })
-
-    it('applies border styling', () => {
-      render(
-        <MetricCard
-          label="Tests"
-          count={42}
-          subtitle="All passing"
-          testId="metric-card-tests"
-        />
-      )
-      expect(screen.getByTestId('metric-card-tests')).toHaveClass('border')
-    })
-
-    it('applies card background', () => {
-      render(
-        <MetricCard
-          label="Tests"
-          count={42}
-          subtitle="All passing"
-          testId="metric-card-tests"
-        />
-      )
-      expect(screen.getByTestId('metric-card-tests')).toHaveClass('bg-card')
+      expect(screen.getByTestId('metric-card-tests')).toHaveClass(className)
     })
 
     it('applies padding', () => {
@@ -488,38 +457,28 @@ describe('MetricCard Component', () => {
   })
 
   describe('Interactive State', () => {
-    it('supports onClick handler', async () => {
-      const user = userEvent.setup()
-      const handleClick = vi.fn()
+    it('the whole card is a link (REQ-5.2.1.5)', () => {
+      render(<MetricCard label="Tests" count={42} subtitle="All passing" href="/tests" testId="metric-card-tests" />)
 
-      render(
-        <MetricCard
-          label="Tests"
-          count={42}
-          subtitle="All passing"
-          onClick={handleClick}
-          testId="metric-card-tests"
-        />
-      )
-
-      await user.click(screen.getByTestId('metric-card-tests'))
-      expect(handleClick).toHaveBeenCalledTimes(1)
+      const card = screen.getByTestId('metric-card-tests')
+      expect(screen.getByRole('link', { name: 'Tests: 42' })).toBe(card)
+      expect(card).toHaveAttribute('href', '/tests')
     })
 
-    it('applies cursor-pointer when onClick provided', () => {
+    it('applies cursor-pointer when it is a link', () => {
       render(
         <MetricCard
           label="Tests"
           count={42}
           subtitle="All passing"
-          onClick={() => {}}
+          href="/tests"
           testId="metric-card-tests"
         />
       )
       expect(screen.getByTestId('metric-card-tests')).toHaveClass('cursor-pointer')
     })
 
-    it('does not apply cursor-pointer when no onClick', () => {
+    it('does not apply cursor-pointer when it is no link', () => {
       render(
         <MetricCard
           label="Tests"
@@ -539,7 +498,7 @@ describe('MetricCard Component', () => {
           label="Tests"
           count={42}
           subtitle="All passing"
-          onClick={() => {}}
+          href="/tests"
           testId="metric-card-tests"
         />
       )
@@ -548,61 +507,6 @@ describe('MetricCard Component', () => {
       )
     })
 
-    it('is focusable when interactive', () => {
-      render(
-        <MetricCard
-          label="Tests"
-          count={42}
-          subtitle="All passing"
-          onClick={() => {}}
-          testId="metric-card-tests"
-        />
-      )
-      expect(screen.getByTestId('metric-card-tests')).toHaveAttribute(
-        'tabindex',
-        '0'
-      )
-    })
-
-    it('can be activated with Enter key when interactive', async () => {
-      const user = userEvent.setup()
-      const handleClick = vi.fn()
-
-      render(
-        <MetricCard
-          label="Tests"
-          count={42}
-          subtitle="All passing"
-          onClick={handleClick}
-          testId="metric-card-tests"
-        />
-      )
-
-      screen.getByTestId('metric-card-tests').focus()
-      await user.keyboard('{Enter}')
-
-      expect(handleClick).toHaveBeenCalledTimes(1)
-    })
-
-    it('can be activated with Space key when interactive', async () => {
-      const user = userEvent.setup()
-      const handleClick = vi.fn()
-
-      render(
-        <MetricCard
-          label="Tests"
-          count={42}
-          subtitle="All passing"
-          onClick={handleClick}
-          testId="metric-card-tests"
-        />
-      )
-
-      screen.getByTestId('metric-card-tests').focus()
-      await user.keyboard(' ')
-
-      expect(handleClick).toHaveBeenCalledTimes(1)
-    })
   })
 
   describe('Loading State', () => {
@@ -749,19 +653,6 @@ describe('MetricCard Component', () => {
       expect(count).toHaveAttribute('aria-hidden', 'true')
     })
 
-    it('interactive card has button-like semantics', () => {
-      render(
-        <MetricCard
-          label="Tests"
-          count={42}
-          subtitle="All passing"
-          onClick={() => {}}
-          testId="metric-card-tests"
-        />
-      )
-      const card = screen.getByTestId('metric-card-tests')
-      expect(card).toHaveAttribute('role', 'button')
-    })
   })
 
   describe('Transitions', () => {

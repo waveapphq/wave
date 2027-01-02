@@ -28,8 +28,31 @@ import {
   DropdownDivider,
   DropdownLabel,
 } from '@/components/ui/dropdown'
+import { address, renderAt } from '../utils/address-router'
 
 describe('Dropdown Component', () => {
+  it('Space on an item that is a link follows it (REQ-5.2.1.5)', async () => {
+    const user = userEvent.setup()
+    const { router } = renderAt(
+      <Dropdown>
+        <DropdownTrigger>Actions</DropdownTrigger>
+        <DropdownMenu>
+          <DropdownItem href="/suites/s-1">Edit</DropdownItem>
+        </DropdownMenu>
+      </Dropdown>,
+      '/suites',
+      ['/suites'],
+    )
+    await user.click(screen.getByRole('button', { name: 'Actions' }))
+    const item = screen.getByRole('menuitem', { name: 'Edit' })
+    expect(item).toHaveAttribute('href', '/suites/s-1')
+    act(() => item.focus())
+
+    await user.keyboard(' ')
+
+    await waitFor(() => expect(address(router)).toBe('/suites/s-1'))
+  })
+
   describe('Rendering', () => {
     it('renders trigger button', () => {
       render(
@@ -192,7 +215,11 @@ describe('Dropdown Component', () => {
   })
 
   describe('Keyboard Navigation', () => {
-    it('opens menu with Enter key on trigger', async () => {
+    it.each([
+      ['opens menu with Enter key on trigger', '{Enter}'],
+      ['opens menu with Space key on trigger', ' '],
+      ['opens menu with ArrowDown key on trigger', '{ArrowDown}'],
+    ])('%s', async (_title, keys) => {
       const user = userEvent.setup()
 
       render(
@@ -205,43 +232,7 @@ describe('Dropdown Component', () => {
       )
 
       screen.getByRole('button', { name: 'Actions' }).focus()
-      await user.keyboard('{Enter}')
-
-      expect(screen.getByRole('menu')).toBeInTheDocument()
-    })
-
-    it('opens menu with Space key on trigger', async () => {
-      const user = userEvent.setup()
-
-      render(
-        <Dropdown>
-          <DropdownTrigger>Actions</DropdownTrigger>
-          <DropdownMenu>
-            <DropdownItem>Edit</DropdownItem>
-          </DropdownMenu>
-        </Dropdown>
-      )
-
-      screen.getByRole('button', { name: 'Actions' }).focus()
-      await user.keyboard(' ')
-
-      expect(screen.getByRole('menu')).toBeInTheDocument()
-    })
-
-    it('opens menu with ArrowDown key on trigger', async () => {
-      const user = userEvent.setup()
-
-      render(
-        <Dropdown>
-          <DropdownTrigger>Actions</DropdownTrigger>
-          <DropdownMenu>
-            <DropdownItem>Edit</DropdownItem>
-          </DropdownMenu>
-        </Dropdown>
-      )
-
-      screen.getByRole('button', { name: 'Actions' }).focus()
-      await user.keyboard('{ArrowDown}')
+      await user.keyboard(keys)
 
       expect(screen.getByRole('menu')).toBeInTheDocument()
     })
@@ -551,6 +542,66 @@ describe('Dropdown Component', () => {
 
       expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveFocus()
     })
+
+    it('opens on ArrowDown but not on Tab', () => {
+      render(
+        <Dropdown>
+          <DropdownTrigger>Actions</DropdownTrigger>
+          <DropdownMenu>
+            <DropdownItem>Edit</DropdownItem>
+          </DropdownMenu>
+        </Dropdown>
+      )
+      const trigger = screen.getByRole('button', { name: 'Actions' })
+
+      fireEvent.keyDown(trigger, { key: 'Tab' })
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+    })
+
+    it('stays open on ArrowDown at the trigger and leaves the key to the page', async () => {
+      const user = userEvent.setup()
+      render(
+        <Dropdown>
+          <DropdownTrigger>Actions</DropdownTrigger>
+          <DropdownMenu>
+            <DropdownItem>Edit</DropdownItem>
+          </DropdownMenu>
+        </Dropdown>
+      )
+      const trigger = screen.getByRole('button', { name: 'Actions' })
+      await user.click(trigger)
+
+      const notPrevented = fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+
+      expect(notPrevented).toBe(true)
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+    })
+
+    it.each([
+      ['Home', 'skips a disabled first item', '{End}{Home}', 'Copy'],
+      ['End', 'skips a disabled last item', '{Home}{End}', 'Delete'],
+    ])('%s %s', async (_key, _what, keys, target) => {
+      const user = userEvent.setup()
+      render(
+        <Dropdown>
+          <DropdownTrigger>Actions</DropdownTrigger>
+          <DropdownMenu>
+            <DropdownItem disabled>Edit</DropdownItem>
+            <DropdownItem>Copy</DropdownItem>
+            <DropdownItem>Delete</DropdownItem>
+            <DropdownItem disabled>Archive</DropdownItem>
+          </DropdownMenu>
+        </Dropdown>
+      )
+      await user.click(screen.getByRole('button', { name: 'Actions' }))
+
+      await user.keyboard(keys)
+
+      expect(screen.getByRole('menuitem', { name: target })).toHaveFocus()
+    })
   })
 
   describe('Menu Item States', () => {
@@ -611,10 +662,57 @@ describe('Dropdown Component', () => {
 
       expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveClass('hover:bg-subtle')
     })
+
+    it('tints an item on hover and keyboard focus, not on the focus a mouse open gives it', async () => {
+      const user = userEvent.setup()
+
+      render(
+        <Dropdown>
+          <DropdownTrigger>Actions</DropdownTrigger>
+          <DropdownMenu>
+            <DropdownItem>Edit</DropdownItem>
+          </DropdownMenu>
+        </Dropdown>
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Actions' }))
+
+      const item = screen.getByRole('menuitem', { name: 'Edit' })
+      expect(item).toHaveClass('hover:bg-subtle', 'focus-visible:bg-subtle')
+      expect(item).not.toHaveClass('focus:bg-subtle')
+    })
+
+    it('draws no hover or keyboard focus tint on a disabled item', async () => {
+      const user = userEvent.setup()
+
+      render(
+        <Dropdown>
+          <DropdownTrigger>Actions</DropdownTrigger>
+          <DropdownMenu>
+            <DropdownItem>Edit</DropdownItem>
+            <DropdownItem disabled>Disabled Item</DropdownItem>
+          </DropdownMenu>
+        </Dropdown>
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Actions' }))
+
+      expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveClass('focus-visible:bg-subtle')
+      const disabled = screen.getByRole('menuitem', { name: 'Disabled Item' })
+      expect(disabled).not.toHaveClass('hover:bg-subtle')
+      expect(disabled).not.toHaveClass('focus-visible:bg-subtle')
+      expect(disabled).not.toHaveClass('focus:bg-subtle')
+    })
   })
 
   describe('Design System Compliance', () => {
-    it('applies menu panel styling', async () => {
+    it.each([
+      ['applies menu panel styling', 'dropdown-menu'],
+      ['applies rounded-md to menu (6px per design system)', 'rounded-md'],
+      ['applies shadow-md to menu (per design system)', 'shadow-md'],
+      ['applies border to menu', 'border'],
+      ['applies bg-card to menu', 'bg-card'],
+    ])('%s', async (_title, className) => {
       const user = userEvent.setup()
 
       render(
@@ -628,75 +726,7 @@ describe('Dropdown Component', () => {
 
       await user.click(screen.getByRole('button', { name: 'Actions' }))
 
-      expect(screen.getByTestId('menu')).toHaveClass('dropdown-menu')
-    })
-
-    it('applies rounded-md to menu (6px per design system)', async () => {
-      const user = userEvent.setup()
-
-      render(
-        <Dropdown>
-          <DropdownTrigger>Actions</DropdownTrigger>
-          <DropdownMenu data-testid="menu">
-            <DropdownItem>Edit</DropdownItem>
-          </DropdownMenu>
-        </Dropdown>
-      )
-
-      await user.click(screen.getByRole('button', { name: 'Actions' }))
-
-      expect(screen.getByTestId('menu')).toHaveClass('rounded-md')
-    })
-
-    it('applies shadow-md to menu (per design system)', async () => {
-      const user = userEvent.setup()
-
-      render(
-        <Dropdown>
-          <DropdownTrigger>Actions</DropdownTrigger>
-          <DropdownMenu data-testid="menu">
-            <DropdownItem>Edit</DropdownItem>
-          </DropdownMenu>
-        </Dropdown>
-      )
-
-      await user.click(screen.getByRole('button', { name: 'Actions' }))
-
-      expect(screen.getByTestId('menu')).toHaveClass('shadow-md')
-    })
-
-    it('applies border to menu', async () => {
-      const user = userEvent.setup()
-
-      render(
-        <Dropdown>
-          <DropdownTrigger>Actions</DropdownTrigger>
-          <DropdownMenu data-testid="menu">
-            <DropdownItem>Edit</DropdownItem>
-          </DropdownMenu>
-        </Dropdown>
-      )
-
-      await user.click(screen.getByRole('button', { name: 'Actions' }))
-
-      expect(screen.getByTestId('menu')).toHaveClass('border')
-    })
-
-    it('applies bg-card to menu', async () => {
-      const user = userEvent.setup()
-
-      render(
-        <Dropdown>
-          <DropdownTrigger>Actions</DropdownTrigger>
-          <DropdownMenu data-testid="menu">
-            <DropdownItem>Edit</DropdownItem>
-          </DropdownMenu>
-        </Dropdown>
-      )
-
-      await user.click(screen.getByRole('button', { name: 'Actions' }))
-
-      expect(screen.getByTestId('menu')).toHaveClass('bg-card')
+      expect(screen.getByTestId('menu')).toHaveClass(className)
     })
 
     it('applies padding to menu items', async () => {
@@ -1153,33 +1183,21 @@ describe('Dropdown Component', () => {
 
   describe('Context Error Handling', () => {
     it('throws error when DropdownTrigger is used outside Dropdown', () => {
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-
       expect(() => {
         render(<DropdownTrigger>Click me</DropdownTrigger>)
       }).toThrow('Dropdown components must be used within a Dropdown')
-
-      consoleSpy.mockRestore()
     })
 
     it('throws error when DropdownMenu is used outside Dropdown', () => {
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-
       expect(() => {
         render(<DropdownMenu><DropdownItem>Item</DropdownItem></DropdownMenu>)
       }).toThrow('Dropdown components must be used within a Dropdown')
-
-      consoleSpy.mockRestore()
     })
 
     it('throws error when DropdownItem is used outside Dropdown', () => {
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-
       expect(() => {
         render(<DropdownItem>Item</DropdownItem>)
       }).toThrow('Dropdown components must be used within a Dropdown')
-
-      consoleSpy.mockRestore()
     })
   })
 
@@ -1977,6 +1995,25 @@ describe('Dropdown Responsive Behavior', () => {
       })
     })
 
+    it('keeps the bottom sheet open on a short swipe', async () => {
+      const user = userEvent.setup()
+      render(
+        <Dropdown>
+          <DropdownTrigger>Actions</DropdownTrigger>
+          <DropdownMenu data-testid="menu">
+            <DropdownItem>Edit</DropdownItem>
+          </DropdownMenu>
+        </Dropdown>
+      )
+      await user.click(screen.getByRole('button', { name: 'Actions' }))
+      const menu = screen.getByTestId('menu')
+
+      fireEvent.touchStart(menu, { touches: [{ clientX: 200, clientY: 400 }] })
+      fireEvent.touchEnd(menu, { changedTouches: [{ clientX: 200, clientY: 500 }] })
+
+      expect(screen.getByRole('menu')).toBeInTheDocument()
+    })
+
     it('accepts function ref in bottom sheet mode', async () => {
       const user = userEvent.setup()
       const refCallback = vi.fn()
@@ -2016,6 +2053,12 @@ describe('Dropdown Responsive Behavior', () => {
   })
 
   describe('Portal Position Bounds Checking', () => {
+    /** jsdom has no layout, so the menu gets its size from here. */
+    function giveMenuSize() {
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(180)
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(240)
+    }
+
     beforeEach(() => {
       // Reset to desktop mode for portal-based dropdown tests
       setMockViewport(1280, 'xl')
@@ -2023,6 +2066,7 @@ describe('Dropdown Responsive Behavior', () => {
 
     it('flips dropdown above trigger when insufficient space below viewport', async () => {
       const user = userEvent.setup()
+      giveMenuSize()
 
       // Mock viewport dimensions - small viewport to force flip
       Object.defineProperty(window, 'innerWidth', { value: 800, configurable: true })
@@ -2059,17 +2103,21 @@ describe('Dropdown Responsive Behavior', () => {
 
       // Menu should be positioned - the bounds checking logic will flip the menu above
       // when top + menuHeight > viewportHeight - 8
-      // 384 + 200 = 584 > 400 - 8 = 392 → flip should occur
+      // 384 + 240 = 624 > 400 - 8 = 392 → flip should occur
       await waitFor(() => {
         expect(screen.getByTestId('menu')).toBeInTheDocument()
       })
 
       // Restore original
       Element.prototype.getBoundingClientRect = originalGetBoundingClientRect
+
+      expect(screen.getByTestId('menu').style.left).toBe('100px')
+      expect(screen.getByTestId('menu').style.top).toBe('106px')
     })
 
     it('constrains dropdown position when near right edge of viewport on initial open', async () => {
       const user = userEvent.setup()
+      giveMenuSize()
 
       // Mock viewport dimensions - narrow viewport
       Object.defineProperty(window, 'innerWidth', { value: 300, configurable: true })
@@ -2103,14 +2151,16 @@ describe('Dropdown Responsive Behavior', () => {
       await user.click(trigger)
 
       // Menu should be positioned with right edge constraint
-      // left (200) + menuWidth (~160) = 360 > viewportWidth (300) - 8 = 292
-      // So left should be adjusted to 300 - 160 - 8 = 132
+      // left is clamped to viewportWidth (300) - menuWidth (180) - 8 = 112
       await waitFor(() => {
         expect(screen.getByTestId('menu')).toBeInTheDocument()
       })
 
       // Restore original
       Element.prototype.getBoundingClientRect = originalGetBoundingClientRect
+
+      expect(screen.getByTestId('menu').style.left).toBe('112px')
+      expect(screen.getByTestId('menu').style.top).toBe('134px')
     })
 
     it('updates position on scroll events', async () => {
@@ -2215,6 +2265,7 @@ describe('Dropdown Responsive Behavior', () => {
 
     it('constrains dropdown position when near left edge of viewport', async () => {
       const user = userEvent.setup()
+      giveMenuSize()
 
       // Mock trigger position near left edge
       const mockGetBoundingClientRect = vi.fn().mockReturnValue({
@@ -2249,10 +2300,13 @@ describe('Dropdown Responsive Behavior', () => {
       await waitFor(() => {
         expect(screen.getByTestId('menu')).toBeInTheDocument()
       })
+
+      expect(screen.getByTestId('menu').style.left).toBe('8px')
     })
 
     it('flips dropdown above during scroll when trigger near bottom', async () => {
       const user = userEvent.setup()
+      giveMenuSize()
 
       // Start with trigger at normal position
       let triggerTop = 100
@@ -2300,10 +2354,13 @@ describe('Dropdown Responsive Behavior', () => {
 
       // Menu should still be visible (position recalculated)
       expect(screen.getByTestId('menu')).toBeInTheDocument()
+      expect(screen.getByTestId('menu').style.left).toBe('100px')
+      expect(screen.getByTestId('menu').style.top).toBe('456px')
     })
 
     it('constrains dropdown position on right edge during resize', async () => {
       const user = userEvent.setup()
+      giveMenuSize()
 
       // Start with trigger at normal position
       let triggerLeft = 100
@@ -2352,6 +2409,40 @@ describe('Dropdown Responsive Behavior', () => {
 
       // Menu should still be visible (position constrained)
       expect(screen.getByTestId('menu')).toBeInTheDocument()
+      expect(screen.getByTestId('menu').style.left).toBe('212px')
+    })
+
+    it('keeps a bottom-end menu inside the viewport while scrolling', async () => {
+      const user = userEvent.setup()
+      giveMenuSize()
+      Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true })
+      Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true })
+      let rect = new DOMRect(300, 100, 100, 30)
+
+      render(
+        <Dropdown placement="bottom-end">
+          <DropdownTrigger>Actions</DropdownTrigger>
+          <DropdownMenu data-testid="menu">
+            <DropdownItem>Edit</DropdownItem>
+          </DropdownMenu>
+        </Dropdown>
+      )
+
+      const trigger = screen.getByRole('button', { name: 'Actions' })
+      trigger.getBoundingClientRect = () => rect
+      await user.click(trigger)
+
+      rect = new DOMRect(-20, 100, 80, 30)
+      act(() => {
+        window.dispatchEvent(new Event('scroll'))
+      })
+      expect(screen.getByTestId('menu').style.left).toBe('8px')
+
+      rect = new DOMRect(520, 100, 80, 30)
+      act(() => {
+        window.dispatchEvent(new Event('scroll'))
+      })
+      expect(screen.getByTestId('menu').style.left).toBe('420px')
     })
 
     it('cleans up scroll and resize event listeners on close', async () => {

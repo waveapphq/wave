@@ -8,27 +8,19 @@
  * removed.
  */
 
-import type { ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
   Activity,
   AlignLeft,
   Calendar,
-  ChevronsUpDown,
   Clock,
   ListChecks,
   ServerCog,
   Tag,
   User,
 } from 'lucide-react'
-import { MetadataRow } from '@/components/shared/metadata-sidebar'
+import { CollapsibleSection, MetadataRow } from '@/components/shared/metadata-sidebar'
 import { formatDuration } from '@/lib/format-duration'
 import { Timestamp } from '@/components/shared/timestamp/timestamp'
 import type { ExecutionApiResponse } from '@/features/executions/api/types'
@@ -46,7 +38,6 @@ interface ExecutionCounts {
 
 interface ExecutionInfoPanelData extends ExecutionApiResponse {
   counts?: ExecutionCounts
-  environment_id?: string
   environment?: { id: string; name: string } | null
   tags?: string[]
   description?: string | null
@@ -106,27 +97,6 @@ function TotalsGrid({ counts }: Readonly<{ counts: ExecutionCounts }>) {
   )
 }
 
-function ReadOnlySection({
-  title,
-  children,
-}: Readonly<{ title: string; children: ReactNode }>) {
-  return (
-    <Collapsible defaultOpen>
-      <div className="border-b border-border">
-        <div className="flex items-center justify-between px-4 py-3">
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-1">
-              <ChevronsUpDown className="h-3.5 w-3.5" />
-              <span className="text-sm font-semibold uppercase tracking-wider">{title}</span>
-            </Button>
-          </CollapsibleTrigger>
-        </div>
-        <CollapsibleContent>{children}</CollapsibleContent>
-      </div>
-    </Collapsible>
-  )
-}
-
 export function ExecutionInfoPanel({ execution }: Readonly<ExecutionInfoPanelProps>) {
   const counts: ExecutionCounts = execution.counts ?? {
     total: 0,
@@ -142,7 +112,7 @@ export function ExecutionInfoPanel({ execution }: Readonly<ExecutionInfoPanelPro
     <div data-testid="execution-info-panel" className="flex h-full flex-col">
       <ScrollArea className="flex-1">
         <div className="space-y-0">
-          <ReadOnlySection title="Execution Info">
+          <CollapsibleSection layoutKey="executions.detail.Execution Info.open" title="Execution Info">
             <div className="px-4 pb-3">
               <div className="overflow-hidden rounded-md border">
                 <div className="space-y-1 px-3 py-2">
@@ -176,9 +146,9 @@ export function ExecutionInfoPanel({ execution }: Readonly<ExecutionInfoPanelPro
                 </div>
               </div>
             </div>
-          </ReadOnlySection>
+          </CollapsibleSection>
 
-          <ReadOnlySection title="Tags & Description">
+          <CollapsibleSection layoutKey="executions.detail.Tags & Description.open" title="Tags & Description">
             <div className="px-4 pb-3">
               <div className="overflow-hidden rounded-md border">
                 <div className="space-y-1 px-3 py-2">
@@ -204,7 +174,7 @@ export function ExecutionInfoPanel({ execution }: Readonly<ExecutionInfoPanelPro
                 </div>
               </div>
             </div>
-          </ReadOnlySection>
+          </CollapsibleSection>
         </div>
       </ScrollArea>
     </div>

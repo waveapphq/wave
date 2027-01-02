@@ -369,3 +369,70 @@ class TestParamRequiredHelper:
         assert plugin_models.is_param_required(schema[1], {}, schema) is True
         assert plugin_models.is_param_required(schema[1], {"mode": "range"}, schema) is False
         assert plugin_models.is_param_required(schema[2], {}, schema) is True
+
+
+# The Oracle dsn waiver the SQL Block's Host, Port and Database carry (REQ-3.4.1.19).
+DSN_WAIVER: dict[str, Any] = {
+    "field": "driver_options",
+    "key": "dsn",
+    "when": {"field": "database_type", "values": ["oracle"]},
+}
+WAIVED_ROWS: list[dict[str, Any]] = [
+    {"name": "database_type", "default": "postgresql"},
+    {"name": "driver_options", "type": "map", "default": {}},
+    {
+        "name": "host",
+        "required_when": {"field": "database_type", "values": ["postgresql", "oracle"]},
+        "waived_when": DSN_WAIVER,
+    },
+]
+
+
+class TestRequiredWaivedByAKey:
+    """``waived_when`` lifts the required rule while a map row holds a non-blank key whose
+    condition matches (REQ-3.4.1.6, REQ-3.4.1.19)."""
+
+    @pytest.mark.parametrize("shape", SHAPES)
+    @pytest.mark.parametrize(
+        ("values", "expected"),
+        [
+            pytest.param(
+                {"database_type": "oracle", "driver_options": {"dsn": "db:1521/APP"}},
+                False,
+                id="oracle-with-a-dsn",
+            ),
+            pytest.param(
+                {"database_type": "oracle", "driver_options": {"dsn": "   "}},
+                True,
+                id="oracle-with-a-blank-dsn",
+            ),
+            pytest.param(
+                {"database_type": "oracle", "driver_options": {"dsn": ""}},
+                True,
+                id="oracle-with-an-empty-dsn",
+            ),
+            pytest.param(
+                {"database_type": "oracle", "driver_options": {"expire_time": 2}},
+                True,
+                id="oracle-without-a-dsn",
+            ),
+            pytest.param({"database_type": "oracle"}, True, id="oracle-without-options"),
+            pytest.param(
+                {"database_type": "postgresql", "driver_options": {"dsn": "db:5432/app"}},
+                True,
+                id="another-type-with-a-dsn",
+            ),
+            pytest.param({"driver_options": {"dsn": "db:5432/app"}}, True, id="the-default-type"),
+        ],
+    )
+    def test_the_waiver_reads_the_key_and_its_condition(
+        self, shape: str, values: dict[str, Any], expected: bool
+    ) -> None:
+        schema = _schema(shape, WAIVED_ROWS)
+
+        assert plugin_models.is_param_required(schema[2], values, schema) is expected
+
+    def test_the_model_keeps_the_waiver(self) -> None:
+        host = PluginParameter(**{"type": "string", **WAIVED_ROWS[2]})
+
+        assert plugin_models.get_param_attr(host, "waived_when") is not None

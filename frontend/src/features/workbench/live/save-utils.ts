@@ -6,7 +6,7 @@
  */
 
 import { useWorkflowStore, type WorkflowVariable } from '@/features/workbench/stores/workflow-store'
-import { reportTestNotFound } from '@/features/workbench/stores/deleted-test-store'
+import { reportOpenTestNotFound } from '@/features/workbench/stores/deleted-test-store'
 import {
   mapFunctionPath,
   type ValidationError,
@@ -15,13 +15,21 @@ import {
 import {
   canonicalizeNodes,
   canonicalizeEdges,
+  draftLocalFunctionBodies,
   storedLocalFunctionBodies,
   storedVariableEntry,
   type VariableEntry,
 } from '@/features/workbench/lib/canonical-workflow'
+import { allNodes, rewriteNodes } from '@/features/workbench/lib/node-tree'
 import { isSealedMapCredential, isSealedSecret } from '@/lib/secret-envelope'
 import { usePageBlockStore } from '@/stores/page-block-store'
 import { toFailureDetail } from '@/lib/failure-detail'
+import { getSessionId } from '@/lib/session-identity'
+import {
+  clearTestDraft,
+  noteSavedVersion,
+  savedVersionOf,
+} from '@/features/workbench/hooks/use-draft-persistence'
 
 /** The re-sync runs outside React, so it reports under a fixed owner that the
  *  workbench lifecycle retires when the canvas goes. */
@@ -45,6 +53,11 @@ export interface SaveErrorHandlers {
  *  selection/drag residue, folds/strips Shared bodies and stores Function locals. */
 export function sanitizeNodesForSave<T extends { data: Record<string, unknown> }>(nodes: T[]): T[] {
   return storedLocalFunctionBodies(canonicalizeNodes(nodes))
+}
+
+/** The persistence shape for the browser draft, where Function locals keep their ids. */
+export function sanitizeNodesForDraft<T extends { data: Record<string, unknown> }>(nodes: T[]): T[] {
+  return draftLocalFunctionBodies(canonicalizeNodes(nodes))
 }
 
 /**
@@ -97,19 +110,10 @@ type WorkflowNodeShape = {
   data?: { config?: { values?: Record<string, unknown> }; localDefinition?: unknown }
 }
 
-/** The Blocks of a Local Function body, saved and sealed with the Test like the root ones. */
-function bodyNodesOf<N>(data: { localDefinition?: unknown } | undefined): N[] | undefined {
-  const body = data?.localDefinition as { workflow?: { nodes?: N[] } } | undefined
-  return body?.workflow?.nodes
-}
-
 /** Collect sealed values per node id, every Local Function body included. */
-function collectSealedValuesByNode(
-  workflowNodes: WorkflowNodeShape[],
-  sealedByNode = new Map<string, NodeSealedSecrets>(),
-): Map<string, NodeSealedSecrets> {
-  for (const node of workflowNodes) {
-    collectSealedValuesByNode(bodyNodesOf<WorkflowNodeShape>(node.data) ?? [], sealedByNode)
+function collectSealedValuesByNode(workflowNodes: WorkflowNodeShape[]): Map<string, NodeSealedSecrets> {
+  const sealedByNode = new Map<string, NodeSealedSecrets>()
+  for (const node of allNodes(workflowNodes)) {
     const values = node.data?.config?.values
     if (!values) continue
     const params = sealedEntries(values, SETTER_VARIABLES_KEY)
@@ -144,24 +148,7 @@ function patchNode<T extends NodeWithConfig>(node: T, sealed: NodeSealedSecrets 
 
 /** The nodes with their sealed values patched in, Local Function bodies walked the same way; untouched nodes keep their reference. */
 function patchNodes<T extends NodeWithConfig>(nodes: T[], sealedByNode: Map<string, NodeSealedSecrets>): T[] {
-  let changed = false
-  const patched = nodes.map((node) => {
-    let next = patchNode(node, sealedByNode.get(node.id))
-    const inner = bodyNodesOf<NodeWithConfig>(next.data)
-    if (inner) {
-      const innerNext = patchNodes(inner, sealedByNode)
-      if (innerNext !== inner) {
-        const body = next.data.localDefinition as { workflow: Record<string, unknown> }
-        next = {
-          ...next,
-          data: { ...next.data, localDefinition: { ...body, workflow: { ...body.workflow, nodes: innerNext } } },
-        }
-      }
-    }
-    if (next !== node) changed = true
-    return next
-  })
-  return changed ? patched : nodes
+  return rewriteNodes(nodes, (node) => patchNode(node, sealedByNode.get(node.id)))
 }
 
 /** A sealed map is a fresh object every fetch, so identity would always differ. */
@@ -247,12 +234,31 @@ async function applySealedNodeSecrets<T extends NodeWithConfig>(
   if (patched !== nodes) setNodeTree(patched, { skipDirty: true })
 }
 
+/** The one save of the open test, canvas and variables together, for every Save path. */
+export async function saveOpenTest(testId: string, testName: string): Promise<void> {
+  const store = useWorkflowStore.getState()
+  store.setSaveInFlight(true)
+  try {
+    const { updateTest } = await import('@/features/tests/api/crud')
+    const saved = await updateTest(testId, {
+      name: testName,
+      workflow: { nodes: sanitizeNodesForSave(store.nodes), edges: sanitizeEdgesForSave(store.edges) },
+      variables: buildVariablesPayload(store.variables),
+    }, getSessionId())
+    noteSavedVersion(testId, savedVersionOf(saved))
+    clearTestDraft(testId)
+    // Resync sealed secrets before the baseline so credentials mask without a reload.
+    await resyncSealedNodeSecrets(testId, useWorkflowStore.getState().nodes, store.setNodeTree)
+    useWorkflowStore.getState().markSaved()
+  } finally {
+    useWorkflowStore.getState().setSaveInFlight(false)
+  }
+}
+
 /** The open test is gone from storage. That is a product state the dialog owns,
  *  not an unknown failure, so it never reaches the toast or the console. */
 export function reportedAsDeletedTest(err: unknown): boolean {
-  const { editingTestId, editingTestName } = useWorkflowStore.getState()
-  if (!editingTestId) return false
-  return reportTestNotFound(err, { testId: editingTestId, testName: editingTestName })
+  return reportOpenTestNotFound(err)
 }
 
 /** The findings of a 422 refusal in the save's envelope, used by the save and the fix; else none. */
@@ -275,10 +281,16 @@ export function refusedFindings(err: unknown): ValidationError[] {
   }))
 }
 
+/** The findings of a refusal that names Blocks set up wrong (REQ-3.1.2.4); a one-message refusal has none. */
+export function refusedBlockFindings(err: unknown): ValidationError[] {
+  const findings = refusedFindings(err)
+  return findings.some((finding) => finding.node_id) ? findings : []
+}
+
 /**
  * Handle common save/update API errors.
  *
- * A 404 on the open test raises the "Test not found" dialog.
+ * A 404 on the open test raises the window of a deleted Test.
  *
  * Recognizes the 422 validation-details shape: maps details to
  * ValidationError[], sets validation dialog state, and highlights the

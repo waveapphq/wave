@@ -18,7 +18,6 @@
  */
 
 import type { ReactNode } from 'react'
-import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TagsInput } from '@/components/ui/tags-input'
@@ -158,16 +157,9 @@ export function TestFormDialog(props: Readonly<TestFormDialogProps>): ReactNode 
             <Button
               type="button"
               onClick={() => { handleSubmit().catch(reportSaveFailure) }}
-              disabled={isSaving}
+              loading={isSaving}
             >
-              {isSaving ? (
-                <>
-                  <Loader2 data-testid="save-spinner" className="mr-2 h-4 w-4 animate-spin" />
-                  {submitLabel}
-                </>
-              ) : (
-                submitLabel
-              )}
+              {submitLabel}
             </Button>
           </div>
         </div>

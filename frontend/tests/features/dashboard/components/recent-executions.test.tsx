@@ -11,10 +11,10 @@
  * Component: frontend/src/components/dashboard/recent-executions.tsx
  */
 
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { describe, it, expect } from 'vitest'
+import { screen, within } from '@testing-library/react'
 import { RecentExecutions } from '@/features/dashboard/components/recent-executions'
+import { renderInRouter as render } from '../../../utils/render-in-router'
 
 describe('RecentExecutions Section', () => {
   const mockExecutions = [
@@ -159,7 +159,7 @@ describe('RecentExecutions Section', () => {
         .getByTestId('recent-executions-section')
         .querySelectorAll('[data-skeleton-item]')
       // Should show 3 skeleton items
-      expect(skeletons.length).toBe(3)
+      expect(skeletons).toHaveLength(3)
     })
 
     it('hides execution cards when loading', () => {
@@ -189,39 +189,17 @@ describe('RecentExecutions Section', () => {
       expect(section).toHaveClass('flex-col')
     })
 
-    it('card element has card styling', () => {
+    it.each([
+      ['card element has card styling', 'card'],
+      ['card element has rounded corners', 'rounded-lg'],
+      ['card element has border', 'border'],
+      ['card element has card background', 'bg-card'],
+      ['card element has no outer padding (content handles it)', 'p-0'],
+    ])('%s', (_name, className) => {
       render(<RecentExecutions executions={mockExecutions} />)
       const section = screen.getByTestId('recent-executions-section')
       const card = section.querySelector('.card')
-      expect(card).toHaveClass('card')
-    })
-
-    it('card element has rounded corners', () => {
-      render(<RecentExecutions executions={mockExecutions} />)
-      const section = screen.getByTestId('recent-executions-section')
-      const card = section.querySelector('.card')
-      expect(card).toHaveClass('rounded-lg')
-    })
-
-    it('card element has border', () => {
-      render(<RecentExecutions executions={mockExecutions} />)
-      const section = screen.getByTestId('recent-executions-section')
-      const card = section.querySelector('.card')
-      expect(card).toHaveClass('border')
-    })
-
-    it('card element has card background', () => {
-      render(<RecentExecutions executions={mockExecutions} />)
-      const section = screen.getByTestId('recent-executions-section')
-      const card = section.querySelector('.card')
-      expect(card).toHaveClass('bg-card')
-    })
-
-    it('card element has no outer padding (content handles it)', () => {
-      render(<RecentExecutions executions={mockExecutions} />)
-      const section = screen.getByTestId('recent-executions-section')
-      const card = section.querySelector('.card')
-      expect(card).toHaveClass('p-0')
+      expect(card).toHaveClass(className)
     })
   })
 
@@ -254,82 +232,27 @@ describe('RecentExecutions Section', () => {
       expect(container).toBeInTheDocument()
     })
 
-    it('list has dividers between items', () => {
+    it.each([
+      ['list has dividers between items', 'divide-y'],
+      ['list container has horizontal padding', 'px-4'],
+      ['list container allows vertical scroll', 'overflow-y-auto'],
+    ])('%s', (_name, className) => {
       render(<RecentExecutions executions={mockExecutions} />)
       const container = screen
         .getByTestId('recent-executions-section')
         .querySelector('[data-executions-list]')
-      expect(container).toHaveClass('divide-y')
-    })
-
-    it('list container has horizontal padding', () => {
-      render(<RecentExecutions executions={mockExecutions} />)
-      const container = screen
-        .getByTestId('recent-executions-section')
-        .querySelector('[data-executions-list]')
-      expect(container).toHaveClass('px-4')
-    })
-
-    it('list container allows vertical scroll', () => {
-      render(<RecentExecutions executions={mockExecutions} />)
-      const container = screen
-        .getByTestId('recent-executions-section')
-        .querySelector('[data-executions-list]')
-      expect(container).toHaveClass('overflow-y-auto')
+      expect(container).toHaveClass(className)
     })
   })
 
   describe('Card Interaction', () => {
-    it('calls onExecutionClick when card clicked', async () => {
-      const user = userEvent.setup()
-      const handleClick = vi.fn()
-
-      render(
-        <RecentExecutions
-          executions={mockExecutions}
-          onExecutionClick={handleClick}
-        />
-      )
-
-      await user.click(screen.getAllByTestId('execution-card')[0])
-      expect(handleClick).toHaveBeenCalledWith('exec-1')
-    })
-
-    it('passes correct execution id to onExecutionClick', async () => {
-      const user = userEvent.setup()
-      const handleClick = vi.fn()
-
-      render(
-        <RecentExecutions
-          executions={mockExecutions}
-          onExecutionClick={handleClick}
-        />
-      )
-
-      await user.click(screen.getAllByTestId('execution-card')[1])
-      expect(handleClick).toHaveBeenCalledWith('exec-2')
-    })
-
-    it('cards are interactive when onExecutionClick provided', () => {
-      render(
-        <RecentExecutions
-          executions={mockExecutions}
-          onExecutionClick={() => {}}
-        />
-      )
-      const cards = screen.getAllByTestId('execution-card')
-      cards.forEach((card) => {
-        expect(card).toHaveClass('cursor-pointer')
-      })
-    })
-
-    it('cards are not interactive when no onExecutionClick', () => {
+    it('each card is a link to its execution (REQ-5.2.1.5)', () => {
       render(<RecentExecutions executions={mockExecutions} />)
-      const cards = screen.getAllByTestId('execution-card')
-      cards.forEach((card) => {
-        expect(card).not.toHaveClass('cursor-pointer')
-      })
+
+      const hrefs = screen.getAllByTestId('execution-card').map((card) => card.getAttribute('href'))
+      expect(hrefs).toEqual(mockExecutions.map(({ id }) => `/executions/${id}`))
     })
+
   })
 
   describe('Max Executions', () => {
@@ -377,29 +300,11 @@ describe('RecentExecutions Section', () => {
       expect(screen.queryByText('View All')).not.toBeInTheDocument()
     })
 
-    it('calls onViewAll when View All clicked', async () => {
-      const user = userEvent.setup()
-      const handleViewAll = vi.fn()
-      const manyExecutions = Array.from({ length: 10 }, (_, i) => ({
-        id: `exec-${i}`,
-        name: `Execution ${i}`,
-        status: 'running' as const,
-        statusInfo: `Running · ${i * 10}%`,
-        progress: i * 10,
-        testsTotal: 10,
-        testsDone: 10,
-      }))
+    it('View All is a link to the executions (REQ-5.2.1.5)', () => {
+      const manyExecutions = Array.from({ length: 4 }, (_, i) => ({ ...mockExecutions[0], id: `exec-${i}` }))
+      render(<RecentExecutions executions={manyExecutions} maxExecutions={3} />)
 
-      render(
-        <RecentExecutions
-          executions={manyExecutions}
-          maxExecutions={3}
-          onViewAll={handleViewAll}
-        />
-      )
-
-      await user.click(screen.getByText('View All'))
-      expect(handleViewAll).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('link', { name: /View All/ })).toHaveAttribute('href', '/executions')
     })
 
     it('View All shows remaining count', () => {

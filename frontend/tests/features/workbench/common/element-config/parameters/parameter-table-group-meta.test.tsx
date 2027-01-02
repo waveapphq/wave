@@ -8,6 +8,7 @@
  * collapsed name-only cards.
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { ParameterTable } from '@/features/workbench/common/element-config/parameters/parameter-table'

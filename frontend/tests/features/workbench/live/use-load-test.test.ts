@@ -11,8 +11,14 @@ import { useLoadTest, stampMissingFunctionVersions, reconcileOutputBindingVariab
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { useDeletedTestStore } from '@/features/workbench/stores/deleted-test-store'
 import { usePageBlockStore } from '@/stores/page-block-store'
+import { useExecutionStore } from '@/features/workbench/stores/execution-store'
 import { getInputParams, getOutputParams } from '@/features/workbench/lib/node-parameters'
 import { PARAM_TYPE_TO_VAR_TYPE } from '@/features/workbench/lib/node-parameters/types'
+import {
+  hydrateWorkbenchSession,
+  takeRecoveredRunMarks,
+  type SessionRecoveryDeps,
+} from '@/features/workbench/hooks/use-workbench-run/session-recovery'
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -124,8 +130,8 @@ function defaultStoreActions() {
   }
 }
 
-function setupStore(overrides: Record<string, unknown> = {}) {
-  const actions = { ...defaultStoreActions(), ...overrides }
+function setupStore<T extends Record<string, unknown>>(overrides: T = {} as T) {
+  const actions: ReturnType<typeof defaultStoreActions> & T = { ...defaultStoreActions(), ...overrides }
 
   vi.mocked(useWorkflowStore).mockImplementation((selector: unknown) => {
     return (selector as (s: typeof actions) => unknown)(actions)
@@ -163,8 +169,7 @@ function makeTestDetails(overrides: Record<string, unknown> = {}) {
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
     description: 'A test',
-    tags: [],
-    metadata: { parent_suite: 'suite-1' },
+    metadata: { parent_suite: 'suite-1', tags: [] },
     variables: {},
     ...overrides,
   }
@@ -201,7 +206,7 @@ function setupSuccessfulApiMocks(overrides?: {
 // Tests
 // ---------------------------------------------------------------------------
 
-// The "Test not found" dialog is raised through the shared store, not a callback.
+// The window of a deleted Test is raised through the shared store, not a callback.
 const deletedTestRaise = vi.fn()
 
 describe('useLoadTest', () => {
@@ -322,6 +327,203 @@ describe('useLoadTest', () => {
     })
   })
 
+  describe('loadTest - a live Debug run found by session recovery (REQ-3.2.2.3)', () => {
+    const RECOVERED_SESSION = {
+      session_id: 'sess-1',
+      status: 'paused',
+      test_id: 'test-1',
+      websocket_topic: 'workbench:sess-1',
+      breakpoints: ['n1', 'n2'],
+      paused_node_id: 'n1',
+    }
+
+    function recoveryDeps(): SessionRecoveryDeps {
+      return {
+        setSessionId: vi.fn(),
+        setTestId: vi.fn(),
+        setWebsocketTopic: vi.fn(),
+        setStatus: vi.fn(),
+        setCurrentBlock: vi.fn(),
+        setProgress: vi.fn(),
+        setIsSessionRecoveryComplete: vi.fn(),
+        setExecutionId: vi.fn(),
+        setParentExecutionId: vi.fn(),
+        setSessionTestName: vi.fn(),
+        subscriptionRef: { current: null },
+        variableSubscriptionRef: { current: null },
+        executionIdRef: { current: null },
+        executionIdTrackedRef: { current: null },
+        parentExecutionIdRef: { current: null },
+        startStoreExecution: vi.fn(() => 'exec-1'),
+        updateBlockExecution: vi.fn(),
+        completeStoreExecution: vi.fn(),
+        isConnected: true,
+        connect: vi.fn(async () => undefined),
+        subscribe: vi.fn((topic: string) => ({ topic, unsubscribe: vi.fn() })),
+        handleWebSocketEvent: vi.fn(),
+        handleVariableEvent: vi.fn(),
+      } as unknown as SessionRecoveryDeps
+    }
+
+    /** Recover the paused run while no test is on the canvas, then forget the marks recovery set itself. */
+    async function recoverWithEmptyCanvas() {
+      const actions = setupStore({ setBreakpoints: vi.fn(), setPausedNodeId: vi.fn(), editingTestId: null })
+      await hydrateWorkbenchSession(recoveryDeps(), RECOVERED_SESSION as never)
+      actions.setBreakpoints.mockClear()
+      actions.setPausedNodeId.mockClear()
+      return actions
+    }
+
+    afterEach(() => {
+      takeRecoveredRunMarks(RECOVERED_SESSION.test_id)
+    })
+
+    it('puts the breakpoints and the paused Block back after the load resets the canvas, once only', async () => {
+      setupSuccessfulApiMocks({ workflow: { nodes: [{ id: 'n1', type: 'block', position: { x: 0, y: 0 }, data: {} }, { id: 'n2', type: 'block', position: { x: 0, y: 100 }, data: {} }] } })
+      const actions = await recoverWithEmptyCanvas()
+      const cbs = defaultCallbackParams()
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+
+      await act(async () => {
+        await result.current.loadTest('test-1')
+      })
+
+      expect(actions.setBreakpoints).toHaveBeenCalledWith(['n1', 'n2'])
+      expect(actions.setPausedNodeId).toHaveBeenCalledWith('n1')
+      expect(actions.reset.mock.invocationCallOrder[0]).toBeLessThan(actions.setBreakpoints.mock.invocationCallOrder[0])
+      expect(actions.setEdges.mock.invocationCallOrder[0]).toBeLessThan(actions.setBreakpoints.mock.invocationCallOrder[0])
+
+      await act(async () => {
+        await result.current.loadTest('test-1')
+      })
+
+      expect(actions.setBreakpoints).toHaveBeenCalledTimes(1)
+      expect(actions.setPausedNodeId).toHaveBeenCalledTimes(1)
+    })
+
+    it('loads another test without the marks and keeps them for the recovered test', async () => {
+      setupSuccessfulApiMocks()
+      const actions = await recoverWithEmptyCanvas()
+      const cbs = defaultCallbackParams()
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+
+      await act(async () => {
+        await result.current.loadTest('test-2')
+      })
+
+      expect(actions.setBreakpoints).not.toHaveBeenCalled()
+      expect(actions.setPausedNodeId).not.toHaveBeenCalled()
+
+      await act(async () => {
+        await result.current.loadTest('test-1')
+      })
+
+      expect(actions.setBreakpoints).toHaveBeenCalledWith(['n1', 'n2'])
+      expect(actions.setPausedNodeId).toHaveBeenCalledWith('n1')
+    })
+  })
+
+  describe('loadTest - keepBreakpoints', () => {
+    const SAVED_WORKFLOW = {
+      nodes: [
+        { id: 'n1', type: 'block', position: { x: 0, y: 0 }, data: { label: 'Block 1' } },
+        {
+          id: 'fn1',
+          type: 'block',
+          position: { x: 0, y: 100 },
+          data: {
+            label: 'Local',
+            nodeType: 'function',
+            localDefinition: {
+              workflow: {
+                nodes: [{ id: 'inner-1', type: 'block', position: { x: 0, y: 0 }, data: { label: 'Inner' } }],
+                edges: [],
+              },
+              variables: [],
+            },
+          },
+        },
+      ],
+    }
+
+    function storeWithBreakpoints(ids: string[]) {
+      const actions = setupStore({ breakpoints: new Set(ids), setBreakpoints: vi.fn(), setPausedNodeId: vi.fn() })
+      actions.setNodes.mockImplementation((nodes: typeof actions.nodes) => {
+        actions.nodes = nodes
+      })
+      return actions
+    }
+
+    it('keeps the breakpoints on Blocks the loaded test still has, nested ones included, and drops the rest', async () => {
+      setupSuccessfulApiMocks({ workflow: SAVED_WORKFLOW })
+      const actions = storeWithBreakpoints(['n1', 'removed', 'inner-1'])
+      const cbs = defaultCallbackParams()
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+
+      await act(async () => {
+        await result.current.loadTest('test-1', { keepBreakpoints: true })
+      })
+
+      expect(actions.reset).toHaveBeenCalled()
+      expect(actions.setBreakpoints).toHaveBeenCalledWith(['n1', 'inner-1'])
+      expect(actions.reset.mock.invocationCallOrder[0]).toBeLessThan(actions.setBreakpoints.mock.invocationCallOrder[0])
+      expect(actions.setPausedNodeId).not.toHaveBeenCalled()
+    })
+
+    it('puts back no breakpoints when the load does not ask to keep them', async () => {
+      setupSuccessfulApiMocks({ workflow: SAVED_WORKFLOW })
+      const actions = storeWithBreakpoints(['n1', 'inner-1'])
+      const cbs = defaultCallbackParams()
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+
+      await act(async () => {
+        await result.current.loadTest('test-1')
+      })
+
+      expect(actions.reset).toHaveBeenCalled()
+      expect(actions.setBreakpoints).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('loadTest - a stored Block height (REQ-3.1.1.1)', () => {
+    it('drops a Block height on load without marking the test changed, and keeps a Note height', async () => {
+      setupSuccessfulApiMocks({
+        workflow: {
+          nodes: [
+            { id: 'block', type: 'workflowNode', position: { x: 0, y: 0 }, width: 262, height: 73, data: { label: 'Restart' } },
+            { id: 'note', type: 'noteNode', position: { x: 0, y: 200 }, width: 200, height: 150, data: { label: 'Note' } },
+          ],
+          edges: [],
+        },
+      })
+      const actions = setupStore()
+      const cbs = defaultCallbackParams()
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+
+      await act(async () => {
+        await result.current.loadTest('test-1')
+      })
+      expect(actions.setNodes).toHaveBeenCalledTimes(1)
+      const [loaded, options] = actions.setNodes.mock.calls[0] as [Array<Record<string, unknown>>, { skipDirty?: boolean }]
+      expect(options).toEqual({ skipDirty: true })
+
+      const block = loaded.find((n) => n.id === 'block')!
+      expect(block).not.toHaveProperty('height')
+      expect(block.width).toBe(262)
+      expect(loaded.find((n) => n.id === 'note')).toMatchObject({ width: 200, height: 150 })
+    })
+  })
+
   // --- Empty workflow ---
 
   describe('loadTest - empty workflow', () => {
@@ -379,7 +581,7 @@ describe('useLoadTest', () => {
     })
 
     it('shows validation dialog for non-fatal errors AND still loads the workflow', async () => {
-      // Per user spec: Cancel on a Load validation dialog keeps the blocks
+      // Cancel on a Load validation dialog keeps the blocks
       // visible with regular alerts. The test must therefore be loaded into
       // the canvas - the dialog overlays the loaded workflow, and Cancel
       // simply dismisses it without rolling the load back.
@@ -711,6 +913,10 @@ describe('useLoadTest', () => {
       expect(block?.detail.status).toBe(500)
       expect(actions.setNodes).not.toHaveBeenCalled()
       expect(actions.markSaved).not.toHaveBeenCalled()
+      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
+        'Failed to load test:',
+        expect.objectContaining({ message: 'Server error' })
+      )
       consoleSpy.mockRestore()
     })
 
@@ -742,6 +948,10 @@ describe('useLoadTest', () => {
       expect(mockFetchTest).toHaveBeenCalledTimes(2)
       expect(actions.setNodes).toHaveBeenCalled()
       expect(actions.markSaved).toHaveBeenCalled()
+      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
+        'Failed to load test:',
+        expect.objectContaining({ message: 'Server error' })
+      )
       consoleSpy.mockRestore()
     })
 
@@ -770,6 +980,46 @@ describe('useLoadTest', () => {
 
       expect(usePageBlockStore.getState().block?.detail.message).toBe('Still down')
       expect(actions.setNodes).not.toHaveBeenCalled()
+      expect(consoleSpy.mock.calls).toEqual([
+        ['Failed to load test:', expect.objectContaining({ message: 'Server error' })],
+        ['Failed to load test:', expect.objectContaining({ message: 'Still down' })],
+      ])
+      consoleSpy.mockRestore()
+    })
+
+    it('blocks under the label the caller names, keeps it on a failed retry and clears it on a good one', async () => {
+      mockFetchTest
+        .mockRejectedValueOnce(serverError('Server error'))
+        .mockRejectedValueOnce(serverError('Still down'))
+        .mockResolvedValue(makeTestDetails())
+      mockFetchTestWorkflow.mockResolvedValue(makeWorkflow())
+      mockValidateTest.mockResolvedValue({ fatal: false, errors: [], warnings: [] })
+      mockFetchSystemVariables.mockResolvedValue({})
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const actions = setupStore()
+      const cbs = defaultCallbackParams()
+
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+
+      await act(async () => {
+        await result.current.loadTest('test-1', { blockLabel: 'saved test' })
+      })
+      expect(usePageBlockStore.getState().block?.title).toBe('Could not load saved test')
+
+      await act(async () => {
+        await expect(usePageBlockStore.getState().block!.retry()).rejects.toThrow('Still down')
+      })
+      expect(usePageBlockStore.getState().block?.title).toBe('Could not load saved test')
+      expect(usePageBlockStore.getState().block?.detail.message).toBe('Still down')
+
+      await act(async () => {
+        await usePageBlockStore.getState().block!.retry()
+      })
+
+      expect(usePageBlockStore.getState().block).toBeNull()
+      expect(actions.markSaved).toHaveBeenCalled()
       consoleSpy.mockRestore()
     })
 
@@ -794,10 +1044,14 @@ describe('useLoadTest', () => {
       expect(usePageBlockStore.getState().block?.title).toBe('Could not load test')
       expect(actions.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
       expect(result.current.isLoadingTest).toBe(false)
+      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
+        'Failed to load test:',
+        expect.objectContaining({ message: 'Server error' })
+      )
       consoleSpy.mockRestore()
     })
 
-    it('keeps the test read reason when both primary reads fail', async () => {
+    it('names both reads and both reasons when the test and its Blocks fail (REQ-5.2.1.22)', async () => {
       mockFetchTest.mockRejectedValue(serverError('Test store down'))
       mockFetchTestWorkflow.mockRejectedValue(serverError('Workflow store down'))
       mockValidateTest.mockResolvedValue({ fatal: false, errors: [], warnings: [] })
@@ -815,7 +1069,41 @@ describe('useLoadTest', () => {
       })
 
       const block = usePageBlockStore.getState().block
-      expect(block?.title).toBe('Could not load test')
+      expect(block?.title).toBe('Could not load test and its Blocks')
+      expect(block?.detail.message).toContain('Test store down')
+      expect(block?.detail.message).toContain('Workflow store down')
+      expect(block?.reads?.map((read) => read.label)).toEqual(['test', 'its Blocks'])
+
+      mockFetchTest.mockResolvedValue(makeTestDetails())
+      mockFetchTestWorkflow.mockResolvedValue(makeWorkflow())
+      await act(async () => {
+        await usePageBlockStore.getState().block!.retry()
+      })
+      expect(usePageBlockStore.getState().block).toBeNull()
+      consoleSpy.mockRestore()
+    })
+
+    it('names only the next Test of a followed run when both its reads fail (REQ-5.2.1.22)', async () => {
+      mockFetchTest.mockRejectedValue(serverError('Test store down'))
+      mockFetchTestWorkflow.mockRejectedValue(serverError('Workflow store down'))
+      mockValidateTest.mockResolvedValue({ fatal: false, errors: [], warnings: [] })
+      mockFetchSystemVariables.mockResolvedValue({})
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      setupStore()
+      const cbs = defaultCallbackParams()
+
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+
+      await act(async () => {
+        await result.current.loadTest('test-2', { blockLabel: 'the next Test of this run', blockNotFound: true })
+      })
+
+      expect(mockFetchTestWorkflow).toHaveBeenCalledWith('test-2')
+      const block = usePageBlockStore.getState().block
+      expect(block?.title).toBe('Could not load the next Test of this run')
+      expect(block?.reads?.map((read) => read.label)).toEqual(['the next Test of this run'])
       expect(block?.detail.message).toBe('Test store down')
       consoleSpy.mockRestore()
     })
@@ -838,6 +1126,10 @@ describe('useLoadTest', () => {
       })
 
       expect(usePageBlockStore.getState().block?.title).toBe('Could not load test')
+      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
+        'Failed to load test:',
+        expect.objectContaining({ message: 'Server error' })
+      )
       consoleSpy.mockRestore()
     })
 
@@ -849,7 +1141,6 @@ describe('useLoadTest', () => {
       mockFetchTest.mockImplementation(
         () => new Promise((_resolve, reject) => { failTest = reject })
       )
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
       setupStore()
       const cbs = defaultCallbackParams()
 
@@ -870,7 +1161,6 @@ describe('useLoadTest', () => {
       })
 
       expect(usePageBlockStore.getState().block).toBeNull()
-      consoleSpy.mockRestore()
     })
   })
 
@@ -1489,6 +1779,61 @@ describe('useLoadTest', () => {
 
   // --- A test closed or replaced while it loads ---
 
+  describe('loadTest - the Skip marks of a live run (REQ-3.2.2.2)', () => {
+    afterEach(() => {
+      useExecutionStore.getState().clearAllExecutions()
+    })
+
+    async function loadWith(testId: string) {
+      setupSuccessfulApiMocks({ testDetails: { id: testId } })
+      const actions = setupStore()
+      const cbs = defaultCallbackParams()
+      const { result } = renderHook(() =>
+        useLoadTest(cbs.clearDraft, cbs.setValidationErrors, cbs.setValidationFatal, cbs.setValidationMode, cbs.setShowValidationErrorDialog)
+      )
+      await act(async () => {
+        await result.current.loadTest(testId)
+      })
+      return actions
+    }
+
+    it.each(['pending', 'running'] as const)('loading the Test a %s run runs keeps the Skip marks', async (status) => {
+      const executionId = useExecutionStore.getState().startExecution('test-live')
+      useExecutionStore.setState((state) => ({
+        executions: { ...state.executions, [executionId]: { ...state.executions[executionId], status } },
+      }))
+      expect(useExecutionStore.getState().getActiveExecution()?.status).toBe(status)
+
+      const actions = await loadWith('test-live')
+
+      expect(actions.reset).toHaveBeenCalledWith({ keepSkipMarks: true })
+    })
+
+    it('loading another Test clears the Skip marks', async () => {
+      useExecutionStore.getState().startExecution('test-live')
+
+      const actions = await loadWith('test-other')
+
+      expect(actions.reset).toHaveBeenCalledWith({ keepSkipMarks: false })
+    })
+
+    it('loading the Test of a run that ended clears the Skip marks', async () => {
+      const executionId = useExecutionStore.getState().startExecution('test-live')
+      useExecutionStore.getState().completeExecution(executionId, 'success')
+      expect(useExecutionStore.getState().getActiveExecution()?.status).toBe('success')
+
+      const actions = await loadWith('test-live')
+
+      expect(actions.reset).toHaveBeenCalledWith({ keepSkipMarks: false })
+    })
+
+    it('loading a Test with no run clears the Skip marks', async () => {
+      const actions = await loadWith('test-live')
+
+      expect(actions.reset).toHaveBeenCalledWith({ keepSkipMarks: false })
+    })
+  })
+
   describe('loadTest - a closed test stays closed', () => {
     function serverError(message: string) {
       return Object.assign(new Error(message), { status: 500 })
@@ -1557,7 +1902,6 @@ describe('useLoadTest', () => {
     it('raises no card for a test that was closed before its read failed', async () => {
       setupSuccessfulApiMocks()
       const reads = deferTestReads()
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
       const actions = setupClosableStore()
       const { result } = renderLoader()
 
@@ -1575,7 +1919,6 @@ describe('useLoadTest', () => {
 
       expect(usePageBlockStore.getState().block).toBeNull()
       expect(actions.setNodes).not.toHaveBeenCalled()
-      consoleSpy.mockRestore()
     })
 
     it('raises no deleted-test dialog for a test that was closed before its read came back', async () => {
@@ -1672,6 +2015,10 @@ describe('useLoadTest', () => {
 
       expect(usePageBlockStore.getState().block?.title).toBe('Could not load test')
       expect(actions.setEditingTest).not.toHaveBeenCalled()
+      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith(
+        'Failed to load test:',
+        expect.objectContaining({ message: 'Server error' })
+      )
       consoleSpy.mockRestore()
     })
 
@@ -1792,7 +2139,6 @@ describe('useLoadTest', () => {
     it('asks the next visit to show the canvas when the test read failed after the Workbench left', async () => {
       setupSuccessfulApiMocks()
       const reads = deferTestReads()
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
       const actions = setupClosableStore()
       const { result, unmount } = renderLoader()
 
@@ -1810,7 +2156,6 @@ describe('useLoadTest', () => {
 
       expect(usePageBlockStore.getState().block).toBeNull()
       expect(actions.requestFitView).toHaveBeenCalledWith({ padding: 0.2, duration: 0 })
-      consoleSpy.mockRestore()
     })
 
     it('asks for no fit when the canvas already shows again after the Workbench left', async () => {
@@ -2107,6 +2452,36 @@ describe('useLoadTest', () => {
         (call: unknown[]) => (call[0] as Array<{ name: string }>).map((v) => v.name),
       )
       expect(declared).toEqual(['quiet_var'])
+    })
+
+    it('retypes only the variable whose Block output changed', () => {
+      const paramMap = PARAM_TYPE_TO_VAR_TYPE as Record<string, string>
+      paramMap['table'] = 'table'
+      const rows = { id: 'v-rows', name: 'rows', value: [], type: 'array' }
+      const host = { id: 'v-host', name: 'host', value: 'localhost', type: 'string' }
+      const actions = setupStore({
+        variables: [rows, host],
+        nodes: [
+          {
+            id: 'node-1',
+            data: {
+              label: 'Kubectl Apply',
+              elementType: 'k8s-apply',
+              version: '1.0.0',
+              config: { outputBindings: { summary: 'rows' } },
+            },
+          },
+        ],
+      })
+      vi.mocked(getOutputParams).mockReturnValue([{ name: 'summary', type: 'table', description: '' }])
+
+      reconcileOutputBindingVariables(actions.setVariables)
+
+      expect(actions.setVariables).toHaveBeenCalledExactlyOnceWith(
+        [{ ...rows, type: 'table' }, host],
+        { skipDirty: true },
+      )
+      delete paramMap['table']
     })
 
     it('fixes type mismatch when existing variable has wrong type', async () => {

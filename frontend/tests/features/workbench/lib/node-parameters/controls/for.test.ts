@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * For Loop Control Parameter Schema Tests
  *

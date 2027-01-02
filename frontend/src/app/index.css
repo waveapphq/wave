@@ -81,6 +81,12 @@
   --color-syntax-operator: #475569;
   --color-syntax-property: #0891b2;
   --color-syntax-tag: #db2777;
+
+  /* Expression field tokens: the dark theme's color families in darker shades that read on white (REQ-5.2.1.8) */
+  --color-expression-variable: #0891b2;
+  --color-expression-function: #2563eb;
+  --color-expression-keyword: #7c3aed;
+  --color-expression-string: #16a34a;
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
@@ -180,6 +186,12 @@
   --color-syntax-operator: #94a3b8;
   --color-syntax-property: #67e8f9;
   --color-syntax-tag: #f472b6;
+
+  /* Expression field tokens (REQ-5.2.1.8) */
+  --color-expression-variable: #22d3ee;
+  --color-expression-function: #61afef;
+  --color-expression-keyword: #c678dd;
+  --color-expression-string: #98c379;
 }
 
 /* ============================================
@@ -386,6 +398,93 @@
     animation: toast-exit 200ms ease-in forwards;
   }
 
+  /* The toast pile: the cards share one grid cell and move out of its corner. */
+  .toast-container {
+    padding-top: 16px;
+    padding-right: 16px;
+    padding-left: 24px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
+    display: flex;
+    flex-direction: column-reverse;
+    pointer-events: none;
+  }
+
+  .toast-container[data-open="true"] {
+    pointer-events: auto;
+  }
+
+  .toast-pile {
+    display: grid;
+    flex-shrink: 0;
+    align-content: end;
+  }
+
+  .toast-card {
+    grid-area: 1 / 1;
+    align-self: end;
+    border-radius: var(--radius);
+    pointer-events: auto;
+    transition:
+      transform 220ms cubic-bezier(0.2, 0, 0, 1),
+      height 220ms cubic-bezier(0.2, 0, 0, 1),
+      opacity 220ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .toast-card[data-over] {
+    box-shadow: -3px -3px 8px rgb(0 0 0 / 0.55);
+  }
+
+  .toast-card[data-leaving] {
+    pointer-events: none;
+  }
+
+  .toast-card[data-hidden] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .toast-container[data-close="off"] .toast-close {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .toast-line {
+    grid-area: 1 / 1;
+    align-self: end;
+    height: 1px;
+    background-color: var(--color-border-default);
+    pointer-events: none;
+    transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
+    animation: toast-fade-in 220ms ease-out;
+  }
+
+  .toast-bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    opacity: 0.5;
+    background-color: currentColor;
+    transform-origin: left;
+    transition: opacity 200ms ease-out;
+    animation: toast-time-left var(--toast-duration) linear forwards;
+  }
+
+  .toast-success .toast-bar {
+    background-color: var(--color-success-text);
+  }
+
+  .toast-info .toast-bar {
+    background-color: var(--color-info-text);
+  }
+
+  .toast-card[data-bar="off"] .toast-bar {
+    opacity: 0;
+  }
+
   /* Button base styles */
   .btn {
     display: inline-flex;
@@ -427,18 +526,41 @@
     transition: border-color 150ms ease-in-out;
   }
 
-  .input:hover {
+  .input:hover:not(:disabled) {
     border-color: var(--color-border-strong);
   }
 
   .input:focus {
     outline: none;
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px var(--color-primary-muted);
+    box-shadow: 0 0 0 1px var(--ring);
   }
 
   .input::placeholder {
     color: var(--color-text-muted);
+  }
+
+  .input-error,
+  .input-error:hover,
+  .input-error:focus {
+    border-color: var(--color-error-text);
+  }
+
+  /* REQ-5.2.1.6: a disabled Input or SearchInput; the hover border stays as it rests. */
+  .input-disabled {
+    background-color: var(--color-bg-muted);
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* A Settings row that already fades carries the fade; its fields do not fade again. */
+  [data-faded-row] .input-disabled {
+    background-color: var(--color-bg-card);
+    opacity: 1;
+    cursor: default;
+  }
+
+  [data-faded-row] .input-disabled:hover {
+    border-color: var(--color-border-strong);
   }
 }
 
@@ -451,23 +573,6 @@
     background-color: var(--color-bg-card);
   }
 
-  .bg-page {
-    background-color: var(--color-bg-page);
-  }
-
-  .bg-subtle {
-    background-color: var(--color-bg-subtle);
-  }
-
-  .bg-elevated {
-    background-color: var(--color-bg-elevated);
-  }
-
-  /* Text utilities */
-  .text-default {
-    color: var(--color-text-primary);
-  }
-
   .text-muted {
     color: var(--color-text-muted);
   }
@@ -476,37 +581,9 @@
     color: var(--color-text-secondary);
   }
 
-  /* Border utilities */
-  .border-default {
-    border-color: var(--color-border-default);
-  }
-
-  .border-subtle {
-    border-color: var(--color-border-subtle);
-  }
-
-  .border-strong {
-    border-color: var(--color-border-strong);
-  }
-
   /* Muted background for skeleton base - REQ-5.2.1.20 */
   .bg-muted {
     background-color: var(--color-bg-muted);
-  }
-
-  /* Gradient via color for skeleton shimmer - REQ-5.2.1.20 */
-  .via-subtle {
-    --tw-gradient-to: var(--color-bg-subtle) var(--tw-gradient-to-position);
-    --tw-gradient-stops: var(--tw-gradient-from), var(--color-bg-subtle) var(--tw-gradient-via-position), var(--tw-gradient-to);
-  }
-
-  /* Error state utilities for skeleton - REQ-5.2.1.20 */
-  .bg-error-bg {
-    background-color: var(--color-error-bg);
-  }
-
-  .border-error-border {
-    border-color: var(--color-error-border);
   }
 
   /* Text color utilities - REQ-5.2.1.23 */
@@ -518,25 +595,8 @@
     color: var(--color-error-text);
   }
 
-  .text-success {
-    color: var(--color-success-text);
-  }
-
   .text-warning {
     color: var(--color-warning-text);
-  }
-
-  .text-info {
-    color: var(--color-info-text);
-  }
-
-  /* Status dot background colors - uses text colors for bright dots */
-  .bg-info {
-    background-color: var(--color-info-text);
-  }
-
-  .bg-success {
-    background-color: var(--color-success-text);
   }
 
   .bg-warning {
@@ -547,39 +607,14 @@
     background-color: var(--color-error-text);
   }
 
-  /* Card title text - light in dark theme, dark in light theme */
-  .text-card-title {
-    color: #18181b; /* Dark in light theme (zinc-900) */
-  }
-
-  .dark .text-card-title {
-    color: #e4e4e7; /* Light in dark theme (zinc-200) */
-  }
-
   /* Primary accent utilities */
   .text-primary {
     color: var(--color-primary);
   }
 
-  .bg-primary-muted {
-    background-color: var(--color-primary-muted);
-  }
-
   /* Border error utility - REQ-5.2.1.23 */
   .border-error {
     border-color: var(--color-error-border);
-  }
-
-  /* Overlay background utility - REQ-5.2.1.23 */
-  .bg-overlay {
-    background-color: var(--color-bg-overlay);
-  }
-
-  /* Canvas background utility - V-CANVAS-01a */
-  .bg-canvas {
-    background-color: var(--color-bg-subtle);
-    background-image: radial-gradient(circle, var(--color-border-default) 1px, transparent 1px);
-    background-size: 20px 20px;
   }
 
   /* Icon size utilities - REQ-5.2.1.23 */
@@ -654,6 +689,87 @@
   }
 }
 
+/* WAVE color tokens as registered utilities, so hover:, focus: and other variants draw them (REQ-5.2.1.9). */
+@utility bg-canvas {
+  background-color: var(--color-bg-subtle);
+  background-image: radial-gradient(circle, var(--color-border-default) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@utility bg-elevated {
+  background-color: var(--color-bg-elevated);
+}
+
+@utility bg-error-bg {
+  background-color: var(--color-error-bg);
+}
+
+@utility bg-info {
+  background-color: var(--color-info-text);
+}
+
+@utility bg-overlay {
+  background-color: var(--color-bg-overlay);
+}
+
+@utility bg-page {
+  background-color: var(--color-bg-page);
+}
+
+@utility bg-primary-muted {
+  background-color: var(--color-primary-muted);
+}
+
+@utility bg-subtle {
+  background-color: var(--color-bg-subtle);
+}
+
+@utility bg-success {
+  background-color: var(--color-success-text);
+}
+
+@utility border-default {
+  border-color: var(--color-border-default);
+}
+
+@utility border-error-border {
+  border-color: var(--color-error-border);
+}
+
+@utility border-strong {
+  border-color: var(--color-border-strong);
+}
+
+@utility border-subtle {
+  border-color: var(--color-border-subtle);
+}
+
+@utility text-card-title {
+  color: #18181b; /* Dark in light theme (zinc-900) */
+
+  .dark & {
+    color: #e4e4e7; /* Light in dark theme (zinc-200) */
+  }
+}
+
+@utility text-default {
+  color: var(--color-text-primary);
+}
+
+@utility text-info {
+  color: var(--color-info-text);
+}
+
+@utility text-success {
+  color: var(--color-success-text);
+}
+
+@utility via-subtle {
+  --tw-gradient-to: var(--color-bg-subtle) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--color-bg-subtle) var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
+
+
 /* ============================================
    Reduced Motion
    ============================================ */
@@ -684,11 +800,46 @@
 @keyframes toast-exit {
   0% {
     opacity: 1;
-    transform: translateY(0);
   }
   100% {
     opacity: 0;
-    transform: translateY(16px);
+  }
+}
+
+@keyframes toast-fade-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes toast-time-left {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+/* With reduced motion the toasts only fade; the bar shows time, not movement. */
+@media (prefers-reduced-motion: reduce) {
+  .toast-container .toast-card {
+    transition: opacity 150ms ease-out !important;
+  }
+
+  .toast-container .toast-enter {
+    animation: toast-fade-in 150ms ease-out !important;
+  }
+
+  .toast-container .toast-exit {
+    animation-duration: 200ms !important;
+  }
+
+  .toast .toast-bar {
+    animation-duration: var(--toast-duration) !important;
   }
 }
 

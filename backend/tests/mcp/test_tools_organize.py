@@ -9,6 +9,7 @@ Also covers the folded service validators (name format, attached-test
 existence, suite existence on update).
 """
 
+import inspect
 import uuid
 from collections.abc import Generator
 from pathlib import Path
@@ -16,7 +17,8 @@ from typing import Any
 
 import pytest
 
-from tests.mcp.conftest import create_test_entity
+from tests import cache_support
+from tests.mcp.entity_support import create_test_entity
 from wavecore.api.exceptions import NotFoundException, ValidationException
 
 # --- Exact contract messages (contract section C, maps B/C). Assert verbatim. ---
@@ -51,8 +53,9 @@ PROFILE_INVALID_TYPE = (
 )
 PROFILE_NAME_CONFLICT = "Profile with name '{name}' already exists"
 PROFILE_IN_USE_STRUCTURE = (
-    "Cannot add, remove, or rename parameters of a profile in use by {usage} test(s)"
+    "Cannot remove or rename parameters of a profile in use by {usage} test(s)"
 )
+PROFILE_TYPE_CHANGE_REFUSED = "A profile's type can change only to custom"
 
 SCOPE_INVALID = "Scope must be 'system' or 'global'"
 
@@ -65,14 +68,11 @@ def _registries(seed_registries: None) -> None:
 @pytest.fixture(autouse=True)
 def clear_entity_caches(temp_storage_path: Path) -> Generator[None, None, None]:
     from wavecore.api.services import variable_service
-    from wavecore.api.services.functions import service as function_service
-    from wavecore.api.services.profiles import _common as profile_common
     from wavecore.api.services.suites import _storage as suite_storage
 
     def _clear() -> None:
         suite_storage._clear_storage()
-        profile_common._clear_in_memory_cache()
-        function_service._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         variable_service._variable_storage.clear()
         variable_service._watch_storage.clear()
         variable_service._system_cache_loaded = False
@@ -188,11 +188,10 @@ def _make_profile(
 
 
 def _write_test_using_profile(profile_id: str) -> str:
-    """Raw on-disk test whose metadata binds the profile, forcing usage > 0."""
+    """Raw on-disk test whose one Block binds the profile, forcing usage > 0."""
     import yaml
 
     from wavecore.api.services.storage_paths import get_tests_storage_path
-    from wavecore.api.services.tests.service import _clear_in_memory_cache
 
     test_id = str(uuid.uuid4())
     test_dir = get_tests_storage_path() / test_id
@@ -204,15 +203,28 @@ def _write_test_using_profile(profile_id: str) -> str:
                 "name": f"Binds Profile {test_id[:8]}",
                 "version": "1.0.0",
                 "description": "",
-                "workflow": {"nodes": [], "edges": []},
+                "workflow": {
+                    "nodes": [
+                        {
+                            "id": "n1",
+                            "type": "workflowNode",
+                            "data": {
+                                "config": {
+                                    "profileBindings": [{"profileId": profile_id, "alias": "p"}]
+                                }
+                            },
+                        }
+                    ],
+                    "edges": [],
+                },
                 "variables": {},
-                "metadata": {"profile_id": profile_id},
+                "metadata": {},
                 "created_at": "2026-01-01T00:00:00+00:00",
                 "updated_at": "2026-01-01T00:00:00+00:00",
             }
         )
     )
-    _clear_in_memory_cache()
+    cache_support.clear_test_cache()
     return test_id
 
 
@@ -381,17 +393,20 @@ class TestUpdateSuite:
         assert "b" in variables
 
     def test_unknown_suite_ref_raises(self) -> None:
+        tools = organize()
+
         with pytest.raises(NotFoundException, match=r"^Suite 'ghost' not found$"):
-            organize().update_suite("ghost", name="Renamed")
+            tools.update_suite("ghost", name="Renamed")
 
     def test_ambiguous_suite_name_raises(self) -> None:
         _write_raw_suite("Dup Suite")
         _write_raw_suite("Dup Suite")
+        tools = organize()
 
         with pytest.raises(
             ValidationException, match=r"^Multiple suites named 'Dup Suite'; use the id$"
         ):
-            organize().update_suite("Dup Suite", name="Renamed")
+            tools.update_suite("Dup Suite", name="Renamed")
 
     def test_rename_and_retag_updates_both(self) -> None:
         suite = _make_suite("Rename Me Suite")
@@ -541,8 +556,10 @@ class TestUpdateRegression:
         assert _has_problem(result["findings"], SUITE_REF_MISSING.format(suite_id=ghost_suite))
 
     def test_unknown_regression_ref_raises(self) -> None:
+        tools = organize()
+
         with pytest.raises(NotFoundException, match=r"^Regression 'ghost' not found$"):
-            organize().update_regression("ghost", name="Renamed")
+            tools.update_regression("ghost", name="Renamed")
 
     def test_rename_and_retag_updates_both(self) -> None:
         regression = _make_regression("Reg Rename")
@@ -679,9 +696,107 @@ class TestUpdateProfile:
         assert result["updated"] is False
         assert _has_problem(result["findings"], PROFILE_IN_USE_STRUCTURE.format(usage=1))
 
+    def test_an_added_parameter_while_in_use_is_taken(self, monkeypatch: Any) -> None:
+        from wavecore.api.services.profiles import service as profile_service
+
+        host = {"type": "string", "value": "a"}
+        profile = _make_profile("In Use Grows", config={"host": host})
+        _write_test_using_profile(profile["id"])
+        monkeypatch.setattr(profile_service, "get_profile_usage", lambda _pid: 1)
+
+        result = organize().update_profile(
+            profile["id"], config={"host": host, "port": {"type": "string", "value": "b"}}
+        )
+
+        assert result["updated"] is True
+        stored = profile_service.get_profile(profile["id"])
+        assert stored is not None
+        assert stored["config"]["port"]["value"] == "b"
+
+    @pytest.mark.parametrize(
+        ("profile_type", "config", "field"),
+        [
+            pytest.param("ssh", {"host": "h1"}, "passphrase", id="ssh"),
+            pytest.param(
+                "http", {"base_url": "https://api.example.com"}, "auth_password", id="http"
+            ),
+        ],
+    )
+    def test_profile_type_custom_converts_and_keeps_secrets_sealed(
+        self, profile_type: str, config: dict[str, Any], field: str
+    ) -> None:
+        from wavecore.api.services.profiles import service as profile_service
+
+        profile = _make_profile(
+            f"Typed To Custom {profile_type}",
+            profile_type=profile_type,
+            config={**config, field: "mcp-classified-1"},
+        )
+        assert profile["type"] == profile_type
+
+        assert "profile_type" in inspect.signature(organize().update_profile).parameters
+
+        result = organize().update_profile(profile["id"], profile_type="custom")
+
+        assert result["updated"] is True
+        stored = profile_service.get_profile(profile["id"])
+        assert stored is not None
+        assert stored["type"] == "custom"
+        shown = stored["config"][field]
+        assert (shown["value"] if isinstance(shown, dict) else shown) == "********"
+        run_config = profile_service.get_profile_config_for_execution(profile["id"])
+        assert run_config is not None
+        assert run_config[field] == "mcp-classified-1"
+        assert field in profile_service.get_profile_secret_field_names(profile["id"])
+
+    def test_profile_type_equal_to_the_current_type_is_no_change(self) -> None:
+        from wavecore.api.services.profiles import service as profile_service
+
+        profile = _make_profile("Typed Kept", profile_type="ssh", config={"host": "h1"})
+
+        assert "profile_type" in inspect.signature(organize().update_profile).parameters
+
+        result = organize().update_profile(profile["id"], profile_type="ssh")
+
+        assert result["updated"] is True
+        stored = profile_service.get_profile(profile["id"])
+        assert stored is not None
+        assert stored["type"] == "ssh"
+
+    @pytest.mark.parametrize(
+        ("from_type", "to_type", "config"),
+        [
+            pytest.param("ssh", "database", {"host": "h1"}, id="ssh to database"),
+            pytest.param(
+                "custom",
+                "ssh",
+                {"host": {"type": "string", "secret": False, "value": "h1"}},
+                id="custom to ssh",
+            ),
+        ],
+    )
+    def test_any_other_profile_type_change_is_reported(
+        self, from_type: str, to_type: str, config: dict[str, Any]
+    ) -> None:
+        from wavecore.api.services.profiles import service as profile_service
+
+        profile = _make_profile(f"Type Kept {from_type}", profile_type=from_type, config=config)
+
+        assert "profile_type" in inspect.signature(organize().update_profile).parameters
+
+        result = organize().update_profile(profile["id"], profile_type=to_type)
+
+        assert result["updated"] is False
+        assert _has_problem(result["findings"], PROFILE_TYPE_CHANGE_REFUSED)
+        stored = profile_service.get_profile(profile["id"])
+        assert stored is not None
+        assert stored["type"] == from_type
+
     def test_unknown_profile_ref_raises(self) -> None:
+        tools = organize()
+
         with pytest.raises(NotFoundException, match=r"^Profile 'ghost' not found$"):
-            organize().update_profile("ghost", name="Renamed")
+            tools.update_profile("ghost", name="Renamed")
 
     def test_rename_updates_the_profile(self) -> None:
         profile = _make_profile("Profile To Rename")
@@ -803,20 +918,26 @@ class TestUpdateVariables:
         assert "shared" in _system_variables()
 
     def test_invalid_scope_raises(self) -> None:
+        tools = organize()
+        variables = {"x": _var("y")}
+
         with pytest.raises(ValidationException, match=r"^Scope must be 'system' or 'global'$"):
-            organize().update_variables("suite", set={"x": _var("y")})
+            tools.update_variables("suite", set=variables)
 
     def test_invalid_variable_name_raises(self) -> None:
         _seed_system_variables({"seed": _var("s")})
+        tools = organize()
+        variables = {"123bad": _var("x")}
 
         with pytest.raises(
             ValidationException,
             match=r"^Invalid variable name: '123bad' \(must match \[a-zA-Z_\]\[a-zA-Z0-9_\]\*\)$",
         ):
-            organize().update_variables("system", set={"123bad": _var("x")})
+            tools.update_variables("system", set=variables)
 
     def test_invalid_variable_type_raises(self) -> None:
         _seed_system_variables({"seed": _var("s")})
+        tools = organize()
 
         with pytest.raises(
             ValidationException,
@@ -825,19 +946,35 @@ class TestUpdateVariables:
                 r"array, boolean, float, integer, map, string, table\)$"
             ),
         ):
-            organize().update_variables("system", set={"where": {"type": "geo", "value": "y"}})
+            tools.update_variables("system", set={"where": {"type": "geo", "value": "y"}})
 
     def test_circular_reference_raises(self) -> None:
         _seed_system_variables({"seed": _var("s")})
+
+        tools = organize()
 
         with pytest.raises(
             ValidationException,
             match=r"^Circular reference detected for variable 'a': a -> a$",
         ):
-            organize().update_variables(
+            tools.update_variables(
                 "system",
-                set={"a": {"type": "integer", "computed": True, "expression": "a + 1"}},
+                set={"a": {"type": "integer", "isExpression": True, "value": "a + 1"}},
             )
+
+    @pytest.mark.parametrize("expression", ["a +* 1", "a + 1"], ids=["syntax", "loop"])
+    def test_a_computed_key_is_stored_with_no_meaning(self, expression: str) -> None:
+        _seed_system_variables({"seed": _var("s")})
+        variable = {"type": "integer", "computed": True, "expression": expression}
+
+        refused = None
+        try:
+            organize().update_variables("system", set={"a": variable})
+        except ValidationException as error:
+            refused = error.message
+
+        assert refused is None
+        assert _system_variables()["a"] == variable
 
     def test_set_merges_without_dropping_others(self) -> None:
         _seed_system_variables({"keep": _var("1"), "target": _var("2")})
@@ -1295,3 +1432,25 @@ class TestTypeAloneDeclarations:
         )
         assert result["updated"] is True
         assert result["action_items"] == []
+
+
+def test_a_member_added_twice_is_held_once() -> None:
+    from wavecore.mcp.tools import organize
+
+    assert organize._merge_members(["a"], ["a", "b"], None) == ["a", "b"]
+
+
+def test_a_removal_that_did_not_happen_is_not_named() -> None:
+    from unittest.mock import patch
+
+    from wavecore.mcp.tools import organize
+
+    with (
+        patch.object(
+            organize.variable_service,
+            "get_system_variables",
+            return_value={"variables": {"a": {}}},
+        ),
+        patch.object(organize.variable_service, "delete_system_variable", return_value=False),
+    ):
+        assert organize.update_variables("system", remove=["a"])["names"] == []

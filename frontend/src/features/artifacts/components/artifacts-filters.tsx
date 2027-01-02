@@ -7,7 +7,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { type Column, type FilterField } from '@/components/shared/filters/entity-filters'
 import { EntityFilterWrapper } from '@/components/shared/filters/entity-filter-wrapper'
-import { buildStatusField, buildTypeField } from '@/components/shared/filters/filter-field-builders'
+import { ENDED_STATUS_OPTIONS, buildStatusField, buildTypeField } from '@/components/shared/filters/filter-field-builders'
 
 export type { Column } from '@/components/shared/filters/entity-filters'
 
@@ -27,12 +27,6 @@ export interface ArtifactsFiltersProps {
   actions?: ReactNode
 }
 
-const STATUS_OPTIONS = [
-  { value: 'passed', label: 'Passed' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'stopped', label: 'Stopped' },
-]
-
 export const DEFAULT_ARTIFACTS_FILTERS: ArtifactsFilters = {
   search: '',
   status: [],
@@ -48,7 +42,7 @@ export function ArtifactsFilters({
   actions,
 }: Readonly<ArtifactsFiltersProps>) {
   const fields = useMemo(
-    (): FilterField[] => [buildStatusField(STATUS_OPTIONS, filters.status), buildTypeField(filters.type)],
+    (): FilterField[] => [buildStatusField(ENDED_STATUS_OPTIONS, filters.status), buildTypeField(filters.type)],
     [filters.status, filters.type],
   )
 

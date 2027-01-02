@@ -1,7 +1,8 @@
 """The one PEM-or-path reader every TLS consumer shares (REQ-5.1.4, REQ-3.4.1.6).
 
-Certificate material is inline PEM text or a path to a PEM file: a path is `~`-expanded and
-a relative one starts from the home folder of the user the process runs as. The HTTP block,
+Certificate material is inline PEM text or a path to a PEM file: a path that is `~` or starts
+with `~/` names the home folder of the user the process runs as, a relative one starts there,
+and any other `~` is part of the name (REQ-3.4.3.12). The HTTP block,
 the SSH session, the SQL TLS context and the remote worker all read through this module, so
 the rule has one home and rides to a remote host unchanged. The home-relative join it uses is
 the one the Netcat core and the Helm executable lookup share.
@@ -9,16 +10,24 @@ the one the Netcat core and the Helm executable lookup share.
 
 import ast
 import inspect
+import os
 import re
 from pathlib import Path
 from types import ModuleType
 
 import pytest
 
+from tests.plugins.home_support import own_user_name
 from wavecore.connectivity.helm import _cli as helm_cli
 from wavecore.core.remote_exec.bundle import _vendored_sources, build_bundle
 from wavecore.plugins import _netcat_core, _ssh_session, _tls_material, http_client
-from wavecore.plugins._tls_material import PEM_MARKER, from_home, is_pem, read_pem
+from wavecore.plugins._tls_material import (
+    PEM_MARKER,
+    NotPemText,
+    from_home,
+    is_pem,
+    read_pem,
+)
 from wavecore.plugins.http_client import HTTPClientPlugin
 
 _MODULE = "wavecore.plugins._tls_material"
@@ -92,6 +101,42 @@ class TestFromHome:
         assert from_home("data/payload.bin") == str(tmp_path / "home" / "data" / "payload.bin")
 
 
+class TestFromHomeTakesTheHomeShorthand:
+    """REQ-3.4.3.12: `~` and `~/x` start at the home folder; any other `~` is part of the name."""
+
+    @pytest.fixture
+    def home(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        folder = tmp_path / "home"
+        monkeypatch.setenv("HOME", str(folder))
+        return folder
+
+    def test_a_bare_tilde_is_the_home_folder(self, home: Path) -> None:
+        assert os.path.normpath(from_home("~")) == str(home)
+
+    def test_a_tilde_slash_path_starts_at_the_home_folder(self, home: Path) -> None:
+        assert os.path.normpath(from_home("~/data/payload.bin")) == str(
+            home / "data" / "payload.bin"
+        )
+
+    def test_a_tilde_with_a_name_stays_literal(self, home: Path) -> None:
+        name = f"~{own_user_name()}"
+
+        assert os.path.normpath(from_home(f"{name}/payload.bin")) == str(
+            home / name / "payload.bin"
+        )
+
+    def test_an_inner_tilde_stays_literal(self, home: Path) -> None:
+        assert os.path.normpath(from_home("data/~/payload.bin")) == str(
+            home / "data" / "~" / "payload.bin"
+        )
+
+    def test_read_pem_reads_a_tilde_with_a_name_as_a_literal_folder(self, home: Path) -> None:
+        name = f"~{own_user_name()}"
+        _write(home / name / "certs" / "ca.pem", _PEM)
+
+        assert read_pem(f"{name}/certs/ca.pem") == _PEM
+
+
 class TestReadPem:
     """Inline PEM comes back unchanged; a path is read from the file it names."""
 
@@ -134,9 +179,21 @@ class TestReadPem:
         with pytest.raises(FileNotFoundError, match=f"^{re.escape(message)}$"):
             read_pem(str(missing))
 
+    @pytest.mark.parametrize("scheme", ["testdata://", "artifact://"])
+    def test_a_wave_reference_is_refused_on_the_remote_host(self, scheme: str) -> None:
+        message = (
+            f"{scheme} paths are not available on the remote host - "
+            "use an absolute or relative path on the remote host"
+        )
+
+        with pytest.raises(ValueError, match=f"^{re.escape(message)}$") as refused:
+            read_pem(f"{scheme}ca.pem")
+
+        assert isinstance(refused.value, NotPemText)
+
 
 class TestOneHome:
-    """The rule lives only here; its former copies are gone and every reader imports it."""
+    """The rule lives only here and every reader imports it."""
 
     def test_the_http_block_has_no_reader_of_its_own(self) -> None:
         assert not hasattr(HTTPClientPlugin, "_resolve_pem")

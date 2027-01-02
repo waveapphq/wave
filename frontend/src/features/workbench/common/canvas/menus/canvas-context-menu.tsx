@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { ClipboardPaste, MousePointerSquareDashed, Maximize, SkipForward, ToggleRight, RotateCcw, X, Pause, Check } from 'lucide-react'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { workbenchApi } from '@/features/workbench/api/workbench'
+import { useCanvasOptionsStore, useRuntimeOptions } from '@/features/workbench/stores/canvas-options-store'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { formatShortcut } from '@/lib/platform'
@@ -21,6 +22,8 @@ interface CanvasContextMenuProps {
   onClose: () => void
   /** Current execution status - controls Reset item enabled/disabled state */
   executionStatus?: string
+  /** Lines or Block states of a run are left although the status is Idle, so Reset has something to clear. */
+  hasRunRemains?: boolean
   /** Called when Reset menu item is clicked */
   onReset?: () => void
   /** Live workbench session id - when set, breakpoint and debug-option toggles
@@ -75,26 +78,29 @@ function LiveCanvasContextMenu(props: Readonly<CanvasContextMenuProps & { sessio
   return <CanvasMenuItems {...props} pushDebug={pushDebug} />
 }
 
-function CanvasMenuItems({ position, flowPosition, onClose, executionStatus, onReset, pushDebug }: Readonly<MenuItemsProps>) {
+function CanvasMenuItems({ position, flowPosition, onClose, executionStatus, hasRunRemains = false, onReset, pushDebug }: Readonly<MenuItemsProps>) {
   const paste = useWorkflowStore((state) => state.paste)
   const selectAll = useWorkflowStore((state) => state.selectAll)
   const requestFitView = useWorkflowStore((state) => state.requestFitView)
   const unskipAll = useWorkflowStore((state) => state.unskipAll)
   const enableAll = useWorkflowStore((state) => state.enableAll)
   const clearBreakpoints = useWorkflowStore((state) => state.clearBreakpoints)
-  const setDebugOptions = useWorkflowStore((state) => state.setDebugOptions)
   const clipboard = useWorkflowStore((state) => state.clipboard)
   const hasSkippedNodes = useWorkflowStore((state) => state.skippedNodeIds.length > 0)
   const hasDisabledNodes = useWorkflowStore((state) => state.nodes.some((n) => n.data.disabled))
   const breakpointCount = useWorkflowStore((state) => state.breakpoints?.size ?? 0)
-  const debugOptions = useWorkflowStore(
-    (state) => state.debugOptions ?? { pauseOnFirstBlock: false, pauseOnErrors: false },
-  )
+  const { options } = useRuntimeOptions()
+  const setRuntimeOptions = useCanvasOptionsStore((state) => state.setRuntimeOptions)
   const menuRef = useRef<HTMLDivElement>(null)
 
   const hasClipboard = !!clipboard && clipboard.nodes.length > 0
   const isExecuting = executionStatus === 'running' || executionStatus === 'paused'
-  const resetEnabled = executionStatus === 'passed' || executionStatus === 'failed' || executionStatus === 'stopped'
+  const resetEnabled =
+    executionStatus === 'passed' ||
+    executionStatus === 'failed' ||
+    executionStatus === 'stopped' ||
+    executionStatus === 'skipped' ||
+    (executionStatus === 'idle' && hasRunRemains)
 
   // Close on any click outside the menu
   useEffect(() => {
@@ -245,33 +251,33 @@ function CanvasMenuItems({ position, flowPosition, onClose, executionStatus, onR
       <button
         type="button"
         role="menuitemcheckbox"
-        aria-checked={debugOptions.pauseOnErrors}
+        aria-checked={options.pauseOnErrors}
         tabIndex={-1}
         className={menuItemClass}
         onClick={() => {
-          const nextValue = !debugOptions.pauseOnErrors
-          setDebugOptions({ ...debugOptions, pauseOnErrors: nextValue })
+          const nextValue = !options.pauseOnErrors
+          setRuntimeOptions({ pauseOnErrors: nextValue })
           pushDebug(
             (sid) => workbenchApi.updateDebugOptions(sid, { pause_on_errors: nextValue }),
-            'Pause on Error Not Applied',
+            'Pause on Errors Not Applied',
             'The run keeps the previous setting',
           )
           onClose()
         }}
       >
         <Pause className="h-4 w-4 mr-2" />
-        Pause on Error
-        {debugOptions.pauseOnErrors && <Check className="ml-auto pl-4 box-content h-4 w-4" />}
+        Pause on Errors
+        {options.pauseOnErrors && <Check className="ml-auto pl-4 box-content h-4 w-4" />}
       </button>
       <button
         type="button"
         role="menuitemcheckbox"
-        aria-checked={debugOptions.pauseOnFirstBlock}
+        aria-checked={options.pauseOnFirstBlock}
         tabIndex={-1}
         className={menuItemClass}
         onClick={() => {
-          const nextValue = !debugOptions.pauseOnFirstBlock
-          setDebugOptions({ ...debugOptions, pauseOnFirstBlock: nextValue })
+          const nextValue = !options.pauseOnFirstBlock
+          setRuntimeOptions({ pauseOnFirstBlock: nextValue })
           pushDebug(
             (sid) => workbenchApi.updateDebugOptions(sid, { pause_on_first_block: nextValue }),
             'Pause on First Block Not Applied',
@@ -282,7 +288,7 @@ function CanvasMenuItems({ position, flowPosition, onClose, executionStatus, onR
       >
         <Pause className="h-4 w-4 mr-2" />
         Pause on First Block
-        {debugOptions.pauseOnFirstBlock && <Check className="ml-auto pl-4 box-content h-4 w-4" />}
+        {options.pauseOnFirstBlock && <Check className="ml-auto pl-4 box-content h-4 w-4" />}
       </button>
     </div>
   )

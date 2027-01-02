@@ -7,15 +7,19 @@
  */
 
 import { apiClient } from '@/lib/api'
+import type { RunStarter } from '@/features/workbench/api/workbench'
 
 // ===========================================================================
 // Types
 // ===========================================================================
 
+/** Who holds the workbench session: a person in a browser tab, or an assistant over MCP. */
+export type HolderKind = 'person' | 'mcp'
+
 export interface OwnershipHolder {
   id: string
   label: string
-  kind: 'person' | 'mcp'
+  kind: HolderKind
 }
 
 export interface MirroredRunWire {
@@ -25,6 +29,9 @@ export interface MirroredRunWire {
   environment_id: string | null
   environment_name: string | null
   status: string
+  /** Null for a run started in the Workbench. */
+  execution_id: string | null
+  started_by: RunStarter
 }
 
 export interface MirroredRun {
@@ -34,6 +41,8 @@ export interface MirroredRun {
   environmentId: string | null
   environmentName: string | null
   status: string
+  executionId: string | null
+  startedBy: RunStarter
 }
 
 export interface Ownership {
@@ -44,6 +53,11 @@ export interface Ownership {
   you_are_holder?: boolean
   mcp_session_id?: string | null
   browser_session_id?: string | null
+}
+
+export interface ClaimedOwnership extends Ownership {
+  /** False when the caller held the session already, so the claim began nothing. */
+  started?: boolean
 }
 
 export interface TakeoverOutcome extends Ownership {
@@ -60,8 +74,8 @@ async function getOwnership(holderId?: string): Promise<Ownership> {
   return response.data
 }
 
-async function claim(holderId: string, holderLabel: string): Promise<Ownership> {
-  const response = await apiClient.post<Ownership>('/workbench/ownership/claim', {
+async function claim(holderId: string, holderLabel: string): Promise<ClaimedOwnership> {
+  const response = await apiClient.post<ClaimedOwnership>('/workbench/ownership/claim', {
     holder_id: holderId,
     holder_label: holderLabel,
   })

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * clearWorkbenchSession - a failed session clear is reported, and the caller
  * is told the session is still there so its next step can stop.

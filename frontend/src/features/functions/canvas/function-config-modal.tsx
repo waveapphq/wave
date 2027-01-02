@@ -4,7 +4,8 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NameField } from '@/components/shared/fields/name-field'
-import { MAX_BLOCK_NAME_LENGTH } from '@/lib/field-constraints'
+import { MAX_BLOCK_NAME_LENGTH, VARIABLE_NAME_REQUIRED_MESSAGE } from '@/lib/field-constraints'
+import { useShownError } from '@/components/shared/fields/field-reveal'
 import { refocusSheet, useSheetOpener } from '@/components/shared/draggable-sheet'
 import { followValue } from '@/lib/draft-follow'
 import { useStoredFollow } from '@/hooks/use-stored-follow'
@@ -197,7 +198,7 @@ function FromLibraryLink({
   )
 }
 
-/** The Name field, its message the moment it is blank (FIELDERR-3), and a shared instance's library link. */
+/** The Name field, its message once a blank Name is left or Save is pressed (FIELDERR-3), and a shared instance's library link. */
 function FunctionNameField({
   name,
   onChange,
@@ -213,7 +214,8 @@ function FunctionNameField({
 }>) {
   const nameId = useId()
   const errorId = useId()
-  const showError = name.trim().length === 0
+  const { shown, onLeave } = useShownError(name.trim().length === 0 ? VARIABLE_NAME_REQUIRED_MESSAGE : null, true)
+  const showError = shown !== null
   return (
     <div className="space-y-2 min-w-0">
       <label htmlFor={nameId} className="block text-sm font-medium">
@@ -226,6 +228,7 @@ function FunctionNameField({
         aria-label="Function name"
         value={name}
         onChange={onChange}
+        onBlur={onLeave}
         aria-invalid={showError}
         aria-describedby={showError ? errorId : undefined}
         maxLength={MAX_BLOCK_NAME_LENGTH}
@@ -239,7 +242,7 @@ function FunctionNameField({
           data-testid="function-name-error"
           className="text-xs text-destructive"
         >
-          Name is required
+          {shown}
         </p>
       ) : null}
       {libraryName && !readOnly ? (

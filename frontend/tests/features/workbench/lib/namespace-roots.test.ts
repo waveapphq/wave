@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for the promoted NAMESPACE_ROOTS constant and the three consumers that
  * read the same three names.
@@ -5,6 +6,7 @@
  * Design decisions: VARPICK-2 (namespace roots excluded from pickers), VARPICK-1.
  */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect } from 'vitest'
 
 import { NAMESPACE_ROOTS } from '@/features/workbench/lib/namespace-roots'

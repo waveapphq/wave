@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Unit tests for the profile container transforms module.
  *
@@ -71,19 +72,19 @@ describe('environmentValuesToParameters - detectType', () => {
     },
   ]
 
-  it("infers 'integer' for legacy whole-number values", () => {
+  it("infers 'integer' for raw whole-number values", () => {
     const params = environmentValuesToParameters({ 'env-1': { count: 42 } }, envs)
     const count = params.find((p) => p.name === 'count')!
     expect(count.type).toBe('integer')
   })
 
-  it("infers 'float' for legacy decimal values", () => {
+  it("infers 'float' for raw decimal values", () => {
     const params = environmentValuesToParameters({ 'env-1': { ratio: 1.5 } }, envs)
     const ratio = params.find((p) => p.name === 'ratio')!
     expect(ratio.type).toBe('float')
   })
 
-  it("infers 'boolean', 'array', 'map' from legacy values", () => {
+  it("infers 'boolean', 'array', 'map' from raw values", () => {
     const params = environmentValuesToParameters(
       { 'env-1': { flag: true, list: [1, 2], cfg: { k: 'v' } } },
       envs,
@@ -91,6 +92,26 @@ describe('environmentValuesToParameters - detectType', () => {
     expect(params.find((p) => p.name === 'flag')!.type).toBe('boolean')
     expect(params.find((p) => p.name === 'list')!.type).toBe('array')
     expect(params.find((p) => p.name === 'cfg')!.type).toBe('map')
+  })
+
+  it('shows an object value under a text type as JSON', () => {
+    const [opt] = environmentValuesToParameters(
+      { 'env-1': { opt: 'abc' }, 'env-2': { opt: { a: 1 } } },
+      [envs[0], { ...envs[0], id: 'env-2', name: 'env-2' }],
+    )
+
+    expect(opt.type).toBe('string')
+    expect(opt.values).toEqual({ 'env-1': 'abc', 'env-2': '{"a":1}' })
+  })
+
+  it('reads headers and rows as a table, headers alone as a map', () => {
+    const params = environmentValuesToParameters(
+      { 'env-1': { grid: { headers: ['a'], rows: [['1']] }, head: { headers: ['a'] } } },
+      envs,
+    )
+
+    expect(params.find((p) => p.name === 'grid')!.type).toBe('table')
+    expect(params.find((p) => p.name === 'head')!.type).toBe('map')
   })
 })
 
@@ -336,5 +357,44 @@ describe('profile element types (REQ-3.1.3.19)', () => {
       driver_options: { a: '1' },
       name: 'x',
     })
+  })
+})
+
+describe('parametersToConfig - a parameter with no name', () => {
+  it('leaves out a blank name', () => {
+    const params = [
+      makeParam({ name: '  ', values: { 'env-1': 'lost' } }),
+      makeParam({ name: 'host', values: { 'env-1': 'db.lab' } }),
+    ]
+
+    expect(parametersToConfig(params, 'env-1', 'database')).toEqual({ host: 'db.lab' })
+  })
+})
+
+describe('own secret parameters (REQ-4.7.4)', () => {
+  const MASK = '********'
+  const envs: Environment[] = [{ id: 'env-1', name: 'env-1', description: null, tags: [], usage: 0 }]
+
+  it('sends an own secret stored with no typed wrapper as its bare mask, and a new value with its mark', () => {
+    const [param] = environmentValuesToParameters({ 'env-1': { auth_token: MASK } }, envs)
+    expect(param).toMatchObject({ name: 'auth_token', secret: true, values: { 'env-1': MASK } })
+
+    expect(parametersToConfig([param], 'env-1', 'ssh')).toEqual({ auth_token: MASK })
+
+    const retyped = { ...param, values: { 'env-1': 'new-token' } }
+    expect(parametersToConfig([retyped], 'env-1', 'ssh')).toEqual({
+      auth_token: { type: 'string', secret: true, value: 'new-token' },
+    })
+  })
+
+  it.each(['ssh', 'custom'])('keeps the mask of an untouched secret map, array and table of a %s profile', (type) => {
+    const stored = {
+      options: { type: 'map', secret: true, value: MASK },
+      hosts: { type: 'array', secret: true, value: MASK },
+      accounts: { type: 'table', secret: true, value: MASK },
+    }
+    const params = environmentValuesToParameters({ 'env-1': stored }, envs)
+
+    expect(parametersToConfig(params, 'env-1', type)).toEqual(stored)
   })
 })

@@ -5,8 +5,8 @@
  * not edit in a bare inline text box.
  *
  * A list or map row shows its value as one line in the one value field, and the
- * field's expand opens the sheet (FIELD-1, FIELD-10). Behavior preserved on
- * migration: param maps stay string->string (stringValuesOnly), the
+ * field's expand opens the sheet (FIELD-1, FIELD-10). The sheet keeps: param
+ * maps stay string->string (stringValuesOnly), the
  * param's allowedFormats restricts the sheet's Format dropdown, and the
  * templateFields opt-in maps to the sheet's Kind=Template (onSave(value,
  * isTemplate), allowTemplate=true).
@@ -32,8 +32,9 @@
  * REQ-3.3.2.6: OpenSearch field-based filtering and queries (OS-5, OS-12)
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { useState, type ComponentProps } from 'react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -62,6 +63,11 @@ vi.mock('@/features/workbench/api/opensearch-tools', () => ({
   getFields: vi.fn(() => new Promise(() => {})),
   cancelFields: vi.fn(() => Promise.resolve({ status: 'canceled' })),
 }))
+
+// The stand-in calls onSave with only the arguments each case needs.
+type SheetStandInProps = Omit<React.ComponentProps<typeof import('@/features/workbench/common/variables/variable-inspect-modal/value-editor-sheet').ValueEditorSheet>, 'onSave'> & {
+  onSave: (...args: unknown[]) => void
+}
 
 // The shared "Edit value" sheet stand-in (portaled so it is queryable). Exposes
 // its threaded props + a literal-save / template-save / close.
@@ -96,7 +102,7 @@ vi.mock('@/features/workbench/common/variables/variable-inspect-modal/value-edit
       elementTypes,
       onSave,
       onClose,
-    }: any) =>
+    }: SheetStandInProps) =>
       createPortal(
         <div
           data-testid="value-editor-sheet"
@@ -109,11 +115,11 @@ vi.mock('@/features/workbench/common/variables/variable-inspect-modal/value-edit
           data-string-values-only={String(!!stringValuesOnly)}
           data-element-types={JSON.stringify(elementTypes ?? null)}
           data-quick-insert-keys={(mapEntryOptions?.quickInserts ?? [])
-            .flatMap((menu: any) => menu.items.map((item: any) => item.key))
+            .flatMap((menu) => menu.items.map((item) => item.key))
             .join(',')}
           data-has-input-variables={String(inputVariables !== undefined)}
           data-input-variables={(inputVariables ?? [])
-            .map((variable: any) => `${variable.name}:${variable.type}`)
+            .map((variable) => `${variable.name}:${variable.type}`)
             .join(',')}
           data-input-variable-types={JSON.stringify(inputVariableTypes ?? null)}
           data-has-export-names={String(exportNames !== undefined)}
@@ -1086,8 +1092,8 @@ describe('StringInput (unified)', () => {
     parameter?: Parameter
     effectiveValue?: unknown
     templateFields?: string[]
-    onChange?: ReturnType<typeof vi.fn>
-    onTemplateFieldsChange?: ReturnType<typeof vi.fn>
+    onChange?: Mock<(value: unknown) => void>
+    onTemplateFieldsChange?: Mock<(fields: string[]) => void>
   } = {}) {
     const onChange = overrides.onChange ?? vi.fn()
     const onTemplateFieldsChange = overrides.onTemplateFieldsChange ?? vi.fn()
@@ -2030,5 +2036,53 @@ describe('EnumInput and enumValueOf - edges', () => {
       />,
     )
     expect(screen.getByRole('combobox')).toBeInTheDocument()
+  })
+})
+
+describe('An input used on its own, with no field state', () => {
+  it.each([
+    ['a map', { a: '1' }, MapInput],
+    ['a text', 'hello', StringInput],
+  ])('select all + Delete on %s writes it as not set', async (_kind, value, Widget) => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+    const isMap = Widget === MapInput
+    render(
+      <Widget
+        parameter={makeParameter({ label: 'Body', type: isMap ? 'map' : 'string' })}
+        effectiveValue={value}
+        onChange={onChange}
+        availableVariables={[]}
+        templateFields={[]}
+        onTemplateFieldsChange={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByRole('textbox', { name: 'Body' }))
+    await user.keyboard('{Control>}a{/Control}{Delete}')
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(undefined)
+  })
+})
+
+describe('A field that is not set, typed on its own line', () => {
+  it.each([
+    [
+      'a list kept as records',
+      { name: 'args', type: 'array', orderedList: { itemNoun: 'argument', positionPrefix: '$' } },
+      '["a", "b"]',
+      [{ value: 'a' }, { value: 'b' }],
+    ],
+    ['a table', { name: 'rows', type: 'table' }, '[{"id": 1}]', { columns: [{ name: 'id', type: 'integer' }], rows: [['1']] }],
+    ['a parts list', { name: 'parts', type: 'array', partsEditor: true }, '[]', []],
+  ])('%s stores what was typed', async (_kind, parameter, typed, stored) => {
+    const user = userEvent.setup()
+    const { onChange, row } = renderLiteralRow({ label: 'Field', required: false, ...parameter } as Parameter, undefined)
+
+    await user.click(within(row()).getByRole('textbox', { name: 'Field' }))
+    await user.paste(typed)
+
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(onChange).mock.calls[0][0]).toEqual(stored)
   })
 })

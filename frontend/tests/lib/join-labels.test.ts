@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * joinLabels - how failed-read labels are joined into one title.
  *

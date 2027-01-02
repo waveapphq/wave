@@ -1,0 +1,139 @@
+{
+  "name": "V-PLUGIN-SSH-EMPTY-SESSION-FUNCTIONAL remote execution",
+  "version": "1.0.0",
+  "description": "A Remote Execution whose Session ID reads a variable the spec sets empty or leaves unwritten; it fails before any connect, so neither lane runs.",
+  "variables": {
+    "remote_ref": {
+      "type": "string",
+      "value": "__REMOTE_REF__"
+    }
+  },
+  "workflow": {
+    "nodes": [
+      {
+        "id": "60373eb3-71bc-48c3-9b19-1b8c18848995",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Remote Execution Session ID",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "remote_ref"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "a8eb8c9c-986a-460d-9a4b-d4594a57c4e0",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Body never runs",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'remote-body-ran'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "a1f27af6-6275-45c8-830d-2e018110d807",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 380
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Then never runs",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'remote-then-ran'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "852cdeb7-c050-405d-9fb4-d41c99c7c5bf",
+        "source": "start-node",
+        "target": "60373eb3-71bc-48c3-9b19-1b8c18848995"
+      },
+      {
+        "id": "45d6f74d-2a78-45dd-ae74-59a6f93d02a9",
+        "source": "60373eb3-71bc-48c3-9b19-1b8c18848995",
+        "sourceHandle": "body",
+        "target": "a8eb8c9c-986a-460d-9a4b-d4594a57c4e0",
+        "type": "default"
+      },
+      {
+        "id": "27efaed4-4e8c-456f-a8b2-0ce2f4188117",
+        "source": "60373eb3-71bc-48c3-9b19-1b8c18848995",
+        "sourceHandle": "then",
+        "target": "a1f27af6-6275-45c8-830d-2e018110d807",
+        "type": "default"
+      }
+    ]
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

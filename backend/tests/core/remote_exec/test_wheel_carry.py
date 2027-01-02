@@ -7,6 +7,7 @@ probed host and pushes it to the worker once; a host outside the carried set is 
 name, and a fitting wheel missing from the cache names the script that fetches it.
 """
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -20,6 +21,7 @@ import apsw
 import pytest
 
 import wavecore
+from tests.core.remote_exec.test_runner import _fake_connection
 from wavecore.core.remote_exec import runner
 
 BACKEND = Path(str(wavecore.__file__)).parents[1]
@@ -32,7 +34,6 @@ SQLITE_PACKAGES = ("apsw",)
 PLATFORMS = [
     (python, machine, libc) for python in PYTHONS for machine in MACHINES for libc in LIBCS
 ]
-PROBE: dict[str, Any] = {"python": (3, 12), "machine": "x86_64", "libc": "glibc"}
 HOST = "sshd"
 LOCK_KEYS = {"file", "sha256", "package", "python", "machine", "libc"}
 
@@ -41,8 +42,22 @@ def exact(message: str) -> str:
     return f"^{re.escape(message)}$"
 
 
-def probe(python: tuple[int, int], machine: str = "x86_64", libc: str = "glibc") -> dict[str, Any]:
-    return {"python": python, "machine": machine, "libc": libc}
+def probe(
+    python: tuple[int, int],
+    machine: str = "x86_64",
+    libc: str = "glibc",
+    version: str | None = None,
+) -> dict[str, Any]:
+    """The probe of a host that answers as given; with no version, the three-word answer."""
+    major, minor = python
+    answer = f"{major}.{minor} {machine} {libc}"
+    if version is not None:
+        answer += f" {version} ssl"
+    found: dict[str, Any] = asyncio.run(runner.probe(_fake_connection(stdout=answer)))
+    return found
+
+
+PROBE: dict[str, Any] = probe((3, 12))
 
 
 def tiny_wheel(path: Path, package: str = "wave_probe_pkg", body: str = "") -> Path:
@@ -364,9 +379,10 @@ class TestAHostOutsideTheCarriedSetIsRefused:
             "Python 3.15 on x86_64 / glibc",
             "Python 3.10-3.14 on x86_64 / glibc",
         )
+        host_probe = probe((3, 15))
 
         with pytest.raises(runner.UnsupportedHost, match=exact(message)):
-            runner.select_wheels(probe((3, 15)), "mssql", "db-runner.example")
+            runner.select_wheels(host_probe, "mssql", "db-runner.example")
 
     def test_sqlite_is_named_as_the_type(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -378,18 +394,20 @@ class TestAHostOutsideTheCarriedSetIsRefused:
             "Python 3.15 on x86_64 / glibc",
             "Python 3.10-3.14 on x86_64 / glibc",
         )
+        host_probe = probe((3, 15))
 
         with pytest.raises(runner.UnsupportedHost, match=exact(message)):
-            runner.select_wheels(probe((3, 15)), "sqlite", "edge-7")
+            runner.select_wheels(host_probe, "sqlite", "edge-7")
 
     def test_the_real_lock_names_every_platform_sqlite_is_carried_for(self) -> None:
         carried = (
             "Python 3.10-3.14 on aarch64 / glibc, aarch64 / musl, x86_64 / glibc, x86_64 / musl"
         )
         message = unsupported(HOST, "SQLite", "Python 3.12 on riscv64 / glibc", carried)
+        host_probe = probe((3, 12), "riscv64")
 
         with pytest.raises(runner.UnsupportedHost, match=exact(message)):
-            runner.select_wheels(probe((3, 12), "riscv64"), "sqlite", HOST)
+            runner.select_wheels(host_probe, "sqlite", HOST)
 
     def test_a_platform_one_package_lacks_is_not_carried(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -403,9 +421,10 @@ class TestAHostOutsideTheCarriedSetIsRefused:
         message = unsupported(
             HOST, "Oracle", "Python 3.12 on aarch64 / musl", "Python 3.10-3.14 on x86_64 / glibc"
         )
+        host_probe = probe((3, 12), "aarch64", "musl")
 
         with pytest.raises(runner.UnsupportedHost, match=exact(message)):
-            runner.select_wheels(probe((3, 12), "aarch64", "musl"), "oracle", HOST)
+            runner.select_wheels(host_probe, "oracle", HOST)
 
     def test_the_range_is_the_versions_every_package_carries(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -420,9 +439,10 @@ class TestAHostOutsideTheCarriedSetIsRefused:
         message = unsupported(
             HOST, "Oracle", "Python 3.10 on x86_64 / glibc", "Python 3.11-3.13 on x86_64 / glibc"
         )
+        host_probe = probe((3, 10))
 
         with pytest.raises(runner.UnsupportedHost, match=exact(message)):
-            runner.select_wheels(probe((3, 10)), "oracle", HOST)
+            runner.select_wheels(host_probe, "oracle", HOST)
 
     def test_a_single_carried_version_prints_alone(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -433,9 +453,10 @@ class TestAHostOutsideTheCarriedSetIsRefused:
         message = unsupported(
             HOST, "Oracle", "Python 3.13 on x86_64 / glibc", "Python 3.12 on x86_64 / glibc"
         )
+        host_probe = probe((3, 13))
 
         with pytest.raises(runner.UnsupportedHost, match=exact(message)):
-            runner.select_wheels(probe((3, 13)), "oracle", HOST)
+            runner.select_wheels(host_probe, "oracle", HOST)
 
     def test_the_carried_platforms_are_sorted(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -456,9 +477,88 @@ class TestAHostOutsideTheCarriedSetIsRefused:
             "Python 3.10-3.14 on aarch64 / glibc, aarch64 / musl, x86_64 / glibc, x86_64 / musl"
         )
         message = unsupported(HOST, "Oracle", "Python 3.12 on riscv64 / glibc", carried)
+        host_probe = probe((3, 12), "riscv64")
 
         with pytest.raises(runner.UnsupportedHost, match=exact(message)):
-            runner.select_wheels(probe((3, 12), "riscv64"), "oracle", HOST)
+            runner.select_wheels(host_probe, "oracle", HOST)
+
+
+def too_old(host: str, name: str, found: str, minimum: str) -> str:
+    return (
+        f"{host} cannot run {name}: it has glibc {found}; "
+        f"WAVE's build needs glibc {minimum} or newer"
+    )
+
+
+class TestAHostBelowABuildsGlibcIsRefused:
+    """Each carried build's glibc minimum comes from its wheel tag (SQL-15, REQ-3.4.1.6)."""
+
+    @pytest.mark.parametrize("found", ["2.17", "2.27", "2.9"])
+    def test_sqlite_below_glibc_2_28_is_refused_naming_both_versions(self, found: str) -> None:
+        host_probe = probe((3, 12), version=found)
+
+        with pytest.raises(
+            runner.UnsupportedHost, match=exact(too_old(HOST, "SQLite", found, "2.28"))
+        ):
+            runner.select_wheels(host_probe, "sqlite", HOST)
+
+    @pytest.mark.parametrize("found", ["2.28", "2.35", "2.39", "3.1"])
+    def test_sqlite_at_or_above_glibc_2_28_takes_its_build(self, found: str) -> None:
+        picked = runner.select_wheels(probe((3, 12), version=found), "sqlite", HOST)
+
+        assert [path.name for path in picked] == [apsw_file("3.12", "x86_64", "glibc")]
+
+    @pytest.mark.parametrize("database_type", ["oracle", "mssql"])
+    def test_a_driver_built_for_glibc_2_17_runs_on_glibc_2_17(self, database_type: str) -> None:
+        picked = runner.select_wheels(probe((3, 12), version="2.17"), database_type, HOST)
+
+        assert [path.name.split("-")[0] for path in picked] == list(
+            runner.COMPILED_PACKAGES[database_type]
+        )
+
+    @pytest.mark.parametrize(
+        ("database_type", "name"), [("oracle", "Oracle"), ("mssql", "SQL Server")]
+    )
+    @pytest.mark.parametrize("found", ["2.12", "2.5"])
+    def test_a_driver_built_for_glibc_2_17_is_refused_below_it(
+        self, database_type: str, name: str, found: str
+    ) -> None:
+        host_probe = probe((3, 12), version=found)
+
+        with pytest.raises(
+            runner.UnsupportedHost, match=exact(too_old("edge-7", name, found, "2.17"))
+        ):
+            runner.select_wheels(host_probe, database_type, "edge-7")
+
+    def test_a_musl_host_takes_its_musl_build(self) -> None:
+        picked = runner.select_wheels(probe((3, 12), "x86_64", "musl", "1.2"), "sqlite", HOST)
+
+        assert [path.name for path in picked] == [apsw_file("3.12", "x86_64", "musl")]
+
+    def test_the_minimum_comes_from_the_wheel_tag(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        entry = {**wheel_entry("apsw"), "file": "apsw-1.0-cp312-cp312-manylinux_2_31_x86_64.whl"}
+        wheel_cache(monkeypatch, tmp_path, [entry])
+        host_probe = probe((3, 12), version="2.30")
+
+        with pytest.raises(
+            runner.UnsupportedHost, match=exact(too_old(HOST, "SQLite", "2.30", "2.31"))
+        ):
+            runner.select_wheels(host_probe, "sqlite", HOST)
+
+    def test_the_lowest_tag_of_a_multi_tag_wheel_is_its_minimum(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        name = (
+            "apsw-1.0-cp312-cp312-manylinux2014_x86_64."
+            "manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
+        )
+        wheel_cache(monkeypatch, tmp_path, [{**wheel_entry("apsw"), "file": name}])
+
+        picked = runner.select_wheels(probe((3, 12), version="2.17"), "sqlite", HOST)
+
+        assert [path.name for path in picked] == [name]
 
 
 class TestAFittingWheelMissingFromTheCache:
@@ -470,7 +570,8 @@ class TestAFittingWheelMissingFromTheCache:
         absent = wheel_entry("cryptography")["file"]
         wheels = wheel_cache(monkeypatch, tmp_path, x86_glibc_cache(), missing=(absent,))
         message = (
-            f"Remote wheel {absent} is missing from {wheels}: run scripts/fetch-remote-wheels.sh"
+            f"Remote wheel {absent} is missing from {wheels}: "
+            "run scripts/lib/fetch-remote-wheels.sh"
         )
 
         with pytest.raises(FileNotFoundError, match=exact(message)):
@@ -564,3 +665,92 @@ class TestPushWheels:
         await runner.push_wheels(second, wheels[:1])
 
         assert _written(second.process) == runner.wheel_frame(wheels[:1])
+
+
+TLS_PACKAGES = ("cryptography", "cffi")
+
+
+class TestSelectTlsWheels:
+    """The fitting `cryptography` and `cffi` builds for HTTP and Kubernetes Blocks, or none."""
+
+    def test_the_tls_packages_are_cryptography_then_cffi(self) -> None:
+        assert getattr(runner, "TLS_PACKAGES", None) == TLS_PACKAGES
+
+    def test_a_supported_host_gets_one_fitting_build_of_each_in_package_order(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        wheels = wheel_cache(monkeypatch, tmp_path, list(reversed(two_platform_cache())))
+
+        assert hasattr(runner, "select_tls_wheels")
+
+        picked = runner.select_tls_wheels(PROBE)
+
+        assert picked == [
+            wheels / wheel_entry("cryptography")["file"],
+            wheels / wheel_entry("cffi")["file"],
+        ]
+
+    def test_another_platform_gets_its_own_builds(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        wheels = wheel_cache(monkeypatch, tmp_path, two_platform_cache())
+
+        assert hasattr(runner, "select_tls_wheels")
+
+        picked = runner.select_tls_wheels(probe((3, 12), "aarch64", "musl"))
+
+        assert picked == [
+            wheels / wheel_entry("cryptography", machine="aarch64", libc="musl")["file"],
+            wheels / wheel_entry("cffi", machine="aarch64", libc="musl")["file"],
+        ]
+
+    @pytest.mark.parametrize(
+        "found",
+        [
+            pytest.param(probe((3, 15)), id="python-beyond-the-carried-set"),
+            pytest.param(probe((3, 12), "riscv64", "glibc"), id="machine-outside"),
+            pytest.param(probe((3, 12), "x86_64", "bionic"), id="libc-outside"),
+        ],
+    )
+    def test_a_host_no_build_fits_gets_none_and_no_error(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, found: dict[str, Any]
+    ) -> None:
+        wheel_cache(monkeypatch, tmp_path, x86_glibc_cache())
+
+        assert hasattr(runner, "select_tls_wheels")
+
+        assert runner.select_tls_wheels(found) == []
+
+    @pytest.mark.parametrize(
+        "entries",
+        [
+            pytest.param([wheel_entry("cryptography")], id="no-cffi"),
+            pytest.param([wheel_entry("cffi")], id="no-cryptography"),
+            pytest.param(
+                [wheel_entry("cryptography"), wheel_entry("cffi", python=("3.10", "3.11"))],
+                id="cffi-for-other-pythons-only",
+            ),
+        ],
+    )
+    def test_a_host_where_either_package_has_no_build_gets_none(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entries: list[dict[str, Any]]
+    ) -> None:
+        wheel_cache(monkeypatch, tmp_path, entries)
+
+        assert hasattr(runner, "select_tls_wheels")
+
+        assert runner.select_tls_wheels(PROBE) == []
+
+    @pytest.mark.parametrize(("python", "machine", "libc"), PLATFORMS)
+    def test_the_lock_carries_both_builds_for_every_promised_host(
+        self, python: str, machine: str, libc: str
+    ) -> None:
+        major, minor = python.split(".")
+        found = probe((int(major), int(minor)), machine, libc)
+
+        assert hasattr(runner, "select_tls_wheels")
+
+        picked = runner.select_tls_wheels(found)
+
+        assert [path.name.split("-")[0] for path in picked] == list(TLS_PACKAGES)
+        assert all(path.parent == runner.WHEELS_DIR for path in picked)

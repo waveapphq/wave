@@ -3,7 +3,8 @@
  * filter, the tree, the reference a block carries and the parent path.
  */
 
-import { buildPathTree, subtreeSize, type PathTreeNode } from '@/lib/path-tree'
+import { foldNested } from '@/lib/nested-walk'
+import { buildPathTree, type PathTreeNode } from '@/lib/path-tree'
 import { buildTestDataReference } from '@/lib/file-references'
 import type { TestDataEntry } from '@/features/tests/api/types'
 
@@ -52,16 +53,19 @@ function isFolderNode(node: PathTreeNode<TestDataEntry>): boolean {
   return node.item === null || node.item.kind === 'dir'
 }
 
-function toNode(node: PathTreeNode<TestDataEntry>): TestDataNode {
-  const folder = isFolderNode(node)
-  return {
-    name: node.name,
-    path: node.path,
-    kind: folder ? 'dir' : 'file',
-    children: orderNodes(node.children.map(toNode)),
-    entry: node.item,
-    sizeBytes: subtreeSize(node),
-  }
+function toNode(root: PathTreeNode<TestDataEntry>): TestDataNode {
+  return foldNested<PathTreeNode<TestDataEntry>, TestDataNode>(
+    root,
+    (node) => node.children,
+    (node, children) => ({
+      name: node.name,
+      path: node.path,
+      kind: isFolderNode(node) ? 'dir' : 'file',
+      children: orderNodes(children),
+      entry: node.item,
+      sizeBytes: children.reduce((total, child) => total + child.sizeBytes, node.item?.size_bytes ?? 0),
+    }),
+  )
 }
 
 // The shared builder cannot tell an explicit empty folder from a file; a stable

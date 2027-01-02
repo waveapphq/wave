@@ -28,6 +28,24 @@ export function buildStatusField(
   }
 }
 
+/** Every last status a Test, Suite or Regression can have, in the order the lists sort them. */
+export const LAST_STATUS_OPTIONS: FilterOption[] = [
+  { value: 'running', label: 'Running' },
+  { value: 'passed', label: 'Passed' },
+  { value: 'failed', label: 'Failed' },
+  { value: 'stopped', label: 'Stopped' },
+  { value: 'skipped', label: 'Skipped' },
+  { value: 'never_run', label: 'Never Run' },
+]
+
+/** The statuses of a run that ended, for the lists of what it left: reports and artifacts. */
+export const ENDED_STATUS_OPTIONS: FilterOption[] = [
+  { value: 'passed', label: 'Passed' },
+  { value: 'failed', label: 'Failed' },
+  { value: 'stopped', label: 'Stopped' },
+  { value: 'skipped', label: 'Skipped' },
+]
+
 /** Entity-type options shared by the executions and reports filters. */
 export const ENTITY_TYPE_OPTIONS: FilterOption[] = [
   { value: 'test', label: 'Test' },

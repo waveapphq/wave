@@ -416,3 +416,21 @@ class TestDataFolderUnderALink:
         root = linked_base / "testdata" / test_id
         assert modes_under(root) == {"fixtures": "0o500"}
         assert oct(root.stat().st_mode & 0o777) == "0o500"
+
+
+def test_locking_a_folder_leaves_what_a_link_points_at(tmp_path: Path) -> None:
+    from wavecore.api.services.tests import testdata_service
+
+    outside = tmp_path / "outside.txt"
+    outside.write_text("text", encoding="utf-8")
+    outside.chmod(0o644)
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    (folder / "file.txt").write_text("text", encoding="utf-8")
+    (folder / "link.txt").symlink_to(outside)
+
+    testdata_service._lock_tree(folder)
+    folder.chmod(0o700)
+
+    assert outside.stat().st_mode & 0o777 == 0o644
+    assert (folder / "file.txt").stat().st_mode & 0o777 == 0o400

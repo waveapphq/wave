@@ -12,7 +12,8 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import type {
   ReportTimelineBlock,
@@ -340,5 +341,31 @@ describe('ReportTimeline - empty', () => {
 
     expect(screen.getByTestId('timeline-empty')).toBeInTheDocument()
     expect(screen.queryAllByTestId('timeline-row')).toHaveLength(0)
+  })
+})
+
+describe('ReportTimeline - Timeline Chart kept for the browser session (REQ-5.2.1.50)', () => {
+  const chartShown = () => {
+    const [bar] = screen.queryAllByTestId('timeline-bar')
+    return bar !== undefined && isShown(bar)
+  }
+  /** A closed `details` element hides what it holds. */
+  const isShown = (element: HTMLElement) => element.closest('details:not([open])') === null
+
+  it('comes back closed in every report, and open once opened', async () => {
+    const user = userEvent.setup()
+    renderTimeline()
+    expect(chartShown()).toBe(true)
+    await user.click(screen.getByText('Timeline Chart'))
+    expect(chartShown()).toBe(false)
+    cleanup()
+
+    renderTimeline({ runs: RUNS.slice(0, 1) })
+    expect(chartShown()).toBe(false)
+
+    await user.click(screen.getByText('Timeline Chart'))
+    cleanup()
+    renderTimeline()
+    expect(chartShown()).toBe(true)
   })
 })

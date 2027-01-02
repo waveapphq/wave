@@ -1,31 +1,7 @@
-/**
- * Toast Component Tests
- *
- * REQ-5.2.1.6: Reusable UI component library
- * REQ-5.2.1.7: Modern design system with consistent styling
- *
- * Tests for Toast component following design system specifications.
- *
- * Toast specifications:
- * - Width: 360px max (max-w-[360px])
- * - Padding: 16px (p-4)
- * - Border Radius: 8px (rounded-lg)
- * - Gap (icon to content): 12px (gap-3)
- * - Position: Bottom-right, 16px from edges (bottom-4 right-4)
- * - Stack Gap: 8px between toasts (gap-2)
- * - Shadow: shadow-lg
- *
- * Variants:
- * - Success: CheckCircle icon, --color-success-text border
- * - Error: AlertCircle icon, --color-error-text border
- * - Warning: AlertTriangle icon, --color-warning-text border
- * - Info: Info icon, --color-info-text border
- *
- * Auto-dismiss: 5s default (configurable), pause on hover
- */
+/** Toast card, provider, container and hook: REQ-5.2.1.6, REQ-5.2.1.7, REQ-5.2.1.19. */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, act, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, act, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
   Toast,
@@ -33,6 +9,8 @@ import {
   ToastContainer,
   useToast,
 } from '@/components/ui/toast'
+import { setPageOpener } from '@/lib/route-utils'
+import { _resetConnectionMonitor, useConnectionMonitor } from '@/services/connection-monitor'
 
 // Helper component to access toast hook
 function ToastTrigger({ variant = 'info' as const, ...props }) {
@@ -250,47 +228,15 @@ describe('Toast Component', () => {
   })
 
   describe('Design System Compliance', () => {
-    it('applies rounded-lg border radius', () => {
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          data-testid="toast"
-        />
-      )
-      expect(screen.getByTestId('toast')).toHaveClass('rounded-lg')
-    })
-
-    it('applies p-4 padding (16px)', () => {
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          data-testid="toast"
-        />
-      )
-      expect(screen.getByTestId('toast')).toHaveClass('p-4')
-    })
-
-    it('applies shadow via CSS (per design system)', () => {
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          data-testid="toast"
-        />
-      )
+    it.each([
+      ['applies rounded-lg border radius', 'rounded-lg'],
+      ['applies p-4 padding (16px)', 'p-4'],
       // Shadow is applied via CSS .toast class, not Tailwind
-      expect(screen.getByTestId('toast')).toHaveClass('toast')
-    })
-
-    it('applies flex layout', () => {
+      ['applies shadow via CSS (per design system)', 'toast'],
+      ['applies flex layout', 'flex'],
+      ['aligns items at start', 'items-start'],
+      ['applies maximum width of 400px (per design system)', 'max-w-[400px]'],
+    ])('%s', (_title, className) => {
       render(
         <Toast
           id="test-1"
@@ -300,33 +246,7 @@ describe('Toast Component', () => {
           data-testid="toast"
         />
       )
-      expect(screen.getByTestId('toast')).toHaveClass('flex')
-    })
-
-    it('aligns items at start', () => {
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          data-testid="toast"
-        />
-      )
-      expect(screen.getByTestId('toast')).toHaveClass('items-start')
-    })
-
-    it('applies maximum width of 400px (per design system)', () => {
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          data-testid="toast"
-        />
-      )
-      expect(screen.getByTestId('toast')).toHaveClass('max-w-[400px]')
+      expect(screen.getByTestId('toast')).toHaveClass(className)
     })
   })
 
@@ -405,6 +325,15 @@ describe('Toast Component', () => {
         />
       )
       expect(screen.getByText('Description text')).not.toHaveClass('font-medium')
+    })
+
+    it('wraps a long word of the title and of the message inside the card', () => {
+      const title = 'orders_'.repeat(20)
+      const message = 'payments/'.repeat(30)
+      render(<Toast id="test-1" title={title} message={message} variant="error" onDismiss={() => {}} />)
+      for (const text of [title, message]) {
+        expect(screen.getByText(text).closest('[data-toast-content]')).toHaveClass('min-w-0', 'break-words')
+      }
     })
   })
 
@@ -498,68 +427,16 @@ describe('Toast Component', () => {
       expect(handleDismiss).toHaveBeenCalledWith('test-1')
     })
 
-    it('does not auto-dismiss when duration is 0 (persistent)', () => {
+    it.each(['error', 'warning'] as const)('%s: does not auto-dismiss', (variant) => {
       const handleDismiss = vi.fn()
 
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={handleDismiss}
-          duration={0}
-        />
-      )
+      render(<Toast id="test-1" message="Message" variant={variant} onDismiss={handleDismiss} />)
 
       act(() => {
-        vi.advanceTimersByTime(10000)
+        vi.advanceTimersByTime(60_000)
       })
 
       expect(handleDismiss).not.toHaveBeenCalled()
-    })
-
-    it('pauses timer on mouse enter', async () => {
-      vi.useRealTimers()
-      const user = userEvent.setup()
-      const handleDismiss = vi.fn()
-
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={handleDismiss}
-          data-testid="toast"
-        />
-      )
-
-      const toast = screen.getByTestId('toast')
-      await user.hover(toast)
-
-      // Timer should be paused, verify with attribute or state
-      expect(toast).toHaveAttribute('data-paused', 'true')
-    })
-
-    it('resumes timer on mouse leave', async () => {
-      vi.useRealTimers()
-      const user = userEvent.setup()
-      const handleDismiss = vi.fn()
-
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={handleDismiss}
-          data-testid="toast"
-        />
-      )
-
-      const toast = screen.getByTestId('toast')
-      await user.hover(toast)
-      await user.unhover(toast)
-
-      expect(toast).toHaveAttribute('data-paused', 'false')
     })
   })
 
@@ -594,6 +471,58 @@ describe('Toast Component', () => {
 
       await user.click(screen.getByRole('button', { name: 'Undo' }))
       expect(handleAction).toHaveBeenCalledTimes(1)
+    })
+
+    it('an action with an address is a link, also outside the router of the app (REQ-5.2.1.5)', () => {
+      render(
+        <Toast
+          id="toast-1"
+          title="Cannot delete suite"
+          message="Execution exec-1 is still running. Stop it and try again."
+          variant="error"
+          onDismiss={() => {}}
+          action={{ label: 'View execution', href: '/executions/exec-1' }}
+        />
+      )
+
+      expect(screen.getByRole('link', { name: 'View execution' })).toHaveAttribute('href', '/executions/exec-1')
+      expect(screen.queryByRole('button', { name: 'View execution' })).not.toBeInTheDocument()
+    })
+
+    it('a plain click on its link opens the page in the running app and closes the toast; Ctrl and Cmd leave it to the browser (REQ-5.2.1.5)', () => {
+      const openInApp = vi.fn()
+      const handleDismiss = vi.fn()
+      setPageOpener(openInApp)
+      render(
+        <Toast
+          id="toast-1"
+          message="Execution exec-1 is still running."
+          variant="error"
+          onDismiss={handleDismiss}
+          action={{ label: 'View execution', href: '/executions/exec-1' }}
+        />
+      )
+      const link = screen.getByRole('link', { name: 'View execution' })
+      let leftToBrowser = false
+      const watch = (event: MouseEvent) => {
+        leftToBrowser = !event.defaultPrevented
+        // jsdom opens no tab, so the click ends here.
+        event.preventDefault()
+      }
+      window.addEventListener('click', watch)
+
+      for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+        fireEvent.click(link, modifier)
+        expect(leftToBrowser).toBe(true)
+      }
+      expect(openInApp).not.toHaveBeenCalled()
+      expect(handleDismiss).not.toHaveBeenCalled()
+
+      fireEvent.click(link)
+      window.removeEventListener('click', watch)
+      expect(leftToBrowser).toBe(false)
+      expect(openInApp).toHaveBeenCalledExactlyOnceWith('/executions/exec-1')
+      expect(handleDismiss).toHaveBeenCalledExactlyOnceWith('toast-1')
     })
 
     it('dismisses toast after action click by default', async () => {
@@ -636,7 +565,12 @@ describe('Toast Component', () => {
   })
 
   describe('Animation', () => {
-    it('applies enter animation class', () => {
+    it.each([
+      ['applies enter animation class', 'toast-enter'],
+      ['applies duration-300 for toast transitions', 'duration-300'],
+      ['applies ease-out timing function', 'ease-out'],
+      ['respects reduced-motion preference', 'motion-reduce:transition-none'],
+    ])('%s', (_title, className) => {
       render(
         <Toast
           id="test-1"
@@ -646,132 +580,7 @@ describe('Toast Component', () => {
           data-testid="toast"
         />
       )
-      expect(screen.getByTestId('toast')).toHaveClass('toast-enter')
-    })
-
-    it('applies duration-300 for toast transitions', () => {
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          data-testid="toast"
-        />
-      )
-      expect(screen.getByTestId('toast')).toHaveClass('duration-300')
-    })
-
-    it('applies ease-out timing function', () => {
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          data-testid="toast"
-        />
-      )
-      expect(screen.getByTestId('toast')).toHaveClass('ease-out')
-    })
-
-    it('respects reduced-motion preference', () => {
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          data-testid="toast"
-        />
-      )
-      expect(screen.getByTestId('toast')).toHaveClass('motion-reduce:transition-none')
-    })
-  })
-
-  describe('Exit Animation', () => {
-    it('applies toast-exit class when exiting', async () => {
-      vi.useRealTimers()
-      const user = userEvent.setup()
-
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          data-testid="toast"
-        />
-      )
-
-      const toast = screen.getByTestId('toast')
-      const dismissButton = screen.getByRole('button', { name: /dismiss/i })
-
-      // Trigger dismiss - the toast should get exit animation class before removal
-      await user.click(dismissButton)
-
-      // Toast should have exit animation class applied
-      expect(toast).toHaveClass('toast-exit')
-    })
-
-    it('applies ease-in for exit animation (per design system)', async () => {
-      vi.useRealTimers()
-      const user = userEvent.setup()
-
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          data-testid="toast"
-        />
-      )
-
-      const toast = screen.getByTestId('toast')
-      await user.click(screen.getByRole('button', { name: /dismiss/i }))
-
-      expect(toast).toHaveClass('exit-ease-in')
-    })
-
-    it('applies duration-200 for exit animation (per design system)', async () => {
-      vi.useRealTimers()
-      const user = userEvent.setup()
-
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          data-testid="toast"
-        />
-      )
-
-      const toast = screen.getByTestId('toast')
-      await user.click(screen.getByRole('button', { name: /dismiss/i }))
-
-      expect(toast).toHaveClass('exit-duration-200')
-    })
-
-    it('sets data-exiting attribute during exit animation', async () => {
-      vi.useRealTimers()
-      const user = userEvent.setup()
-
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          data-testid="toast"
-        />
-      )
-
-      const toast = screen.getByTestId('toast')
-      await user.click(screen.getByRole('button', { name: /dismiss/i }))
-
-      expect(toast).toHaveAttribute('data-exiting', 'true')
+      expect(screen.getByTestId('toast')).toHaveClass(className)
     })
   })
 })
@@ -805,13 +614,9 @@ describe('ToastProvider', () => {
   })
 
   it('throws error when useToast is used outside provider', () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-
     expect(() => {
       render(<ToastTrigger />)
     }).toThrow('useToast must be used within a ToastProvider')
-
-    consoleError.mockRestore()
   })
 })
 
@@ -842,51 +647,7 @@ describe('ToastContainer', () => {
     expect(screen.getByTestId('container')).toBeInTheDocument()
   })
 
-  it('positions container at bottom-right by default (per design system)', () => {
-    render(
-      <ToastProvider>
-        <ToastContainer data-testid="container" />
-      </ToastProvider>
-    )
-    const container = screen.getByTestId('container')
-    expect(container).toHaveClass('bottom-4')
-    expect(container).toHaveClass('right-4')
-  })
-
-  it('supports top-right position', () => {
-    render(
-      <ToastProvider>
-        <ToastContainer position="top-right" data-testid="container" />
-      </ToastProvider>
-    )
-    const container = screen.getByTestId('container')
-    expect(container).toHaveClass('top-4')
-    expect(container).toHaveClass('right-4')
-  })
-
-  it('supports top-left position', () => {
-    render(
-      <ToastProvider>
-        <ToastContainer position="top-left" data-testid="container" />
-      </ToastProvider>
-    )
-    const container = screen.getByTestId('container')
-    expect(container).toHaveClass('top-4')
-    expect(container).toHaveClass('left-4')
-  })
-
-  it('supports bottom-left position', () => {
-    render(
-      <ToastProvider>
-        <ToastContainer position="bottom-left" data-testid="container" />
-      </ToastProvider>
-    )
-    const container = screen.getByTestId('container')
-    expect(container).toHaveClass('bottom-4')
-    expect(container).toHaveClass('left-4')
-  })
-
-  it('applies fixed positioning', () => {
+  it('is fixed to the window', () => {
     render(
       <ToastProvider>
         <ToastContainer data-testid="container" />
@@ -904,22 +665,73 @@ describe('ToastContainer', () => {
     expect(screen.getByTestId('container')).toHaveStyle({ zIndex: 9999 })
   })
 
-  it('applies gap-2 (8px) between stacked toasts', () => {
+  it('changes nothing after it mounts with no toast', async () => {
+    vi.useRealTimers()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     render(
       <ToastProvider>
         <ToastContainer data-testid="container" />
       </ToastProvider>
     )
-    expect(screen.getByTestId('container')).toHaveClass('gap-2')
+    expect(screen.getByTestId('container')).toBeInTheDocument()
+
+    // Outside act, React logs an error for every state update.
+    await new Promise((done) => setTimeout(done, 400))
+    const logged = [...consoleError.mock.calls]
+    consoleError.mockRestore()
+
+    expect(logged).toEqual([])
+  })
+})
+
+describe('ToastContainer - the Backend offline pill (REQ-5.2.1.19)', () => {
+  afterEach(() => {
+    act(() => _resetConnectionMonitor())
   })
 
-  it('applies flex-col layout', () => {
+  function setStatus(status: 'online' | 'offline'): void {
+    act(() => {
+      useConnectionMonitor.setState({ status })
+    })
+  }
+
+  /** Every class and style that can move the toasts. */
+  function placeOf(container: HTMLElement): string {
+    return [container, ...Array.from(container.querySelectorAll<HTMLElement>('*'))]
+      .map((element) => `${element.className}|${element.getAttribute('style') ?? ''}`)
+      .join('\n')
+  }
+
+  it.each([1, 2])('lifts the toasts above the pill while offline and puts them back once online, with %i open', (count) => {
+    function Raise() {
+      const { toast } = useToast()
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            for (let n = 1; n <= count; n += 1) toast({ variant: 'error', message: `Error ${n}` })
+          }}
+        >
+          raise
+        </button>
+      )
+    }
     render(
       <ToastProvider>
+        <Raise />
         <ToastContainer data-testid="container" />
       </ToastProvider>
     )
-    expect(screen.getByTestId('container')).toHaveClass('flex-col')
+    act(() => screen.getByRole('button', { name: 'raise' }).click())
+    const container = screen.getByTestId('container')
+    expect(container.querySelectorAll('[data-toast]')).toHaveLength(count)
+    const online = placeOf(container)
+
+    setStatus('offline')
+    expect(placeOf(container)).not.toBe(online)
+
+    setStatus('online')
+    expect(placeOf(container)).toBe(online)
   })
 })
 
@@ -1109,50 +921,6 @@ describe('useToast Hook', () => {
       expect(screen.queryByText('Toast 1')).not.toBeInTheDocument()
     })
   })
-
-  it('dismissAll function removes all toasts', async () => {
-    vi.useRealTimers()
-    const user = userEvent.setup()
-
-    function DismissAllTrigger() {
-      const { toast, dismissAll } = useToast()
-      return (
-        <>
-          <button
-            onClick={() => {
-              toast({ id: 'toast-1', message: 'Toast 1', variant: 'info' })
-              toast({ id: 'toast-2', message: 'Toast 2', variant: 'success' })
-            }}
-            data-testid="show"
-          >
-            Show
-          </button>
-          <button onClick={() => dismissAll()} data-testid="dismiss-all">
-            Dismiss All
-          </button>
-        </>
-      )
-    }
-
-    render(
-      <ToastProvider>
-        <DismissAllTrigger />
-        <ToastContainer />
-      </ToastProvider>
-    )
-
-    await user.click(screen.getByTestId('show'))
-    await waitFor(() => {
-      expect(screen.getByText('Toast 1')).toBeInTheDocument()
-      expect(screen.getByText('Toast 2')).toBeInTheDocument()
-    })
-
-    await user.click(screen.getByTestId('dismiss-all'))
-    await waitFor(() => {
-      expect(screen.queryByText('Toast 1')).not.toBeInTheDocument()
-      expect(screen.queryByText('Toast 2')).not.toBeInTheDocument()
-    })
-  })
 })
 
 describe('Multiple Toasts', () => {
@@ -1208,86 +976,6 @@ describe('Multiple Toasts', () => {
       expect(screen.getByText('Third')).toBeInTheDocument()
     })
   })
-
-  it('renders toasts in chronological order (oldest first in DOM, newest at bottom)', async () => {
-    vi.useRealTimers()
-    const user = userEvent.setup()
-
-    function SequentialToastTrigger() {
-      const { toast } = useToast()
-      return (
-        <button
-          onClick={() => {
-            toast({ id: 'toast-oldest', message: 'Oldest toast', variant: 'info' })
-            toast({ id: 'toast-middle', message: 'Middle toast', variant: 'success' })
-            toast({ id: 'toast-newest', message: 'Newest toast', variant: 'warning' })
-          }}
-          data-testid="trigger"
-        >
-          Show Toasts
-        </button>
-      )
-    }
-
-    render(
-      <ToastProvider>
-        <SequentialToastTrigger />
-        <ToastContainer data-testid="container" />
-      </ToastProvider>
-    )
-
-    await user.click(screen.getByTestId('trigger'))
-
-    await waitFor(() => {
-      const container = screen.getByTestId('container')
-      const toasts = container.querySelectorAll('.toast')
-
-      expect(toasts).toHaveLength(3)
-
-      // Per design: "newer toasts appearing below existing ones"
-      // "Stack grows upward from the bottom, ensuring the newest toast
-      // remains closest to typical cursor position"
-      // DOM order: oldest first, newest last (bottom of stack visually)
-      expect(toasts[0]).toHaveTextContent('Oldest toast')
-      expect(toasts[1]).toHaveTextContent('Middle toast')
-      expect(toasts[2]).toHaveTextContent('Newest toast')
-    })
-  })
-
-  it('limits maximum visible toasts', async () => {
-    vi.useRealTimers()
-    const user = userEvent.setup()
-
-    function ManyToastsTrigger() {
-      const { toast } = useToast()
-      return (
-        <button
-          onClick={() => {
-            for (let i = 1; i <= 10; i++) {
-              toast({ id: `toast-${i}`, message: `Toast ${i}`, variant: 'info' })
-            }
-          }}
-          data-testid="trigger"
-        >
-          Show Many
-        </button>
-      )
-    }
-
-    render(
-      <ToastProvider maxToasts={5}>
-        <ManyToastsTrigger />
-        <ToastContainer />
-      </ToastProvider>
-    )
-
-    await user.click(screen.getByTestId('trigger'))
-
-    await waitFor(() => {
-      const toasts = document.querySelectorAll('.toast')
-      expect(toasts.length).toBeLessThanOrEqual(5)
-    })
-  })
 })
 
 describe('Accessibility', () => {
@@ -1340,60 +1028,6 @@ describe('Accessibility', () => {
     )
     const actionButton = screen.getByRole('button', { name: 'Undo' })
     expect(actionButton).not.toHaveAttribute('tabindex', '-1')
-  })
-})
-
-describe('Toast Duration Zero', () => {
-  it('does not start timer when duration is 0', () => {
-    vi.useFakeTimers()
-    const handleDismiss = vi.fn()
-
-    render(
-      <Toast
-        id="test-1"
-        message="Persistent toast"
-        variant="info"
-        duration={0}
-        onDismiss={handleDismiss}
-      />
-    )
-
-    // Advance time significantly
-    act(() => {
-      vi.advanceTimersByTime(30000)
-    })
-
-    // Toast should NOT be dismissed
-    expect(handleDismiss).not.toHaveBeenCalled()
-    vi.useRealTimers()
-  })
-
-  it('ignores hover when duration is 0', async () => {
-    vi.useRealTimers()
-    const user = userEvent.setup()
-    const handleDismiss = vi.fn()
-
-    render(
-      <Toast
-        id="test-1"
-        message="Persistent toast"
-        variant="info"
-        duration={0}
-        onDismiss={handleDismiss}
-        data-testid="toast"
-      />
-    )
-
-    const toast = screen.getByTestId('toast')
-
-    // Hover and unhover should not cause errors
-    await user.hover(toast)
-    await user.unhover(toast)
-
-    // Should not have been dismissed
-    expect(handleDismiss).not.toHaveBeenCalled()
-    // Should not have paused state since duration=0 ignores hover
-    expect(toast).toHaveAttribute('data-paused', 'false')
   })
 })
 
@@ -1706,50 +1340,12 @@ describe('REQ-5.2.1.19 Complete Coverage', () => {
     })
   })
 
-  describe('Max Toasts Limit', () => {
-    it('removes oldest toasts when exceeding maxToasts', async () => {
-      vi.useRealTimers()
-      const user = userEvent.setup()
-
-      function ManyToastsTrigger() {
-        const { toast } = useToast()
-        return (
-          <button
-            onClick={() => {
-              toast({ id: 'toast-1', message: 'Toast 1', variant: 'info' })
-              toast({ id: 'toast-2', message: 'Toast 2', variant: 'info' })
-              toast({ id: 'toast-3', message: 'Toast 3', variant: 'info' })
-              toast({ id: 'toast-4', message: 'Toast 4', variant: 'info' })
-            }}
-            data-testid="trigger"
-          >
-            Show Many
-          </button>
-        )
-      }
-
-      render(
-        <ToastProvider maxToasts={3}>
-          <ManyToastsTrigger />
-          <ToastContainer />
-        </ToastProvider>
-      )
-
-      await user.click(screen.getByTestId('trigger'))
-
-      await waitFor(() => {
-        // Toast 1 should be removed (oldest)
-        expect(screen.queryByText('Toast 1')).not.toBeInTheDocument()
-        // Newest 3 should remain
-        expect(screen.getByText('Toast 2')).toBeInTheDocument()
-        expect(screen.getByText('Toast 3')).toBeInTheDocument()
-        expect(screen.getByText('Toast 4')).toBeInTheDocument()
-      })
-    })
-  })
-
   describe('Action Button Styling', () => {
-    it('action button has primary text color', () => {
+    it.each([
+      ['action button has primary text color', 'text-primary'],
+      ['action button has hover underline style', 'hover:underline'],
+      ['action button has margin top', 'mt-2'],
+    ])('%s', (_title, className) => {
       render(
         <Toast
           id="test-1"
@@ -1760,35 +1356,7 @@ describe('REQ-5.2.1.19 Complete Coverage', () => {
         />
       )
       const actionButton = screen.getByRole('button', { name: 'Undo' })
-      expect(actionButton).toHaveClass('text-primary')
-    })
-
-    it('action button has hover underline style', () => {
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          action={{ label: 'Undo', onClick: () => {} }}
-        />
-      )
-      const actionButton = screen.getByRole('button', { name: 'Undo' })
-      expect(actionButton).toHaveClass('hover:underline')
-    })
-
-    it('action button has margin top', () => {
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          action={{ label: 'Undo', onClick: () => {} }}
-        />
-      )
-      const actionButton = screen.getByRole('button', { name: 'Undo' })
-      expect(actionButton).toHaveClass('mt-2')
+      expect(actionButton).toHaveClass(className)
     })
   })
 
@@ -1852,34 +1420,8 @@ describe('REQ-5.2.1.19 Complete Coverage', () => {
     })
   })
 
-  describe('Stack Reposition Animation', () => {
-    it('applies transition classes for smooth repositioning', () => {
-      render(
-        <ToastProvider>
-          <ToastContainer data-testid="container" />
-        </ToastProvider>
-      )
-      const container = screen.getByTestId('container')
-      // Container should have transition for smooth stack repositioning
-      expect(container).toHaveClass('transition-[opacity,transform]')
-    })
-
-    it('toasts have transition for smooth repositioning when others are dismissed', () => {
-      render(
-        <Toast
-          id="test-1"
-          message="Message"
-          variant="info"
-          onDismiss={() => {}}
-          data-testid="toast"
-        />
-      )
-      const toast = screen.getByTestId('toast')
-      // Toast should have transition classes for smooth movement when stack changes
-      expect(toast).toHaveClass('transition-[opacity,transform]')
-    })
-
-    it('remaining toasts reposition smoothly when middle toast is dismissed', async () => {
+  describe('Stack after a dismissal', () => {
+    it('keeps the remaining toasts in order when the middle toast is dismissed', async () => {
       vi.useRealTimers()
       const user = userEvent.setup()
 
@@ -1931,10 +1473,34 @@ describe('REQ-5.2.1.19 Complete Coverage', () => {
 
       // Verify remaining toasts maintain correct order
       const container = screen.getByTestId('container')
-      const remainingToasts = container.querySelectorAll('.toast')
+      const remainingToasts = container.querySelectorAll('[data-toast]')
       expect(remainingToasts).toHaveLength(2)
       expect(remainingToasts[0]).toHaveTextContent('First')
       expect(remainingToasts[1]).toHaveTextContent('Third')
     })
+  })
+})
+
+describe('More errors at once than the pile holds', () => {
+  function SixErrors() {
+    const { error } = useToast()
+    return (
+      <button type="button" onClick={() => ['m0', 'm1', 'm2', 'm3', 'm4', 'm5'].forEach((message) => error(message))}>
+        Fail
+      </button>
+    )
+  }
+
+  it('never draws the ones pushed out before their first render, and shows the last one', async () => {
+    render(
+      <ToastProvider>
+        <SixErrors />
+        <ToastContainer />
+      </ToastProvider>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Fail' }))
+    expect(screen.getByText('m5')).toBeInTheDocument()
+    expect(screen.getByText('m1')).toBeInTheDocument()
+    expect(screen.queryByText('m0')).not.toBeInTheDocument()
   })
 })

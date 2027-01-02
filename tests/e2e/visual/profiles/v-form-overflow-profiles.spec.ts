@@ -1,7 +1,7 @@
 /**
  * V-FORM-OVERFLOW-PROFILES: Profile create dialog name + value overflow contract
  *
- * Phase: no-data (parallel) - opens the profile create modal directly; no fixture data.
+ * Phase: fixture (parallel) - opens the profile create modal directly; no fixture data.
  *
  * Pass Criteria:
  *  1. Profile name field caps at 64 (MAX_ENTITY_NAME_LENGTH); native maxLength

@@ -44,8 +44,11 @@ export const inputs: InputParam[] = [
   param('passphrase', 'Passphrase', 'string', false, 'Passphrase unlocking the private key, when the key is encrypted', {
     group: 'Advanced', secret: true, allowedFormats: ['plain'],
   }),
-  param('host_key_verification', 'Host Key Verification', 'string', false, "Host key policy: 'strict' requires the host to be in WAVE's trusted hosts list, 'accept-new' adds an unknown host's key to that list the first time and refuses it later if it changes, 'disabled' skips verification. While trusted hosts are locked in Settings, 'accept-new' acts as 'strict'. Default: 'disabled'; a newly placed block takes the Settings default.", {
-    group: 'Advanced', enumValues: ['strict', 'accept-new', 'disabled'], defaultValue: 'disabled',
+  param('host_key_verification', 'Host Key Verification', 'string', false, "Host key policy: Strict requires the host to be in WAVE's trusted hosts list, Accept New adds an unknown host's key to that list the first time and refuses it later if it changes, Disabled skips verification. While trusted hosts are locked in Settings, Accept New acts as Strict. Default: Disabled; a newly placed block takes the Settings default.", {
+    group: 'Advanced',
+    enumValues: ['strict', 'accept-new', 'disabled'],
+    enumLabels: { strict: 'Strict', 'accept-new': 'Accept New', disabled: 'Disabled' },
+    defaultValue: 'disabled',
   }),
   param('connect_timeout', 'Connect Timeout', 'integer', false, 'Connection timeout in seconds', {
     group: 'Advanced', defaultValue: 30, minimum: 1,

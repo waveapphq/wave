@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from tests.workbench_support import drop_run
 from wavecore.api.services.executions import _storage as exec_storage
 from wavecore.api.services.workbench import _common as wb_common
 
@@ -49,12 +50,6 @@ def make_test_record(test_id: str, node_id: str = "node-log") -> dict[str, Any]:
     }
 
 
-def _close_and_mock(coro: Any, *_args: Any, **_kwargs: Any) -> Mock:
-    """Stand-in for create_task: the run is never scheduled, so its coroutine is closed."""
-    coro.close()
-    return Mock()
-
-
 @pytest.fixture
 def workbench_run_mocks() -> Generator[dict[str, Any], None, None]:
     """Patch the workbench run preconditions; tests set holder["test"]."""
@@ -74,7 +69,8 @@ def workbench_run_mocks() -> Generator[dict[str, Any], None, None]:
         ),
         patch(
             "wavecore.api.services.workbench.service.asyncio.create_task",
-            side_effect=_close_and_mock,
+            side_effect=drop_run,
+            return_value=Mock(),
         ),
     ):
         yield holder

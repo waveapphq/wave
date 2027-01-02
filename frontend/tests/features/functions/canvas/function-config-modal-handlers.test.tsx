@@ -1,5 +1,6 @@
 /** The Function Block window's own handlers on the shared Block window: shell close rules and the footer dialogs. */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

@@ -11,8 +11,6 @@ const MIN_WIDTH = 480
 const MAX_WIDTH = 1600
 
 function readPersisted(storageKey: string, defaultWidth: number): number {
-  /* v8 ignore next - COV-SSR-003 */
-  if (globalThis.window === undefined) return defaultWidth
   const raw = globalThis.localStorage.getItem(storageKey)
   if (raw == null) return defaultWidth
   const n = Number(raw)
@@ -33,10 +31,7 @@ export function usePersistedModalWidth(
     (next: number) => {
       const clamped = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, next))
       setWidth(clamped)
-      /* v8 ignore next - COV-SSR-003 */
-      if (globalThis.window !== undefined) {
-        globalThis.localStorage.setItem(storageKey, String(clamped))
-      }
+      globalThis.localStorage.setItem(storageKey, String(clamped))
     },
     [storageKey],
   )

@@ -16,6 +16,8 @@ from unittest.mock import patch
 import pytest
 import yaml
 
+from tests import cache_support
+from tests.api.raw_test_support import store_raw_test
 from wavecore.api.exceptions import (
     ConflictException,
     NotFoundException,
@@ -132,6 +134,19 @@ class TestMaskSecretVariables:
         assert result["simple_var"] == "simple_value"
 
 
+def _masked_variable_error(name: str) -> dict[str, Any]:
+    return {
+        "path": f"variables.{name}.value",
+        "node_id": None,
+        "node_label": None,
+        "element_type": None,
+        "code": "MASKED_SECRET_VALUE",
+        "message": f"The value of secret variable '{name}' has to be entered again",
+        "severity": "error",
+        "fix_action": "Clear the masked value and type the secret in again",
+    }
+
+
 class TestSecretRoundTripPreservation:
     """A round-tripped masked secret keeps its stored value; the placeholder is never data."""
 
@@ -219,22 +234,134 @@ class TestSecretRoundTripPreservation:
         assert raw is not None
         assert raw["variables"]["banner"]["value"] == "********"
 
-    def test_update_test_keeps_the_placeholder_for_a_new_secret_variable(self) -> None:
+    def test_update_test_refuses_the_placeholder_for_a_new_secret_variable(self) -> None:
         test_id = self._create_with_secret()
 
-        test_service.update_test(
-            test_id,
-            {
-                "variables": {
-                    "ssh_pwd": {"type": "string", "secret": True, "value": "real-secret"},
-                    "brand_new": {"type": "string", "secret": True, "value": "********"},
-                }
-            },
-        )
+        with pytest.raises(test_service.SaveValidationError) as refused:
+            test_service.update_test(
+                test_id,
+                {
+                    "variables": {
+                        "ssh_pwd": {"type": "string", "secret": True, "value": "real-secret"},
+                        "brand_new": {"type": "string", "secret": True, "value": "********"},
+                    }
+                },
+            )
 
+        assert refused.value.errors == [_masked_variable_error("brand_new")]
         raw = test_service._get_raw_test(test_id)
         assert raw is not None
-        assert unseal_all(raw["variables"]["brand_new"]["value"]) == "********"
+        assert "brand_new" not in raw["variables"]
+
+    def test_create_test_refuses_the_placeholder_for_a_secret_variable(self) -> None:
+        data = {
+            "name": "Masked New Secret",
+            "workflow": {"nodes": [], "edges": []},
+            "variables": {"api_key": {"type": "string", "secret": True, "value": "********"}},
+        }
+
+        assert test_service.validate_test_data_for_create(data) == [
+            _masked_variable_error("api_key")
+        ]
+        with pytest.raises(test_service.SaveValidationError) as refused:
+            test_service.create_test(data)
+
+        assert refused.value.errors == [_masked_variable_error("api_key")]
+        assert test_service.list_tests()["total"] == 0
+
+    def test_the_update_dry_run_refuses_the_placeholder_for_a_new_secret_variable(self) -> None:
+        test_id = self._create_with_secret()
+
+        errors = test_service.validate_test_data_for_update(
+            test_id,
+            {"variables": {"brand_new": {"type": "string", "secret": True, "value": "********"}}},
+        )
+
+        assert errors == [_masked_variable_error("brand_new")]
+
+    def test_the_update_dry_run_keeps_a_masked_function_secret_the_test_stores(self) -> None:
+        from tests.api.services.workbench.functions.conftest import (
+            make_local_function_node,
+            make_test_with_function_node,
+        )
+
+        node = make_local_function_node(node_id="fn-1")
+        node["data"]["localDefinition"]["workflow"] = {"nodes": [], "edges": []}
+        node["data"]["localDefinition"]["variables"] = [
+            {"name": "pin", "type": "string", "secret": True, "value": "stored-pin"}
+        ]
+        test_id = test_service.create_test(make_test_with_function_node(node))["id"]
+        read = test_service.get_test(test_id)
+        assert read is not None
+
+        assert (
+            test_service.validate_test_data_for_update(test_id, {"workflow": read["workflow"]})
+            == []
+        )
+
+    @staticmethod
+    def _secret_data_test(secret_data: dict[str, Any]) -> dict[str, Any]:
+        """A Test whose K8s Apply Block holds ``secret_data``, its secret map field."""
+        from wavecore.core.plugin_registry import register_plugin
+        from wavecore.plugins import K8sApplyPlugin
+
+        register_plugin(K8sApplyPlugin())
+        values = {"define_with": "form", "kind": "Secret", "name": "creds"}
+        block = {
+            "id": "apply-1",
+            "type": "workflowNode",
+            "position": {"x": 0, "y": 0},
+            "data": {
+                "elementType": "k8s-apply",
+                "nodeType": "plugin",
+                "version": "1.0.0",
+                "label": "Apply Secret",
+                "config": {"values": {**values, "secret_data": secret_data}},
+            },
+        }
+        return {"name": "Map Credential", "workflow": {"nodes": [block], "edges": []}}
+
+    @staticmethod
+    def _masked_errors(errors: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [error for error in errors if error["code"] == "MASKED_SECRET_VALUE"]
+
+    def test_create_refuses_a_map_credential_item_given_as_the_mask(self) -> None:
+        data = self._secret_data_test({"user": "admin", "password": "********"})
+
+        assert self._masked_errors(test_service.validate_test_data_for_create(data)) == [
+            {
+                "path": "nodes.apply-1",
+                "node_id": "apply-1",
+                "node_label": "Apply Secret",
+                "element_type": "k8s-apply",
+                "code": "MASKED_SECRET_VALUE",
+                "message": (
+                    "The value of secret field 'secret_data' in Block 'Apply Secret' "
+                    "has to be entered again"
+                ),
+                "severity": "error",
+                "fix_action": "Clear the masked value and type the secret in again",
+            }
+        ]
+
+    def test_create_takes_a_map_credential_whose_items_are_all_typed(self) -> None:
+        data = self._secret_data_test({"user": "admin", "password": "s3cr3t"})
+
+        assert self._masked_errors(test_service.validate_test_data_for_create(data)) == []
+
+    def test_the_update_dry_run_keeps_a_stored_map_credential_echoed_as_the_mask(self) -> None:
+        from wavecore.core.secrets.sealing import mask_workflow_node_secrets
+
+        test_id = _store_unvalidated_test(self._secret_data_test({"password": "s3cr3t"}))["id"]
+        read = test_service.get_test(test_id)
+        assert read is not None
+        echoed = mask_workflow_node_secrets(read["workflow"])
+        values = echoed["nodes"][0]["data"]["config"]["values"]
+        assert values["secret_data"] == {"password": "********"}
+
+        errors = test_service.validate_test_data_for_update(test_id, {"workflow": echoed})
+
+        assert self._masked_errors(errors) == []
 
     def test_update_test_passes_non_dict_variables_through(self) -> None:
         test_id = self._create_with_secret()
@@ -310,6 +437,45 @@ class TestSecretRoundTripPreservation:
         raw = test_service._get_raw_test(test_id)
         assert raw is not None
         assert "masked" not in raw["variables"]["ssh_pwd"]
+
+    @pytest.mark.parametrize("merge", [False, True], ids=["replace", "merge"])
+    def test_update_test_variables_refuses_the_placeholder_for_a_new_secret_variable(
+        self, merge: bool
+    ) -> None:
+        test_id = self._create_with_secret()
+
+        with pytest.raises(test_service.SaveValidationError) as refused:
+            test_service.update_test_variables(
+                test_id,
+                {
+                    "ssh_pwd": {"type": "string", "secret": True, "value": "********"},
+                    "brand_new": {"type": "string", "secret": True, "value": "********"},
+                },
+                merge=merge,
+            )
+
+        assert refused.value.errors == [_masked_variable_error("brand_new")]
+        raw = test_service._get_raw_test(test_id)
+        assert raw is not None
+        assert set(raw["variables"]) == {"ssh_pwd"}
+        assert unseal_all(raw["variables"]["ssh_pwd"]["value"]) == "real-secret"
+
+    def test_update_test_variables_refuses_the_placeholder_for_a_secret_stored_without_a_value(
+        self,
+    ) -> None:
+        created = test_service.create_test(
+            {"name": "Owed Secret", "variables": {"token": {"type": "string", "secret": True}}}
+        )
+
+        with pytest.raises(test_service.SaveValidationError) as refused:
+            test_service.update_test_variables(
+                created["id"], {"token": {"type": "string", "secret": True, "value": "********"}}
+            )
+
+        assert refused.value.errors == [_masked_variable_error("token")]
+        raw = test_service._get_raw_test(created["id"])
+        assert raw is not None
+        assert raw["variables"]["token"] == {"type": "string", "secret": True}
 
 
 class TestListTests:
@@ -487,7 +653,7 @@ class TestListTests:
         result = test_service.list_tests(sort_by="name", sort_order="desc")
         assert result["tests"][0]["name"] == "Z Test"
 
-        # Sort by status (passed=0, failed=1, never_run=2)
+        # Sort by status (running, passed, failed, stopped, skipped, never_run)
         result = test_service.list_tests(sort_by="status", sort_order="asc")
         assert result["tests"][0]["metadata"]["status"] == "passed"
         assert result["tests"][1]["metadata"]["status"] == "failed"
@@ -835,7 +1001,7 @@ class TestGetTest:
         raw = test_service._get_raw_test(created["id"])
         assert raw is not None
         raw["variables"]["password"]["value"] = "secret"
-        test_service._update_raw_test(created["id"], {"variables": raw["variables"]})
+        store_raw_test(created["id"], {"variables": raw["variables"]})
 
         result = test_service.get_test(created["id"])
 
@@ -1309,7 +1475,6 @@ class TestDeleteTestPreservesTrackedExecutions:
 
     def test_delete_test_does_not_remove_tracked_execution_record(self) -> None:
         """A tracked execution's entity_id pointing at the deleted test still exists."""
-        from wavecore.api.services.executions import _storage as _exec_storage
         from wavecore.api.services.executions import service as execution_service
 
         created = test_service.create_test({"name": "tracked-preserve"})
@@ -1319,7 +1484,7 @@ class TestDeleteTestPreservesTrackedExecutions:
         assert test_service.delete_test(test_id) is True
 
         # Clear cache to force a disk reload - the record should still load.
-        _exec_storage._clear_in_memory_cache()
+        cache_support.clear_execution_cache()
         loaded = execution_service.get_execution(execution_id)
         assert loaded is not None
         assert loaded["entity_id"] == test_id
@@ -1483,7 +1648,7 @@ class TestDeleteTestPreservesTrackedExecutions:
 
         with pytest.raises(
             ConflictException,
-            match=rf"^Cannot delete test '{test_id}': execution is running or paused$",
+            match=rf'^Cannot delete test "carried-by-{entity_type}": it is running$',
         ) as exc_info:
             test_service.delete_test(test_id)
 
@@ -1509,7 +1674,7 @@ class TestDeleteTestPreservesTrackedExecutions:
 
         with pytest.raises(
             ConflictException,
-            match=rf"^Cannot delete test '{test_id}': execution is running or paused$",
+            match=rf'^Cannot delete test "workbench-{status}": it is running$',
         ) as exc_info:
             test_service.delete_test(test_id)
 
@@ -2045,7 +2210,8 @@ class TestReadsOfLocalFunctionSecrets:
     def _workflows(test_id: str) -> list[dict[str, Any]]:
         test = test_service.get_test(test_id)
         workflow = test_service.get_test_workflow(test_id)
-        assert test is not None and workflow is not None
+        assert test is not None
+        assert workflow is not None
         return [test["workflow"], workflow]
 
     def test_masked_while_the_reveal_is_off(self) -> None:
@@ -2088,7 +2254,7 @@ class TestVariableOperations:
         raw = test_service._get_raw_test(created["id"])
         assert raw is not None
         raw["variables"]["password"]["value"] = "secret"
-        test_service._update_raw_test(created["id"], {"variables": raw["variables"]})
+        store_raw_test(created["id"], {"variables": raw["variables"]})
 
         result = test_service.get_test_variables(created["id"])
 
@@ -2178,31 +2344,29 @@ class TestVariableOperations:
                 created["id"], {"count": {"type": "string", "value": "one"}}, merge=True
             )
 
-    def test_update_test_variables_validates_computed_syntax(self) -> None:
-        """Test that invalid computed expressions are rejected."""
-        created = test_service.create_test({"name": "Computed Test"})
-
-        with pytest.raises(ValidationException, match="Invalid expression syntax"):
-            test_service.update_test_variables(
-                created["id"],
-                {"total": {"type": "integer", "computed": True, "expression": "if x then y"}},
-            )
-
-    def test_update_test_variables_validates_computed_references(self) -> None:
-        """Test that undefined variable references are rejected."""
-        created = test_service.create_test({"name": "Computed Test"})
-
-        with pytest.raises(ValidationException, match="undefined variable"):
-            test_service.update_test_variables(
-                created["id"],
-                {"total": {"type": "integer", "computed": True, "expression": "count * price"}},
-            )
-
     def test_update_test_variables_returns_none_when_not_found(self) -> None:
         """Test that update returns None when test not found."""
         result = test_service.update_test_variables("nonexistent-id", {})
 
         assert result is None
+
+    @pytest.mark.parametrize("expression", ["if x then y", "count * price"])
+    @pytest.mark.parametrize("merge", [False, True])
+    def test_a_computed_key_on_a_test_variable_has_no_meaning(
+        self, expression: str, merge: bool
+    ) -> None:
+        created = test_service.create_test({"name": "Computed Test"})
+        variable = {"type": "integer", "computed": True, "expression": expression}
+
+        try:
+            saved = test_service.update_test_variables(
+                created["id"], {"total": variable}, merge=merge
+            )
+        except ValidationException as error:
+            saved = {"refused": error.message}
+
+        assert saved == {"total": variable}
+        assert test_service.get_test_variables_raw(created["id"]) == {"total": variable}
 
 
 class TestValidateTest:
@@ -2632,14 +2796,16 @@ class TestValidateTest:
         invalid_var_err = next(e for e in result["errors"] if e["code"] == "INVALID_VARIABLE")
         assert "123-bad" in invalid_var_err["message"]
 
-    def test_collect_profile_refs_includes_metadata_profile_id(self) -> None:
-        """_collect_profile_refs picks up the test-level metadata profile_id."""
-        from wavecore.api.services.tests import service as test_service
+    def test_collect_profile_refs_ignores_metadata_profile_id(self) -> None:
+        """Only a Block's profileBindings name a profile, never the Test's metadata."""
+        binding = {"profileBindings": [{"profileId": "bound", "alias": "cpr"}]}
+        node = {"id": "n1", "data": {"config": binding}}
 
         refs = test_service._collect_profile_refs(
-            {"metadata": {"profile_id": "abc"}, "workflow": {"nodes": []}}
+            {"metadata": {"profile_id": "abc"}, "workflow": {"nodes": [node]}}
         )
-        assert refs == ["abc"]
+
+        assert refs == ["bound"]
 
     def test_collect_profile_refs_skips_non_dict_node(self) -> None:
         """_collect_profile_refs tolerates malformed workflows (string nodes etc.)."""
@@ -3692,9 +3858,7 @@ class TestValidateTest:
             }
         )
         # Manually corrupt nodes to a non-list type
-        test_service._update_raw_test(
-            created["id"], {"workflow": {"nodes": "not-a-list", "edges": []}}
-        )
+        store_raw_test(created["id"], {"workflow": {"nodes": "not-a-list", "edges": []}})
 
         result = test_service.validate_test(created["id"])
 
@@ -3705,9 +3869,7 @@ class TestValidateTest:
 
     def test_validate_test_invalid_nodes_message_says_blocks(self) -> None:
         created = _store_unvalidated_test({"name": "Bad Nodes Wording"})
-        test_service._update_raw_test(
-            created["id"], {"workflow": {"nodes": "not-a-list", "edges": []}}
-        )
+        store_raw_test(created["id"], {"workflow": {"nodes": "not-a-list", "edges": []}})
 
         result = test_service.validate_test(created["id"])
 
@@ -4011,7 +4173,7 @@ class TestValidateTest:
             }
         )
         # Manually remove workflow from stored test
-        test_service._update_raw_test(created["id"], {"workflow": None})
+        store_raw_test(created["id"], {"workflow": None})
 
         result = test_service.validate_test(created["id"])
 
@@ -5817,7 +5979,7 @@ class TestFixTest:
     def test_fix_test_raises_on_fatal_errors(self) -> None:
         """Test that fix_test raises ValueError on fatal errors."""
         created = test_service.create_test({"name": "Fatal Test"})
-        test_service._update_raw_test(created["id"], {"workflow": None})
+        store_raw_test(created["id"], {"workflow": None})
 
         with pytest.raises(ValidationException, match="fatal errors"):
             test_service.fix_test(created["id"])
@@ -7152,44 +7314,6 @@ class TestCloneTestCopiesTestData:
             test_service.clone_test(source["id"], "Clone")
 
         assert versions_saved == [True]
-
-
-class TestDependencyGraph:
-    """Test suite for get_test_dependency_graph service function."""
-
-    def setup_method(self) -> None:
-        """Reset test storage before each test."""
-        test_service._clear_storage()
-
-    def test_get_dependency_graph_extracts_block_refs(self) -> None:
-        """Test that dependency graph extracts block references."""
-        block_id = str(uuid.uuid4())
-        created = _store_unvalidated_test(
-            {
-                "name": "Deps Test",
-                "workflow": {
-                    "nodes": [
-                        {"id": "start", "type": "start"},
-                        {"id": "block1", "type": "block", "block_id": block_id},
-                        {"id": "end", "type": "end"},
-                    ],
-                    "edges": [],
-                },
-            }
-        )
-
-        result = test_service.get_test_dependency_graph(created["id"])
-
-        assert result is not None
-        assert len(result["nodes"]) == 1
-        assert result["nodes"][0]["id"] == block_id
-        assert result["nodes"][0]["type"] == "block"
-
-    def test_get_dependency_graph_returns_none_when_not_found(self) -> None:
-        """Test that dependency graph returns None when not found."""
-        result = test_service.get_test_dependency_graph("nonexistent-id")
-
-        assert result is None
 
 
 class TestHistory:
@@ -8635,13 +8759,13 @@ class TestInMemoryCache:
         """Reset test storage before each test."""
         test_service._clear_storage()
 
-    def test_clear_in_memory_cache_resets_state(self) -> None:
-        """_clear_in_memory_cache resets cache so next access reloads from disk."""
+    def test_clearing_the_cache_reloads_from_disk(self) -> None:
+        """A cleared cache reloads from disk on the next access."""
         test_service.create_test({"name": "CacheTest", "workflow": {"nodes": [], "edges": []}})
         assert len(test_service._list_all_tests()) == 1
 
         # Clear only in-memory cache (not disk)
-        test_service._clear_in_memory_cache()
+        cache_support.clear_test_cache()
 
         # Next access should reload from disk and find the test
         tests = test_service._list_all_tests()
@@ -8655,7 +8779,7 @@ class TestInMemoryCache:
         test_service.create_test({"name": "B", "workflow": {"nodes": [], "edges": []}})
 
         # Simulate cold start
-        test_service._clear_in_memory_cache()
+        cache_support.clear_test_cache()
 
         # Reload should find both tests
         tests = test_service._list_all_tests()
@@ -9072,13 +9196,13 @@ def _repair_nodes() -> list[dict[str, Any]]:
         {
             "id": "say",
             "data": {
-                "elementType": "log",
+                "elementType": "shell-script",
                 "nodeType": "plugin",
-                "templateFields": ["message"],
+                "templateFields": ["script"],
                 "expressionFields": ["args.0"],
                 "config": {
-                    "values": {"message": "Hi {{ bad-name }} and {{other}}", "args": ["bad-name"]},
-                    "outputBindings": {"line": "bad-name"},
+                    "values": {"script": "Hi {{ bad-name }} and {{other}}", "args": ["bad-name"]},
+                    "outputBindings": {"stdout": "bad-name"},
                 },
             },
         },
@@ -9136,10 +9260,10 @@ class TestInvalidVariableRepairRewritesEverySite:
         assert rows[0]["variable"] == fixed
         assert rows[2]["reference_value"] == fixed
         assert say["config"]["values"] == {
-            "message": "Hi {{ " + fixed + " }} and {{other}}",
+            "script": "Hi {{ " + fixed + " }} and {{other}}",
             "args": [fixed],
         }
-        assert say["config"]["outputBindings"] == {"line": fixed}
+        assert say["config"]["outputBindings"] == {"stdout": fixed}
         assert setter["config"]["values"]["variables"] == {fixed: "'v'", "keep": "k"}
         assert setter["expressionFields"] == [f"variables.{fixed}"]
         assert setter["templateFields"] == ["variables.keep"]
@@ -9182,12 +9306,12 @@ class TestInvalidVariableRepairRewritesEverySite:
             {
                 "id": "n",
                 "data": {
-                    "elementType": "log",
+                    "elementType": "shell-script",
                     "nodeType": "plugin",
-                    "expressionFields": ["message"],
+                    "expressionFields": ["script"],
                     "config": {
-                        "values": {"message": "bad-name + 1"},
-                        "outputBindings": {"line": "xbad-namey"},
+                        "values": {"script": "bad-name + 1"},
+                        "outputBindings": {"stdout": "xbad-namey"},
                     },
                 },
             }
@@ -9195,7 +9319,7 @@ class TestInvalidVariableRepairRewritesEverySite:
 
         found = test_service._sites_naming(nodes, "bad-name")
 
-        assert [site.setting for _node, site in found] == ["message"]
+        assert [site.setting for _node, site in found] == ["script"]
 
 
 class TestConflictingBindingsRemoval:
@@ -9206,17 +9330,17 @@ class TestConflictingBindingsRemoval:
             {
                 "id": "n",
                 "data": {
-                    "elementType": "log",
+                    "elementType": "shell-script",
                     "nodeType": "plugin",
-                    "expressionFields": ["message"],
-                    "config": {"values": {"message": "v"}, "outputBindings": {"line": "v"}},
+                    "expressionFields": ["script"],
+                    "config": {"values": {"script": "v"}, "outputBindings": {"stdout": "v"}},
                 },
             }
         ]
 
         test_service._remove_conflicting_bindings(test_service._sites_naming(nodes, "v"))
 
-        assert nodes[0]["data"]["config"] == {"values": {"message": "v"}, "outputBindings": {}}
+        assert nodes[0]["data"]["config"] == {"values": {"script": "v"}, "outputBindings": {}}
 
 
 # ----------------------------------------------------------------------------
@@ -9793,8 +9917,9 @@ class TestReadOnlyGateAtImport:
             },
         )
 
+        content = yaml.dump(document).encode()
         with pytest.raises(test_service.ReadOnlyExpressionImportError) as exc_info:
-            test_service.import_tests(yaml.dump(document).encode(), "changing.yaml")
+            test_service.import_tests(content, "changing.yaml")
 
         assert exc_info.value.message == (
             "Cannot import test 'Changing Condition'. The append method changes data. "
@@ -10058,3 +10183,210 @@ class TestForCountNull:
                 element_type="for",
             )
         ]
+
+
+class TestStoredTestHelpers:
+    """The other side of each guard in the storage and listing helpers."""
+
+    def test_a_binding_that_is_not_a_map_names_no_profile(self) -> None:
+        node = {"data": {"config": {"profileBindings": ["text", {"profileId": "p-1"}]}}}
+
+        assert test_service._collect_profile_refs({"workflow": {"nodes": [node]}}) == ["p-1"]
+
+    def test_only_a_binding_with_a_profile_names_one(self) -> None:
+        bindings = ["text", {"alias": "x"}, {"profileId": "p-1"}]
+        node = {"data": {"config": {"profileBindings": bindings}}}
+
+        assert test_service._node_binding_pids(node) == ["p-1"]
+
+    def test_a_version_attribute_reaches_only_its_version(self) -> None:
+        created = test_service.create_test({"name": "Version Attribute"})
+        versions = test_service._load_versions(created["id"])
+        older = {**versions[0], "version": "0.9.0"}
+        test_service._save_versions(created["id"], [older, *versions])
+
+        test_service._set_version_attribute(created["id"], "1.0.0", "suite_refs", 3)
+        test_service._set_version_attribute(created["id"], "7.0.0", "suite_refs", 9)
+
+        refs = [v.get("suite_refs") for v in test_service._load_versions(created["id"])]
+        assert refs == [None, 3]
+
+    def test_deleting_the_files_of_an_unknown_test_changes_nothing(self) -> None:
+        kept = test_service.create_test({"name": "Kept"})
+
+        test_service._delete_test_files(str(uuid.uuid4()))
+
+        assert test_service.get_test(kept["id"]) is not None
+
+    def test_an_unknown_suite_filters_every_test_out(self) -> None:
+        assert test_service._filter_by_suite_ids([{"id": "t-1"}], [str(uuid.uuid4())]) == []
+
+    def test_an_older_run_never_replaces_the_latest(self) -> None:
+        from wavecore.api.services.executions import _storage as execution_storage
+
+        test_id = str(uuid.uuid4())
+        execution_storage._ensure_cache_loaded()
+        others = {"suite": {"entity_type": "suite"}, "no-id": {"entity_type": "test"}}
+        execution_storage._execution_storage.update(others)
+        for name, started_at in (("new", "2026-02-02T00:00:00Z"), ("old", "2026-01-01T00:00:00Z")):
+            execution_storage._execution_storage[name] = {
+                "id": name,
+                "entity_type": "test",
+                "entity_id": test_id,
+                "started_at": started_at,
+            }
+
+        assert test_service._build_latest_execution_by_test_id()[test_id]["id"] == "new"
+
+    def test_an_update_with_the_current_etag_is_taken(self) -> None:
+        created = test_service.create_test({"name": "Current Etag"})
+        etag = test_service._generate_etag(test_service._get_raw_test(created["id"]))
+
+        updated = test_service.update_test(created["id"], {"description": "new"}, etag=etag)
+
+        assert updated is not None
+        assert updated["description"] == "new"
+
+    def test_a_metadata_update_with_the_current_etag_is_taken(self) -> None:
+        created = test_service.create_test({"name": "Current Metadata Etag"})
+        etag = test_service._generate_etag(test_service._get_raw_test(created["id"]))
+
+        updated = test_service.update_test_metadata(
+            created["id"], {"description": "new"}, etag=etag
+        )
+
+        assert updated is not None
+        assert updated["description"] == "new"
+
+    def test_an_update_of_a_test_with_no_workflow_answers_without_one(self) -> None:
+        created = test_service.create_test({"name": "No Workflow Left"})
+        store_raw_test(created["id"], {"workflow": None})
+
+        with patch.object(test_service, "_validate_for_persist", return_value=[]):
+            updated = test_service.update_test(created["id"], {"description": "new"})
+
+        assert updated is not None
+        assert updated["workflow"] is None
+
+    def test_a_branching_block_with_no_branches_takes_its_static_count(self) -> None:
+        hints = {"allows_dynamic_branches": True, "branches": ["a", "b", "c"]}
+
+        assert test_service._branching_max_from_hints(hints, {"config": {"values": {}}}) == 3
+
+    def test_variables_that_are_not_a_map_are_not_checked(self) -> None:
+        result = test_service._validate_test_data(
+            {"name": "T", "workflow": {"nodes": [], "edges": []}, "variables": ["x"]},
+            context="load",
+        )
+
+        assert result["errors"] == []
+
+
+class TestFixHelpers:
+    """The other side of each guard in the automatic fixes."""
+
+    def test_an_assertion_with_an_id_keeps_it(self) -> None:
+        items = [
+            {"type": "literal", "id": "a-1"},
+            {"type": "group", "id": "g-1", "items": "not-a-list"},
+            {"type": "literal"},
+        ]
+
+        assert test_service._fix_missing_assertion_ids(items) == 1
+        assert [items[0]["id"], items[1]["id"]] == ["a-1", "g-1"]
+        assert items[2]["id"]
+
+    def test_a_schema_entry_of_neither_kind_reads_as_text(self) -> None:
+        class Named:
+            name = "field"
+
+        assert test_service._find_type_in_schema([Named()], "field", {}, None) == "string"
+
+    def test_a_block_with_an_id_keeps_it(self) -> None:
+        nodes: list[dict[str, Any]] = [{"id": "n-1"}, {"id": ""}]
+
+        test_service._fix_missing_node_ids(nodes, "MISSING_NODE_ID")
+
+        assert nodes[0]["id"] == "n-1"
+        assert nodes[1]["id"]
+
+    def test_a_block_with_an_id_keeps_it_on_import(self) -> None:
+        nodes: list[dict[str, Any]] = [{"id": "n-1"}, {"id": ""}]
+        applied: list[str] = []
+
+        test_service._import_fix_node_ids(nodes, applied)
+
+        assert nodes[0]["id"] == "n-1"
+        assert applied == ["Generated missing block ID"]
+
+    @pytest.mark.parametrize("assertions", ["not-a-list", [{"type": "literal", "id": "a-1"}]])
+    def test_assertions_with_nothing_to_fix_stay_as_they_are(self, assertions: Any) -> None:
+        nodes = [{"id": "n-1", "data": {"config": {"values": {"assertions": assertions}}}}]
+        before = copy.deepcopy(nodes)
+        applied: list[str] = []
+
+        test_service._fix_assertion_ids(nodes, "n-1", "MISSING_ASSERTION_ID")
+        test_service._import_fix_assertion_ids(nodes, "n-1", applied)
+
+        assert nodes == before
+        assert applied == []
+
+    def test_a_position_fix_of_a_block_that_is_gone_changes_nothing(self) -> None:
+        nodes = [{"id": "n-1"}]
+        applied: list[str] = []
+
+        test_service._fix_node_position(nodes, "gone", "MISSING_POSITION")
+        test_service._import_fix_position(nodes, "gone", applied)
+
+        assert nodes == [{"id": "n-1"}]
+        assert applied == []
+
+    def test_a_short_description_is_not_trimmed(self) -> None:
+        nodes = [{"id": "n-1", "data": {"description": "short"}}]
+
+        to_remove: set[str] = set()
+        for code in ("DESCRIPTION_TOO_LONG", "ANOTHER_CODE"):
+            error = {"code": code, "node_id": "n-1", "path": "nodes[0]"}
+            test_service._fix_node_errors(error, nodes, to_remove)
+
+        assert nodes[0]["data"] == {"description": "short"}
+        assert to_remove == set()
+
+    @pytest.mark.parametrize(
+        ("code", "path"),
+        [
+            ("STALE_TARGET_HANDLE", "elsewhere"),
+            ("STALE_TARGET_HANDLE", "workflow.edges.gone"),
+            ("CROSS_SCOPE_EDGE", "elsewhere"),
+            ("CROSS_SCOPE_EDGE", "workflow.edges.gone"),
+            ("INVALID_EDGE_TYPE", "edges[9]"),
+            ("ANOTHER_CODE", "workflow.edges.e-1"),
+        ],
+    )
+    def test_an_edge_fix_that_names_no_edge_changes_nothing(self, code: str, path: str) -> None:
+        edges = [{"id": "e-1", "targetHandle": "ingress_1", "type": "odd"}]
+
+        fixed = test_service._fix_edge_errors({"code": code, "path": path}, edges)
+
+        assert fixed == [{"id": "e-1", "targetHandle": "ingress_1", "type": "odd"}]
+
+    @pytest.mark.parametrize(
+        ("code", "path"),
+        [("INVALID_VARIABLE_TYPE", "variables.gone.type"), ("ANOTHER_CODE", "variables.a")],
+    )
+    def test_a_variable_fix_that_names_no_variable_changes_nothing(
+        self, code: str, path: str
+    ) -> None:
+        test = {"variables": {"a": {"type": "odd"}}}
+
+        test_service._fix_variable_errors({"code": code, "path": path}, test, [])
+
+        assert test == {"variables": {"a": {"type": "odd"}}}
+
+    def test_an_edge_with_no_end_survives_the_edge_filters(self) -> None:
+        edges: list[dict[str, Any]] = [{"id": "e-1"}, {"id": "e-2", "targetHandle": "ingress_1"}]
+
+        kept = test_service._fix_multi_edges([], edges)
+        test_service._normalize_target_handles(kept)
+
+        assert kept == [{"id": "e-1"}, {"id": "e-2", "targetHandle": "ingress_1"}]

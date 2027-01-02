@@ -11,10 +11,14 @@ import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchRegressionSuitesWithTests } from '@/features/regressions/api/crud'
 import type { SuiteWithTests } from '@/features/regressions/api/types'
-import { startExecution } from '@/features/executions/api/executions'
+import { checkExecution, startExecution } from '@/features/executions/api/executions'
 import { useEnvironmentSelect } from '@/hooks/use-environment-select'
+import { useReplaceFilesGuard } from '@/features/workbench/hooks/use-replace-files-guard'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
+import type { StartFailure } from '@/components/shared/dialogs/run-dialog'
+import { useRunWindowGone } from '@/components/shared/dialogs/no-longer-available-dialog'
+import type { MissingPicks } from '@/services/api-client/types'
 
 interface RegressionTestRow {
   id: string
@@ -30,9 +34,12 @@ interface RegressionSuiteGroup {
 }
 
 interface UseRegressionRunDialogDeps {
-  setError: (message: string) => void
   /** The surface's gated environments list; the dialog runs no environments read of its own. */
   environments: Array<{ id: string; name: string }>
+  /** Reads that list again, each time the dialog opens. */
+  readLatest: () => Promise<unknown>
+  /** On the Regressions page: reads its list again when the Regression is gone. */
+  onBackToList?: () => void
 }
 
 /** The (suiteId, testId) pairs a Re-run starts selected, or null to select all. */
@@ -92,17 +99,45 @@ function updateAllTestsInSuite(
   return suite
 }
 
+function withoutMissing(suites: RegressionSuiteGroup[], missing: MissingPicks): RegressionSuiteGroup[] {
+  const goneSuites = new Set(missing.suites.map((s) => s.suite_id))
+  const goneTests = new Set(missing.tests.map((t) => `${t.suite_id}|${t.test_id}`))
+  return suites
+    .filter((s) => !goneSuites.has(s.id))
+    .map((s) => ({ ...s, tests: s.tests.filter((t) => !goneTests.has(`${s.id}|${t.id}`)) }))
+}
+
 export function useRegressionRunDialog({
-  setError,
   environments,
+  readLatest,
+  onBackToList,
 }: Readonly<UseRegressionRunDialogDeps>) {
   const navigate = useNavigate()
   const { error: toastError } = useToast()
 
+  const { requestStart, dialog: filesDialog } = useReplaceFilesGuard()
+
   const [isOpen, setIsOpen] = useState(false)
+  const [isStarting, setIsStarting] = useState(false)
   const [regressionToRun, setRegressionToRun] = useState<{ id: string; name: string } | null>(null)
   const [regressionSuites, setRegressionSuites] = useState<RegressionSuiteGroup[]>([])
   const envSelect = useEnvironmentSelect(environments)
+
+  const close = useCallback(() => {
+    setIsOpen(false)
+    setRegressionToRun(null)
+    envSelect.selectEnvironment(null)
+    setRegressionSuites([])
+  }, [envSelect])
+
+  const { onRefused, showDeleted, dialog: goneDialog } = useRunWindowGone({
+    entityType: 'regression',
+    ...envSelect,
+    readLatest,
+    closeRunWindow: close,
+    dropMissing: (missing) => setRegressionSuites((prev) => withoutMissing(prev, missing)),
+    onBackToList,
+  })
 
   /**
    * Open the dialog for a regression. When `seedSelectedPairs` is supplied
@@ -127,19 +162,16 @@ export function useRegressionRunDialog({
           setIsOpen(true)
         })
         .catch((err: unknown) => {
+          if (toFailureDetail(err).status === 404) {
+            showDeleted(regressionName)
+            return
+          }
           // A dialog listing nothing reads as "this regression has no suites".
           toastError(toFailureDetail(err).message, 'Could Not Load Regression Suites')
         })
     },
-    [envSelect, toastError]
+    [envSelect, toastError, showDeleted]
   )
-
-  const close = useCallback(() => {
-    setIsOpen(false)
-    setRegressionToRun(null)
-    envSelect.selectEnvironment(null)
-    setRegressionSuites([])
-  }, [envSelect])
 
   const togglePair = useCallback((suiteId: string, testId: string, selected: boolean) => {
     setRegressionSuites((prev) => prev.map((s) => updateTestInSuite(s, suiteId, testId, selected)))
@@ -159,28 +191,37 @@ export function useRegressionRunDialog({
     )
   }, [])
 
-  const submit = useCallback(async () => {
-    if (!regressionToRun || !envSelect.selectedEnvironmentId) return
-    try {
-      const pairs = regressionSuites.flatMap((s) =>
+  // The run may delete the files of the open Test, so the window asks first (ARTIF-17).
+  const submit = useCallback(async (): Promise<StartFailure> => {
+    const environmentId = envSelect.selectedEnvironmentId
+    if (!regressionToRun || !environmentId) return undefined
+    const request = {
+      type: 'regression',
+      id: regressionToRun.id,
+      environmentId,
+      selectedTests: regressionSuites.flatMap((s) =>
         s.tests.filter((t) => t.selected).map((t) => ({ suiteId: s.id, testId: t.id }))
-      )
-      const execution = await startExecution({
-        type: 'regression',
-        id: regressionToRun.id,
-        environmentId: envSelect.selectedEnvironmentId,
-        selectedTests: pairs,
-      })
-      setIsOpen(false)
-      setRegressionToRun(null)
-      envSelect.selectEnvironment(null)
-      setRegressionSuites([])
-      void navigate(`/executions/${execution.id}`)
-    } catch (err) {
-      /* v8 ignore next - COV-BRANCH-029: defensive non-Error fallback */
-      setError(err instanceof Error ? err.message : 'Failed to start execution')
+      ),
     }
-  }, [regressionToRun, envSelect, regressionSuites, navigate, setError])
+    // REQ-5.2.7.10: a refused start keeps the dialog open as the user left it, and the dialog says why.
+    const refused = (err: unknown): StartFailure => onRefused(err, regressionToRun.name, regressionSuites)
+    const start = async (): Promise<StartFailure> => {
+      setIsStarting(true)
+      let failure: StartFailure
+      try {
+        const execution = await startExecution(request)
+        // REQ-5.2.1.28: a started run puts its Environment at the top of Recent, a preset Re-run one too.
+        envSelect.recordRecent(environmentId)
+        close()
+        void navigate(`/executions/${execution.id}`)
+      } catch (err) {
+        failure = refused(err)
+      }
+      setIsStarting(false)
+      return failure
+    }
+    return requestStart(start, () => checkExecution(request), refused)
+  }, [regressionToRun, envSelect, regressionSuites, navigate, close, onRefused, requestStart])
 
   const duplicateTests = useMemo(() => {
     // The badge reflects what will actually run. A test is "duplicated"
@@ -206,6 +247,7 @@ export function useRegressionRunDialog({
   return {
     isOpen,
     setIsOpen,
+    isStarting,
     regressionToRun,
     regressionSuites,
     environments: envSelect.environments,
@@ -219,6 +261,10 @@ export function useRegressionRunDialog({
     toggleAll,
     toggleSuiteExpand,
     selectEnvironment: envSelect.selectEnvironment,
+    presetEnvironment: envSelect.presetEnvironment,
     submit,
+    filesDialog,
+    readLatest,
+    goneDialog,
   }
 }

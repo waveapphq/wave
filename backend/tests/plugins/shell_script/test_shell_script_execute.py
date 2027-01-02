@@ -15,6 +15,7 @@ row fails the block before the script starts.
 import asyncio
 import os
 import re
+import shutil
 import sys
 import tempfile
 from collections.abc import Generator
@@ -24,6 +25,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from tests import cache_support
 from wavecore.api.services import storage_paths
 from wavecore.core.execution import plugin_executor
 from wavecore.core.execution.plugin_executor import (
@@ -42,7 +44,7 @@ NEVER_SET_DEBUG = "Variable export 'MISSING' was never set; the bound variable k
 HANDED_ON_WARN = "Variable exports were not read: the script replaced WAVE's exit handler"
 NOT_ENDED_WARN = "Variable exports were not read: the script did not end after the pattern match"
 PASS_LINE = "Output matched the pass pattern"
-START_LINE = "Running the script under /bin/bash on the WAVE server"
+START_LINE = "Running the script under /bin/bash on the WAVE host"
 NULL_INPUT_VARIABLE = "'TOKEN' in 'input_vars' is null"
 NULL_ARGUMENT_ROW = "Row 2 in 'arguments' is null"
 
@@ -109,6 +111,13 @@ def export_params(script: str, **overrides: Any) -> dict[str, Any]:
     return {"script": script, "script_variables": list(EXPORT_NAMES), **overrides}
 
 
+@pytest.fixture(autouse=True)
+def _no_coverage_in_children(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Coverage must not follow the block into the processes it starts."""
+    for name in [key for key in os.environ if key.startswith("COV_CORE_")]:
+        monkeypatch.delenv(name)
+
+
 @pytest.fixture
 def testdata(tmp_path: Path) -> Path:
     root = tmp_path / "testdata"
@@ -124,9 +133,9 @@ def fresh_storage_base(
     base = tmp_path / "fresh-base"
     base.mkdir()
     monkeypatch.setenv("WAVE_STORAGE_BASE_PATH", str(base))
-    storage_paths.reset_path_cache()
+    cache_support.clear_path_cache()
     yield base
-    storage_paths.reset_path_cache()
+    cache_support.clear_path_cache()
 
 
 @pytest.fixture
@@ -137,9 +146,9 @@ def storage_base_is_a_file(
     blocker = tmp_path / "storage-file"
     blocker.write_text("", encoding="utf-8")
     monkeypatch.setenv("WAVE_STORAGE_BASE_PATH", str(blocker))
-    storage_paths.reset_path_cache()
+    cache_support.clear_path_cache()
     yield blocker
-    storage_paths.reset_path_cache()
+    cache_support.clear_path_cache()
 
 
 class TestLaunchPath:
@@ -268,12 +277,12 @@ class TestRelativePaths:
         work = tmp_path / "work"
         (work / "bin").mkdir(parents=True)
         program = work / "bin" / "mysh"
-        program.write_text('#!/bin/sh\necho "via mysh"\n', encoding="utf-8")
+        program.write_text('#!/bin/sh\nexport VIA=mysh\nexec /bin/sh "$@"\n', encoding="utf-8")
         program.chmod(0o755)
         monkeypatch.chdir(tmp_path)
 
         result = await run_script(
-            {"script": "ignored", "shell": "./bin/mysh", "working_dir": str(work)}
+            {"script": 'echo "via $VIA"', "shell": "./bin/mysh", "working_dir": str(work)}
         )
 
         assert result["stdout"] == "via mysh\n"
@@ -533,7 +542,7 @@ class TestStartLine:
 
         await run_script({"script": "echo body-text", "shell": "/bin/sh"}, logger=logger)
 
-        assert messages(logger, "info") == ["Running the script under /bin/sh on the WAVE server"]
+        assert messages(logger, "info") == ["Running the script under /bin/sh on the WAVE host"]
 
     async def test_a_script_file_is_named_by_its_path_as_written(self, testdata: Path) -> None:
         (testdata / "run.sh").write_text("echo hi\n", encoding="utf-8")
@@ -546,7 +555,7 @@ class TestStartLine:
         )
 
         assert messages(logger, "info") == [
-            "Running testdata://run.sh under /bin/bash on the WAVE server"
+            "Running testdata://run.sh under /bin/bash on the WAVE host"
         ]
 
     async def test_the_line_is_written_before_a_start_failure(self) -> None:
@@ -556,7 +565,7 @@ class TestStartLine:
             {"script": "echo hi", "shell": "/nope/sh", "on_error": "record"}, logger=logger
         )
 
-        assert messages(logger, "info") == ["Running the script under /nope/sh on the WAVE server"]
+        assert messages(logger, "info") == ["Running the script under /nope/sh on the WAVE host"]
 
     async def test_the_line_comes_before_the_first_live_line(self) -> None:
         logger = MagicMock()
@@ -568,15 +577,108 @@ class TestStartLine:
     async def test_a_non_shell_program_shows_why_the_script_never_ran(self) -> None:
         logger = MagicMock()
 
+        with pytest.raises(ValueError, match=exact(not_posix(sys.executable))):
+            await run_script(
+                {"script": "puts 'test'", "shell": sys.executable, "on_error": "record"},
+                logger=logger,
+            )
+
+        assert messages(logger, "info") == []
+
+
+def not_posix(shell: str) -> str:
+    """The Validation text for a Shell that is not a POSIX shell (REQ-3.4.1.1)."""
+    return (
+        f"Shell '{shell}' is not a POSIX shell. "
+        "Shell Script supports only sh, bash, dash, zsh, ksh."
+    )
+
+
+def fake_shell(folder: Path, body: str) -> Path:
+    """An executable program at folder/fake-sh whose body follows a /bin/sh line."""
+    program = folder / "fake-sh"
+    program.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+    program.chmod(0o755)
+    return program
+
+
+POSIX_SHELLS = [name for name in ("sh", "bash", "dash", "zsh", "ksh") if shutil.which(name)]
+
+
+class TestShellProbe:
+    """Before the script starts, the Shell is probed with the real start command (SHRUN-3)."""
+
+    @pytest.mark.parametrize("on_error", ["fail", "record"])
+    @pytest.mark.parametrize("shell", ["python3", "perl"])
+    async def test_a_non_posix_program_fails_as_validation_before_the_start_line(
+        self, shell: str, on_error: str
+    ) -> None:
+        assert shutil.which(shell) is not None
+        logger = MagicMock()
+
+        with pytest.raises(ValueError, match=exact(not_posix(shell))):
+            await run_script(
+                {"script": "echo hi", "shell": shell, "on_error": on_error}, logger=logger
+            )
+
+        assert messages(logger, "info") == []
+
+    async def test_the_probe_runs_the_real_start_command_and_the_script_never_starts(
+        self, tmp_path: Path
+    ) -> None:
+        calls = tmp_path / "calls.log"
+        program = fake_shell(tmp_path, f'printf "%s|%s\\n%s\\n" "$1" "$2" "$(cat "$3")" >> {calls}')
+
+        with pytest.raises(ValueError, match=exact(not_posix(str(program)))):
+            await run_script({"script": "echo hi", "shell": str(program), "on_error": "record"})
+
+        assert calls.read_text(encoding="utf-8").splitlines() == ['-c|. "$0"', "printf ok"]
+
+    async def test_a_posix_shell_is_probed_before_the_script_runs(self, tmp_path: Path) -> None:
+        calls = tmp_path / "calls.log"
+        program = fake_shell(
+            tmp_path,
+            f'printf "%s\\n" "$(cat "$3")" >> {calls}\nexec /bin/sh "$@"',
+        )
+        logger = MagicMock()
+
+        result = await run_script({"script": "echo hi", "shell": str(program)}, logger=logger)
+
+        assert calls.read_text(encoding="utf-8").splitlines() == ["printf ok", "echo hi"]
+        assert result["stdout"] == "hi\n"
+        assert messages(logger, "info") == [f"Running the script under {program} on the WAVE host"]
+
+    @pytest.mark.parametrize("shell", POSIX_SHELLS)
+    async def test_an_installed_posix_shell_passes_the_probe(self, shell: str) -> None:
+        logger = MagicMock()
+
         result = await run_script(
-            {"script": "puts 'test'", "shell": sys.executable, "on_error": "record"},
+            {"script": 'echo "$# $1"', "shell": shell, "arguments": [{"value": "a"}]},
             logger=logger,
         )
 
-        assert messages(logger, "info") == [
-            f"Running the script under {sys.executable} on the WAVE server"
-        ]
-        assert result["error"] == "Script exited with code 1: SyntaxError: invalid syntax"
+        assert result["stdout"] == "1 a\n"
+        assert result["success"] is True
+        assert messages(logger, "info") == [f"Running the script under {shell} on the WAVE host"]
+
+    async def test_a_program_that_cannot_start_fails_as_start_failed_after_the_start_line(
+        self, tmp_path: Path
+    ) -> None:
+        program = tmp_path / "not-a-program"
+        program.write_bytes(b"\x00\x01\x02 not an executable format\n")
+        program.chmod(0o755)
+        assert os.access(program, os.X_OK)
+        logger = MagicMock()
+
+        result = await run_script(
+            {"script": "echo hi", "shell": str(program), "on_error": "record"}, logger=logger
+        )
+
+        assert messages(logger, "info") == [f"Running the script under {program} on the WAVE host"]
+        assert result["exit_code"] == -1
+        assert result["reason"] == "StartFailed"
+        assert result["error"] == "Could not start the script: Exec format error"
+        assert result["success"] is False
 
 
 class TestNonZeroExit:
@@ -644,7 +746,7 @@ START_FAILURES = [
     ),
     pytest.param(
         {"script": "echo hi", "shell": "/nope/sh"},
-        "Shell not found on the WAVE server: /nope/sh",
+        "Shell not found on the WAVE host: /nope/sh",
         id="shell-missing",
     ),
     pytest.param(
@@ -877,14 +979,11 @@ class TestVariableExports:
         assert result["success"] is True
 
     async def test_a_conversion_failure_raises_under_fail(self) -> None:
+        params = export_params("COUNT=abc; STATUS=ok")
         with pytest.raises(
             ValueError, match=exact("Script variable 'COUNT' is not a valid integer")
         ):
-            await run_script(
-                export_params("COUNT=abc; STATUS=ok"),
-                output_bindings=EXPORT_BINDINGS,
-                output_types=EXPORT_TYPES,
-            )
+            await run_script(params, output_bindings=EXPORT_BINDINGS, output_types=EXPORT_TYPES)
 
     async def test_a_recorded_conversion_failure_binds_what_converted(self) -> None:
         result = await run_script(
@@ -1128,12 +1227,9 @@ class TestExportsAfterAPatternStop:
         assert result["__block_warning"] is True
 
     async def test_nothing_binds_after_a_fail_match_under_fail(self) -> None:
+        params = fail_stop(EXPORTS_THEN_FAIL)
         with pytest.raises(ValueError, match=exact("Output matched the fail pattern: ERROR x")):
-            await run_script(
-                fail_stop(EXPORTS_THEN_FAIL),
-                output_bindings=EXPORT_BINDINGS,
-                output_types=EXPORT_TYPES,
-            )
+            await run_script(params, output_bindings=EXPORT_BINDINGS, output_types=EXPORT_TYPES)
 
     async def test_a_conversion_failure_after_a_pass_match_is_an_output_variable_failure(
         self,

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * function-scope-rows - the one scope-names reader: the names a Function scope can read (its inputs,
  * outputs and locals, and the profile aliases its Blocks bind) and the Blocks that write each name

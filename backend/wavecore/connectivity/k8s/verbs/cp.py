@@ -11,8 +11,10 @@ decodes it, untars it and removes the staging directory. Standard input is
 never opened in either direction. On WAVE the caller resolves any WAVE-side
 scheme before run is called; on the remote host no one does, so a scheme on the
 local side is refused before any exec and a plain local path is made absolute
-with its `..` collapsed, as WAVE does. The only unique output is Summary, one
-row per file; Error and Reason are gated on Record and continue.
+with its `..` collapsed, as WAVE does. A name byte that is not UTF-8 shows as
+\\xNN in Summary and the log, and both paths of a pull read \\xNN back as that
+byte (REQ-4.6.9). The only unique output is Summary, one row per file; Error and
+Reason are gated on Record and continue.
 """
 
 import base64
@@ -327,13 +329,17 @@ def _push(plan: _Plan, source: Path, target: str, *, no_preserve: bool) -> list[
 def run(params: dict[str, Any], log: Callable[[str, str], None]) -> dict[str, Any]:
     """Move the file the direction asks for and return one Summary row per file."""
     # Imported on use: a top-level plugins import cycles back here via K8s Copy.
-    from wavecore.plugins._file_ops import local_path
+    from wavecore.plugins._file_ops import from_shown, local_path, shown
+
+    def shown_log(level: str, message: str) -> None:
+        log(level, shown(message))
 
     plan = _plan(params)
     source = str(params["source_path"]).strip()
     target = str(params["target_path"]).strip()
     if plan.pulling:
-        target = local_path(target)
+        source = from_shown(source)
+        target = local_path(from_shown(target))
     else:
         source = local_path(source)
     try:
@@ -349,12 +355,13 @@ def run(params: dict[str, Any], log: Callable[[str, str], None]) -> dict[str, An
         outputs = block_failure(
             params,
             _empty_outputs(),
-            _copy_message(plan, exc.detail),
+            shown(_copy_message(plan, exc.detail)),
             exc.reason,
             log,
             action=_ACTION,
         )
         return _result(outputs)
 
-    log("INFO", f"Copied {source} to {target}")
+    shown_log("INFO", f"Copied {source} to {target}")
+    rows = [[shown(row[0]), shown(row[1]), row[2]] for row in rows]
     return _result(block_success({"summary": summary_table(_SUMMARY_COLUMNS, rows)}))

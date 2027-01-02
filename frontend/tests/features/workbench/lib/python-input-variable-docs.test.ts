@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for the documentation text the Python editor's completion panel shows
  * beside an Input Variable (PYRUN-19). The wording states the origin and the

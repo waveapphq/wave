@@ -6,14 +6,13 @@
  * owns generation.
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { ReportsPage as ReportsPageComponent } from '@/features/reports/page'
 import { fetchReports } from '@/features/reports/api/reports'
 import type { ReportListRow } from '@/features/reports/api/types'
 import { fetchExecutionUsers } from '@/features/executions/api/executions'
 import { resolveDateRange } from '@/lib/date-range'
+import { toFailureDetail } from '@/lib/failure-detail'
 import { useBlockingReads, type BlockingRead, type PrimaryState } from '@/hooks/use-blocking-reads'
 import { useDataTable } from '@/hooks/use-data-table'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
@@ -29,8 +28,6 @@ const SORT_FIELD_BY_COLUMN: Record<string, string> = {
 }
 
 export function ReportsListContainer(): ReactNode {
-  const navigate = useNavigate()
-
   const {
     pageInfo,
     setPageInfo,
@@ -69,7 +66,6 @@ export function ReportsListContainer(): ReactNode {
     [],
   )
 
-  /* v8 ignore start - COV-ROUTER-001 */
   const readReports = useCallback(async () => {
     startLoading()
     setError(null)
@@ -79,7 +75,7 @@ export function ReportsListContainer(): ReactNode {
     const reads = blocking.load(userReads)
 
     try {
-      const resolved = resolveDateRange(filters.dateRange ?? { kind: 'all-time' })
+      const resolved = resolveDateRange(filters.dateRange)
       const result = await fetchReports({
         page: pageInfo.currentPage,
         per_page: pageInfo.pageSize,
@@ -122,7 +118,7 @@ export function ReportsListContainer(): ReactNode {
   // is where a failure is reported.
   const loadData = useCallback((): void => {
     readReports().catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Failed to load reports')
+      setError(toFailureDetail(err).message)
     })
   }, [readReports])
 
@@ -130,19 +126,10 @@ export function ReportsListContainer(): ReactNode {
     loadData()
   }, [loadData])
 
-  const handleViewReport = useCallback(
-    (executionId: string) => {
-      void navigate(`/reports/${executionId}`)
-    },
-    [navigate],
-  )
-
   const handleRetry = useCallback(() => {
     loadData()
   }, [loadData])
-  /* v8 ignore stop */
 
-  /* v8 ignore start - COV-DEF-047: Container return statement and error fallback */
   return (
     <ReportsPageComponent
       rows={rows}
@@ -151,14 +138,12 @@ export function ReportsListContainer(): ReactNode {
       filters={filters}
       loading={loading}
       error={error ?? undefined}
-      /* v8 ignore stop */
       sorting={sorting}
       onSortingChange={onSortingChange}
       columnVisibility={columnVisibility}
       onColumnVisibilityChange={onColumnVisibilityChange}
       visibleColumns={visibleColumns}
       onColumnToggle={toggleColumn}
-      onViewReport={handleViewReport}
       onFilterChange={handleFilterChange}
       onPageChange={onPageChange}
       onPageSizeChange={onPageSizeChange}

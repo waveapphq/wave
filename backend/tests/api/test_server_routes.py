@@ -15,6 +15,8 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from tests import cache_support
+
 STATUS_KEYS = {
     "frontend",
     "backend",
@@ -212,7 +214,6 @@ class TestServerStatusDataFolder:
     ) -> None:
         from wavecore.api.config import loader
         from wavecore.api.config.loader import Config
-        from wavecore.api.services import storage_paths
 
         monkeypatch.delenv("WAVE_STORAGE_BASE_PATH", raising=False)
         launch = tmp_path / "launch"
@@ -225,7 +226,7 @@ class TestServerStatusDataFolder:
             yaml.safe_dump({"storage": {"base_path": "../data"}}), encoding="utf-8"
         )
         monkeypatch.setattr(loader, "_config_instance", Config(config_file=str(config_file)))
-        storage_paths.reset_path_cache()
+        cache_support.clear_path_cache()
 
         body = client.get("/server/status").json()
 
@@ -485,3 +486,16 @@ class TestAdminTerminationReleasesOwnership:
 
         assert response.status_code == 204
         assert self._holder() == {"id": "mcp-1", "label": "Claude", "kind": "mcp"}
+
+
+def test_a_referer_with_no_host_gives_the_first_cors_origin() -> None:
+    from unittest.mock import patch
+
+    from wavecore.api.routes import server
+
+    request = MagicMock(headers={"referer": "not-an-address"})
+    config = MagicMock()
+    config.security.cors_origins = ["http://first", "http://second"]
+
+    with patch.object(server, "get_config", return_value=config):
+        assert server._frontend_origin(request) == "http://first"

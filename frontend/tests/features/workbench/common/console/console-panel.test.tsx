@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 // Types for mock state
@@ -67,6 +67,13 @@ vi.mock('@/features/workbench/stores/execution-store', () => ({
 
 vi.mock('@/features/workbench/stores/log-store', () => ({
   useLogStore: vi.fn((selector: (state: typeof mockLogState) => unknown) => selector(mockLogState)),
+  useExecutionLogStore: vi.fn((selector: (state: typeof mockLogState) => unknown) => selector(mockLogState)),
+}))
+
+vi.mock('@/features/workbench/api/workbench', () => ({
+  workbenchApi: {
+    getSessionLogs: vi.fn(async () => ({ lines: [], lowest_level: 'INFO', all: 0, visible: 0, errors: 0 })),
+  },
 }))
 
 vi.mock('@/features/workbench/hooks/use-log-subscription', () => ({
@@ -75,19 +82,12 @@ vi.mock('@/features/workbench/hooks/use-log-subscription', () => ({
   })),
 }))
 
-vi.mock('@/lib/clipboard', () => ({
-  copyText: vi.fn<(text: string) => Promise<boolean>>().mockResolvedValue(true),
-}))
-
 // Mock child components to simplify testing
 vi.mock('@/components/shared/console/console-panel-header', () => ({
-  ConsolePanelHeader: vi.fn(({ collapsed, onCollapsedChange, onCopyLogs }) => (
+  ConsolePanelHeader: vi.fn(({ collapsed, onCollapsedChange }) => (
     <div data-testid="console-panel-header">
       <button data-testid="toggle-button" onClick={() => onCollapsedChange?.(!collapsed)}>
         Toggle
-      </button>
-      <button data-testid="copy-logs-button" onClick={onCopyLogs}>
-        Copy
       </button>
       <span data-testid="collapsed-state">{collapsed ? 'collapsed' : 'expanded'}</span>
     </div>
@@ -122,7 +122,7 @@ describe('ConsolePanel Component', () => {
     it('renders console panel with header', async () => {
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
 
-      render(<ConsolePanel />)
+      render(<ConsolePanel collapsed />)
 
       expect(screen.getByTestId('console-panel')).toBeInTheDocument()
       expect(screen.getByTestId('console-panel-header')).toBeInTheDocument()
@@ -131,7 +131,7 @@ describe('ConsolePanel Component', () => {
     it('shows content when expanded', async () => {
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
 
-      render(<ConsolePanel defaultCollapsed={false} />)
+      render(<ConsolePanel collapsed={false} />)
 
       expect(screen.getByTestId('console-content')).toBeInTheDocument()
     })
@@ -139,7 +139,7 @@ describe('ConsolePanel Component', () => {
     it('hides content when collapsed', async () => {
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
 
-      render(<ConsolePanel defaultCollapsed={true} />)
+      render(<ConsolePanel collapsed />)
 
       expect(screen.queryByTestId('console-content')).not.toBeInTheDocument()
     })
@@ -147,7 +147,7 @@ describe('ConsolePanel Component', () => {
     it('applies custom className', async () => {
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
 
-      render(<ConsolePanel className="custom-class" />)
+      render(<ConsolePanel collapsed className="custom-class" />)
 
       expect(screen.getByTestId('console-panel')).toHaveClass('custom-class')
     })
@@ -155,28 +155,14 @@ describe('ConsolePanel Component', () => {
     it('fills its container with h-full', async () => {
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
 
-      render(<ConsolePanel defaultCollapsed={false} />)
+      render(<ConsolePanel collapsed={false} />)
 
       expect(screen.getByTestId('console-panel')).toHaveClass('h-full')
     })
   })
 
-  describe('Controlled vs Uncontrolled Mode', () => {
-    it('uses internal state when uncontrolled', async () => {
-      const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
-      const user = userEvent.setup()
-
-      render(<ConsolePanel defaultCollapsed={true} />)
-
-      expect(screen.getByTestId('collapsed-state')).toHaveTextContent('collapsed')
-
-      // Toggle using the mock button
-      await user.click(screen.getByTestId('toggle-button'))
-
-      expect(screen.getByTestId('collapsed-state')).toHaveTextContent('expanded')
-    })
-
-    it('uses controlled state when collapsed prop provided', async () => {
+  describe('Collapsed state', () => {
+    it('follows the collapsed prop', async () => {
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
       const onCollapsedChange = vi.fn()
 
@@ -195,7 +181,7 @@ describe('ConsolePanel Component', () => {
       const onCollapsedChange = vi.fn()
       const user = userEvent.setup()
 
-      render(<ConsolePanel defaultCollapsed={false} onCollapsedChange={onCollapsedChange} />)
+      render(<ConsolePanel collapsed={false} onCollapsedChange={onCollapsedChange} />)
 
       await user.click(screen.getByTestId('toggle-button'))
 
@@ -207,7 +193,7 @@ describe('ConsolePanel Component', () => {
     it('passes sessionId to child components', async () => {
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
 
-      render(<ConsolePanel sessionId="session-123" />)
+      render(<ConsolePanel collapsed sessionId="session-123" />)
 
       // sessionId should be passed through (verified by mock)
       expect(mockLogState.setSessionId).toHaveBeenCalledWith('session-123')
@@ -216,7 +202,7 @@ describe('ConsolePanel Component', () => {
     it('handles null sessionId', async () => {
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
 
-      render(<ConsolePanel sessionId={null} />)
+      render(<ConsolePanel collapsed sessionId={null} />)
 
       expect(mockLogState.setSessionId).toHaveBeenCalledWith(null)
     })
@@ -233,7 +219,7 @@ describe('ConsolePanel Component', () => {
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
       const user = userEvent.setup()
 
-      render(<ConsolePanel defaultCollapsed={false} />)
+      render(<ConsolePanel collapsed={false} />)
 
       await user.click(screen.getByTestId('load-more-button'))
 
@@ -250,7 +236,7 @@ describe('ConsolePanel Component', () => {
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
       const user = userEvent.setup()
 
-      render(<ConsolePanel defaultCollapsed={false} />)
+      render(<ConsolePanel collapsed={false} />)
 
       await user.click(screen.getByTestId('load-more-button'))
 
@@ -267,7 +253,7 @@ describe('ConsolePanel Component', () => {
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
       const user = userEvent.setup()
 
-      render(<ConsolePanel defaultCollapsed={false} />)
+      render(<ConsolePanel collapsed={false} />)
 
       await user.click(screen.getByTestId('load-more-button'))
 
@@ -282,7 +268,7 @@ describe('ConsolePanel Component', () => {
 
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
 
-      render(<ConsolePanel />)
+      render(<ConsolePanel collapsed />)
 
       // The isExecuting state is derived via primitive selector from execution store
       // Verify the component renders with the execution state active
@@ -294,10 +280,33 @@ describe('ConsolePanel Component', () => {
     it('uses ResizeObserver to measure content area', async () => {
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
 
-      render(<ConsolePanel defaultCollapsed={false} />)
+      render(<ConsolePanel collapsed={false} />)
 
       // Content should be visible when expanded
       expect(screen.getByTestId('console-content')).toBeInTheDocument()
+    })
+
+    it('keeps the last height when a measure gives 0', async () => {
+      let measure!: (height: number) => void
+      vi.stubGlobal(
+        'ResizeObserver',
+        vi.fn(function (callback: ResizeObserverCallback) {
+          measure = (height) =>
+            act(() => callback([{ contentRect: { height } } as ResizeObserverEntry], {} as ResizeObserver))
+          return { observe: vi.fn(), disconnect: vi.fn(), unobserve: vi.fn() }
+        })
+      )
+      const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
+      const { ConsoleContent } = await import('@/components/shared/console/content')
+      const shownHeight = () => (vi.mocked(ConsoleContent).mock.lastCall![0] as { containerHeight: number }).containerHeight
+      render(<ConsolePanel collapsed={false} />)
+      measure(321)
+      expect(shownHeight()).toBe(321)
+
+      measure(0)
+
+      expect(shownHeight()).toBe(321)
+      vi.unstubAllGlobals()
     })
 
     it('disconnects ResizeObserver on unmount', async () => {
@@ -305,16 +314,18 @@ describe('ConsolePanel Component', () => {
       const observeSpy = vi.fn()
       vi.stubGlobal(
         'ResizeObserver',
-        vi.fn(() => ({
-          observe: observeSpy,
-          disconnect: disconnectSpy,
-          unobserve: vi.fn(),
-        }))
+        vi.fn(function () {
+          return {
+            observe: observeSpy,
+            disconnect: disconnectSpy,
+            unobserve: vi.fn(),
+          }
+        })
       )
 
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
 
-      const { unmount } = render(<ConsolePanel defaultCollapsed={false} />)
+      const { unmount } = render(<ConsolePanel collapsed={false} />)
 
       unmount()
 
@@ -332,71 +343,29 @@ describe('ConsolePanel Component', () => {
 
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
 
-      render(<ConsolePanel defaultCollapsed={false} />)
+      render(<ConsolePanel collapsed={false} />)
 
       expect(mockLogState.getFilteredEntries).toHaveBeenCalled()
     })
   })
 
-  describe('Copy Logs', () => {
-    it('creates handleCopyLogs callback from filtered entries', async () => {
-      const mockFilteredEntries = [
-        { id: '1', timestamp: '2025-01-01T12:00:00Z', level: 'INFO', message: 'Test message', source: 'test', sequence: 1 },
-      ]
-      mockLogState.getFilteredEntries.mockReturnValue(mockFilteredEntries)
-
+  describe('Source column width', () => {
+    it('saves a new source column width in the per-browser display settings', async () => {
       const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
+      const { ConsoleContent } = await import('@/components/shared/console/content')
+      const { useDisplaySettingsStore } = await import('@/components/shared/console/display-settings-store')
 
-      render(<ConsolePanel defaultCollapsed={false} />)
+      render(<ConsolePanel collapsed={false} />)
+      expect(useDisplaySettingsStore.getState().settings.sourceWidth).toBe(20)
+      const contentProps = vi.mocked(ConsoleContent).mock.lastCall![0] as { onSourceWidthChange: (width: number) => void }
 
-      // getFilteredEntries is called to prepare the copy handler
-      expect(mockLogState.getFilteredEntries).toHaveBeenCalled()
-    })
+      act(() => contentProps.onSourceWidthChange(37))
 
-    it('does not fail when there are no entries to copy', async () => {
-      mockLogState.getFilteredEntries.mockReturnValue([])
-
-      const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
-
-      // Should render without errors even with no entries
-      render(<ConsolePanel defaultCollapsed={false} />)
-
-      expect(screen.getByTestId('console-panel')).toBeInTheDocument()
-    })
-
-    it('copies the formatted filtered entries when the copy action fires', async () => {
-      const mockFilteredEntries = [
-        { id: '1', timestamp: '2025-01-01T12:00:00Z', level: 'INFO', message: 'First line', source: 'test', sequence: 1 },
-        { id: '2', timestamp: '2025-01-01T12:00:01Z', level: 'WARN', message: 'Second line', source: 'test', sequence: 2 },
-      ]
-      mockLogState.getFilteredEntries.mockReturnValue(mockFilteredEntries)
-
-      const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
-      const { copyText } = await import('@/lib/clipboard')
-      const user = userEvent.setup()
-
-      render(<ConsolePanel defaultCollapsed={false} />)
-
-      await user.click(screen.getByTestId('copy-logs-button'))
-
-      expect(copyText).toHaveBeenCalledTimes(1)
-      const copiedText = vi.mocked(copyText).mock.calls[0][0]
-      expect(copiedText).toContain('First line')
-      expect(copiedText).toContain('Second line')
-    })
-
-    it('does not invoke the clipboard when there are no filtered entries', async () => {
-      mockLogState.getFilteredEntries.mockReturnValue([])
-
-      const { ConsolePanel } = await import('../../../../../src/features/workbench/common/console/console-panel')
-      const { copyText } = await import('@/lib/clipboard')
-      const user = userEvent.setup()
-
-      render(<ConsolePanel defaultCollapsed={false} />)
-
-      await user.click(screen.getByTestId('copy-logs-button'))
-
-      expect(copyText).not.toHaveBeenCalled()
+      expect(useDisplaySettingsStore.getState().settings.sourceWidth).toBe(37)
+      const stored = JSON.parse(localStorage.getItem('wave-console-display-settings') ?? '{}') as {
+        state?: { settings?: { sourceWidth?: number } }
+      }
+      expect(stored.state?.settings?.sourceWidth).toBe(37)
     })
   })
 })

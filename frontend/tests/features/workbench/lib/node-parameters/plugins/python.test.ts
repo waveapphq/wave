@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Python plugin parameter schema tests (REQ-3.4.1.2, REQ-3.4.2.2).
  *
@@ -453,7 +454,7 @@ describe('rows shared with Shell Script', () => {
     expect(workingDir.placeholder).toBe('System temp folder')
     expect(workingDir.fileReference).toBe('folder')
     expect(workingDir.description).toBe(
-      'Where the script starts: testdata://, artifact:// or an absolute or relative path on the WAVE server. The folder must exist. Empty starts in the system temp folder of the machine the script runs on.',
+      'Where the script starts: testdata://, artifact:// or an absolute or relative path on the WAVE host. The folder must exist. Empty starts in the system temp folder of the machine the script runs on.',
     )
   })
 
@@ -518,11 +519,13 @@ describe('Script body (PYRUN-2, PYRUN-13)', () => {
     expect(inputsByName().script.allowedFormats).toEqual(['python'])
   })
 
-  it('locks no other row to a value format', () => {
+  it('locks Script File and Working Directory to plain text and no other row to a value format (REQ-3.4.2.2)', () => {
     const params = inputsByName()
 
+    expect(params.script_file.allowedFormats).toEqual(['plain'])
+    expect(params.working_dir.allowedFormats).toEqual(['plain'])
     for (const name of PARAM_ORDER) {
-      if (name === 'script') continue
+      if (['script', 'script_file', 'working_dir'].includes(name)) continue
       expect(params[name].allowedFormats, name).toBeUndefined()
     }
   })
@@ -550,7 +553,7 @@ describe('Script body (PYRUN-2, PYRUN-13)', () => {
     const scriptFile = inputsByName().script_file
 
     expect(scriptFile.fileReference).toBe('file')
-    expect(scriptFile.placeholder).toBe('testdata://…, artifact://…, or /abs/path')
+    expect(scriptFile.placeholder).toBe('testdata://…, artifact://…, or a path')
   })
 
   it('says nothing about a shell in the Script File copy', () => {
@@ -748,14 +751,18 @@ describe('variable exports (PYRUN-6, PYRUN-14)', () => {
     expect(listKeys(inputsByName().script_variables).outputList?.assignedIn).toBe('script')
   })
 
-  it('is the promoted helper row, changed only by the copy and the assigned body', () => {
+  it('is the promoted helper row, changed only by the copy, the assigned body and the __ name message', () => {
     const row = inputsByName().script_variables
     const helperRow = localProcessExportsParam('script')
 
     expect(row).toEqual({
       ...helperRow,
       description: row.description,
-      outputList: { ...listKeys(helperRow).outputList, assignedIn: 'script' },
+      outputList: {
+        ...listKeys(helperRow).outputList,
+        assignedIn: 'script',
+        dunderNameMessage: "Variable names may not start with __: '{name}'",
+      },
     })
   })
 

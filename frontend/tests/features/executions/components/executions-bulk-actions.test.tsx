@@ -70,6 +70,18 @@ describe('ExecutionsBulkActions', () => {
   })
 
   describe('Dropdown Menu Items', () => {
+    it('draws a divider between Export and Delete (BULK-3)', async () => {
+      const user = userEvent.setup()
+      render(<ExecutionsBulkActions {...defaultProps} />)
+      await user.click(screen.getByTestId('selection-counter'))
+      const exported = await screen.findByRole('menuitem', { name: /Export/ })
+
+      const divider = screen.getByTestId('bulk-actions-separator')
+      expect(exported.compareDocumentPosition(divider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      const remove = screen.getByRole('menuitem', { name: /Delete/ })
+      expect(divider.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
     it('renders Export and Delete items', async () => {
       const user = userEvent.setup()
       render(<ExecutionsBulkActions {...defaultProps} />)

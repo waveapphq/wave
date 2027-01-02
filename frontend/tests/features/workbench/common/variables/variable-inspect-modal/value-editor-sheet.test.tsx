@@ -27,6 +27,7 @@
  * Design decisions: VMGR-84/85
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import * as React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
@@ -181,13 +182,16 @@ vi.mock('@/components/shared/variable-bodies/table-edit-body', () => ({
 // CodeBody is the raw-JSON editor behind the complex Visual/Code toggle.
 vi.mock('@/components/shared/variable-bodies/code-body', () => ({
   CodeBody: ({
+    value,
     onChange,
     onValidChange,
   }: {
+    value: unknown
     onChange?: (value: string) => void
     onValidChange?: (valid: boolean) => void
   }) => (
     <div data-testid="code-body">
+      <pre data-testid="code-text">{JSON.stringify(value)}</pre>
       <button
         data-testid="code-bad"
         onClick={() => {
@@ -257,7 +261,6 @@ const sqlMode = vi.hoisted(() => ({ build: vi.fn() }))
 
 vi.mock('@/features/workbench/lib/codemirror/sql-mode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/workbench/lib/codemirror/sql-mode')>()
-  sqlMode.build.mockImplementation(actual.buildSqlModeExtensions)
   return { ...actual, buildSqlModeExtensions: sqlMode.build }
 })
 
@@ -273,14 +276,21 @@ const openSearchModes = vi.hoisted(() => ({ dql: vi.fn(), queryDsl: vi.fn() }))
 
 vi.mock('@/features/workbench/lib/codemirror/dql-mode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/workbench/lib/codemirror/dql-mode')>()
-  openSearchModes.dql.mockImplementation(actual.buildDqlModeExtensions)
   return { ...actual, buildDqlModeExtensions: openSearchModes.dql }
 })
 
 vi.mock('@/features/workbench/lib/codemirror/query-dsl-mode', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/workbench/lib/codemirror/query-dsl-mode')>()
-  openSearchModes.queryDsl.mockImplementation(actual.buildQueryDslModeExtensions)
   return { ...actual, buildQueryDslModeExtensions: openSearchModes.queryDsl }
+})
+
+beforeEach(async () => {
+  const sql = await vi.importActual<typeof import('@/features/workbench/lib/codemirror/sql-mode')>('@/features/workbench/lib/codemirror/sql-mode')
+  const dql = await vi.importActual<typeof import('@/features/workbench/lib/codemirror/dql-mode')>('@/features/workbench/lib/codemirror/dql-mode')
+  const queryDsl = await vi.importActual<typeof import('@/features/workbench/lib/codemirror/query-dsl-mode')>('@/features/workbench/lib/codemirror/query-dsl-mode')
+  sqlMode.build.mockImplementation(sql.buildSqlModeExtensions)
+  openSearchModes.dql.mockImplementation(dql.buildDqlModeExtensions)
+  openSearchModes.queryDsl.mockImplementation(queryDsl.buildQueryDslModeExtensions)
 })
 
 const openSearchCompletion = vi.hoisted(() => ({ create: vi.fn((_options: unknown) => () => null) }))
@@ -2363,10 +2373,10 @@ const SQL_HELP_KEYS = [
 ]
 
 const ALL_TABLE_ITEMS = [
-  'tables-popover-item-orders',
-  'tables-popover-item-order_items',
-  'tables-popover-item-customers',
-  'tables-popover-item-active_customers',
+  'catalog-popover-item-orders',
+  'catalog-popover-item-order_items',
+  'catalog-popover-item-customers',
+  'catalog-popover-item-active_customers',
 ]
 
 interface SqlOverrides {
@@ -2459,7 +2469,7 @@ describe('ValueEditorSheet - SQL mode footer (SQL-10, SQL-12)', () => {
     renderSqlSheet()
     expect(helpChip()).toHaveTextContent('F1')
     expect(helpChip()).toHaveTextContent('Help')
-    expect(screen.getByTestId('get-tables-chip')).toHaveAttribute('data-state', 'idle')
+    expect(screen.getByTestId('catalog-chip')).toHaveAttribute('data-state', 'idle')
     expect(screen.getByRole('button', { name: 'Get Tables' })).toBeInTheDocument()
   })
 
@@ -2476,7 +2486,7 @@ describe('ValueEditorSheet - SQL mode footer (SQL-10, SQL-12)', () => {
       screen.getByTestId('kind-dropdown'),
       screen.getByTestId('format-dropdown'),
       helpChip(),
-      screen.getByTestId('get-tables-chip'),
+      screen.getByTestId('catalog-chip'),
       screen.getByTestId('value-editor-cancel-button'),
       saveButton(),
       screen.getByTestId('value-editor-run-button'),
@@ -2491,12 +2501,12 @@ describe('ValueEditorSheet - SQL mode footer (SQL-10, SQL-12)', () => {
 
   it('shows no Get Tables chip in Python mode', () => {
     renderPythonSheet()
-    expect(screen.queryByTestId('get-tables-chip')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('catalog-chip')).not.toBeInTheDocument()
   })
 
   it('shows no Get Tables chip for a plain body', () => {
     renderSheet({ type: 'string', value: 'hi' })
-    expect(screen.queryByTestId('get-tables-chip')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('catalog-chip')).not.toBeInTheDocument()
   })
 })
 
@@ -2511,9 +2521,9 @@ describe('ValueEditorSheet - SQL sheet geometry (SQL-10)', () => {
     window.innerHeight = 768
   })
 
-  it('opens at 720x460 in SQL mode', () => {
+  it('opens at 780x460 in SQL mode', () => {
     renderSqlSheet()
-    expect(sheetRoot().style.width).toBe('720px')
+    expect(sheetRoot().style.width).toBe('780px')
     expect(sheetRoot().style.height).toBe('460px')
   })
 })
@@ -2807,7 +2817,7 @@ describe('ValueEditorSheet - Get Tables in the SQL editor (SQL-12)', () => {
     const user = userEvent.setup()
     sqlCatalog.result = catalogResult({ state: 'failed', error: 'Connection refused' })
     renderSqlSheet()
-    await user.click(screen.getByRole('button', { name: 'Could not get tables' }))
+    await user.click(screen.getByRole('button', { name: 'Could not get tables. Try again' }))
     expect(sqlCatalog.result.start).toHaveBeenCalledTimes(1)
   })
 
@@ -2815,7 +2825,7 @@ describe('ValueEditorSheet - Get Tables in the SQL editor (SQL-12)', () => {
     const reason = "Cannot resolve Host: Variable 'db_host' is not defined"
     sqlCatalog.result = catalogResult({ state: 'failed', error: reason })
     renderSqlSheet()
-    const failed = screen.getByRole('button', { name: 'Could not get tables' })
+    const failed = screen.getByRole('button', { name: 'Could not get tables. Try again' })
 
     act(() => {
       failed.focus()
@@ -2828,7 +2838,7 @@ describe('ValueEditorSheet - Get Tables in the SQL editor (SQL-12)', () => {
   it('shows no reason on a failed chip whose pull carries no error text', () => {
     sqlCatalog.result = catalogResult({ state: 'failed', error: null })
     renderSqlSheet()
-    const failed = screen.getByRole('button', { name: 'Could not get tables' })
+    const failed = screen.getByRole('button', { name: 'Could not get tables. Try again' })
 
     act(() => {
       failed.focus()
@@ -2861,10 +2871,10 @@ describe('ValueEditorSheet - Get Tables in the SQL editor (SQL-12)', () => {
     sqlCatalog.result = catalogResult({ state: 'settled', tables: SAMPLE_TABLES, count: 4 })
     renderSqlSheet()
     await user.click(screen.getByRole('button', { name: 'Tables · 4' }))
-    const popover = await screen.findByTestId('tables-popover')
+    const popover = await screen.findByTestId('catalog-popover')
     expect(
       within(popover)
-        .getAllByTestId(/^tables-popover-item-/)
+        .getAllByTestId(/^catalog-popover-item-/)
         .map((item) => item.dataset.testid),
     ).toEqual(ALL_TABLE_ITEMS)
   })
@@ -2874,7 +2884,7 @@ describe('ValueEditorSheet - Get Tables in the SQL editor (SQL-12)', () => {
     sqlCatalog.result = catalogResult({ state: 'done', tables: SAMPLE_TABLES, count: 4 })
     renderSqlSheet()
     await user.click(screen.getByRole('button', { name: 'Got 4 tables' }))
-    expect(await screen.findByTestId('tables-popover')).toBeInTheDocument()
+    expect(await screen.findByTestId('catalog-popover')).toBeInTheDocument()
   })
 
   it('closes only the Tables popover on Escape and hands focus back to the editor', async () => {
@@ -2882,12 +2892,12 @@ describe('ValueEditorSheet - Get Tables in the SQL editor (SQL-12)', () => {
     sqlCatalog.result = catalogResult({ state: 'settled', tables: SAMPLE_TABLES, count: 4 })
     const { onClose } = renderSqlSheet()
     await user.click(screen.getByRole('button', { name: 'Tables · 4' }))
-    await screen.findByTestId('tables-popover')
+    await screen.findByTestId('catalog-popover')
 
     await user.keyboard('{Escape}')
 
     await waitFor(() => {
-      expect(screen.queryByTestId('tables-popover')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('catalog-popover')).not.toBeInTheDocument()
     })
     expect(sheetRoot()).toBeInTheDocument()
     expect(onClose).not.toHaveBeenCalled()
@@ -2902,12 +2912,12 @@ describe('ValueEditorSheet - Get Tables in the SQL editor (SQL-12)', () => {
     sqlCatalog.result = catalogResult({ state: 'settled', tables: SAMPLE_TABLES, count: 4 })
     renderSqlSheet()
     await user.click(screen.getByRole('button', { name: 'Tables · 4' }))
-    await user.click(await screen.findByTestId('tables-popover-item-orders'))
+    await user.click(await screen.findByTestId('catalog-popover-item-orders'))
 
     expect(scriptBody.insertAtCursor).toHaveBeenCalledTimes(1)
     expect(scriptBody.insertAtCursor.mock.calls[0][1]).toBe('orders')
     await waitFor(() => {
-      expect(screen.queryByTestId('tables-popover')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('catalog-popover')).not.toBeInTheDocument()
     })
     await waitFor(() => {
       expect(editorSurface()).toHaveFocus()
@@ -3381,9 +3391,9 @@ describe('ValueEditorSheet - OpenSearch sheet geometry (OS-12)', () => {
     window.innerHeight = 768
   })
 
-  it.each(OPENSEARCH_FORMATS)('opens at 720x460 in %s mode', (format) => {
+  it.each(OPENSEARCH_FORMATS)('opens at 780x460 in %s mode', (format) => {
     renderOpenSearchSheet(format)
-    expect(sheetRoot().style.width).toBe('720px')
+    expect(sheetRoot().style.width).toBe('780px')
     expect(sheetRoot().style.height).toBe('460px')
   })
 })
@@ -3406,8 +3416,8 @@ describe('ValueEditorSheet - one footer line in a script editor (OS-12, SQL-10, 
     expect(screen.getByTestId('format-dropdown')).toHaveClass('shrink-0', 'whitespace-nowrap')
     expectWholeControls()
     expect(runControl()).toHaveClass('shrink-0')
-    expect(screen.getByTestId('get-tables-chip')).toHaveClass('min-w-0')
-    expect(screen.getByRole('button', { name: 'Could not get fields' })).toBeInTheDocument()
+    expect(screen.getByTestId('catalog-chip')).toHaveClass('min-w-0')
+    expect(screen.getByRole('button', { name: 'Could not get fields. Try again' })).toBeInTheDocument()
   })
 
   it('keeps Stop whole while a run is in flight', () => {
@@ -3720,11 +3730,11 @@ describe('ValueEditorSheet - Get fields in the OpenSearch editor (OS-12, OS-13)'
     expect(openSearchFields.result.start).toHaveBeenCalledTimes(1)
   })
 
-  it('shows Getting fields... while the pull runs, and its Stop stops only the pull', async () => {
+  it('shows Getting fields… while the pull runs, and its Stop stops only the pull', async () => {
     const user = userEvent.setup()
     openSearchFields.result = fieldsResult({ state: 'reading' })
     const { onStop } = renderOpenSearchSheet('dql')
-    expect(screen.getByText('Getting fields...')).toBeInTheDocument()
+    expect(screen.getByText('Getting fields…')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Stop getting fields' }))
     expect(openSearchFields.result.stop).toHaveBeenCalledTimes(1)
     expect(openSearchFields.result.start).not.toHaveBeenCalled()
@@ -3735,7 +3745,7 @@ describe('ValueEditorSheet - Get fields in the OpenSearch editor (OS-12, OS-13)'
     const user = userEvent.setup()
     openSearchFields.result = fieldsResult({ state: 'failed', error: 'Authentication failed (401)' })
     renderOpenSearchSheet('dql')
-    await user.click(screen.getByRole('button', { name: 'Could not get fields' }))
+    await user.click(screen.getByRole('button', { name: 'Could not get fields. Try again' }))
     expect(openSearchFields.result.start).toHaveBeenCalledTimes(1)
   })
 
@@ -3743,7 +3753,7 @@ describe('ValueEditorSheet - Get fields in the OpenSearch editor (OS-12, OS-13)'
     const reason = "Cannot resolve Cluster URL: Variable 'os_url' is not defined"
     openSearchFields.result = fieldsResult({ state: 'failed', error: reason })
     renderOpenSearchSheet('dql')
-    const failed = screen.getByRole('button', { name: 'Could not get fields' })
+    const failed = screen.getByRole('button', { name: 'Could not get fields. Try again' })
 
     act(() => {
       failed.focus()
@@ -3769,9 +3779,9 @@ describe('ValueEditorSheet - Get fields in the OpenSearch editor (OS-12, OS-13)'
     expect(within(popover).getByPlaceholderText('Search fields…')).toBeInTheDocument()
     expect(
       within(popover)
-        .getAllByTestId(/^tables-popover-item-/)
+        .getAllByTestId(/^catalog-popover-item-/)
         .map((item) => item.dataset.testid),
-    ).toEqual(SAMPLE_FIELDS.map((field) => `tables-popover-item-${field.name}`))
+    ).toEqual(SAMPLE_FIELDS.map((field) => `catalog-popover-item-${field.name}`))
   })
 
   it('opens the Fields popover from the done chip', async () => {
@@ -3786,7 +3796,7 @@ describe('ValueEditorSheet - Get fields in the OpenSearch editor (OS-12, OS-13)'
     openSearchFields.result = loadedFields('settled')
     renderOpenSearchSheet('dql')
     const popover = await openFieldsPopover(user, 'Fields · 11')
-    await user.click(within(popover).getByTestId('tables-popover-item-latency_ms'))
+    await user.click(within(popover).getByTestId('catalog-popover-item-latency_ms'))
 
     expect(scriptBody.insertAtCursor).toHaveBeenCalledTimes(1)
     expect(scriptBody.insertAtCursor.mock.calls[0][1]).toBe('latency_ms')
@@ -4005,7 +4015,7 @@ describe('ValueEditorSheet - a blank Index pattern (OS-13)', () => {
 
     expect(getFieldsButton()).toHaveAttribute('aria-disabled', 'true')
     expect(screen.queryByRole('button', { name: 'Stop getting fields' })).not.toBeInTheDocument()
-    expect(screen.queryByText('Getting fields...')).not.toBeInTheDocument()
+    expect(screen.queryByText('Getting fields…')).not.toBeInTheDocument()
   })
 
   it.each(OPENSEARCH_FORMATS)('offers no Get fields row in the %s suggestion list', (format) => {
@@ -4089,14 +4099,14 @@ describe('ValueEditorSheet - geometry memory', () => {
   }
 
   it.each([
-    ['DQL', () => renderOpenSearchSheet('dql')],
-    ['Query DSL', () => renderOpenSearchSheet('query-dsl')],
-    ['SQL', () => renderSqlSheet()],
-    ['Python', () => renderPythonSheet()],
-  ])('opens the %s editor at its own size after a plain Edit value sheet was moved', (_editor, renderEditor) => {
+    ['DQL', () => renderOpenSearchSheet('dql'), '780px'],
+    ['Query DSL', () => renderOpenSearchSheet('query-dsl'), '780px'],
+    ['SQL', () => renderSqlSheet(), '780px'],
+    ['Python', () => renderPythonSheet(), '720px'],
+  ])('opens the %s editor at its own size after a plain Edit value sheet was moved', (_editor, renderEditor, width) => {
     movePlainSheet()
     renderEditor()
-    expect(sheetRoot().style.width).toBe('720px')
+    expect(sheetRoot().style.width).toBe(width)
     expect(sheetRoot().style.height).toBe('460px')
   })
 })
@@ -4307,5 +4317,71 @@ describe('ValueEditorSheet - the width of a list whose items take {x}', () => {
   it('opens a list whose items take no {x} at 440 px', () => {
     renderList(false)
     expect(sheetRoot().style.width).toBe('440px')
+  })
+})
+
+// Maximize sits just left of close, and close holds the top right corner, as on every other sheet.
+describe('ValueEditorSheet - header order of Maximize and close', () => {
+  const headerButtonNames = () =>
+    within(screen.getByTestId('value-editor-sheet-drag-handle'))
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label'))
+
+  it.each([
+    ['Python', () => renderPythonSheet()],
+    ['SQL', () => renderSqlSheet()],
+    ['OpenSearch DQL', () => renderOpenSearchSheet('dql')],
+    ['OpenSearch Query DSL', () => renderOpenSearchSheet('query-dsl')],
+    ['OpenSearch Custom (JSON)', () => renderOpenSearchSheet('aggregation-json')],
+  ])('puts Maximize just left of close in the %s editor', (_name, renderEditor) => {
+    renderEditor()
+    expect(screen.getByRole('button', { name: 'Maximize' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Close value editor' })).toBeInTheDocument()
+
+    expect(headerButtonNames().slice(-2)).toEqual(['Maximize', 'Close value editor'])
+  })
+})
+
+describe('ValueEditorSheet - the view kept for the browser session (REQ-5.2.1.50)', () => {
+  it('starts on Visual, opens again on Code once picked, and on Visual once picked back', async () => {
+    const user = userEvent.setup()
+    renderSheet({ type: 'array', value: [] })
+    expect(await screen.findByTestId('array-edit-body')).toBeInTheDocument()
+    await pickFromSelect(user, 'view-dropdown', 'Code')
+    expect(await screen.findByTestId('code-body')).toBeInTheDocument()
+    cleanup()
+
+    // One choice for the window, whatever value it opens on.
+    renderSheet({ name: 'headers', type: 'map', value: {} })
+    expect(await screen.findByTestId('code-body')).toBeInTheDocument()
+    expect(screen.getByTestId('view-dropdown')).toHaveTextContent('Code')
+
+    await pickFromSelect(user, 'view-dropdown', 'Visual')
+    cleanup()
+    renderSheet({ type: 'array', value: [] })
+    expect(await screen.findByTestId('array-edit-body')).toBeInTheDocument()
+  })
+
+  it('holds the whole value when it opens on Code', async () => {
+    const user = userEvent.setup()
+    renderSheet({ type: 'array', value: [] })
+    await pickFromSelect(user, 'view-dropdown', 'Code')
+    expect(await screen.findByTestId('code-body')).toBeInTheDocument()
+    cleanup()
+
+    const { onSave } = renderSheet({ type: 'array', value: ['a', 'b'] })
+    expect(await screen.findByTestId('code-body')).toBeInTheDocument()
+    await user.click(screen.getByTestId('value-editor-format-button'))
+    expect(JSON.parse(screen.getByTestId('code-text').textContent!)).toEqual(['a', 'b'])
+
+    await user.click(screen.getByTestId('code-ok'))
+    await user.click(screen.getByTestId('value-editor-save-button'))
+    expect(onSave.mock.calls[0][0]).toEqual(['ok'])
+    cleanup()
+
+    // A plain text value has no Code view: its own field shows while Code is kept.
+    renderSheet({ type: 'string', value: 'hello' })
+    expect(await screen.findByTestId('scalar-edit-body')).toBeInTheDocument()
+    expect(screen.queryByTestId('code-body')).not.toBeInTheDocument()
   })
 })

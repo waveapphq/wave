@@ -1,0 +1,80 @@
+/** V-FN-VIEW-RUN-EDITED (functional): an UNSAVED edit made in the library View's edit mode is folded into the standalone run body, so the run executes the EDITED draft - not the pinned published version (REQ-3.2.1.1, REQ-3.1.2.2). */
+
+import { test, expect, type APIRequestContext } from '../../../helpers/playwright-fixtures'
+import {
+  publishLibraryFunction,
+  openFunctionView,
+  logNode,
+  startEdge,
+  type SeededLibraryFunction,
+} from '../../../helpers/fn-seed'
+import { runTexts, recordRuns } from '../../../helpers/log-reader'
+import { ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
+import { randomUUID } from 'node:crypto'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
+/** A published Function whose body logs two literals: one kept, one disabled. */
+function seedViewFunction(request: APIRequestContext): Promise<SeededLibraryFunction> {
+  return publishLibraryFunction(request, {
+    name: `View-Edit-${randomUUID().slice(0, 6)}`,
+    workflow: {
+      nodes: [
+        logNode('view-keep', 'Keep', "'view-keep'", { x: 200, y: 160 }),
+        logNode('view-drop', 'Drop', "'view-drop'", { x: 200, y: 300 }),
+      ],
+      edges: [startEdge('view-keep'), { id: 'e-vk-vd', source: 'view-keep', target: 'view-drop' }],
+    },
+  })
+}
+
+test.describe('V-FN-VIEW-RUN-EDITED (functional): View edit folds into the standalone run', () => {
+  test('a disabled node in the View edit draft is reflected in the run body and execution', async ({
+    page,
+    request,
+  }) => {
+    await ensureEnvironment(request)
+    const fn = await seedViewFunction(request)
+    await openFunctionView(page, fn.functionId, fn.version)
+    await selectEnvironment(page)
+
+    // Enter edit mode, then disable an inner node in the drilled (synthetic-root) body.
+    await page.locator('[data-testid="action-bar-edit-function-button"]').click()
+    await expect(page.locator('[data-testid="action-bar-publish-button"]')).toBeVisible({ timeout: 15_000 })
+
+    const dropNode = page.locator('[data-testid="workflow-node-view-drop"]')
+    await expect(dropNode).toBeVisible()
+    await dropNode.click({ button: 'right' })
+    const menu = page.locator('[role="menu"]')
+    await expect(menu).toBeVisible()
+    await menu.locator('[role="menuitem"]').filter({ hasText: 'Disable' }).click()
+    await expect(menu).not.toBeVisible()
+    await expect(dropNode).toHaveAttribute('data-disabled', 'true')
+
+    // Run: the standalone run must carry the EDITED draft (resolveViewRunBody fold),
+    // not the pinned published version.
+    const runReq = page.waitForRequest(
+      (r) => r.method() === 'POST' && r.url().includes(`/functions/${fn.functionId}/run`),
+    )
+    await page.locator('[data-testid="run-button"]').click()
+    const body = (await runReq).postDataJSON()
+    expect(body.draft, 'View edit-mode Run dispatches the in-memory draft').toBeTruthy()
+    expect(body.version, 'the draft names the version it was made from').toBe(fn.version)
+    const draftNodes = (body.draft.workflow.nodes ?? []) as Array<{ id: string; data?: { disabled?: boolean } }>
+    const dropInDraft = draftNodes.find((n) => n.id === 'view-drop')
+    expect(dropInDraft?.data?.disabled, 'the disabled edit is folded into the run draft').toBe(true)
+
+    // End-to-end: the kept line runs, the disabled line does not.
+    await expect
+      .poll(async () => (await runTexts(page)).join(' | '), { timeout: 30_000 })
+      .toContain('view-keep')
+    const logs = await runTexts(page)
+    expect(
+      logs.some((m) => m.includes('view-drop')),
+      `view-drop is disabled and must NOT run\n${logs.join('\n')}`,
+    ).toBe(false)
+  })
+})

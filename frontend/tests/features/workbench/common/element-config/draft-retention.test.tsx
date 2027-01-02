@@ -6,6 +6,7 @@
  * draft); buildSaveData then persists only the active mode's params, stripping
  * hidden retained values AND their dotted expression fields at save.
  */
+import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi } from 'vitest'
 import { act, render } from '@testing-library/react'
 

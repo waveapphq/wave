@@ -21,7 +21,6 @@ import { SettingsSectionHeader } from '@/features/settings/components/settings-s
 import type { UseCertificatesResult } from '@/features/settings/container/use-certificates'
 
 const PAGE_TITLE = 'Public Certificate Authorities'
-const SECTION_TITLE_CLASS = 'mb-4 text-lg font-semibold'
 
 export interface NetworkCertificatesTabProps {
   certificates: UseCertificatesResult
@@ -101,21 +100,21 @@ export function NetworkCertificatesTab({ certificates }: Readonly<NetworkCertifi
       <Separator />
 
       {publicSource === 'builtin' ? (
-        <section>
-          <h2 className={SECTION_TITLE_CLASS}>Built-in Authorities</h2>
+        <section className="space-y-4">
+          <SettingsSectionHeader title="Built-in Authorities" />
           <BuiltInAuthoritiesTable certificates={builtin} loading={pending} onView={viewBuiltIn} />
         </section>
       ) : (
-        <section>
-          <h2 className={SECTION_TITLE_CLASS}>WAVE Host&apos;s Store</h2>
+        <section className="space-y-4">
+          <SettingsSectionHeader title="WAVE Host's Store" />
           <HostStoreSummary store={settings.host_store} />
         </section>
       )}
 
       <Separator />
 
-      <section>
-        <h2 className={SECTION_TITLE_CLASS}>Additional Certificates</h2>
+      <section className="space-y-4">
+        <SettingsSectionHeader title="Additional Certificates" />
         <AdditionalCertificatesTable
           certificates={additional}
           loading={pending}

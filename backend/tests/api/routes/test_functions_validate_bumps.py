@@ -182,6 +182,40 @@ class TestValidateBumpsHappyPath:
         assert data["allowed"] == []
         assert set(data["blocked"]) == {"patch", "minor", "major"}
 
+    def test_a_renamed_input_is_worded_renamed_not_removed(self, client: TestClient) -> None:
+        source_input = {
+            "name": "msg",
+            "type": "string",
+            "required": False,
+            "default": "",
+            "description": "",
+        }
+        created = client.post(
+            "/functions",
+            json={
+                **_make_draft(name="vergate", inputs=[source_input], outputs=[]),
+                "version": "1.0.0",
+                "changelog": "Initial",
+                "details": "seed details",
+            },
+        )
+        assert created.status_code == 201, created.text
+        draft = _make_draft(
+            name="vergate", inputs=[{**source_input, "name": "message"}], outputs=[]
+        )
+
+        response = client.post(
+            f"/functions/{created.json()['data']['id']}/validate-bumps",
+            json={"draft_definition": draft, "source_version": "1.0.0"},
+        )
+
+        assert response.status_code == 200, response.text
+        data = response.json()["data"]
+        assert "patch" not in data["allowed"]
+        assert "minor" not in data["allowed"]
+        reason = str(data["blocked"].get("minor") or data["blocked"].get("patch") or "")
+        assert re.search("renamed", reason, re.IGNORECASE), reason
+
 
 # ---------------------------------------------------------------------------
 # 404: unknown function / unknown source version

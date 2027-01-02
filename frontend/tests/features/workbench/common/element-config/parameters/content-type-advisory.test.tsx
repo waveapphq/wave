@@ -4,6 +4,7 @@
  * while the sibling headers map carries no Content-Type row gets an amber
  * in-field icon on the Body value slot.
  */
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 

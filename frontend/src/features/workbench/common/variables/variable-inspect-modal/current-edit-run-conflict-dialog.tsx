@@ -1,7 +1,7 @@
 /** Holds a run / resume while an open Edit window holds an unsaved change (VMGR-64). */
 
 import { useCallback, useRef } from 'react'
-import { AlertTriangle, Loader2 } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -113,16 +113,9 @@ export function CurrentEditRunConflictDialog({
             type="button"
             className="whitespace-nowrap"
             onClick={onSave}
-            disabled={isSaving}
+            loading={isSaving}
           >
-            {isSaving ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
-                Saving…
-              </>
-            ) : (
-              'Save Changes'
-            )}
+            Save Changes
           </Button>
         </DialogFooter>
       </DialogContent>

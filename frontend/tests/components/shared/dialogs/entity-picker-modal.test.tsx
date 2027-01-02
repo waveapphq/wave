@@ -15,6 +15,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { EntityPickerModal, type PickerItem } from '@/components/shared/dialogs/entity-picker-modal'
 import type { ReactNode } from 'react'
 
@@ -115,6 +116,33 @@ describe('EntityPickerModal', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('picker-loading')).not.toBeInTheDocument()
     })
+  })
+
+  it.each([
+    ['answers', (older: { resolve: (value: FetchResult) => void }) => older.resolve({ items: PAGE1, total: 3 })],
+    ['fails', (older: { reject: (reason: Error) => void }) => older.reject(new Error('too late'))],
+  ])('keeps the rows of the last search when an older one %s after it (REQ-5.2.1.35)', async (_case, end) => {
+    let settle!: { resolve: (value: FetchResult) => void; reject: (reason: Error) => void }
+    const older = new Promise<FetchResult>((resolve, reject) => { settle = { resolve, reject } })
+    const fetchItems = vi.fn(async ({ search }: FetchParams): Promise<FetchResult> => {
+      if (search === 'alpha') return older
+      return { items: search === 'beta' ? PAGE2 : [], total: search === 'beta' ? PAGE2.length : 0 }
+    })
+    renderModal({ fetchItems })
+    await screen.findByTestId('picker-empty')
+    const box = screen.getByRole('searchbox')
+    fireEvent.change(box, { target: { value: 'alpha' } })
+    await waitFor(() => expect(fetchItems).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'alpha' })))
+    fireEvent.change(box, { target: { value: 'beta' } })
+    expect(await screen.findByText('Profile Test')).toBeInTheDocument()
+
+    await act(async () => {
+      end(settle)
+      await Promise.resolve()
+    })
+
+    expect(screen.getByText('Profile Test')).toBeInTheDocument()
+    expect(screen.queryByText('Login Test')).not.toBeInTheDocument()
   })
 
   it('requests the first page with page=1 and perPage=25 on open', async () => {
@@ -219,6 +247,18 @@ describe('EntityPickerModal', () => {
     fireEvent.click(screen.getByText('Cancel'))
 
     expect(props.onClose).toHaveBeenCalled()
+    expect(props.onSelect).not.toHaveBeenCalled()
+  })
+
+  it('calls onClose without onSelect on Escape', async () => {
+    const user = userEvent.setup()
+    const { props } = renderModal()
+    await user.click(await screen.findByText('Login Test'))
+    expect(screen.getByTestId('picker-add-btn')).toHaveTextContent('Add Selected (1)')
+
+    await user.keyboard('{Escape}')
+
+    expect(props.onClose).toHaveBeenCalledTimes(1)
     expect(props.onSelect).not.toHaveBeenCalled()
   })
 
@@ -559,6 +599,46 @@ describe('EntityPickerModal', () => {
     )
   })
 
+  it('reloads the unfiltered first page when the search is cleared with its clear control', async () => {
+    const second: PickerItem[] = [
+      { id: 'match', name: 'Match Test', tags: [], status: 'passed' },
+    ]
+    const fetchItems = vi.fn<FetchItems>(async (params) =>
+      params.search ? { items: second, total: second.length } : { items: PAGE1, total: PAGE1.length },
+    )
+
+    renderModal({ fetchItems })
+
+    await waitFor(() => {
+      expect(screen.getByText('Login Test')).toBeInTheDocument()
+    })
+
+    const nativeInput = document.querySelector(
+      `[data-testid="picker-search"] input`,
+    ) as HTMLInputElement | null
+    expect(nativeInput).not.toBeNull()
+    await act(async () => {
+      fireEvent.input(nativeInput!, { target: { value: 'match' } })
+    })
+    await waitFor(() => {
+      expect(screen.getByText('Match Test')).toBeInTheDocument()
+    })
+    expect(screen.queryByText('Login Test')).not.toBeInTheDocument()
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+    })
+
+    await waitFor(() => {
+      expect(screen.getByText('Login Test')).toBeInTheDocument()
+    })
+    expect(screen.getByText('Signup Test')).toBeInTheDocument()
+    expect(screen.getByText('Legacy Test')).toBeInTheDocument()
+    expect(screen.queryByText('Match Test')).not.toBeInTheDocument()
+    expect(nativeInput).toHaveValue('')
+    expect(fetchItems).toHaveBeenLastCalledWith({ page: 1, perPage: PER_PAGE })
+  })
+
   it('forwards the active search to the next page request', async () => {
     const searchPage1: PickerItem[] = PAGE1
     const searchPage2: PickerItem[] = PAGE2
@@ -770,14 +850,16 @@ describe('EntityPickerModal', () => {
     expect(screen.getByTestId('picker-tag-filter')).toHaveTextContent('Tags')
   })
 
-  it('falls back to the Never Run badge for a status it does not know', async () => {
-    const odd: PickerItem[] = [{ id: 't7', name: 'Odd Test', tags: [], status: 'queued' }]
-    renderModal({ fetchItems: vi.fn(async () => ({ items: odd, total: odd.length })) })
+  it.each([
+    ['running', 'Running'],
+    ['stopped', 'Stopped'],
+    ['skipped', 'Skipped'],
+  ])('shows a row whose last status is %s as %s (REQ-5.2.1.36)', async (status, label) => {
+    const rows: PickerItem[] = [{ id: 't7', name: 'Odd Test', tags: [], status }]
+    renderModal({ fetchItems: vi.fn(async () => ({ items: rows, total: rows.length })) })
+    expect(await screen.findByText('Odd Test')).toBeInTheDocument()
 
-    await waitFor(() => {
-      expect(screen.getByText('Odd Test')).toBeInTheDocument()
-    })
-    expect(screen.getByText('Never Run')).toBeInTheDocument()
+    expect(screen.getByText(label)).toBeInTheDocument()
   })
 
   it('offers no clear control until a tag is picked', async () => {

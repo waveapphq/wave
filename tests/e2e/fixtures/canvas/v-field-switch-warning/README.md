@@ -2,12 +2,12 @@
 
 Verify the dialog asked before a field that holds a value switches to {x}
 (FIELD-7). Spec:
-`tests/e2e/visual/canvas/v-field-switch-warning.spec.ts`.
+`tests/e2e/visual/block-settings/v-field-switch-warning.spec.ts`.
 
 ## Prerequisites
 
 None - each test creates a `zz-11541-s1-switch-warning-` Test through `POST /tests` holding the Local Function
-Block `deploy_check` (seed in `tests/e2e/visual/canvas/deploy-check-seed.ts`; `owner` holds `qa-team` over the
+Block `deploy_check` (seed in `tests/e2e/visual/block-settings/deploy-check-seed.ts`; `owner` holds `qa-team` over the
 default `platform`, `prefix` holds empty text with no default), checks it validates with zero errors, opens it and
 deletes it afterwards.
 

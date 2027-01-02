@@ -1,6 +1,6 @@
 # WAVE E2E real-service stack (test-only).
 #
-# Managed by scripts/e2e-stack.sh - do NOT invoke docker-compose/podman-compose
+# Managed by scripts/e2e/e2e-stack.sh - do NOT invoke docker-compose/podman-compose
 # directly (the wrapper owns the rootless-podman network quirk and image builds).
 #
 # Services:
@@ -9,6 +9,9 @@
 #   sshd-no-fwd   - AllowTcpForwarding no; published :9448.
 #   sshd-banner   - prints one line on stdout before every command; :9446.
 #   sshd-badpy    - answers the interpreter probe, runs nothing else; :9462.
+#   sshd-noexec   - temp folder mounted noexec; :9465.
+#   sshd-nossl    - python3 cannot import ssl; :9466.
+#   sshd-oldglibc - interpreter probe reports glibc 2.17, all else runs; :9467.
 #   nested-sshd   - INTERNAL only (no published port): reachable solely through
 #                   `sshd` as a jump host, proving real multi-hop isolation.
 #   http-target   - INTERNAL only: tunnel-only destination + Remote-Exec target.
@@ -32,7 +35,7 @@
 #                   :9470/tcp, :9471/udp, :9472/udp.
 #   postgres      - PostgreSQL, TLS offered (lab CA leaf); published :9473.
 #   mariadb       - MariaDB, TLS offered (lab CA leaf); published :9474.
-#   oracle        - Oracle Database Free, plain TCP only; published :9475.
+#   oracle        - Oracle Database Free, TLS only (TCPS on the Oracle leaf); published :9475.
 #   mssql         - SQL Server 2022, TLS offered (lab CA leaf); published :9476.
 #   opensearch    - OpenSearch 3.8.0 single node, HTTPS only (lab CA leaf), Basic,
 #                   client certificate, JWT and API token logins; published :9477.
@@ -47,9 +50,11 @@
 
 services:
   sshd:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-sshd
     hostname: wave-e2e-host
+    mem_limit: 1g
+    memswap_limit: 1g
     # Remote Execution pushes its worker here as `wave` (gid 1000); the Ping
     # block needs the unprivileged ICMP path open to that gid.
     sysctls:
@@ -58,107 +63,173 @@ services:
       - "127.0.0.1:9445:22"
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
 
   sshd-no-sftp:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-sshd-no-sftp
     hostname: sshd-no-sftp
+    mem_limit: 512m
+    memswap_limit: 512m
     command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_config.no-sftp"]
     ports:
       - "127.0.0.1:9447:22"
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
 
   sshd-no-fwd:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-sshd-no-fwd
     hostname: sshd-no-fwd
+    mem_limit: 512m
+    memswap_limit: 512m
     command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_config.no-fwd"]
     ports:
       - "127.0.0.1:9448:22"
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
 
   sshd-banner:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-sshd-banner
     hostname: sshd-banner
+    mem_limit: 512m
+    memswap_limit: 512m
     command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_config.banner"]
     ports:
       - "127.0.0.1:9446:22"
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
 
   sshd-badpy:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-sshd-badpy
     hostname: sshd-badpy
+    mem_limit: 512m
+    memswap_limit: 512m
     command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_config.badpy"]
     ports:
       - "127.0.0.1:9462:22"
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
-      interval: 2s
+      interval: 30s
+      timeout: 3s
+      retries: 20
+      start_period: 2s
+
+  sshd-noexec:
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
+    container_name: wave-e2e-sshd-noexec
+    hostname: sshd-noexec
+    mem_limit: 512m
+    memswap_limit: 512m
+    # The temp folder cannot run programs, so a worker unpacks its builds elsewhere.
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777,size=256m
+    ports:
+      - "127.0.0.1:9465:22"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
+      interval: 30s
+      timeout: 3s
+      retries: 20
+      start_period: 2s
+
+  sshd-nossl:
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
+    container_name: wave-e2e-sshd-nossl
+    hostname: sshd-nossl
+    mem_limit: 512m
+    memswap_limit: 512m
+    command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_config.nossl"]
+    ports:
+      - "127.0.0.1:9466:22"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
+      interval: 30s
+      timeout: 3s
+      retries: 20
+      start_period: 2s
+
+  sshd-oldglibc:
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
+    container_name: wave-e2e-sshd-oldglibc
+    hostname: sshd-oldglibc
+    mem_limit: 512m
+    memswap_limit: 512m
+    command: ["/usr/sbin/sshd", "-D", "-e", "-f", "/etc/ssh/sshd_config.oldglibc"]
+    ports:
+      - "127.0.0.1:9467:22"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
 
   nested-sshd:
-    image: localhost/wave-e2e-sshd:latest
+    image: ${WAVE_E2E_IMAGE_SSHD:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-nested-sshd
     hostname: nested-host
+    mem_limit: 512m
+    memswap_limit: 512m
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
 
   http-target:
-    image: localhost/wave-e2e-http-target:latest
+    image: ${WAVE_E2E_IMAGE_HTTP_TARGET:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-http-target
     hostname: http-target
+    mem_limit: 512m
+    memswap_limit: 512m
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:9444/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
 
   http-echo:
-    image: localhost/wave-e2e-http-target:latest
+    image: ${WAVE_E2E_IMAGE_HTTP_TARGET:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-http-echo
     hostname: http-echo
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:9449:9443"
       - "127.0.0.1:9450:9444"
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:9444/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
 
   tls-lab:
-    image: localhost/wave-e2e-tls-lab:latest
+    image: ${WAVE_E2E_IMAGE_TLS_LAB:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-tls-lab
     hostname: tls-lab
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:9451:9451"
       - "127.0.0.1:9452:9452"
@@ -173,170 +244,196 @@ services:
       - "127.0.0.1:9481:9481"
     healthcheck:
       test: ["CMD", "curl", "-ksf", "--fail-early", "https://127.0.0.1:9454/", "https://127.0.0.1:9480/", "https://127.0.0.1:9481/"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
 
   http-proxy:
-    image: localhost/wave-e2e-http-proxy:latest
+    image: ${WAVE_E2E_IMAGE_HTTP_PROXY:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-http-proxy
     hostname: http-proxy
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:9458:8888"
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "8888"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
 
   http-proxy-auth:
-    image: localhost/wave-e2e-http-proxy:latest
+    image: ${WAVE_E2E_IMAGE_HTTP_PROXY:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-http-proxy-auth
     hostname: http-proxy-auth
+    mem_limit: 512m
+    memswap_limit: 512m
     command: ["tinyproxy", "-d", "-c", "/etc/tinyproxy/tinyproxy-auth.conf"]
     ports:
       - "127.0.0.1:9459:8888"
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "8888"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
 
   kwok:
-    image: localhost/wave-e2e-kwok:latest
+    image: ${WAVE_E2E_IMAGE_KWOK:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-kwok
     hostname: kwok
+    mem_limit: 1g
+    memswap_limit: 1g
     ports:
       - "127.0.0.1:9460:6443"
     # Authenticated readyz + bootstrap gate; a script because podman 3.4.x
     # word-splits healthcheck strings containing spaces.
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
       retries: 20
       start_period: 5s
 
   kwok-internal:
-    image: localhost/wave-e2e-kwok:latest
+    image: ${WAVE_E2E_IMAGE_KWOK:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-kwok-internal
     hostname: kwok-internal
+    mem_limit: 1g
+    memswap_limit: 1g
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
       retries: 20
       start_period: 5s
 
   k8s-gateway:
-    image: localhost/wave-e2e-k8s-gateway:latest
+    image: ${WAVE_E2E_IMAGE_K8S_GATEWAY:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-k8s-gateway
     hostname: k8s-gateway
+    mem_limit: 512m
+    memswap_limit: 512m
     # Authenticated readyz through the prefix: healthy only once kwok answers.
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
       retries: 20
       start_period: 2s
 
   k8s-stub:
-    image: localhost/wave-e2e-k8s-stub:latest
+    image: ${WAVE_E2E_IMAGE_K8S_STUB:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-k8s-stub
     hostname: k8s-stub
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:9461:9461"
     healthcheck:
       test: ["CMD", "node", "-e", "require('https').get({host:'127.0.0.1',port:9461,path:'/version',rejectUnauthorized:false},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
 
   netcat-target:
-    image: localhost/wave-e2e-netcat-target:latest
+    image: ${WAVE_E2E_IMAGE_NETCAT_TARGET:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-netcat-target
     hostname: netcat-target
+    mem_limit: 512m
+    memswap_limit: 512m
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "9470"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
 
   netcat-echo:
-    image: localhost/wave-e2e-netcat-target:latest
+    image: ${WAVE_E2E_IMAGE_NETCAT_TARGET:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-netcat-echo
     hostname: netcat-echo
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:9470:9470/tcp"
       - "127.0.0.1:9471:9471/udp"
       - "127.0.0.1:9472:9472/udp"
     healthcheck:
       test: ["CMD", "nc", "-z", "127.0.0.1", "9470"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s
 
   postgres:
-    image: localhost/wave-e2e-postgres:latest
+    image: ${WAVE_E2E_IMAGE_POSTGRES:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-postgres
     hostname: postgres
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:9473:5432"
     # wave login over TCP + the seed procedure: healthy also proves provisioning.
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
       retries: 30
       start_period: 5s
 
   mariadb:
-    image: localhost/wave-e2e-mariadb:latest
+    image: ${WAVE_E2E_IMAGE_MARIADB:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-mariadb
     hostname: mariadb
+    mem_limit: 768m
+    memswap_limit: 768m
     ports:
       - "127.0.0.1:9474:3306"
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
       retries: 30
       start_period: 5s
 
   oracle:
-    image: localhost/wave-e2e-oracle:latest
+    image: ${WAVE_E2E_IMAGE_ORACLE_TLS:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-oracle
     hostname: oracle
+    mem_limit: 3g
+    memswap_limit: 3g
     ports:
       - "127.0.0.1:9475:1521"
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 5s
+      interval: 30s
       timeout: 10s
       retries: 30
       start_period: 20s
 
   mssql:
-    image: localhost/wave-e2e-mssql:latest
+    image: ${WAVE_E2E_IMAGE_MSSQL:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-mssql
     hostname: mssql
+    mem_limit: 2g
+    memswap_limit: 2g
+    environment:
+      MSSQL_MEMORY_LIMIT_MB: "1536"
     ports:
       - "127.0.0.1:9476:1433"
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 5s
+      interval: 30s
       timeout: 10s
       retries: 30
       start_period: 20s
 
   opensearch:
-    image: localhost/wave-e2e-opensearch:latest
+    image: ${WAVE_E2E_IMAGE_OPENSEARCH:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-opensearch
     hostname: opensearch
     ports:
@@ -349,30 +446,34 @@ services:
     # Authenticated authinfo over verified TLS: the bootstrap window answers 503.
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
       retries: 30
       start_period: 5s
 
   opensearch-gateway:
-    image: localhost/wave-e2e-opensearch-gateway:latest
+    image: ${WAVE_E2E_IMAGE_OPENSEARCH_GATEWAY:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-opensearch-gateway
     hostname: opensearch-gateway
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:9478:9478"
     depends_on:
       - opensearch
     healthcheck:
       test: ["CMD", "/wave/healthcheck.sh"]
-      interval: 2s
+      interval: 30s
       timeout: 5s
       retries: 20
       start_period: 2s
 
   oci-registry:
-    image: localhost/wave-e2e-oci-registry:latest
+    image: ${WAVE_E2E_IMAGE_OCI_REGISTRY:?start the stack with scripts/e2e/e2e-stack.sh}
     container_name: wave-e2e-oci-registry
     hostname: oci-registry
+    mem_limit: 512m
+    memswap_limit: 512m
     # The registry is PID 1 and never reaps the healthcheck's TLS children; an init process does.
     init: true
     ports:
@@ -380,7 +481,7 @@ services:
     # Authenticated tag list over TLS: healthy also proves the baked chart is there.
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "--no-check-certificate", "https://wave:oci-secret@127.0.0.1:5000/v2/charts/wave-demo/tags/list"]
-      interval: 2s
+      interval: 30s
       timeout: 3s
       retries: 20
       start_period: 2s

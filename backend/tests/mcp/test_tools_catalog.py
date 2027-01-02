@@ -1,10 +1,4 @@
-"""Discover catalog contract: list_blocks/get_block over the registries.
-
-The catalog reads the LIVE registries (never file storage): 39 plugins + 15
-controls + the remote-execution container entry; a plugin with no settings and
-no outputs carries implemented=false with guidance. Also pins the registry extensions
-plugin_registry.list_plugins and controls.registry.list_latest_control_metadata.
-"""
+"""Discover catalog contract: list_blocks/get_block over the registries."""
 
 import re
 from typing import Any
@@ -12,7 +6,7 @@ from typing import Any
 import pytest
 import yaml
 
-from tests.mcp.conftest import CONTROL_IDS, REAL_PLUGIN_IDS
+from tests.mcp.registry_support import CONTROL_IDS, REAL_PLUGIN_IDS
 from tests.plugins._stub_plugin import register_stub_plugin
 from wavecore.api.exceptions import NotFoundException
 
@@ -32,6 +26,14 @@ PLUGIN_ENTRY_KEYS = {
     "proxy_support",
     "implemented",
 }
+
+HTTP_CLIENT_DESCRIPTION = (
+    "Executes HTTP/HTTPS requests with support for all standard methods, body modes, "
+    "response capture or file download, retry logic, mutual TLS, and proxy modes. "
+    "TLS is WAVE's own client, so protocol-version and cipher choices are "
+    "OS-independent and reproducible. Responses are returned as raw strings without "
+    "automatic parsing."
+)
 
 PROXY_SUPPORT_VALUES = {"supported", "unsupported", "not_applicable"}
 
@@ -490,13 +492,13 @@ class TestGetBlock:
         assert entry["parameters"]
 
     def test_shell_script_is_not_remotable(self) -> None:
-        """SHRUN-1: Shell Script runs on the WAVE server only."""
+        """SHRUN-1: Shell Script runs on the WAVE host only."""
         from wavecore.mcp.tools import discover
 
         assert discover.get_block("shell-script")["remotable"] is False
 
     def test_shell_exec_is_not_remotable(self) -> None:
-        """SHRUN-17: Shell Exec runs one command line on the WAVE server."""
+        """SHRUN-17: Shell Exec runs one command line on the WAVE host."""
         from wavecore.mcp.tools import discover
 
         assert discover.get_block("shell-exec")["remotable"] is False
@@ -510,6 +512,22 @@ class TestGetBlock:
         param = next(p for p in entry["parameters"] if p["name"] == "validate_target")
         assert param["type"] == "boolean"
         assert param["default"] is False
+
+    def test_wait_until_fail_current_scope_defaults_to_true(self) -> None:
+        """REQ-3.5.4.3: a new Wait Until fails its scope when it gives up."""
+        from wavecore.mcp.tools import discover
+
+        entry = discover.get_block("wait-until")
+
+        param = next(p for p in entry["parameter_schema"] if p["name"] == "fail_current_scope")
+        assert param["type"] == "boolean"
+        assert param["default"] is True
+
+    def test_list_blocks_gives_the_wait_until_default_true(self) -> None:
+        entry = _by_id(_blocks())["wait-until"]
+
+        param = next(p for p in entry["parameter_schema"] if p["name"] == "fail_current_scope")
+        assert param["default"] is True
 
     def test_script_variables_carries_the_declared_outputs_marker(self) -> None:
         """SHRUN-6: the setting declares the outputs a recipe may capture."""
@@ -531,6 +549,14 @@ class TestGetBlock:
         from wavecore.mcp.tools import discover
 
         assert discover.get_block("netcat")["remotable"] is True
+
+    def test_http_client_description_names_waves_own_tls_client(self) -> None:
+        """REQ-3.4.1.4: the description says TLS is WAVE's own client."""
+        from wavecore.mcp.tools import discover
+
+        entry = discover.get_block("http-client")
+
+        assert entry["description"] == HTTP_CLIENT_DESCRIPTION
 
     def test_sql_client_is_an_implemented_remotable_block(self) -> None:
         """SQL-15: the SQL block runs on a Remote Execution host too."""
@@ -761,3 +787,37 @@ class TestControlRegistryExtension:
         assert len(entries) == 15
         delay = next(entry for entry in entries if str(entry["id"].value) == "delay")
         assert delay["version"] == "1.1.0"
+
+
+def _block_parameter(block_id: str, name: str) -> dict[str, Any]:
+    from wavecore.mcp.tools import discover
+
+    entry = discover.get_block(block_id)
+    params = entry.get("parameter_schema", entry.get("parameters"))
+    found: dict[str, Any] = next(param for param in params if param["name"] == name)
+    return found
+
+
+class TestGetBlockServesTheNewRuleKeys:
+    """get_block serves the server's declared rules beyond type (REQ-3.4.2.2, REQ-5.2.7.3)."""
+
+    def test_ping_minimum_replies_is_capped_at_count(self) -> None:
+        assert _block_parameter("ping", "min_replies")["maximum_field"] == "count"
+
+    @pytest.mark.parametrize("block_id", ["json-parser", "xml-parser"])
+    def test_parser_queries_declare_outputs_in_individual_mode(self, block_id: str) -> None:
+        queries = _block_parameter(block_id, "queries")
+
+        assert queries["declares_outputs"] is True
+        assert queries["declares_outputs_when"] == {
+            "field": "output_mode",
+            "values": ["individual"],
+        }
+
+    @pytest.mark.parametrize("block_id", ["json-parser", "xml-parser"])
+    def test_parser_results_shows_in_combined_mode(self, block_id: str) -> None:
+        from wavecore.mcp.tools import discover
+
+        outputs = {out["name"]: out for out in discover.get_block(block_id)["output_schema"]}
+
+        assert outputs["results"]["show_when"] == {"field": "output_mode", "values": ["combined"]}

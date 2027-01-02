@@ -1,0 +1,781 @@
+{
+  "name": "V-PLUGIN-FILEIO-NON-UTF8-FUNCTIONAL",
+  "version": "1.0.0",
+  "description": "A Shell Script makes file names that are not UTF-8 in the run's artifacts; File I/O lists them, then reads, inspects, copies, moves and deletes by the listed and the typed \\xNN path.",
+  "variables": {
+    "make_out": {
+      "type": "string",
+      "value": "",
+      "scope": "test"
+    },
+    "both_entries": {
+      "type": "table",
+      "value": [],
+      "scope": "test"
+    },
+    "both_count": {
+      "type": "integer",
+      "value": -1,
+      "scope": "test"
+    },
+    "one_entries": {
+      "type": "table",
+      "value": [],
+      "scope": "test"
+    },
+    "one_count": {
+      "type": "integer",
+      "value": -1,
+      "scope": "test"
+    },
+    "read_listed": {
+      "type": "string",
+      "value": "UNSET",
+      "scope": "test"
+    },
+    "listed_exists": {
+      "type": "boolean",
+      "value": false,
+      "scope": "test"
+    },
+    "listed_type": {
+      "type": "string",
+      "value": "",
+      "scope": "test"
+    },
+    "read_upper": {
+      "type": "string",
+      "value": "UNSET",
+      "scope": "test"
+    },
+    "copy_check": {
+      "type": "string",
+      "value": "",
+      "scope": "test"
+    },
+    "gone_exists": {
+      "type": "boolean",
+      "value": true,
+      "scope": "test"
+    },
+    "plain_exists": {
+      "type": "boolean",
+      "value": false,
+      "scope": "test"
+    },
+    "after_entries": {
+      "type": "table",
+      "value": [],
+      "scope": "test"
+    },
+    "after_count": {
+      "type": "integer",
+      "value": -1,
+      "scope": "test"
+    },
+    "final_check": {
+      "type": "string",
+      "value": "",
+      "scope": "test"
+    }
+  },
+  "workflow": {
+    "nodes": [
+      {
+        "id": "075e9cf7-7f3b-475b-80d3-99ffebdc10fa",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "Make names",
+          "elementType": "shell-script",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Make names not UTF-8",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "B=\"$WAVE_ARTIFACTS_DIR/nonutf8\"; mkdir -p \"$B/both\" \"$B/one\" \"$B/plain\"; printf 'latin body' > \"$B/both/$(printf 'caf\\351.txt')\"; printf 'utf8 body' > \"$B/both/$(printf 'caf\\303\\251.txt')\"; printf 'latin body' > \"$B/one/$(printf 'caf\\351.txt')\"; printf 'backslash body' > \"$B/plain/\"'a\\x41.txt'; echo names-made"
+            },
+            "outputBindings": {
+              "stdout": "make_out"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "661d3c52-a376-41bb-a546-322a61cfca61",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "List both",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "List both names",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "list",
+              "path": "artifact://nonutf8/both",
+              "pattern": "",
+              "recursive": false,
+              "size": false
+            },
+            "outputBindings": {
+              "entries": "both_entries",
+              "count": "both_count"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "f4cb5ca7-bcd8-4d57-b5e8-fe90bdc56263",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 380
+        },
+        "data": {
+          "label": "List one",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "List the one name",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "list",
+              "path": "artifact://nonutf8/one",
+              "pattern": "",
+              "recursive": false,
+              "size": false
+            },
+            "outputBindings": {
+              "entries": "one_entries",
+              "count": "one_count"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "dfc5f69b-0a17-46e1-a48f-761ab80455e5",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 520
+        },
+        "data": {
+          "label": "Read listed",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Read the listed path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "read",
+              "path": "'artifact://nonutf8/one/' + one_entries[0]['path']"
+            },
+            "outputBindings": {
+              "content": "read_listed"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "ff390366-f10f-473c-b3fd-5da657ba504c",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 660
+        },
+        "data": {
+          "label": "Stats listed",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Stats the listed path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "stats",
+              "path": "'artifact://nonutf8/one/' + one_entries[0]['path']",
+              "output_format": "individual"
+            },
+            "outputBindings": {
+              "exists": "listed_exists",
+              "type": "listed_type"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "6ad33c76-cc48-4eca-a41d-72b17225ef51",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 800
+        },
+        "data": {
+          "label": "Read typed upper",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Read the typed upper-case form",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "read",
+              "path": "artifact://nonutf8/one/caf\\xE9.txt"
+            },
+            "outputBindings": {
+              "content": "read_upper"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "41bcd596-3aaf-4887-bf2b-39de57cd0d7f",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 940
+        },
+        "data": {
+          "label": "Copy listed",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Copy the listed path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "source"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "copy",
+              "source": "'artifact://nonutf8/one/' + one_entries[0]['path']",
+              "destination": "artifact://nonutf8/one/copy-caf\\xe9.txt",
+              "if_exists": "overwrite"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "d56959e4-bebd-4a79-b4af-773c9dd29d84",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1080
+        },
+        "data": {
+          "label": "Check copy bytes",
+          "elementType": "shell-script",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Check the copy keeps the byte",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "B=\"$WAVE_ARTIFACTS_DIR/nonutf8/one\"; if [ -f \"$B/$(printf 'copy-caf\\351.txt')\" ]; then echo copy-bytes-kept; else echo copy-bytes-lost; fi"
+            },
+            "outputBindings": {
+              "stdout": "copy_check"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "856beebe-b6b6-4ad9-bf2e-a3af473438da",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1220
+        },
+        "data": {
+          "label": "Move copy",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Move the copy",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "move",
+              "source": "artifact://nonutf8/one/copy-caf\\xe9.txt",
+              "destination": "artifact://nonutf8/one/moved-caf\\xe9.txt",
+              "if_exists": "overwrite"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "e96d901b-ae2e-4f9b-b1cf-373f5485e28f",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1360
+        },
+        "data": {
+          "label": "Delete listed",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Delete the listed path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "delete",
+              "path": "'artifact://nonutf8/one/' + one_entries[0]['path']",
+              "missing_ok": false
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "8743d90a-1462-40ab-b168-866205df597d",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1500
+        },
+        "data": {
+          "label": "Stats deleted",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Stats the deleted path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "stats",
+              "path": "'artifact://nonutf8/one/' + one_entries[0]['path']",
+              "output_format": "individual"
+            },
+            "outputBindings": {
+              "exists": "gone_exists"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "9a44a04e-74a3-44d2-b22e-bd377d86eb63",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1640
+        },
+        "data": {
+          "label": "Stats backslash name",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Stats a name with a plain backslash",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "stats",
+              "path": "artifact://nonutf8/plain/a\\x41.txt",
+              "output_format": "individual"
+            },
+            "outputBindings": {
+              "exists": "plain_exists"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "e5c14b41-41ff-4ed3-9214-671be9c95697",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1780
+        },
+        "data": {
+          "label": "List after",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "List the one folder again",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "list",
+              "path": "artifact://nonutf8/one",
+              "pattern": "",
+              "recursive": false,
+              "size": false
+            },
+            "outputBindings": {
+              "entries": "after_entries",
+              "count": "after_count"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "6058149e-6c5f-4cf3-9ef6-2973a39151f5",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1920
+        },
+        "data": {
+          "label": "Check final bytes",
+          "elementType": "shell-script",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Check the moved file keeps the byte",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "B=\"$WAVE_ARTIFACTS_DIR/nonutf8/one\"; if [ -f \"$B/$(printf 'moved-caf\\351.txt')\" ] && [ ! -e \"$B/$(printf 'copy-caf\\351.txt')\" ] && [ ! -e \"$B/$(printf 'caf\\351.txt')\" ]; then echo final-bytes-ok; else echo final-bytes-wrong; fi"
+            },
+            "outputBindings": {
+              "stdout": "final_check"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "4dbb1485-1d73-4c3e-8d15-e44923f8c217",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 2060
+        },
+        "data": {
+          "label": "Log names",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Log the listed names",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [
+            "message"
+          ],
+          "config": {
+            "values": {
+              "message": "fileio-names={{ both_entries[0]['name'] }}|{{ both_entries[1]['name'] }}",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "cdae6944-cb05-46b1-a1ec-440d0ce7adda",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 2200
+        },
+        "data": {
+          "label": "Log path",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Log the listed path",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [
+            "message"
+          ],
+          "config": {
+            "values": {
+              "message": "fileio-path={{ one_entries[0]['path'] }}",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "b8ecfb96-4503-49ed-8af5-b989c649e6f9",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 2340
+        },
+        "data": {
+          "label": "Bookend",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'fileio-nonutf8-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "c29ea517-4c43-495e-95df-897bfb489458",
+        "source": "start-node",
+        "target": "075e9cf7-7f3b-475b-80d3-99ffebdc10fa",
+        "type": "default"
+      },
+      {
+        "id": "e56f3235-8d91-48b5-862f-921f461921c3",
+        "source": "075e9cf7-7f3b-475b-80d3-99ffebdc10fa",
+        "target": "661d3c52-a376-41bb-a546-322a61cfca61",
+        "type": "default"
+      },
+      {
+        "id": "413598ce-a76e-4991-846f-02650522adea",
+        "source": "661d3c52-a376-41bb-a546-322a61cfca61",
+        "target": "f4cb5ca7-bcd8-4d57-b5e8-fe90bdc56263",
+        "type": "default"
+      },
+      {
+        "id": "0c9244af-2cf8-4053-977b-741dbbdcc86f",
+        "source": "f4cb5ca7-bcd8-4d57-b5e8-fe90bdc56263",
+        "target": "dfc5f69b-0a17-46e1-a48f-761ab80455e5",
+        "type": "default"
+      },
+      {
+        "id": "484bd9df-5bde-4788-bef8-7275739d628f",
+        "source": "dfc5f69b-0a17-46e1-a48f-761ab80455e5",
+        "target": "ff390366-f10f-473c-b3fd-5da657ba504c",
+        "type": "default"
+      },
+      {
+        "id": "8c352cdb-9d26-48a5-b596-1628fb4d2def",
+        "source": "ff390366-f10f-473c-b3fd-5da657ba504c",
+        "target": "6ad33c76-cc48-4eca-a41d-72b17225ef51",
+        "type": "default"
+      },
+      {
+        "id": "15399e61-d160-4bf1-b59b-30406bd2e986",
+        "source": "6ad33c76-cc48-4eca-a41d-72b17225ef51",
+        "target": "41bcd596-3aaf-4887-bf2b-39de57cd0d7f",
+        "type": "default"
+      },
+      {
+        "id": "b4464386-2449-496d-845c-1dc17f29c5bb",
+        "source": "41bcd596-3aaf-4887-bf2b-39de57cd0d7f",
+        "target": "d56959e4-bebd-4a79-b4af-773c9dd29d84",
+        "type": "default"
+      },
+      {
+        "id": "4a6ca983-d9bc-44b4-9dd5-34e75e50ab1b",
+        "source": "d56959e4-bebd-4a79-b4af-773c9dd29d84",
+        "target": "856beebe-b6b6-4ad9-bf2e-a3af473438da",
+        "type": "default"
+      },
+      {
+        "id": "ac170428-e843-4bf2-836f-dcb897ff1336",
+        "source": "856beebe-b6b6-4ad9-bf2e-a3af473438da",
+        "target": "e96d901b-ae2e-4f9b-b1cf-373f5485e28f",
+        "type": "default"
+      },
+      {
+        "id": "41cdba7a-aaaa-493b-bbfc-3c9ba95d9fd7",
+        "source": "e96d901b-ae2e-4f9b-b1cf-373f5485e28f",
+        "target": "8743d90a-1462-40ab-b168-866205df597d",
+        "type": "default"
+      },
+      {
+        "id": "cc68b143-47f8-40aa-a216-8816fecd3ba5",
+        "source": "8743d90a-1462-40ab-b168-866205df597d",
+        "target": "9a44a04e-74a3-44d2-b22e-bd377d86eb63",
+        "type": "default"
+      },
+      {
+        "id": "1ecab103-dc5b-4099-9f13-9c2737af8c0d",
+        "source": "9a44a04e-74a3-44d2-b22e-bd377d86eb63",
+        "target": "e5c14b41-41ff-4ed3-9214-671be9c95697",
+        "type": "default"
+      },
+      {
+        "id": "e0849266-0200-4460-a7dd-640130d32cf4",
+        "source": "e5c14b41-41ff-4ed3-9214-671be9c95697",
+        "target": "6058149e-6c5f-4cf3-9ef6-2973a39151f5",
+        "type": "default"
+      },
+      {
+        "id": "593fe996-bca8-43a9-af44-8426886baf23",
+        "source": "6058149e-6c5f-4cf3-9ef6-2973a39151f5",
+        "target": "4dbb1485-1d73-4c3e-8d15-e44923f8c217",
+        "type": "default"
+      },
+      {
+        "id": "cca03f5f-2809-4bec-9553-4717fdbb7a78",
+        "source": "4dbb1485-1d73-4c3e-8d15-e44923f8c217",
+        "target": "cdae6944-cb05-46b1-a1ec-440d0ce7adda",
+        "type": "default"
+      },
+      {
+        "id": "2e1c9a66-b37a-4539-b1f4-c23ac78738b6",
+        "source": "cdae6944-cb05-46b1-a1ec-440d0ce7adda",
+        "target": "b8ecfb96-4503-49ed-8af5-b989c649e6f9",
+        "type": "default"
+      }
+    ]
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

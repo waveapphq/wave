@@ -2,7 +2,7 @@
 
 Verify the one variable window for a Test variable: New variable (Map), Edit with Initial and Edit with
 Current (VMGR-106, VMGR-108, VMGR-109, VMGR-110, VMGR-114).
-Spec: `tests/e2e/visual/canvas/v-vmgr-window-01.spec.ts`.
+Spec: `tests/e2e/visual/variables/v-vmgr-window-01.spec.ts`.
 
 ## Prerequisites
 

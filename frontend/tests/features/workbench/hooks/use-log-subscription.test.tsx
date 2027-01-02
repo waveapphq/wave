@@ -29,7 +29,7 @@ interface LogEntry {
 // Mock WebSocket store
 const mockSubscribe = vi.fn()
 const mockUnsubscribe = vi.fn()
-const mockConnect = vi.fn().mockResolvedValue(undefined)
+const mockConnect = vi.fn<() => Promise<void>>(async () => undefined)
 
 vi.mock('@/features/workbench/stores/websocket-store', () => ({
   useWebSocketStore: vi.fn(() => ({
@@ -47,6 +47,7 @@ const mockPrependHistoricalEntries = vi.fn()
 const mockSetPaginationLoading = vi.fn()
 const mockSetPaginationHasMore = vi.fn()
 const mockSetPaginationCursor = vi.fn()
+const mockSetErrorCount = vi.fn()
 
 function storeState(pagination?: { isLoading: boolean; hasMore: boolean; cursor: string | null }) {
   return {
@@ -61,6 +62,7 @@ function storeState(pagination?: { isLoading: boolean; hasMore: boolean; cursor:
     setPaginationLoading: mockSetPaginationLoading,
     setPaginationHasMore: mockSetPaginationHasMore,
     setPaginationCursor: mockSetPaginationCursor,
+    setErrorCount: mockSetErrorCount,
   }
 }
 
@@ -215,7 +217,9 @@ describe('useLogSubscription Hook', () => {
 
       // Nothing reaches the console panel; the frame is recorded for developers.
       expect(mockAddEntry).not.toHaveBeenCalled()
-      expect(consoleWarn).toHaveBeenCalled()
+      expect(consoleWarn).toHaveBeenCalledExactlyOnceWith('useLogSubscription dropped a log frame', {
+        unrecognizedField: 'value',
+      })
       consoleWarn.mockRestore()
     })
   })
@@ -270,7 +274,10 @@ describe('useLogSubscription Hook', () => {
 
         expect(mockAddEntry).not.toHaveBeenCalled()
         expect(mockAddEntries).not.toHaveBeenCalled()
-        expect(consoleWarn).toHaveBeenCalled()
+        expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(
+          'useLogSubscription dropped a log frame',
+          payload
+        )
         consoleWarn.mockRestore()
       })
     }
@@ -299,7 +306,30 @@ describe('useLogSubscription Hook', () => {
       deliver([readable, { unrecognizedField: 'value' }])
 
       expect(mockAddEntries).toHaveBeenCalledWith([readable])
-      expect(consoleWarn).toHaveBeenCalled()
+      expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(
+        'useLogSubscription dropped 1 of 2 log entries',
+        [readable, { unrecognizedField: 'value' }]
+      )
+      consoleWarn.mockRestore()
+    })
+
+    it('adds no line and leaves the error count when no line of a batch is readable', async () => {
+      const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const deliver = await captureHandler()
+      const unreadable = { ...readable, id: 'log-2', level: 'TRACE', errors: 9 }
+
+      deliver([{ ...readable, errors: 3 }])
+      expect(mockSetErrorCount).toHaveBeenLastCalledWith(3)
+      mockAddEntries.mockClear()
+      deliver([unreadable])
+
+      expect(mockAddEntry).not.toHaveBeenCalled()
+      expect(mockAddEntries.mock.calls.flat(2)).toEqual([])
+      expect(mockSetErrorCount).toHaveBeenCalledExactlyOnceWith(3)
+      expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(
+        'useLogSubscription dropped 1 of 1 log entries',
+        [unreadable]
+      )
       consoleWarn.mockRestore()
     })
 
@@ -315,7 +345,10 @@ describe('useLogSubscription Hook', () => {
       expect(mockSetPaginationHasMore).toHaveBeenCalledWith(true)
       expect(mockSetPaginationCursor).toHaveBeenCalledWith('cursor-abc')
       expect(mockSetPaginationLoading).toHaveBeenCalledWith(false)
-      expect(consoleWarn).toHaveBeenCalled()
+      expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(
+        'useLogSubscription dropped 1 of 1 log entries',
+        [{ unrecognizedField: 'value' }]
+      )
       consoleWarn.mockRestore()
     })
 
@@ -420,6 +453,19 @@ async function mockPageRequestInFlight(): Promise<void> {
       expect(mockPrependHistoricalEntries).toHaveBeenCalledWith(historicalEntries)
       expect(mockSetPaginationHasMore).toHaveBeenCalledWith(true)
       expect(mockSetPaginationCursor).toHaveBeenCalledWith('cursor-abc')
+    })
+
+    it('takes the error count of the whole log from a page', async () => {
+      const { useLogSubscription } = await import('../../../../src/features/workbench/hooks/use-log-subscription')
+      let deliver: (payload: unknown) => void = () => {}
+      mockSubscribe.mockImplementation((topic, handler) => {
+        deliver = handler
+        return { topic, unsubscribe: mockUnsubscribe }
+      })
+      renderHook(() => useLogSubscription('session-123', 'INFO'))
+      act(() => deliver({ entries: [], hasMore: false, cursor: null, errors: 7 }))
+      expect(mockSetPaginationHasMore).toHaveBeenCalledWith(false)
+      expect(mockSetErrorCount).toHaveBeenCalledWith(7)
     })
 
     it('merges an unsolicited subscribe-time page in log order', async () => {
@@ -627,6 +673,7 @@ async function mockPageRequestInFlight(): Promise<void> {
           setPaginationLoading: mockSetPaginationLoading,
           setPaginationHasMore: mockSetPaginationHasMore,
           setPaginationCursor: mockSetPaginationCursor,
+          setErrorCount: mockSetErrorCount,
           setMinLevel: vi.fn(),
           setErrorFilterActive: vi.fn(),
           updateDisplaySettings: vi.fn(),
@@ -636,7 +683,7 @@ async function mockPageRequestInFlight(): Promise<void> {
           getFilteredEntries: vi.fn().mockReturnValue([]),
           getLogTopic: vi.fn().mockReturnValue(null),
         }
-        return typeof selector === 'function' ? selector(state) : state
+        return typeof selector === 'function' ? selector(state as unknown as Parameters<typeof selector>[0]) : state
       })
 
       const { result } = renderHook(() => useLogSubscription('session-123', 'INFO'))
@@ -689,9 +736,45 @@ async function mockPageRequestInFlight(): Promise<void> {
     })
   })
 
+  describe('A connection that fails', () => {
+    async function mountWith(connections: boolean[]) {
+      let isConnected = connections[0]
+      vi.mocked(await import('@/features/workbench/stores/websocket-store')).useWebSocketStore.mockImplementation(() => ({
+        isConnected,
+        subscribe: mockSubscribe,
+        connect: mockConnect.mockRejectedValue(new Error('Connection failed')),
+      }))
+      const { useLogSubscription } = await import('../../../../src/features/workbench/hooks/use-log-subscription')
+      const { rerender } = renderHook(() => useLogSubscription('session-123', 'INFO'))
+      for (const next of connections.slice(1)) {
+        isConnected = next
+        rerender()
+      }
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(mockConnect).toHaveBeenCalled()
+    }
+
+    it('is said in a console that never had one for this run', async () => {
+      await mountWith([false])
+
+      expect(mockAddEntry).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          message: "Console not connected - this run's log will not appear: Connection failed",
+        }),
+      )
+    })
+
+    it('is not said in a console that had one and lost it (REQ-3.2.1.1)', async () => {
+      await mountWith([true, false])
+
+      expect(mockAddEntry).not.toHaveBeenCalled()
+    })
+  })
+
   describe('Error Handling', () => {
     it('handles subscription errors gracefully', async () => {
-      // Mock console.error to prevent stderr output
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 
       mockSubscribe.mockImplementation(() => {
@@ -705,6 +788,10 @@ async function mockPageRequestInFlight(): Promise<void> {
         renderHook(() => useLogSubscription('session-123', 'INFO'))
       }).not.toThrow()
 
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+        'Failed to subscribe to log topic:',
+        expect.objectContaining({ message: 'Subscription failed' })
+      )
       consoleError.mockRestore()
     })
 
@@ -718,7 +805,10 @@ async function mockPageRequestInFlight(): Promise<void> {
 
       renderHook(() => useLogSubscription('session-123', 'INFO'))
 
-      expect(consoleError).toHaveBeenCalled()
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+        'Failed to subscribe to log topic:',
+        expect.objectContaining({ message: 'Subscription failed' })
+      )
       consoleError.mockRestore()
     })
 
@@ -744,6 +834,10 @@ async function mockPageRequestInFlight(): Promise<void> {
       const entry = mockAddEntry.mock.calls.at(-1)?.[0] as { id: string; timestamp: string }
       expect(entry.id).not.toBe('')
       expect(Number.isNaN(Date.parse(entry.timestamp))).toBe(false)
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+        'Failed to subscribe to log topic:',
+        expect.objectContaining({ message: 'Subscription failed' })
+      )
       consoleError.mockRestore()
     })
 

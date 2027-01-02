@@ -17,6 +17,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom'
 import { SettingsContainer } from '@/features/settings/container/container'
@@ -28,9 +29,10 @@ import type { UseCertificatesResult } from '@/features/settings/container/use-ce
 import type { UseProxySettingsResult } from '@/features/settings/container/use-proxy-settings'
 import type { UseProxyBlocksResult } from '@/features/settings/container/use-proxy-blocks'
 import type { useMcpSettings } from '@/features/settings/container/use-mcp-settings'
-import type { GeneralTab } from '@/features/settings/page/general-tab'
+import type { GeneralLoggingTab } from '@/features/settings/page/general-logging-tab'
 import type { BackupRestoreTab } from '@/features/settings/components/backup-restore-tab/tab'
 import { useSettingsNavStore } from '@/features/settings/stores/settings-nav-store'
+import { address, query, renderAt, step } from '../../../utils/address-router'
 
 // ============================================================================
 // Mocks
@@ -65,6 +67,8 @@ vi.mock('@/features/settings/api/admin', () => ({
   setLogLevel: vi.fn(),
   fetchMaskingSettings: vi.fn(),
   setMaskingSettings: vi.fn(),
+  fetchWorkbenchDefaults: vi.fn(),
+  setWorkbenchDefaults: vi.fn(),
 }))
 
 vi.mock('@/features/settings/api/mcp', () => ({
@@ -103,14 +107,14 @@ vi.mock('@/features/settings/api/sessions', () => ({
 // Staged pages: the hooks are mocked so the tests see the active flag and
 // drive the result object; the pages are mocked to capture the props they receive.
 const {
-  mockUseGeneralSettings,
+  mockUseLoggingSettings,
   mockUsePeriodicBackup,
   mockUseMcpSettings,
   mockUseSshHosts,
   mockUseCertificates,
   mockUseProxySettings,
   mockUseProxyBlocks,
-  mockGeneralTabProps,
+  mockLoggingTabProps,
   mockBackupTabProps,
   mockMcpTabProps,
   mockSshHostsTabProps,
@@ -119,14 +123,14 @@ const {
   mockProxyBlocksTabProps,
   mockGuardProps,
 } = vi.hoisted(() => ({
-  mockUseGeneralSettings: vi.fn(),
+  mockUseLoggingSettings: vi.fn(),
   mockUsePeriodicBackup: vi.fn(),
   mockUseMcpSettings: vi.fn(),
   mockUseSshHosts: vi.fn(),
   mockUseCertificates: vi.fn(),
   mockUseProxySettings: vi.fn(),
   mockUseProxyBlocks: vi.fn(),
-  mockGeneralTabProps: vi.fn(),
+  mockLoggingTabProps: vi.fn(),
   mockBackupTabProps: vi.fn(),
   mockMcpTabProps: vi.fn(),
   mockSshHostsTabProps: vi.fn(),
@@ -135,8 +139,8 @@ const {
   mockProxyBlocksTabProps: vi.fn(),
   mockGuardProps: vi.fn(),
 }))
-vi.mock('@/features/settings/container/use-general-settings', () => ({
-  useGeneralSettings: mockUseGeneralSettings,
+vi.mock('@/features/settings/container/use-logging-settings', () => ({
+  useLoggingSettings: mockUseLoggingSettings,
 }))
 vi.mock('@/features/settings/container/use-periodic-backup', () => ({
   usePeriodicBackup: mockUsePeriodicBackup,
@@ -156,10 +160,10 @@ vi.mock('@/features/settings/container/use-proxy-settings', () => ({
 vi.mock('@/features/settings/container/use-proxy-blocks', () => ({
   useProxyBlocks: mockUseProxyBlocks,
 }))
-vi.mock('@/features/settings/page/general-tab', () => ({
-  GeneralTab: (props: Record<string, unknown>) => {
-    mockGeneralTabProps(props)
-    return <div data-testid="general-tab">General Mock</div>
+vi.mock('@/features/settings/page/general-logging-tab', () => ({
+  GeneralLoggingTab: (props: Record<string, unknown>) => {
+    mockLoggingTabProps(props)
+    return <div data-testid="general-logging-tab">Logging Mock</div>
   },
 }))
 vi.mock('@/features/settings/components/backup-restore-tab/tab', () => ({
@@ -227,7 +231,7 @@ import {
   importEnvironments,
 } from '@/features/settings/api/environments/import-export'
 import { fetchSystemInfo } from '@/features/settings/api/system-info'
-import { fetchLogLevel, fetchMaskingSettings } from '@/features/settings/api/admin'
+import { fetchLogLevel, fetchMaskingSettings, fetchWorkbenchDefaults } from '@/features/settings/api/admin'
 import { downloadBlob } from '@/lib/download-blob'
 import { usePageBlockStore } from '@/stores/page-block-store'
 
@@ -245,7 +249,7 @@ const mockFetchSystemInfo = fetchSystemInfo as ReturnType<typeof vi.fn>
 const mockFetchLogLevel = fetchLogLevel as ReturnType<typeof vi.fn>
 const mockFetchMaskingSettings = fetchMaskingSettings as ReturnType<typeof vi.fn>
 
-type UseGeneralSettingsResult = ComponentProps<typeof GeneralTab>['general']
+type UseLoggingSettingsResult = ComponentProps<typeof GeneralLoggingTab>['logging']
 type UsePeriodicBackupResult = ComponentProps<typeof BackupRestoreTab>['periodicBackup']
 type UseMcpSettingsResult = ReturnType<typeof useMcpSettings>
 
@@ -274,24 +278,12 @@ const MCP_STATUS_STOPPED: McpStatus = {
   last_error: null,
 }
 
-const GENERAL_RESULT: UseGeneralSettingsResult = {
+const LOGGING_RESULT: UseLoggingSettingsResult = {
   status: 'loaded',
-  logLevel: 'INFO',
-  staged: {
-    logLevel: 'INFO',
-    timezone: 'local',
-    masking: {
-      runOutput: false,
-      testVariables: false,
-      sharedVariables: false,
-      credentialInputs: false,
-    },
-  },
+  staged: { level: 'INFO', runLevel: 'INFO' },
   dirty: false,
   saving: false,
-  stageLogLevel: vi.fn(),
-  stageTimezone: vi.fn(),
-  stageMasking: vi.fn(),
+  stage: vi.fn(),
   cancel: vi.fn(),
   save: vi.fn(),
   retry: vi.fn(),
@@ -445,22 +437,22 @@ interface PageState {
 // The staged pages the guard follows; `save` is what the leave prompt's Save runs.
 const GUARDED_PAGES = [
   {
-    name: 'General',
-    route: '/settings',
-    landing: 'general-tab',
+    name: 'Logging',
+    route: '/settings/general/logging',
+    landing: 'general-logging-tab',
     leaveVia: 'settings-nav-environments',
     leaveTo: '/settings/environments',
     drive: (state: PageState) =>
-      mockUseGeneralSettings.mockReturnValue({ ...GENERAL_RESULT, ...state }),
-    save: GENERAL_RESULT.save,
-    cancel: GENERAL_RESULT.cancel,
+      mockUseLoggingSettings.mockReturnValue({ ...LOGGING_RESULT, ...state }),
+    save: LOGGING_RESULT.save,
+    cancel: LOGGING_RESULT.cancel,
   },
   {
     name: 'SSH Hosts',
     route: '/settings/network/ssh-hosts',
     landing: 'network-ssh-hosts-tab',
-    leaveVia: 'settings-nav-general',
-    leaveTo: '/settings',
+    leaveVia: 'settings-nav-general-logging',
+    leaveTo: '/settings/general/logging',
     drive: (state: PageState) => mockUseSshHosts.mockReturnValue({ ...SSH_HOSTS_RESULT, ...state }),
     save: SSH_HOSTS_RESULT.save,
     cancel: SSH_HOSTS_RESULT.cancel,
@@ -469,8 +461,8 @@ const GUARDED_PAGES = [
     name: 'Certificates',
     route: '/settings/network/certificates',
     landing: 'network-certificates-tab',
-    leaveVia: 'settings-nav-general',
-    leaveTo: '/settings',
+    leaveVia: 'settings-nav-general-logging',
+    leaveTo: '/settings/general/logging',
     drive: (state: PageState) =>
       mockUseCertificates.mockReturnValue({ ...CERTIFICATES_RESULT, ...state }),
     save: CERTIFICATES_RESULT.save,
@@ -480,8 +472,8 @@ const GUARDED_PAGES = [
     name: 'Proxy Setup',
     route: '/settings/network/proxy/setup',
     landing: 'network-proxy-setup-tab',
-    leaveVia: 'settings-nav-general',
-    leaveTo: '/settings',
+    leaveVia: 'settings-nav-general-logging',
+    leaveTo: '/settings/general/logging',
     drive: (state: PageState) =>
       mockUseProxySettings.mockReturnValue({ ...PROXY_RESULT, ...state }),
     save: PROXY_RESULT.save,
@@ -491,8 +483,8 @@ const GUARDED_PAGES = [
     name: 'MCP Server',
     route: '/settings/mcp',
     landing: 'mcp-server-tab',
-    leaveVia: 'settings-nav-general',
-    leaveTo: '/settings',
+    leaveVia: 'settings-nav-general-logging',
+    leaveTo: '/settings/general/logging',
     drive: (state: PageState) => mockUseMcpSettings.mockReturnValue({ ...MCP_RESULT, ...state }),
     save: MCP_RESULT.requestSave,
     cancel: MCP_RESULT.cancel,
@@ -501,8 +493,8 @@ const GUARDED_PAGES = [
     name: 'Backup',
     route: '/settings/backup',
     landing: 'backup-tab',
-    leaveVia: 'settings-nav-general',
-    leaveTo: '/settings',
+    leaveVia: 'settings-nav-general-logging',
+    leaveTo: '/settings/general/logging',
     drive: (state: PageState) =>
       mockUsePeriodicBackup.mockReturnValue({ ...PERIODIC_BACKUP_RESULT, ...state }),
     save: PERIODIC_BACKUP_RESULT.save,
@@ -511,7 +503,7 @@ const GUARDED_PAGES = [
 ]
 
 const PAGES_JOINING_THE_GUARD = GUARDED_PAGES.filter((page) =>
-  ['General', 'MCP Server', 'Backup'].includes(page.name),
+  ['Logging', 'MCP Server', 'Backup'].includes(page.name),
 )
 
 const UNGUARDED_SECTIONS = [
@@ -547,8 +539,8 @@ const UNGUARDED_SECTIONS = [
     name: 'Proxy Blocks',
     route: '/settings/network/proxy/blocks',
     landing: 'network-proxy-blocks-tab',
-    leaveVia: 'settings-nav-general',
-    leaveTo: '/settings',
+    leaveVia: 'settings-nav-general-logging',
+    leaveTo: '/settings/general/logging',
   },
 ]
 
@@ -665,7 +657,18 @@ describe('SettingsContainer', () => {
     mockFetchEnvironments.mockResolvedValue(mockEnvironmentsResponse)
     mockFetchEnvironmentsTags.mockResolvedValue([])
     mockFetchSystemInfo.mockResolvedValue(mockSystemInfoResponse)
-    mockUseGeneralSettings.mockReturnValue(GENERAL_RESULT)
+    mockFetchLogLevel.mockResolvedValue({ level: 'INFO', run_level: 'INFO' })
+    mockFetchMaskingSettings.mockResolvedValue({
+      run_output: false,
+      test_variables: false,
+      shared_variables: false,
+      credential_inputs: false,
+    })
+    vi.mocked(fetchWorkbenchDefaults).mockResolvedValue({
+      runtime_options: { reset_state_on_run: false, pause_on_errors: false, pause_on_first_block: false },
+      console: { timestamps: true, level: true, source: true, system_logs: true, text_size: 12 },
+    })
+    mockUseLoggingSettings.mockReturnValue(LOGGING_RESULT)
     mockUsePeriodicBackup.mockReturnValue(PERIODIC_BACKUP_RESULT)
     mockUseMcpSettings.mockReturnValue(MCP_RESULT)
     mockUseSshHosts.mockReturnValue(SSH_HOSTS_RESULT)
@@ -674,6 +677,8 @@ describe('SettingsContainer', () => {
     mockUseProxyBlocks.mockReturnValue(PROXY_BLOCKS_RESULT)
     usePageBlockStore.setState({ block: null, retrying: false })
     useSettingsNavStore.setState(useSettingsNavStore.getInitialState(), true)
+    // The General group open, so its pages are there to click.
+    useSettingsNavStore.setState({ generalExpanded: true })
   })
 
   afterEach(() => {
@@ -706,14 +711,14 @@ describe('SettingsContainer', () => {
       })
     })
 
-    it('does not load environments on general section', async () => {
+    it('does not load environments on the Logging page', async () => {
       renderSettingsContainer('/settings')
 
       await waitFor(() => {
         expect(screen.getByTestId('settings-page')).toBeInTheDocument()
       })
 
-      // General section doesn't load environments
+      // The Logging page doesn't load environments
       expect(mockFetchEnvironments).not.toHaveBeenCalled()
     })
 
@@ -935,7 +940,7 @@ describe('SettingsContainer', () => {
       })
     })
 
-    it('handles duplicate error with Error instance', async () => {
+    it('a failed duplicate reports in a toast and keeps the list (REQ-5.2.1.19)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
@@ -960,6 +965,10 @@ describe('SettingsContainer', () => {
       await waitFor(() => {
         expect(mockDuplicateEnvironment).toHaveBeenCalledWith('env-1')
       })
+      expect(await screen.findByText('Duplicate Failed')).toBeInTheDocument()
+      expect(screen.getByText('Duplicate failed')).toBeInTheDocument()
+      expect(screen.getByText('Production')).toBeInTheDocument()
+      expect(screen.queryByTestId('environments-error')).not.toBeInTheDocument()
     })
 
     it('handles duplicate error with non-Error object', async () => {
@@ -987,6 +996,9 @@ describe('SettingsContainer', () => {
       await waitFor(() => {
         expect(mockDuplicateEnvironment).toHaveBeenCalledWith('env-1')
       })
+      expect(await screen.findByText('Duplicate Failed')).toBeInTheDocument()
+      expect(screen.getByText('Production')).toBeInTheDocument()
+      expect(screen.queryByTestId('environments-error')).not.toBeInTheDocument()
     })
   })
 
@@ -1573,7 +1585,7 @@ describe('SettingsContainer', () => {
       renderSettingsContainer('/settings')
 
       await waitFor(() => {
-        expect(screen.getByTestId('general-tab')).toBeInTheDocument()
+        expect(screen.getByTestId('general-logging-tab')).toBeInTheDocument()
       })
 
       // Click environments nav item
@@ -1585,7 +1597,7 @@ describe('SettingsContainer', () => {
       })
     })
 
-    it('navigates to general section from environments', async () => {
+    it('navigates to the Logging page from environments', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
@@ -1595,12 +1607,12 @@ describe('SettingsContainer', () => {
         expect(screen.getByTestId('environments-tab')).toBeInTheDocument()
       })
 
-      // Click general nav item
-      const generalNav = screen.getByTestId('settings-nav-general')
-      await user.click(generalNav)
+      // Click the Logging nav item
+      const loggingNav = screen.getByTestId('settings-nav-general-logging')
+      await user.click(loggingNav)
 
       await waitFor(() => {
-        expect(screen.getByTestId('general-tab')).toBeInTheDocument()
+        expect(screen.getByTestId('general-logging-tab')).toBeInTheDocument()
       })
     })
   })
@@ -1614,13 +1626,24 @@ describe('SettingsContainer', () => {
       })
     })
 
-    it('falls back to the general tab for /settings/integrations URL', async () => {
-      renderSettingsContainer('/settings/integrations')
+    it.each([
+      '/settings/enviroments',
+      '/settings/mcpx',
+      '/settings/general/foo',
+      '/settings/network/foo',
+    ])('a mistyped address %s shows Page Not Found (REQ-5.2.1.5)', async (path) => {
+      renderSettingsContainer(path)
 
-      await waitFor(() => {
-        expect(screen.getByTestId('general-tab')).toBeInTheDocument()
-      })
-      expect(screen.queryByTestId('integrations-tab')).not.toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: 'Page Not Found' })).toBeInTheDocument()
+      expect(screen.getByText(path)).toBeInTheDocument()
+      expect(screen.queryByRole('navigation', { name: 'Settings sections' })).not.toBeInTheDocument()
+    })
+
+    it('/settings/general opens the Logging page', async () => {
+      renderSettingsContainer('/settings/general')
+
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Page Not Found' })).not.toBeInTheDocument()
     })
 
     it('shows about tab for /settings/about URL', async () => {
@@ -1655,11 +1678,23 @@ describe('SettingsContainer', () => {
       })
     })
 
-    it('shows general tab for /settings URL (default)', async () => {
+    it.each([
+      ['/settings/general', 'Logging'],
+      ['/settings/general/logging', 'Logging'],
+      ['/settings/general/workbench', 'Workbench'],
+      ['/settings/general/time-zone', 'Time Zone'],
+      ['/settings/general/secret-masking', 'Secret Masking'],
+    ])('opens %s on the page %s of the General group', async (url, name) => {
+      renderSettingsContainer(url)
+      const group = await screen.findByRole('group', { name: 'General' })
+      expect(within(group).getByRole('link', { name })).toHaveAttribute('aria-current', 'page')
+    })
+
+    it('shows the Logging page for /settings URL (default)', async () => {
       renderSettingsContainer('/settings')
 
       await waitFor(() => {
-        expect(screen.getByTestId('general-tab')).toBeInTheDocument()
+        expect(screen.getByTestId('general-logging-tab')).toBeInTheDocument()
       })
     })
   })
@@ -1675,7 +1710,7 @@ describe('SettingsContainer', () => {
     it('calls useMcpSettings inactive on other sections', async () => {
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
       expect(mockUseMcpSettings).toHaveBeenCalled()
       expect(activeFlags(mockUseMcpSettings).every((active) => active === false)).toBe(true)
     })
@@ -1685,7 +1720,7 @@ describe('SettingsContainer', () => {
       const user = userEvent.setup()
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
       expect(mockUseMcpSettings).toHaveBeenLastCalledWith(false)
 
       await user.click(screen.getByTestId('settings-nav-mcp'))
@@ -1874,106 +1909,105 @@ describe('SettingsContainer', () => {
     })
   })
 
-  describe('General Section Wiring (REQ-3.7.2.6, REQ-3.1.3.17)', () => {
-    const sectionsOutsideGeneral = SECTIONS.filter((section) => section.name !== 'General')
+  describe('Logging page wiring (REQ-3.7.2.6)', () => {
+    const sectionsOutsideLogging = SECTIONS.filter((section) => section.name !== 'Logging')
 
-    it('activates useGeneralSettings on /settings', async () => {
+    it('activates useLoggingSettings on /settings', async () => {
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
-      expect(mockUseGeneralSettings).toHaveBeenLastCalledWith(true)
-      expect(activeFlags(mockUseGeneralSettings).every((active) => active === true)).toBe(true)
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      expect(mockUseLoggingSettings).toHaveBeenLastCalledWith(true)
+      expect(activeFlags(mockUseLoggingSettings).every((active) => active === true)).toBe(true)
     })
 
-    it.each(sectionsOutsideGeneral)(
-      'calls useGeneralSettings inactive on $name',
+    it.each(sectionsOutsideLogging)(
+      'calls useLoggingSettings inactive on $name',
       async ({ route, landing }) => {
         renderSettingsContainer(route)
 
         expect(await screen.findByTestId(landing)).toBeInTheDocument()
-        expect(mockUseGeneralSettings).toHaveBeenCalled()
-        expect(activeFlags(mockUseGeneralSettings).every((active) => active === false)).toBe(true)
+        expect(mockUseLoggingSettings).toHaveBeenCalled()
+        expect(activeFlags(mockUseLoggingSettings).every((active) => active === false)).toBe(true)
       },
     )
 
-    it('moves the active flag on when switching to General', async () => {
+    it('moves the active flag on when switching to Logging', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
       renderSettingsContainer('/settings/backup')
 
       expect(await screen.findByTestId('backup-tab')).toBeInTheDocument()
-      expect(mockUseGeneralSettings).toHaveBeenLastCalledWith(false)
+      expect(mockUseLoggingSettings).toHaveBeenLastCalledWith(false)
 
-      await user.click(screen.getByTestId('settings-nav-general'))
+      await user.click(screen.getByTestId('settings-nav-general-logging'))
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
-      expect(mockUseGeneralSettings).toHaveBeenLastCalledWith(true)
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      expect(mockUseLoggingSettings).toHaveBeenLastCalledWith(true)
     })
 
-    it('moves the active flag off when leaving General', async () => {
+    it('moves the active flag off when leaving Logging', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
-      expect(mockUseGeneralSettings).toHaveBeenLastCalledWith(true)
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      expect(mockUseLoggingSettings).toHaveBeenLastCalledWith(true)
 
       await user.click(screen.getByTestId('settings-nav-backup'))
 
       expect(await screen.findByTestId('backup-tab')).toBeInTheDocument()
-      expect(mockUseGeneralSettings).toHaveBeenLastCalledWith(false)
+      expect(mockUseLoggingSettings).toHaveBeenLastCalledWith(false)
     })
 
-    it('passes the useGeneralSettings result to the General page as general, and nothing else', async () => {
+    it('passes the useLoggingSettings result to the Logging page as logging, and nothing else', async () => {
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
-      const props = mockGeneralTabProps.mock.lastCall?.[0] as Record<string, unknown>
-      expect(props.general).toBe(GENERAL_RESULT)
-      expect(Object.keys(props)).toEqual(['general'])
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      const props = mockLoggingTabProps.mock.lastCall?.[0] as Record<string, unknown>
+      expect(props.logging).toBe(LOGGING_RESULT)
+      expect(Object.keys(props)).toEqual(['logging'])
     })
 
-    it('passes a failed read state through to the General page unchanged', async () => {
-      const failed: UseGeneralSettingsResult = {
-        ...GENERAL_RESULT,
+    it('passes a failed read state through to the Logging page unchanged', async () => {
+      const failed: UseLoggingSettingsResult = {
+        ...LOGGING_RESULT,
         status: 'failed',
         error: 'Admin API is not enabled on this server',
-        logLevel: undefined,
       }
-      mockUseGeneralSettings.mockReturnValue(failed)
+      mockUseLoggingSettings.mockReturnValue(failed)
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
-      const props = mockGeneralTabProps.mock.lastCall?.[0] as Record<string, unknown>
-      expect(props.general).toBe(failed)
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      const props = mockLoggingTabProps.mock.lastCall?.[0] as Record<string, unknown>
+      expect(props.logging).toBe(failed)
     })
 
-    it('does not render the General page on another section', async () => {
+    it('does not render the Logging page on another section', async () => {
       renderSettingsContainer('/settings/backup')
 
       expect(await screen.findByTestId('backup-tab')).toBeInTheDocument()
-      expect(mockGeneralTabProps).not.toHaveBeenCalled()
+      expect(mockLoggingTabProps).not.toHaveBeenCalled()
     })
 
     it('does not read the log level or the masking flags itself', async () => {
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
-      expect(mockUseGeneralSettings).toHaveBeenLastCalledWith(true)
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      expect(mockUseLoggingSettings).toHaveBeenLastCalledWith(true)
       expect(mockFetchLogLevel).not.toHaveBeenCalled()
       expect(mockFetchMaskingSettings).not.toHaveBeenCalled()
     })
 
-    it('does not read the log level or the masking flags itself when switching to General', async () => {
+    it('does not read the log level or the masking flags itself when switching to Logging', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
       renderSettingsContainer('/settings/backup')
 
       expect(await screen.findByTestId('backup-tab')).toBeInTheDocument()
-      await user.click(screen.getByTestId('settings-nav-general'))
+      await user.click(screen.getByTestId('settings-nav-general-logging'))
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
-      expect(mockUseGeneralSettings).toHaveBeenLastCalledWith(true)
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
+      expect(mockUseLoggingSettings).toHaveBeenLastCalledWith(true)
       expect(mockFetchLogLevel).not.toHaveBeenCalled()
       expect(mockFetchMaskingSettings).not.toHaveBeenCalled()
     })
@@ -2006,7 +2040,7 @@ describe('SettingsContainer', () => {
       const user = userEvent.setup()
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
       expect(mockUsePeriodicBackup).toHaveBeenLastCalledWith(false)
 
       await user.click(screen.getByTestId('settings-nav-backup'))
@@ -2023,9 +2057,9 @@ describe('SettingsContainer', () => {
       expect(await screen.findByTestId('backup-tab')).toBeInTheDocument()
       expect(mockUsePeriodicBackup).toHaveBeenLastCalledWith(true)
 
-      await user.click(screen.getByTestId('settings-nav-general'))
+      await user.click(screen.getByTestId('settings-nav-general-logging'))
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
       expect(mockUsePeriodicBackup).toHaveBeenLastCalledWith(false)
     })
 
@@ -2055,7 +2089,7 @@ describe('SettingsContainer', () => {
     it('does not render the Backup page on another section', async () => {
       renderSettingsContainer('/settings')
 
-      expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+      expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
       expect(mockBackupTabProps).not.toHaveBeenCalled()
     })
   })
@@ -2262,6 +2296,8 @@ describe('SettingsContainer', () => {
       await waitFor(() => {
         expect(mockFetchEnvironments).toHaveBeenCalled()
       })
+      expect(await screen.findByText('Import Complete')).toBeInTheDocument()
+      expect(screen.getByText('Import completed successfully')).toBeInTheDocument()
     })
   })
 
@@ -2410,9 +2446,53 @@ describe('SettingsContainer', () => {
 
       // Click delete
       await user.click(screen.getByTestId('bulk-action-delete'))
+      const question = await screen.findByRole('alertdialog')
+      expect(mockDeleteEnvironment).not.toHaveBeenCalled()
+      await user.click(within(question).getByRole('button', { name: 'Delete All' }))
 
       await waitFor(() => {
         expect(mockDeleteEnvironment).toHaveBeenCalledWith('env-1')
+      })
+    })
+
+    describe.each([
+      ['Duplicate', 'bulk-action-duplicate', mockDuplicateEnvironment],
+      ['Delete', 'bulk-action-delete', mockDeleteEnvironment],
+    ])('%s of several Environments', (_action, actionId, call) => {
+      /** Picks Staging, Production and Development, which is not the order of the rows, and starts the action. */
+      async function startOnThree() {
+        const { userEvent } = await import('@testing-library/user-event')
+        const user = userEvent.setup()
+        const [production] = mockEnvironmentsResponse.data
+        const others = ['Development', 'Staging'].map((name, index) => ({ ...production, id: `env-${index + 2}`, name }))
+        mockFetchEnvironments.mockResolvedValue({
+          ...mockEnvironmentsResponse,
+          data: [production, ...others],
+          pagination: { ...mockEnvironmentsResponse.pagination, total: 3 },
+        })
+        renderSettingsContainer('/settings/environments')
+        expect(await screen.findByText('Staging')).toBeInTheDocument()
+        await user.click(screen.getByRole('button', { name: /mass action/i }))
+        for (const name of ['Staging', 'Production', 'Development']) {
+          await user.click(await screen.findByRole('checkbox', { name: `Select ${name}` }))
+        }
+        expect(screen.getByTestId('selection-counter')).toHaveTextContent('3 selected')
+        await user.click(screen.getByTestId('selection-counter'))
+        await user.click(await screen.findByTestId(actionId))
+        if (actionId === 'bulk-action-delete') await user.click(await screen.findByRole('button', { name: 'Delete All' }))
+      }
+      const taken = () => call.mock.calls.map(([id]) => id)
+
+      it('takes them one after another, in the order picked', async () => {
+        const ends: Array<() => void> = []
+        call.mockImplementation(() => new Promise<void>((resolve) => ends.push(resolve)))
+        await startOnThree()
+        await waitFor(() => expect(taken()).toEqual(['env-3']))
+        await act(async () => ends[0]())
+        expect(taken()).toEqual(['env-3', 'env-1'])
+        await act(async () => ends[1]())
+        expect(taken()).toEqual(['env-3', 'env-1', 'env-2'])
+        await act(async () => ends[2]())
       })
     })
 
@@ -2507,147 +2587,6 @@ describe('SettingsContainer', () => {
       })
       expect(downloadBlob).toHaveBeenCalledWith(blob, 'environments-export.zip')
     })
-
-    it('handles bulk duplicate error gracefully', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-
-      mockDuplicateEnvironment.mockRejectedValue(new Error('Duplicate failed'))
-
-      renderSettingsContainer('/settings/environments')
-
-      await waitFor(() => {
-        expect(screen.getByText('Production')).toBeInTheDocument()
-      })
-
-      // Enter selection mode and select
-      await user.click(screen.getByRole('button', { name: /mass action/i }))
-
-      await waitFor(() => {
-        expect(screen.getByRole('checkbox', { name: /select production/i })).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByRole('checkbox', { name: /select production/i }))
-
-      // Open bulk actions and click duplicate
-      await user.click(screen.getByTestId('selection-counter'))
-
-      await waitFor(() => {
-        expect(screen.getByTestId('bulk-action-duplicate')).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByTestId('bulk-action-duplicate'))
-
-      // Should show toast error
-      await waitFor(() => {
-        expect(mockDuplicateEnvironment).toHaveBeenCalled()
-      })
-    })
-
-    it('handles bulk duplicate error with non-Error value', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-
-      mockDuplicateEnvironment.mockRejectedValue('string error')
-
-      renderSettingsContainer('/settings/environments')
-
-      await waitFor(() => {
-        expect(screen.getByText('Production')).toBeInTheDocument()
-      })
-
-      // Enter selection mode and select
-      await user.click(screen.getByRole('button', { name: /mass action/i }))
-
-      await waitFor(() => {
-        expect(screen.getByRole('checkbox', { name: /select production/i })).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByRole('checkbox', { name: /select production/i }))
-
-      // Open bulk actions and click duplicate
-      await user.click(screen.getByTestId('selection-counter'))
-
-      await waitFor(() => {
-        expect(screen.getByTestId('bulk-action-duplicate')).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByTestId('bulk-action-duplicate'))
-
-      await waitFor(() => {
-        expect(mockDuplicateEnvironment).toHaveBeenCalled()
-      })
-    })
-
-    it('handles bulk delete error with Error instance', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-
-      mockDeleteEnvironment.mockRejectedValue(new Error('Delete failed'))
-
-      renderSettingsContainer('/settings/environments')
-
-      await waitFor(() => {
-        expect(screen.getByText('Production')).toBeInTheDocument()
-      })
-
-      // Enter selection mode and select
-      await user.click(screen.getByRole('button', { name: /mass action/i }))
-
-      await waitFor(() => {
-        expect(screen.getByRole('checkbox', { name: /select production/i })).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByRole('checkbox', { name: /select production/i }))
-
-      // Open bulk actions and click delete
-      await user.click(screen.getByTestId('selection-counter'))
-
-      await waitFor(() => {
-        expect(screen.getByTestId('bulk-action-delete')).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByTestId('bulk-action-delete'))
-
-      await waitFor(() => {
-        expect(mockDeleteEnvironment).toHaveBeenCalled()
-      })
-    })
-
-    it('handles bulk delete error with non-Error value', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-
-      mockDeleteEnvironment.mockRejectedValue('String error')
-
-      renderSettingsContainer('/settings/environments')
-
-      await waitFor(() => {
-        expect(screen.getByText('Production')).toBeInTheDocument()
-      })
-
-      // Enter selection mode and select
-      await user.click(screen.getByRole('button', { name: /mass action/i }))
-
-      await waitFor(() => {
-        expect(screen.getByRole('checkbox', { name: /select production/i })).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByRole('checkbox', { name: /select production/i }))
-
-      // Open bulk actions and click delete
-      await user.click(screen.getByTestId('selection-counter'))
-
-      await waitFor(() => {
-        expect(screen.getByTestId('bulk-action-delete')).toBeInTheDocument()
-      })
-
-      await user.click(screen.getByTestId('bulk-action-delete'))
-
-      await waitFor(() => {
-        expect(mockDeleteEnvironment).toHaveBeenCalled()
-      })
-    })
   })
 
   describe('Environments Tags Filter', () => {
@@ -2740,39 +2679,27 @@ describe('SettingsContainer', () => {
 
   describe('Network Section (REQ-5.2.1.42)', () => {
     describe('URL mapping', () => {
-      it('shows the SSH Hosts page for /settings/network/ssh-hosts', async () => {
-        renderSettingsContainer('/settings/network/ssh-hosts')
+      it.each([
+        ['shows the SSH Hosts page for /settings/network/ssh-hosts', '/settings/network/ssh-hosts', 'network-ssh-hosts-tab', 'network-certificates-tab'],
+        ['shows the Certificates page for /settings/network/certificates', '/settings/network/certificates', 'network-certificates-tab', 'network-ssh-hosts-tab'],
+        ['shows the SSH Hosts page for the bare /settings/network path', '/settings/network', 'network-ssh-hosts-tab', 'network-certificates-tab'],
+      ])('%s', async (_title, path, shownTestId, hiddenTestId) => {
+        renderSettingsContainer(path)
 
-        expect(await screen.findByTestId('network-ssh-hosts-tab')).toBeInTheDocument()
-        expect(screen.queryByTestId('network-certificates-tab')).not.toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
-      })
-
-      it('shows the Certificates page for /settings/network/certificates', async () => {
-        renderSettingsContainer('/settings/network/certificates')
-
-        expect(await screen.findByTestId('network-certificates-tab')).toBeInTheDocument()
-        expect(screen.queryByTestId('network-ssh-hosts-tab')).not.toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
-      })
-
-      it('shows the SSH Hosts page for the bare /settings/network path', async () => {
-        renderSettingsContainer('/settings/network')
-
-        expect(await screen.findByTestId('network-ssh-hosts-tab')).toBeInTheDocument()
-        expect(screen.queryByTestId('network-certificates-tab')).not.toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
+        expect(await screen.findByTestId(shownTestId)).toBeInTheDocument()
+        expect(screen.queryByTestId(hiddenTestId)).not.toBeInTheDocument()
+        expect(screen.queryByTestId('general-logging-tab')).not.toBeInTheDocument()
       })
 
       it('marks the active Network child in the nav', async () => {
         renderSettingsContainer('/settings/network/certificates')
 
         const group = await within(settingsNav()).findByRole('group', { name: 'Network' })
-        expect(within(group).getByRole('button', { name: 'Certificates' })).toHaveAttribute(
+        expect(within(group).getByRole('link', { name: 'Certificates' })).toHaveAttribute(
           'aria-current',
           'page',
         )
-        expect(within(group).getByRole('button', { name: 'SSH Hosts' })).not.toHaveAttribute(
+        expect(within(group).getByRole('link', { name: 'SSH Hosts' })).not.toHaveAttribute(
           'aria-current',
         )
       })
@@ -2785,7 +2712,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/ssh-hosts')
 
         const group = await within(settingsNav()).findByRole('group', { name: 'Network' })
-        await user.click(within(group).getByRole('button', { name: 'Certificates' }))
+        await user.click(within(group).getByRole('link', { name: 'Certificates' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -2802,7 +2729,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/certificates')
 
         const group = await within(settingsNav()).findByRole('group', { name: 'Network' })
-        await user.click(within(group).getByRole('button', { name: 'SSH Hosts' }))
+        await user.click(within(group).getByRole('link', { name: 'SSH Hosts' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -2818,14 +2745,14 @@ describe('SettingsContainer', () => {
         const user = userEvent.setup()
         renderWithLocation('/settings')
 
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
         await user.click(within(settingsNav()).getByRole('button', { name: 'Network' }))
 
         const group = await within(settingsNav()).findByRole('group', { name: 'Network' })
         expect(screen.getByTestId('location-probe')).toHaveTextContent(/^\/settings$/)
-        expect(screen.getByTestId('general-tab')).toBeInTheDocument()
+        expect(screen.getByTestId('general-logging-tab')).toBeInTheDocument()
 
-        await user.click(within(group).getByRole('button', { name: 'SSH Hosts' }))
+        await user.click(within(group).getByRole('link', { name: 'SSH Hosts' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -2833,7 +2760,7 @@ describe('SettingsContainer', () => {
           )
         })
         expect(screen.getByTestId('network-ssh-hosts-tab')).toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('general-logging-tab')).not.toBeInTheDocument()
       })
     })
 
@@ -2841,7 +2768,7 @@ describe('SettingsContainer', () => {
       it('calls both Network hooks inactive on a section outside Network', async () => {
         renderSettingsContainer('/settings')
 
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
         expect(mockUseSshHosts).toHaveBeenCalled()
         expect(mockUseCertificates).toHaveBeenCalled()
         expect(activeFlags(mockUseSshHosts).every((active) => active === false)).toBe(true)
@@ -2883,7 +2810,7 @@ describe('SettingsContainer', () => {
         expect(mockUseSshHosts).toHaveBeenLastCalledWith(true)
         expect(mockUseCertificates).toHaveBeenLastCalledWith(false)
 
-        await user.click(within(group).getByRole('button', { name: 'Certificates' }))
+        await user.click(within(group).getByRole('link', { name: 'Certificates' }))
 
         expect(await screen.findByTestId('network-certificates-tab')).toBeInTheDocument()
         expect(mockUseSshHosts).toHaveBeenLastCalledWith(false)
@@ -2898,9 +2825,9 @@ describe('SettingsContainer', () => {
         expect(await screen.findByTestId('network-ssh-hosts-tab')).toBeInTheDocument()
         const callsBefore = mockUseSshHosts.mock.calls.length
 
-        await user.click(screen.getByTestId('settings-nav-general'))
+        await user.click(screen.getByTestId('settings-nav-general-logging'))
 
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
         expect(mockUseSshHosts.mock.calls.length).toBeGreaterThan(callsBefore)
         expect(mockUseSshHosts).toHaveBeenLastCalledWith(false)
       })
@@ -2949,7 +2876,7 @@ describe('SettingsContainer', () => {
         mockUseSshHosts.mockReturnValue({ ...SSH_HOSTS_RESULT, dirty: true })
         renderWithLocation('/settings/network/ssh-hosts')
 
-        await user.click(await screen.findByTestId('settings-nav-general'))
+        await user.click(await screen.findByTestId('settings-nav-general-logging'))
 
         const prompt = leavePrompt()
         expect(within(prompt).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
@@ -2957,7 +2884,7 @@ describe('SettingsContainer', () => {
         expect(within(prompt).getByRole('button', { name: 'Save' })).toBeInTheDocument()
         expect(screen.getByTestId('location-probe')).toHaveTextContent(/^\/settings\/network\/ssh-hosts$/)
         expect(screen.getByTestId('network-ssh-hosts-tab')).toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('general-logging-tab')).not.toBeInTheDocument()
       })
 
       it('Cancel keeps SSH Hosts open with its changes', async () => {
@@ -2966,7 +2893,7 @@ describe('SettingsContainer', () => {
         mockUseSshHosts.mockReturnValue({ ...SSH_HOSTS_RESULT, dirty: true })
         renderWithLocation('/settings/network/ssh-hosts')
 
-        await user.click(await screen.findByTestId('settings-nav-general'))
+        await user.click(await screen.findByTestId('settings-nav-general-logging'))
         await user.click(within(leavePrompt()).getByRole('button', { name: 'Cancel' }))
 
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -2982,14 +2909,14 @@ describe('SettingsContainer', () => {
         mockUseSshHosts.mockReturnValue({ ...SSH_HOSTS_RESULT, dirty: true })
         renderWithLocation('/settings/network/ssh-hosts')
 
-        await user.click(await screen.findByTestId('settings-nav-general'))
+        await user.click(await screen.findByTestId('settings-nav-general-logging'))
         await user.click(within(leavePrompt()).getByRole('button', { name: 'Discard' }))
 
         expect(SSH_HOSTS_RESULT.cancel).toHaveBeenCalledTimes(1)
         await waitFor(() => {
-          expect(screen.getByTestId('location-probe')).toHaveTextContent(/^\/settings$/)
+          expect(screen.getByTestId('location-probe')).toHaveTextContent(/^\/settings\/general\/logging$/)
         })
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
       })
 
       it('Save runs the SSH Hosts save and stays while it has not succeeded', async () => {
@@ -2998,7 +2925,7 @@ describe('SettingsContainer', () => {
         mockUseSshHosts.mockReturnValue({ ...SSH_HOSTS_RESULT, dirty: true })
         renderWithLocation('/settings/network/ssh-hosts')
 
-        await user.click(await screen.findByTestId('settings-nav-general'))
+        await user.click(await screen.findByTestId('settings-nav-general-logging'))
         await user.click(within(leavePrompt()).getByRole('button', { name: 'Save' }))
 
         expect(SSH_HOSTS_RESULT.save).toHaveBeenCalledTimes(1)
@@ -3013,7 +2940,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/certificates')
 
         const group = await within(settingsNav()).findByRole('group', { name: 'Network' })
-        await user.click(within(group).getByRole('button', { name: 'SSH Hosts' }))
+        await user.click(within(group).getByRole('link', { name: 'SSH Hosts' }))
 
         expect(screen.getByTestId('network-certificates-tab')).toBeInTheDocument()
         await user.click(within(leavePrompt()).getByRole('button', { name: 'Discard' }))
@@ -3029,7 +2956,7 @@ describe('SettingsContainer', () => {
         mockUseSshHosts.mockReturnValue({ ...SSH_HOSTS_RESULT, dirty: true })
         renderWithLocation('/settings')
 
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
         await user.click(screen.getByTestId('settings-nav-environments'))
 
         await waitFor(() => {
@@ -3046,42 +2973,28 @@ describe('SettingsContainer', () => {
     }
 
     describe('URL mapping', () => {
-      it('shows the Proxy Setup page for /settings/network/proxy/setup', async () => {
-        renderSettingsContainer('/settings/network/proxy/setup')
+      it.each([
+        ['shows the Proxy Setup page for /settings/network/proxy/setup', '/settings/network/proxy/setup', 'network-proxy-setup-tab', 'network-proxy-blocks-tab'],
+        ['shows the Proxy Blocks page for /settings/network/proxy/blocks', '/settings/network/proxy/blocks', 'network-proxy-blocks-tab', 'network-proxy-setup-tab'],
+        ['shows the Proxy Setup page for the bare /settings/network/proxy path', '/settings/network/proxy', 'network-proxy-setup-tab', 'network-proxy-blocks-tab'],
+      ])('%s', async (_title, path, shownTestId, hiddenTestId) => {
+        renderSettingsContainer(path)
 
-        expect(await screen.findByTestId('network-proxy-setup-tab')).toBeInTheDocument()
-        expect(screen.queryByTestId('network-proxy-blocks-tab')).not.toBeInTheDocument()
+        expect(await screen.findByTestId(shownTestId)).toBeInTheDocument()
+        expect(screen.queryByTestId(hiddenTestId)).not.toBeInTheDocument()
         expect(screen.queryByTestId('network-ssh-hosts-tab')).not.toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
-      })
-
-      it('shows the Proxy Blocks page for /settings/network/proxy/blocks', async () => {
-        renderSettingsContainer('/settings/network/proxy/blocks')
-
-        expect(await screen.findByTestId('network-proxy-blocks-tab')).toBeInTheDocument()
-        expect(screen.queryByTestId('network-proxy-setup-tab')).not.toBeInTheDocument()
-        expect(screen.queryByTestId('network-ssh-hosts-tab')).not.toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
-      })
-
-      it('shows the Proxy Setup page for the bare /settings/network/proxy path', async () => {
-        renderSettingsContainer('/settings/network/proxy')
-
-        expect(await screen.findByTestId('network-proxy-setup-tab')).toBeInTheDocument()
-        expect(screen.queryByTestId('network-proxy-blocks-tab')).not.toBeInTheDocument()
-        expect(screen.queryByTestId('network-ssh-hosts-tab')).not.toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('general-logging-tab')).not.toBeInTheDocument()
       })
 
       it('marks the active Proxy child in the nav', async () => {
         renderSettingsContainer('/settings/network/proxy/blocks')
 
         const group = await proxyNavGroup()
-        expect(within(group).getByRole('button', { name: 'Blocks' })).toHaveAttribute(
+        expect(within(group).getByRole('link', { name: 'Blocks' })).toHaveAttribute(
           'aria-current',
           'page',
         )
-        expect(within(group).getByRole('button', { name: 'Setup' })).not.toHaveAttribute(
+        expect(within(group).getByRole('link', { name: 'Setup' })).not.toHaveAttribute(
           'aria-current',
         )
       })
@@ -3090,11 +3003,11 @@ describe('SettingsContainer', () => {
         renderSettingsContainer('/settings/network/proxy')
 
         const group = await proxyNavGroup()
-        expect(within(group).getByRole('button', { name: 'Setup' })).toHaveAttribute(
+        expect(within(group).getByRole('link', { name: 'Setup' })).toHaveAttribute(
           'aria-current',
           'page',
         )
-        expect(within(group).getByRole('button', { name: 'Blocks' })).not.toHaveAttribute(
+        expect(within(group).getByRole('link', { name: 'Blocks' })).not.toHaveAttribute(
           'aria-current',
         )
       })
@@ -3107,7 +3020,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/setup')
 
         const group = await proxyNavGroup()
-        await user.click(within(group).getByRole('button', { name: 'Blocks' }))
+        await user.click(within(group).getByRole('link', { name: 'Blocks' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -3124,7 +3037,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/blocks')
 
         const group = await proxyNavGroup()
-        await user.click(within(group).getByRole('button', { name: 'Setup' }))
+        await user.click(within(group).getByRole('link', { name: 'Setup' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -3149,7 +3062,7 @@ describe('SettingsContainer', () => {
         )
         expect(screen.getByTestId('network-ssh-hosts-tab')).toBeInTheDocument()
 
-        await user.click(within(group).getByRole('button', { name: 'Setup' }))
+        await user.click(within(group).getByRole('link', { name: 'Setup' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -3167,7 +3080,7 @@ describe('SettingsContainer', () => {
 
         expect(await screen.findByTestId('network-proxy-blocks-tab')).toBeInTheDocument()
         const network = within(settingsNav()).getByRole('group', { name: 'Network' })
-        await user.click(within(network).getByRole('button', { name: 'SSH Hosts' }))
+        await user.click(within(network).getByRole('link', { name: 'SSH Hosts' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -3238,7 +3151,7 @@ describe('SettingsContainer', () => {
         expect(mockUseProxySettings).toHaveBeenLastCalledWith(true)
         expect(mockUseProxyBlocks).toHaveBeenLastCalledWith(false)
 
-        await user.click(within(group).getByRole('button', { name: 'Blocks' }))
+        await user.click(within(group).getByRole('link', { name: 'Blocks' }))
 
         expect(await screen.findByTestId('network-proxy-blocks-tab')).toBeInTheDocument()
         expect(mockUseProxySettings).toHaveBeenLastCalledWith(false)
@@ -3254,9 +3167,9 @@ describe('SettingsContainer', () => {
         const settingsCallsBefore = mockUseProxySettings.mock.calls.length
         const blocksCallsBefore = mockUseProxyBlocks.mock.calls.length
 
-        await user.click(screen.getByTestId('settings-nav-general'))
+        await user.click(screen.getByTestId('settings-nav-general-logging'))
 
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
         expect(mockUseProxySettings.mock.calls.length).toBeGreaterThan(settingsCallsBefore)
         expect(mockUseProxyBlocks.mock.calls.length).toBeGreaterThan(blocksCallsBefore)
         expect(mockUseProxySettings).toHaveBeenLastCalledWith(false)
@@ -3349,7 +3262,7 @@ describe('SettingsContainer', () => {
         const group = await proxyNavGroup()
         expect(guardProps().dirty).toBe(false)
 
-        await user.click(within(group).getByRole('button', { name: 'Setup' }))
+        await user.click(within(group).getByRole('link', { name: 'Setup' }))
 
         expect(await screen.findByTestId('network-proxy-setup-tab')).toBeInTheDocument()
         const guard = guardProps()
@@ -3369,7 +3282,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/setup')
 
         expect(await screen.findByTestId('network-proxy-setup-tab')).toBeInTheDocument()
-        await user.click(screen.getByTestId('settings-nav-general'))
+        await user.click(screen.getByTestId('settings-nav-general-logging'))
 
         const prompt = leavePrompt()
         expect(within(prompt).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
@@ -3379,7 +3292,7 @@ describe('SettingsContainer', () => {
           /^\/settings\/network\/proxy\/setup$/,
         )
         expect(screen.getByTestId('network-proxy-setup-tab')).toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('general-logging-tab')).not.toBeInTheDocument()
       })
 
       it('asks before switching from Proxy Setup to Blocks with unsaved changes', async () => {
@@ -3389,7 +3302,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/setup')
 
         const group = await proxyNavGroup()
-        await user.click(within(group).getByRole('button', { name: 'Blocks' }))
+        await user.click(within(group).getByRole('link', { name: 'Blocks' }))
 
         expect(leavePrompt()).toBeInTheDocument()
         expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -3408,7 +3321,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/setup')
 
         expect(await screen.findByTestId('network-proxy-setup-tab')).toBeInTheDocument()
-        await user.click(screen.getByTestId('settings-nav-general'))
+        await user.click(screen.getByTestId('settings-nav-general-logging'))
         await user.click(within(leavePrompt()).getByRole('button', { name: 'Cancel' }))
 
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -3427,7 +3340,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/setup')
 
         const group = await proxyNavGroup()
-        await user.click(within(group).getByRole('button', { name: 'Blocks' }))
+        await user.click(within(group).getByRole('link', { name: 'Blocks' }))
         await user.click(within(leavePrompt()).getByRole('button', { name: 'Discard' }))
 
         expect(PROXY_RESULT.cancel).toHaveBeenCalledTimes(1)
@@ -3448,7 +3361,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/setup')
 
         expect(await screen.findByTestId('network-proxy-setup-tab')).toBeInTheDocument()
-        await user.click(screen.getByTestId('settings-nav-general'))
+        await user.click(screen.getByTestId('settings-nav-general-logging'))
         await user.click(within(leavePrompt()).getByRole('button', { name: 'Save' }))
 
         expect(PROXY_RESULT.save).toHaveBeenCalledTimes(1)
@@ -3465,7 +3378,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/setup')
 
         const group = await proxyNavGroup()
-        await user.click(within(group).getByRole('button', { name: 'Blocks' }))
+        await user.click(within(group).getByRole('link', { name: 'Blocks' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -3481,7 +3394,7 @@ describe('SettingsContainer', () => {
         renderWithLocation('/settings/network/proxy/blocks')
 
         const group = await proxyNavGroup()
-        await user.click(within(group).getByRole('button', { name: 'Setup' }))
+        await user.click(within(group).getByRole('link', { name: 'Setup' }))
 
         await waitFor(() => {
           expect(screen.getByTestId('location-probe')).toHaveTextContent(
@@ -3619,10 +3532,10 @@ describe('SettingsContainer', () => {
           dirty: true,
           confirmation: { restart: true, exposure: false },
         })
-        mockUseGeneralSettings.mockReturnValue({ ...GENERAL_RESULT, dirty: true })
+        mockUseLoggingSettings.mockReturnValue({ ...LOGGING_RESULT, dirty: true })
         renderSettingsContainer('/settings')
 
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
         const guard = guardProps()
         expect(guard.dirty).toBe(true)
         expect(guard.confirming ?? false).toBe(false)
@@ -3634,7 +3547,7 @@ describe('SettingsContainer', () => {
         mockUsePeriodicBackup.mockReturnValue({ ...PERIODIC_BACKUP_RESULT, dirty: true })
         renderSettingsContainer('/settings')
 
-        expect(await screen.findByTestId('general-tab')).toBeInTheDocument()
+        expect(await screen.findByTestId('general-logging-tab')).toBeInTheDocument()
         expect(guardProps().dirty).toBe(false)
 
         await user.click(screen.getByTestId('settings-nav-backup'))
@@ -3644,11 +3557,11 @@ describe('SettingsContainer', () => {
         expect(guard.dirty).toBe(true)
         guard.onSave()
         expect(PERIODIC_BACKUP_RESULT.save).toHaveBeenCalledTimes(1)
-        expect(GENERAL_RESULT.save).not.toHaveBeenCalled()
+        expect(LOGGING_RESULT.save).not.toHaveBeenCalled()
       })
     })
 
-    describe('Leaving General, MCP Server or Backup with unsaved changes', () => {
+    describe('Leaving Logging, MCP Server or Backup with unsaved changes', () => {
       it.each(PAGES_JOINING_THE_GUARD)(
         'asks Cancel, Discard or Save before leaving $name with unsaved changes',
         async (page) => {
@@ -3772,13 +3685,13 @@ describe('SettingsContainer', () => {
         })
         renderWithLocation('/settings/mcp')
 
-        await user.click(await screen.findByTestId('settings-nav-general'))
+        await user.click(await screen.findByTestId('settings-nav-general-logging'))
 
         expect(screen.queryByRole('dialog', { name: 'Unsaved changes' })).not.toBeInTheDocument()
         expect(screen.queryByTestId('leave-unsaved-dialog')).not.toBeInTheDocument()
         expect(screen.getByTestId('location-probe').textContent).toBe('/settings/mcp')
         expect(screen.getByTestId('mcp-server-tab')).toBeInTheDocument()
-        expect(screen.queryByTestId('general-tab')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('general-logging-tab')).not.toBeInTheDocument()
         expect(MCP_RESULT.requestSave).not.toHaveBeenCalled()
         expect(MCP_RESULT.cancel).not.toHaveBeenCalled()
       })
@@ -3801,5 +3714,209 @@ describe('SettingsContainer', () => {
         },
       )
     })
+  })
+})
+
+describe('SettingsContainer - what a Mass Action on Environments says (REQ-5.2.1.19, REQ-5.2.1.35)', () => {
+  const NAMES = Array.from({ length: 11 }, (_, i) => `Region ${String(i + 1).padStart(2, '0')}`)
+  const TEXT = 'This action cannot be undone. All selected environments will be permanently removed.'
+  const IN_USE = `${TEXT} The values that profiles store for them are removed too.`
+
+  function answerList(names: string[], used: string[] = []) {
+    const rows = names.map((name) => ({
+      id: `id-${name}`,
+      name,
+      description: '',
+      tags: [],
+      usage: used.includes(name) ? 1 : 0,
+      createdAt: '2026-01-10T10:00:00Z',
+      updatedAt: '2026-01-15T14:30:00Z',
+    }))
+    mockFetchEnvironments.mockImplementation(async (params?: { search?: string }) => {
+      const data = rows.filter((row) => row.name.includes(params?.search ?? ''))
+      return { data, pagination: { page: 1, per_page: 25, total: data.length, total_pages: 1 } }
+    })
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    mockFetchEnvironmentsTags.mockResolvedValue([])
+    mockDeleteEnvironment.mockResolvedValue(undefined)
+    mockDuplicateEnvironment.mockResolvedValue({})
+    mockUseLoggingSettings.mockReturnValue(LOGGING_RESULT)
+    mockUsePeriodicBackup.mockReturnValue(PERIODIC_BACKUP_RESULT)
+    mockUseMcpSettings.mockReturnValue(MCP_RESULT)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    usePageBlockStore.setState({ block: null, retrying: false })
+  })
+
+  async function massAction(item: string, names: string[], used: string[] = []) {
+    const user = userEvent.setup()
+    answerList(names, used)
+    renderSettingsContainer()
+    await screen.findByText(names[0])
+    await user.click(screen.getByRole('button', { name: /mass action/i }))
+    for (const name of names) await user.click(screen.getByRole('checkbox', { name: `Select ${name}` }))
+    await user.click(screen.getByTestId('selection-counter'))
+    await user.click(await screen.findByTestId(item))
+    return user
+  }
+
+  async function askDelete(names: string[], used: string[] = []) {
+    const user = await massAction('bulk-action-delete', names, used)
+    const question = await screen.findByRole('alertdialog')
+    return { user, question, confirm: within(question).getByRole('button', { name: 'Delete All' }) }
+  }
+
+  it('asks before the delete, names each one, and Cancel deletes nothing', async () => {
+    const { user, question, confirm } = await askDelete(NAMES.slice(0, 3))
+
+    expect(within(question).getByText('Delete 3 items?')).toBeInTheDocument()
+    expect(within(question).getByText(TEXT)).toBeInTheDocument()
+    for (const name of NAMES.slice(0, 3)) expect(within(question).getByText(name)).toBeInTheDocument()
+    expect(within(question).queryByRole('textbox')).not.toBeInTheDocument()
+    expect(confirm).toBeEnabled()
+
+    await user.click(within(question).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(mockDeleteEnvironment).not.toHaveBeenCalled()
+  })
+
+  it('asks for the word when a Profile uses one of them', async () => {
+    const { user, question, confirm } = await askDelete(NAMES.slice(0, 2), [NAMES[1]])
+
+    expect(within(question).getByText(IN_USE)).toBeInTheDocument()
+    const field = within(question).getByRole('textbox', { name: 'Type delete to confirm' })
+    expect(confirm).toBeDisabled()
+    await user.type(field, 'del')
+    expect(confirm).toBeDisabled()
+    await user.type(field, 'ete')
+    expect(confirm).toBeEnabled()
+    await user.click(confirm)
+    await waitFor(() => expect(mockDeleteEnvironment).toHaveBeenCalledTimes(2))
+  })
+
+  it('shows no names above ten', async () => {
+    const { question } = await askDelete(NAMES)
+
+    expect(within(question).getByText('Delete 11 items?')).toBeInTheDocument()
+    expect(within(question).queryByText(NAMES[0])).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [1, '1 environment was deleted.'],
+    [3, '3 environments were deleted.'],
+  ])('reports %i deleted under a title', async (count, text) => {
+    const { user, confirm } = await askDelete(NAMES.slice(0, count))
+    await user.click(confirm)
+
+    expect(await screen.findByText('Environments Deleted')).toBeInTheDocument()
+    expect(screen.getByText(text)).toBeInTheDocument()
+  })
+
+  it.each([
+    [1, '1 environment was duplicated.'],
+    [3, '3 environments were duplicated.'],
+  ])('reports %i duplicated under a title', async (count, text) => {
+    await massAction('bulk-action-duplicate', NAMES.slice(0, count))
+
+    expect(await screen.findByText('Environments Duplicated')).toBeInTheDocument()
+    expect(screen.getByText(text)).toBeInTheDocument()
+  })
+
+  it('a delete goes on after a refusal, names what it left, reads the list again and clears the selection', async () => {
+    mockDeleteEnvironment.mockImplementation(async (id: string) => {
+      if (id === `id-${NAMES[0]}`) throw new Error('The disk is full.')
+    })
+    const { user, confirm } = await askDelete(NAMES.slice(0, 3))
+    const reads = mockFetchEnvironments.mock.calls.length
+    await user.click(confirm)
+
+    expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
+    expect(
+      screen.getByText('2 of 3 environments were deleted. Not deleted: "Region 01" (The disk is full).'),
+    ).toBeInTheDocument()
+    expect(mockDeleteEnvironment).toHaveBeenCalledTimes(3)
+    expect(mockFetchEnvironments.mock.calls.length).toBeGreaterThan(reads)
+    expect(screen.queryByText('Environments Deleted')).not.toBeInTheDocument()
+    for (const box of screen.queryAllByRole('checkbox')) expect(box).not.toBeChecked()
+  })
+
+  it('a duplicate goes on after a refusal and names what it left', async () => {
+    mockDuplicateEnvironment.mockImplementation(async (id: string) => {
+      if (id === `id-${NAMES[0]}`) throw new Error('The disk is full.')
+      return {}
+    })
+    await massAction('bulk-action-duplicate', NAMES.slice(0, 2))
+
+    expect(await screen.findByText('Duplicate Failed')).toBeInTheDocument()
+    expect(
+      screen.getByText('1 of 2 environments were duplicated. Not duplicated: "Region 01" (The disk is full).'),
+    ).toBeInTheDocument()
+    expect(mockDuplicateEnvironment).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('SettingsContainer - the Environments table in the address (REQ-5.2.1.50)', () => {
+  const ROW = {
+    id: 'env-1',
+    name: 'Production',
+    description: '',
+    tags: ['prod'],
+    usage: 0,
+    createdAt: '2026-01-10T10:00:00Z',
+    updatedAt: '2026-01-15T14:30:00Z',
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    mockFetchEnvironments.mockResolvedValue({
+      data: [ROW],
+      pagination: { page: 1, per_page: 25, total: 60, total_pages: 3 },
+    })
+    mockFetchEnvironmentsTags.mockResolvedValue(['prod'])
+    mockUseLoggingSettings.mockReturnValue(LOGGING_RESULT)
+    mockUsePeriodicBackup.mockReturnValue(PERIODIC_BACKUP_RESULT)
+    mockUseMcpSettings.mockReturnValue(MCP_RESULT)
+    usePageBlockStore.setState({ block: null, retrying: false })
+  })
+
+  function openAt(entry: string) {
+    return renderAt(<SettingsContainer />, '/settings/*', [entry], (router) => (
+      <ToastProvider>
+        {router}
+        <ToastContainer />
+      </ToastProvider>
+    ))
+  }
+
+  it('opens with the search, tags, page and size of the address', async () => {
+    openAt('/settings/environments?search=prod&tags=prod&page=2&pageSize=10')
+    expect(await screen.findByText('Production')).toBeInTheDocument()
+
+    expect(mockFetchEnvironments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: 'prod', tags: ['prod'], page: 2, per_page: 10 }),
+    )
+  })
+
+  it('a page and a search stand in the address, and Back undoes them one by one', async () => {
+    const user = userEvent.setup()
+    const { router } = openAt('/settings/environments')
+    await screen.findByText('Production')
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    await waitFor(() => expect(mockFetchEnvironments).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+    expect(query(router).get('page')).toBe('2')
+    await user.type(await screen.findByRole('searchbox'), 'prod')
+    await waitFor(() => expect(query(router).get('search')).toBe('prod'))
+
+    await step(router, -1)
+    await waitFor(() =>
+      expect(mockFetchEnvironments).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, search: undefined })),
+    )
+    await step(router, -1)
+    expect(address(router)).toBe('/settings/environments')
+    await waitFor(() => expect(mockFetchEnvironments).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 })))
   })
 })

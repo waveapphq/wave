@@ -78,7 +78,7 @@ export function CodeBody({
       className={cn(
         // select-text overrides the draggable sheet's select-none so a read view
         // can be Ctrl+A / Ctrl+C copied (the editor below is kept focusable too).
-        'relative h-full overflow-hidden rounded-md border select-text',
+        'relative h-full overflow-hidden rounded-md border select-text has-[.cm-focused]:ring-1 has-[.cm-focused]:ring-ring',
         variant === 'initial' && 'opacity-70',
       )}
     >

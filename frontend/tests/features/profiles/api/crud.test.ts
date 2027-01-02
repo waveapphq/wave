@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Profiles API Client Tests
  *

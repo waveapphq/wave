@@ -11,10 +11,8 @@ import { Variable } from 'lucide-react'
 import { CollapsiblePanel } from '@/features/workbench/common/canvas/chrome/collapsible-panel'
 
 interface VariableManagerPanelProps {
-  /** Initial collapsed state */
-  defaultCollapsed?: boolean
-  /** Controlled collapsed state */
-  collapsed?: boolean
+  /** Collapsed state, held by the caller */
+  collapsed: boolean
   /** Callback when collapse state changes */
   onCollapsedChange?: (collapsed: boolean) => void
   /** Panel content */
@@ -24,7 +22,6 @@ interface VariableManagerPanelProps {
 }
 
 export function VariableManagerPanel({
-  defaultCollapsed = true,
   collapsed,
   onCollapsedChange,
   children,
@@ -37,7 +34,6 @@ export function VariableManagerPanel({
       icon={<Variable className="h-5 w-5" />}
       orientation="vertical"
       position="right"
-      defaultCollapsed={defaultCollapsed}
       collapsed={collapsed}
       onCollapsedChange={onCollapsedChange}
       className={className}

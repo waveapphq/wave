@@ -12,11 +12,11 @@ This module provides REST API endpoints for execution control and monitoring inc
 """
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from wavecore.api.exceptions import (
     NotFoundException,
@@ -27,6 +27,7 @@ from wavecore.api.routes.shared import id_list_field, read_json_object, validate
 from wavecore.api.services import shared as shared_service
 from wavecore.api.services.executions import service as execution_service
 from wavecore.api.services.file_tree import content_disposition
+from wavecore.api.services.log_streaming_service import LogFilter
 
 router = APIRouter(prefix="/executions", tags=["Executions"])
 
@@ -61,6 +62,13 @@ class StartExecutionRequest(BaseModel):
     profile: str | None = None
     variables: dict[str, Any] | None = None
     selected_tests: list[str] | list[dict[str, str]] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _name_secret_overrides(cls, body: Any) -> Any:
+        """Runs before every check, so a refused body hides its secrets too (REQ-6.4.1)."""
+        execution_service.name_secret_overrides(body)
+        return body
 
 
 @router.get("/users")
@@ -167,6 +175,35 @@ async def get_execution_statistics(
     return _create_success_response(data=result)
 
 
+@router.get("/in-progress")
+async def get_run_in_progress() -> Response:
+    """Whether a run is in progress, by the check that refuses a start (REQ-5.2.1.28)."""
+    return _create_success_response(data={"in_progress": execution_service.run_in_progress()})
+
+
+def _started_entity(request: StartExecutionRequest) -> tuple[str, str]:
+    """The type and ID of what a start names; either one left out is refused."""
+    if not request.type:
+        raise ValidationException("Field 'type' is required")
+    if not request.id:
+        raise ValidationException("Field 'id' is required")
+    return request.type, request.id
+
+
+@router.post("/check")
+async def check_execution_start(request: StartExecutionRequest) -> Response:
+    """Answer ready, or the refusal a start with this body would get; nothing is written."""
+    entity_type, entity_id = _started_entity(request)
+    execution_service.check_start(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        environment_id=request.environment_id,
+        variables=request.variables,
+        selected_tests=request.selected_tests,
+    )
+    return _create_success_response(data={"ready": True})
+
+
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def start_execution(request: StartExecutionRequest) -> Response:
     """Start a new execution.
@@ -177,16 +214,10 @@ async def start_execution(request: StartExecutionRequest) -> Response:
     Returns:
         Created execution details.
     """
-    # Validate required fields
-    if not request.type:
-        raise ValidationException("Field 'type' is required")
-
-    if not request.id:
-        raise ValidationException("Field 'id' is required")
-
+    entity_type, entity_id = _started_entity(request)
     result = execution_service.start_execution(
-        entity_type=request.type,
-        entity_id=request.id,
+        entity_type=entity_type,
+        entity_id=entity_id,
         environment_id=request.environment_id,
         variables=request.variables,
         profile_id=request.profile,
@@ -357,13 +388,19 @@ async def get_execution_logs(
         Query(description="Cursor '<chronology_index>:<child_seq|x>' from prior page"),
     ] = None,
     limit: Annotated[int, Query(ge=1, le=1000)] = 100,
+    level: Literal["DEBUG", "INFO", "WARN", "ERROR", "FATAL"] = "DEBUG",
+    errors_only: bool = False,
+    system_logs: bool = True,
+    start: Annotated[int, Query(alias="from", ge=0)] = 0,
 ) -> Response:
     """Merged-console log pagination for the Execution Detail page.
 
-    Walks ``logs.yaml`` (scope chronology) in reverse, expanding each
+    Walks ``logs.yaml`` (scope chronology), expanding each
     ``type: test`` reference into its per-run ``logs/<run_id>.yaml``
-    file. Returns ``{entries, prev_cursor}`` with ``prev_cursor ==
-    null`` when the start of history is reached. Live log pushes arrive
+    file. The filter picks the lines before the page is cut. Returns
+    ``{entries, prev_cursor}`` with ``prev_cursor == null`` when no
+    older line is left, and the counts of every line after ``from``,
+    the place Clear console left. Live log pushes arrive
     over the ``log:<execution_id>`` WebSocket topic.
     """
     validate_uuid(execution_id, "execution_id")
@@ -379,10 +416,12 @@ async def get_execution_logs(
                 f"Invalid cursor '{before}'. Expected '<chronology_index>:<child_seq|x>'."
             ) from None
 
-    result = execution_service.paginate_execution_logs(execution_id, cursor, limit)
+    shown = LogFilter(level=level, errors_only=errors_only, system_logs=system_logs)
+    result = execution_service.paginate_execution_logs(execution_id, cursor, limit, shown, start)
     if result is None:
         raise NotFoundException(f"Execution with ID '{execution_id}' not found")
-    return _create_success_response(data=result)
+    counts = execution_service.count_execution_logs(execution_id, shown, start)
+    return _create_success_response(data={**result, **counts})
 
 
 @router.get("/{execution_id}/progress")

@@ -20,8 +20,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { useRef } from 'react'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom'
+import { useRef, type ReactElement } from 'react'
 import {
   Breadcrumb,
   BreadcrumbList,
@@ -32,15 +32,19 @@ import {
   BreadcrumbEllipsis,
 } from '@/components/ui/breadcrumb'
 
-// Basic route config for testing navigation
-const testRouteConfig = [
-  { path: '*', element: <div data-testid="route-content">Content</div> },
-]
+const renderInRouter = (ui: ReactElement) => render(ui, { wrapper: MemoryRouter })
+
+/** Renders the breadcrumb at a path and returns the router that holds it. */
+function renderAt(path: string, ui: ReactElement) {
+  const router = createMemoryRouter([{ path: '*', element: ui }], { initialEntries: [path] })
+  render(<RouterProvider router={router} />)
+  return router
+}
 
 describe('Breadcrumb Component', () => {
   describe('Rendering', () => {
     it('renders breadcrumb navigation container', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -53,7 +57,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('renders ordered list for path sequence', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -66,7 +70,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('renders list items for each breadcrumb segment', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -87,31 +91,25 @@ describe('Breadcrumb Component', () => {
     })
 
     it('renders links for navigable items', () => {
-      const router = createMemoryRouter(testRouteConfig, {
-        initialEntries: ['/tests/test-1'],
-      })
-
-      render(
-        // @ts-expect-error - RouterProvider with children is valid for testing in react-router v7
-        <RouterProvider router={router}>
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/">Home</BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/tests">Tests</BreadcrumbLink>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-        </RouterProvider>
+      renderAt(
+        '/tests/test-1',
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/">Home</BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/tests">Tests</BreadcrumbLink>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
       )
       expect(screen.getAllByRole('link')).toHaveLength(2)
     })
 
     it('renders current page as non-interactive text', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -130,7 +128,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('renders separator between items', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -147,7 +145,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('renders chevron icon as separator by default', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -166,7 +164,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('supports custom separator content', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -187,7 +185,7 @@ describe('Breadcrumb Component', () => {
 
   describe('Component Anatomy', () => {
     it('root item represents application home', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -201,40 +199,34 @@ describe('Breadcrumb Component', () => {
     })
 
     it('path items are intermediate navigation levels as clickable links', () => {
-      const router = createMemoryRouter(testRouteConfig, {
-        initialEntries: ['/regressions/reg-1/suites/suite-1'],
-      })
-
-      render(
-        // @ts-expect-error - RouterProvider with children is valid for testing in react-router v7
-        <RouterProvider router={router}>
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/">Home</BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/regressions">Regressions</BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/regressions/reg-1">Regression 1</BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbPage>Suite 1</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-        </RouterProvider>
+      renderAt(
+        '/regressions/reg-1/suites/suite-1',
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/">Home</BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/regressions">Regressions</BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/regressions/reg-1">Regression 1</BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>Suite 1</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
       )
       expect(screen.getByRole('link', { name: 'Regressions' })).toHaveAttribute('href', '/regressions')
       expect(screen.getByRole('link', { name: 'Regression 1' })).toHaveAttribute('href', '/regressions/reg-1')
     })
 
     it('current item shows active page as non-interactive', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -253,7 +245,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('separators use chevron icons to indicate directional flow', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -274,7 +266,7 @@ describe('Breadcrumb Component', () => {
 
   describe('Visual Integration - Design System Compliance', () => {
     it('applies vertical padding space-2 (8px) to container', () => {
-      render(
+      renderInRouter(
         <Breadcrumb data-testid="breadcrumb">
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -286,8 +278,14 @@ describe('Breadcrumb Component', () => {
       expect(screen.getByTestId('breadcrumb')).toHaveClass('py-2')
     })
 
-    it('applies text-sm (14px) to link text', () => {
-      render(
+    it.each([
+      ['applies text-sm (14px) to link text', 'text-sm'],
+      ['applies font-medium (500) to link text', 'font-medium'],
+      ['applies text-secondary color to link text', 'text-secondary'],
+      ['applies hover:text-primary to link', 'hover:text-primary'],
+      ['applies hover:underline to link', 'hover:underline'],
+    ])('%s', (_title, className) => {
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -296,63 +294,11 @@ describe('Breadcrumb Component', () => {
           </BreadcrumbList>
         </Breadcrumb>
       )
-      expect(screen.getByTestId('link')).toHaveClass('text-sm')
-    })
-
-    it('applies font-medium (500) to link text', () => {
-      render(
-        <Breadcrumb>
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink href="/" data-testid="link">Home</BreadcrumbLink>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      )
-      expect(screen.getByTestId('link')).toHaveClass('font-medium')
-    })
-
-    it('applies text-secondary color to link text', () => {
-      render(
-        <Breadcrumb>
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink href="/" data-testid="link">Home</BreadcrumbLink>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      )
-      expect(screen.getByTestId('link')).toHaveClass('text-secondary')
-    })
-
-    it('applies hover:text-primary to link', () => {
-      render(
-        <Breadcrumb>
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink href="/" data-testid="link">Home</BreadcrumbLink>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      )
-      expect(screen.getByTestId('link')).toHaveClass('hover:text-primary')
-    })
-
-    it('applies hover:underline to link', () => {
-      render(
-        <Breadcrumb>
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink href="/" data-testid="link">Home</BreadcrumbLink>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      )
-      expect(screen.getByTestId('link')).toHaveClass('hover:underline')
+      expect(screen.getByTestId('link')).toHaveClass(className)
     })
 
     it('applies font-normal (400) to current page text', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -365,7 +311,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('applies text-muted color to current page', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -378,7 +324,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('applies text-muted color to separator icon', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -395,7 +341,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('applies icon-sm size (16px) to separator icon via h-4 w-4', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -414,8 +360,13 @@ describe('Breadcrumb Component', () => {
       expect(icon).toHaveClass('w-4')
     })
 
-    it('applies gap-1 (4px) between items', () => {
-      render(
+    it.each([
+      ['applies gap-1 (4px) between items', 'gap-1'],
+      ['applies flex layout to list', 'flex'],
+      ['applies items-center to list for vertical alignment', 'items-center'],
+      ['applies flex-wrap to allow wrapping on narrow screens', 'flex-wrap'],
+    ])('%s', (_title, className) => {
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList data-testid="list">
             <BreadcrumbItem>
@@ -424,11 +375,11 @@ describe('Breadcrumb Component', () => {
           </BreadcrumbList>
         </Breadcrumb>
       )
-      expect(screen.getByTestId('list')).toHaveClass('gap-1')
+      expect(screen.getByTestId('list')).toHaveClass(className)
     })
 
     it('applies mx-2 (8px margins) to separator', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -444,47 +395,8 @@ describe('Breadcrumb Component', () => {
       expect(screen.getByTestId('separator')).toHaveClass('mx-2')
     })
 
-    it('applies flex layout to list', () => {
-      render(
-        <Breadcrumb>
-          <BreadcrumbList data-testid="list">
-            <BreadcrumbItem>
-              <BreadcrumbLink href="/">Home</BreadcrumbLink>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      )
-      expect(screen.getByTestId('list')).toHaveClass('flex')
-    })
-
-    it('applies items-center to list for vertical alignment', () => {
-      render(
-        <Breadcrumb>
-          <BreadcrumbList data-testid="list">
-            <BreadcrumbItem>
-              <BreadcrumbLink href="/">Home</BreadcrumbLink>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      )
-      expect(screen.getByTestId('list')).toHaveClass('items-center')
-    })
-
-    it('applies flex-wrap to allow wrapping on narrow screens', () => {
-      render(
-        <Breadcrumb>
-          <BreadcrumbList data-testid="list">
-            <BreadcrumbItem>
-              <BreadcrumbLink href="/">Home</BreadcrumbLink>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      )
-      expect(screen.getByTestId('list')).toHaveClass('flex-wrap')
-    })
-
     it('applies inline-flex to BreadcrumbItem for proper inline flow', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem data-testid="item">
@@ -497,7 +409,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('applies items-center to BreadcrumbItem for vertical alignment', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem data-testid="item">
@@ -511,8 +423,13 @@ describe('Breadcrumb Component', () => {
   })
 
   describe('Interaction Behavior', () => {
-    it('link transitions to primary color on hover', () => {
-      render(
+    it.each([
+      ['link transitions to primary color on hover', 'hover:text-primary'],
+      ['link gains underline on hover', 'hover:underline'],
+      ['link shows focus ring for keyboard navigation', 'focus-visible:ring-2'],
+      ['link applies transition for smooth state changes', 'transition-colors'],
+    ])('%s', (_title, className) => {
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -521,50 +438,11 @@ describe('Breadcrumb Component', () => {
           </BreadcrumbList>
         </Breadcrumb>
       )
-      expect(screen.getByTestId('link')).toHaveClass('hover:text-primary')
-    })
-
-    it('link gains underline on hover', () => {
-      render(
-        <Breadcrumb>
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink href="/" data-testid="link">Home</BreadcrumbLink>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      )
-      expect(screen.getByTestId('link')).toHaveClass('hover:underline')
-    })
-
-    it('link shows focus ring for keyboard navigation', () => {
-      render(
-        <Breadcrumb>
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink href="/" data-testid="link">Home</BreadcrumbLink>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      )
-      expect(screen.getByTestId('link')).toHaveClass('focus-visible:ring-2')
-    })
-
-    it('link applies transition for smooth state changes', () => {
-      render(
-        <Breadcrumb>
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink href="/" data-testid="link">Home</BreadcrumbLink>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      )
-      expect(screen.getByTestId('link')).toHaveClass('transition-colors')
+      expect(screen.getByTestId('link')).toHaveClass(className)
     })
 
     it('current page is visually static (no hover effects)', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -581,25 +459,19 @@ describe('Breadcrumb Component', () => {
 
     it('navigates to target when link is clicked', async () => {
       const user = userEvent.setup()
-      const router = createMemoryRouter(testRouteConfig, {
-        initialEntries: ['/tests/test-1'],
-      })
-
-      render(
-        // @ts-expect-error - RouterProvider with children is valid for testing in react-router v7
-        <RouterProvider router={router}>
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/">Home</BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/tests">Tests</BreadcrumbLink>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-        </RouterProvider>
+      const router = renderAt(
+        '/tests/test-1',
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/">Home</BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/tests">Tests</BreadcrumbLink>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
       )
 
       await user.click(screen.getByRole('link', { name: 'Tests' }))
@@ -609,33 +481,27 @@ describe('Breadcrumb Component', () => {
 
   describe('Hierarchy Representation', () => {
     it('maps WAVE hierarchy: Home → entity type → entity → detail', () => {
-      const router = createMemoryRouter(testRouteConfig, {
-        initialEntries: ['/tests/test-123/blocks/block-1'],
-      })
-
-      render(
-        // @ts-expect-error - RouterProvider with children is valid for testing in react-router v7
-        <RouterProvider router={router}>
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/">Home</BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/tests">Tests</BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/tests/test-123">Login Test</BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbPage>Setup Block</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-        </RouterProvider>
+      renderAt(
+        '/tests/test-123/blocks/block-1',
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/">Home</BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/tests">Tests</BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/tests/test-123">Login Test</BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>Setup Block</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
       )
 
       expect(screen.getByRole('link', { name: 'Home' })).toBeInTheDocument()
@@ -645,7 +511,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('supports Regressions hierarchy', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -667,7 +533,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('supports Suites hierarchy', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -689,7 +555,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('supports Blocks hierarchy', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -717,7 +583,7 @@ describe('Breadcrumb Component', () => {
 
   describe('Overflow Handling', () => {
     it('renders ellipsis element for collapsed items', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -742,7 +608,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('ellipsis is a clickable button', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -764,7 +630,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('ellipsis has appropriate aria-label', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -785,7 +651,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('ellipsis displays three dots icon', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -800,7 +666,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('ellipsis has hover styling', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -815,7 +681,7 @@ describe('Breadcrumb Component', () => {
     it('ellipsis is keyboard focusable', async () => {
       const user = userEvent.setup()
 
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -830,7 +696,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('ellipsis shows focus ring', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -843,7 +709,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('preserves root when collapsing deep hierarchy', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -868,7 +734,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('preserves immediate parent when collapsing', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -893,7 +759,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('preserves current item when collapsing', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -920,7 +786,7 @@ describe('Breadcrumb Component', () => {
     it('pressing Enter on ellipsis opens dropdown menu', async () => {
       const user = userEvent.setup()
 
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -946,7 +812,7 @@ describe('Breadcrumb Component', () => {
     it('pressing Space on ellipsis opens dropdown menu', async () => {
       const user = userEvent.setup()
 
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -972,7 +838,7 @@ describe('Breadcrumb Component', () => {
     it('clicking ellipsis opens dropdown menu', async () => {
       const user = userEvent.setup()
 
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1000,7 +866,7 @@ describe('Breadcrumb Component', () => {
     it('dropdown contains hidden path segments as navigation links', async () => {
       const user = userEvent.setup()
 
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1034,38 +900,34 @@ describe('Breadcrumb Component', () => {
       const menu = screen.getByRole('menu')
       expect(within(menu).getByRole('menuitem', { name: 'Regressions' })).toBeInTheDocument()
       expect(within(menu).getByRole('menuitem', { name: 'Regression 1' })).toBeInTheDocument()
+      expect(within(menu).getByRole('menuitem', { name: 'Regressions' })).toHaveAttribute('href', '/regressions')
+      expect(within(menu).getByRole('menuitem', { name: 'Regression 1' })).toHaveAttribute('href', '/regressions/reg-1')
     })
 
     it('clicking hidden item in dropdown navigates to that path', async () => {
       const user = userEvent.setup()
-      const router = createMemoryRouter(testRouteConfig, {
-        initialEntries: ['/current'],
-      })
-
-      render(
-        // @ts-expect-error - RouterProvider with children is valid for testing in react-router v7
-        <RouterProvider router={router}>
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/">Home</BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbEllipsis
-                  data-testid="ellipsis"
-                  hiddenItems={[
-                    { href: '/regressions', label: 'Regressions' },
-                  ]}
-                />
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbPage>Current</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-        </RouterProvider>
+      const router = renderAt(
+        '/current',
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/">Home</BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbEllipsis
+                data-testid="ellipsis"
+                hiddenItems={[
+                  { href: '/regressions', label: 'Regressions' },
+                ]}
+              />
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>Current</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
       )
 
       await user.click(screen.getByTestId('ellipsis'))
@@ -1077,7 +939,7 @@ describe('Breadcrumb Component', () => {
     it('dropdown closes after selecting an item', async () => {
       const user = userEvent.setup()
 
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1112,7 +974,7 @@ describe('Breadcrumb Component', () => {
     it('dropdown can be closed by pressing Escape', async () => {
       const user = userEvent.setup()
 
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1135,10 +997,34 @@ describe('Breadcrumb Component', () => {
       expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     })
 
+    it('ignores another key, and Escape while the menu is closed', async () => {
+      const user = userEvent.setup()
+      const onKeyDown = vi.fn()
+      render(
+        <div onKeyDown={(event) => onKeyDown(event.key, event.defaultPrevented)}>
+          <BreadcrumbEllipsis
+            data-testid="ellipsis"
+            hiddenItems={[{ href: '/regressions', label: 'Regressions' }]}
+          />
+        </div>,
+        { wrapper: MemoryRouter }
+      )
+      screen.getByTestId('ellipsis').focus()
+
+      await user.keyboard('{ArrowDown}{Escape}')
+
+      expect(onKeyDown.mock.calls).toEqual([
+        ['ArrowDown', false],
+        ['Escape', false],
+      ])
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      expect(screen.getByTestId('ellipsis')).toHaveFocus()
+    })
+
     it('pressing Escape on menu item closes dropdown', async () => {
       const user = userEvent.setup()
 
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1166,34 +1052,28 @@ describe('Breadcrumb Component', () => {
 
     it('pressing Enter on dropdown menu item navigates to that path', async () => {
       const user = userEvent.setup()
-      const router = createMemoryRouter(testRouteConfig, {
-        initialEntries: ['/current'],
-      })
-
-      render(
-        // @ts-expect-error - RouterProvider with children is valid for testing in react-router v7
-        <RouterProvider router={router}>
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/">Home</BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbEllipsis
-                  data-testid="ellipsis"
-                  hiddenItems={[
-                    { href: '/regressions', label: 'Regressions' },
-                  ]}
-                />
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbPage>Current</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-        </RouterProvider>
+      const router = renderAt(
+        '/current',
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/">Home</BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbEllipsis
+                data-testid="ellipsis"
+                hiddenItems={[
+                  { href: '/regressions', label: 'Regressions' },
+                ]}
+              />
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>Current</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
       )
 
       await user.click(screen.getByTestId('ellipsis'))
@@ -1206,34 +1086,28 @@ describe('Breadcrumb Component', () => {
 
     it('pressing Space on dropdown menu item navigates to that path', async () => {
       const user = userEvent.setup()
-      const router = createMemoryRouter(testRouteConfig, {
-        initialEntries: ['/current'],
-      })
-
-      render(
-        // @ts-expect-error - RouterProvider with children is valid for testing in react-router v7
-        <RouterProvider router={router}>
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/">Home</BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbEllipsis
-                  data-testid="ellipsis"
-                  hiddenItems={[
-                    { href: '/tests', label: 'Tests' },
-                  ]}
-                />
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbPage>Current</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-        </RouterProvider>
+      const router = renderAt(
+        '/current',
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/">Home</BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbEllipsis
+                data-testid="ellipsis"
+                hiddenItems={[
+                  { href: '/tests', label: 'Tests' },
+                ]}
+              />
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>Current</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
       )
 
       await user.click(screen.getByTestId('ellipsis'))
@@ -1247,7 +1121,7 @@ describe('Breadcrumb Component', () => {
     it('dropdown can be closed by clicking outside', async () => {
       const user = userEvent.setup()
 
-      render(
+      renderInRouter(
         <div>
           <div data-testid="outside">Outside area</div>
           <Breadcrumb>
@@ -1276,7 +1150,7 @@ describe('Breadcrumb Component', () => {
 
   describe('Responsive Adaptation', () => {
     it('applies responsive classes for complete trail on desktop', () => {
-      render(
+      renderInRouter(
         <Breadcrumb data-testid="breadcrumb">
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1290,7 +1164,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('applies flex-wrap to handle narrow screens gracefully', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList data-testid="list">
             <BreadcrumbItem>
@@ -1303,7 +1177,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('items can be conditionally hidden on mobile via className', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem className="hidden md:inline-flex" data-testid="home-item">
@@ -1324,7 +1198,7 @@ describe('Breadcrumb Component', () => {
 
   describe('Accessibility Compliance', () => {
     it('wraps breadcrumb in nav element', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1337,7 +1211,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('nav has aria-label="Breadcrumb"', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1350,7 +1224,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('supports custom aria-label', () => {
-      render(
+      renderInRouter(
         <Breadcrumb aria-label="Custom Navigation">
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1363,7 +1237,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('uses ordered list (ol) for path sequence', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1377,7 +1251,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('current page has aria-current="page"', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1396,7 +1270,7 @@ describe('Breadcrumb Component', () => {
     it('links are keyboard navigable', async () => {
       const user = userEvent.setup()
 
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1418,7 +1292,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('separator is hidden from screen readers', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1435,7 +1309,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('separator has aria-hidden="true"', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1453,25 +1327,19 @@ describe('Breadcrumb Component', () => {
 
     it('Enter key activates focused link', async () => {
       const user = userEvent.setup()
-      const router = createMemoryRouter(testRouteConfig, {
-        initialEntries: ['/current'],
-      })
-
-      render(
-        // @ts-expect-error - RouterProvider with children is valid for testing in react-router v7
-        <RouterProvider router={router}>
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/">Home</BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbPage>Current</BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-        </RouterProvider>
+      const router = renderAt(
+        '/current',
+        <Breadcrumb>
+          <BreadcrumbList>
+            <BreadcrumbItem>
+              <BreadcrumbLink href="/">Home</BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>Current</BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
       )
 
       await user.tab()
@@ -1482,7 +1350,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('focus indicators meet visibility requirements', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1497,7 +1365,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('link touch targets meet minimum size requirements (min-h-[44px])', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1511,7 +1379,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('ellipsis touch target meets minimum size requirements', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1528,7 +1396,7 @@ describe('Breadcrumb Component', () => {
 
   describe('Custom Styling', () => {
     it('accepts custom className on Breadcrumb', () => {
-      render(
+      renderInRouter(
         <Breadcrumb className="custom-breadcrumb" data-testid="breadcrumb">
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1541,7 +1409,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('accepts custom className on BreadcrumbList', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList className="custom-list" data-testid="list">
             <BreadcrumbItem>
@@ -1554,7 +1422,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('accepts custom className on BreadcrumbItem', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem className="custom-item" data-testid="item">
@@ -1567,7 +1435,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('accepts custom className on BreadcrumbLink', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1582,7 +1450,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('accepts custom className on BreadcrumbPage', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1597,7 +1465,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('accepts custom className on BreadcrumbSeparator', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1614,7 +1482,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('accepts custom className on BreadcrumbEllipsis', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1627,7 +1495,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('passes through additional HTML attributes', () => {
-      render(
+      renderInRouter(
         <Breadcrumb data-custom="value" data-testid="breadcrumb">
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1643,7 +1511,7 @@ describe('Breadcrumb Component', () => {
   describe('Ref Handling', () => {
     it('forwards ref to Breadcrumb nav element', () => {
       const ref = vi.fn()
-      render(
+      renderInRouter(
         <Breadcrumb ref={ref}>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1658,7 +1526,7 @@ describe('Breadcrumb Component', () => {
 
     it('forwards ref to BreadcrumbList ol element', () => {
       const ref = vi.fn()
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList ref={ref}>
             <BreadcrumbItem>
@@ -1673,7 +1541,7 @@ describe('Breadcrumb Component', () => {
 
     it('forwards ref to BreadcrumbItem li element', () => {
       const ref = vi.fn()
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem ref={ref}>
@@ -1688,7 +1556,7 @@ describe('Breadcrumb Component', () => {
 
     it('forwards ref to BreadcrumbLink anchor element', () => {
       const ref = vi.fn()
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1703,7 +1571,7 @@ describe('Breadcrumb Component', () => {
 
     it('forwards ref to BreadcrumbPage span element', () => {
       const ref = vi.fn()
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1718,7 +1586,7 @@ describe('Breadcrumb Component', () => {
 
     it('forwards ref to BreadcrumbSeparator li element', () => {
       const ref = vi.fn()
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1737,7 +1605,7 @@ describe('Breadcrumb Component', () => {
 
     it('forwards ref to BreadcrumbEllipsis button element', () => {
       const ref = vi.fn()
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1765,7 +1633,7 @@ describe('Breadcrumb Component', () => {
         )
       }
 
-      render(<TestComponent />)
+      renderInRouter(<TestComponent />)
       const ellipsis = screen.getByTestId('ellipsis')
       expect(ellipsis.tagName).toBe('BUTTON')
     })
@@ -1773,7 +1641,7 @@ describe('Breadcrumb Component', () => {
 
   describe('Icon Support', () => {
     it('supports home icon in root link', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1789,7 +1657,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('supports icons alongside text in links', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1808,7 +1676,7 @@ describe('Breadcrumb Component', () => {
 
   describe('Animation and Transitions', () => {
     it('applies transition-colors for smooth hover effects', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1821,7 +1689,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('respects reduced motion preference', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1837,7 +1705,7 @@ describe('Breadcrumb Component', () => {
 
   describe('Edge Cases', () => {
     it('handles single item breadcrumb (just current page)', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1851,7 +1719,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('handles empty list gracefully', () => {
-      render(
+      renderInRouter(
         <Breadcrumb data-testid="breadcrumb">
           <BreadcrumbList data-testid="list">
             {/* Empty */}
@@ -1863,7 +1731,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('handles long text with truncation', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1878,7 +1746,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('handles special characters in text', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>
@@ -1891,7 +1759,7 @@ describe('Breadcrumb Component', () => {
     })
 
     it('handles unicode characters', () => {
-      render(
+      renderInRouter(
         <Breadcrumb>
           <BreadcrumbList>
             <BreadcrumbItem>

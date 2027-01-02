@@ -2,7 +2,7 @@
 
 import { useState, type ComponentProps } from 'react'
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 const expression = vi.hoisted(() => ({ props: [] as Array<Record<string, unknown>> }))
@@ -780,6 +780,26 @@ describe('BlockValueField - masked secret (REQ-3.1.3.18)', () => {
     expect(expandButton('token')).not.toBeInTheDocument()
     expect(resetButton('token')).not.toBeInTheDocument()
     expect(nullButton('token')).not.toBeInTheDocument()
+  })
+
+  it('a paste on the line of a shown secret changes nothing and shows no hint', async () => {
+    const user = userEvent.setup()
+    const { onChange } = renderField({
+      testId: 'token',
+      label: 'Token',
+      leftIcon: 'lock',
+      value: `${SECRET_ENVELOPE_PREFIX}c2VhbGVk`,
+      revealedText: 'hunter-2',
+      isSet: true,
+    })
+    focusLine(shown('hunter-2'))
+
+    await user.paste('other')
+
+    expect(onChange).not.toHaveBeenCalled()
+    expect(shown('hunter-2')).toBeInTheDocument()
+    expect(host()).not.toHaveTextContent('Open the editor to change it.')
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
 
   it('after Delete & Edit, is a normal field with the lock icon and expand', () => {
@@ -2149,9 +2169,100 @@ describe('BlockValueField - the masked face draws on the box fill', () => {
     const pencil = within(host()).getByRole('button', { name: 'Token: Edit protected value' })
     expect(pencil).toHaveClass('!bg-transparent', '!border-0', 'shadow-none')
     expect(pencil).not.toHaveClass('bg-transparent', 'border-0')
-    expect(pencil).toHaveClass('focus-visible:ring-2')
+    expect(pencil).toHaveClass('focus-visible:ring-1', 'focus-visible:ring-ring')
     expect(host().querySelector('svg.lucide-lock')).not.toBeNull()
     expect(pencil.querySelector('svg.lucide-pencil')).not.toBeNull()
     expect(pencil).toHaveTextContent(/^•{8}$/)
+  })
+})
+
+// The text box tells a screen reader which list it drives and which row is highlighted (OS-13)
+describe('BlockValueField - the list and its highlighted row on the text box (OS-13)', () => {
+  const MANY = 300
+  const FIELDS: ComboboxVariable[] = Array.from({ length: MANY }, (_, index) => ({
+    name: `field_${String(index).padStart(3, '0')}`,
+    type: 'keyword',
+  }))
+  const LONG_LIST: SuggestionList = { items: FIELDS, emptyText: 'No matching fields' }
+
+  const combobox = () => within(host()).getByRole('combobox', { name: LABEL })
+
+  /** The one highlighted option, once cmdk has given it its id. */
+  async function highlighted(name: string): Promise<HTMLElement> {
+    let found: HTMLElement | undefined
+    await waitFor(() => {
+      const selected = screen
+        .queryAllByRole('option')
+        .filter((option) => option.getAttribute('aria-selected') === 'true')
+      expect(selected).toHaveLength(1)
+      expect(selected[0]).toHaveAttribute('data-value', name)
+      expect(selected[0].id).not.toBe('')
+      found = selected[0]
+    })
+    return found as HTMLElement
+  }
+
+  async function expectActiveDescendant(name: string) {
+    const option = await highlighted(name)
+    await waitFor(() => {
+      expect(combobox()).toHaveAttribute('aria-activedescendant', option.id)
+    })
+  }
+
+  it('carries neither aria-controls nor aria-activedescendant while the list is closed', () => {
+    renderField({ suggestions: LONG_LIST })
+    expect(combobox()).toHaveAttribute('aria-expanded', 'false')
+
+    expect(combobox()).not.toHaveAttribute('aria-controls')
+    expect(combobox()).not.toHaveAttribute('aria-activedescendant')
+  })
+
+  it('points aria-controls at the open list and aria-activedescendant at the highlighted row, following ArrowDown, End and Home', async () => {
+    const user = userEvent.setup()
+    renderField({ suggestions: LONG_LIST })
+    await user.click(combobox())
+    expect(combobox()).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getAllByRole('option').length).toBeLessThan(MANY)
+    const listbox = screen.getByRole('listbox')
+    expect(listbox.id).not.toBe('')
+
+    await waitFor(() => {
+      expect(combobox()).toHaveAttribute('aria-controls', listbox.id)
+    })
+    await expectActiveDescendant('field_000')
+
+    await user.keyboard('{ArrowDown}')
+    await expectActiveDescendant('field_001')
+
+    await user.keyboard('{End}')
+    await expectActiveDescendant('field_299')
+
+    await user.keyboard('{Home}')
+    await expectActiveDescendant('field_000')
+  })
+
+  it('points aria-activedescendant at the highlighted row of a list of 50 fields, all of them drawn', async () => {
+    const user = userEvent.setup()
+    renderField({ suggestions: { items: FIELDS.slice(0, 50), emptyText: 'No matching fields' } })
+    await user.click(combobox())
+    expect(screen.getAllByRole('option')).toHaveLength(50)
+
+    await expectActiveDescendant('field_000')
+    await user.keyboard('{End}')
+    await expectActiveDescendant('field_049')
+  })
+
+  it('drops both once Escape closes the list', async () => {
+    const user = userEvent.setup()
+    renderField({ suggestions: LONG_LIST })
+    await user.click(combobox())
+    await user.keyboard('{ArrowDown}')
+    await expectActiveDescendant('field_001')
+
+    await user.keyboard('{Escape}')
+
+    expect(combobox()).toHaveAttribute('aria-expanded', 'false')
+    expect(combobox()).not.toHaveAttribute('aria-controls')
+    expect(combobox()).not.toHaveAttribute('aria-activedescendant')
   })
 })

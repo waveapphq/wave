@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests for function-scope-vars.ts - pure helpers that filter variables and
  * namespace entries by the current Function scope.

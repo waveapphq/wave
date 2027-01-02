@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Branch coverage for the Run Scope dispatch selector.
  *

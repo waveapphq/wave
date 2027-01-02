@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Tests API Tests
  *
@@ -289,6 +290,18 @@ describe('Tests API', () => {
       expect(result.id).toBe('test-new')
     })
 
+    it('names the workbench tab that saves the draft it holds', async () => {
+      vi.mocked(apiClient.post).mockResolvedValue({
+        data: { id: 'test-new', name: 'New Test', version: '1.0' },
+        meta: { requestId: '' },
+        status: 201,
+      })
+
+      await createTest({ name: 'New Test' }, 'tab 1')
+
+      expect(apiClient.post).toHaveBeenCalledWith('/tests?holder_id=tab%201', { name: 'New Test' })
+    })
+
     it('throws error with status on conflict', async () => {
       vi.mocked(apiClient.post).mockRejectedValue(
         Object.assign(new Error('Test already exists'), { type: 'conflict', status: 409, isRetryable: false })
@@ -339,6 +352,34 @@ describe('Tests API', () => {
         expect.objectContaining({ name: 'Updated Test' })
       )
       expect(result.name).toBe('Updated Test')
+    })
+
+    it('names the workbench tab that saves the draft it holds', async () => {
+      vi.mocked(apiClient.put).mockResolvedValue({
+        data: { id: 'test-1', name: 'Updated Test', version: '2.0' },
+        meta: { requestId: '' },
+        status: 200,
+      })
+
+      await updateTest('test-1', { name: 'Updated Test' }, 'tab 1')
+
+      expect(apiClient.put).toHaveBeenCalledWith('/tests/test-1?holder_id=tab%201', {
+        name: 'Updated Test',
+      })
+    })
+
+    it('returns the ETag of the write with the saved test, as the base version of the next draft', async () => {
+      vi.mocked(apiClient.put).mockResolvedValue({
+        data: { id: 'test-1', name: 'Updated Test', version: '2.0' },
+        meta: { requestId: '' },
+        status: 200,
+        etag: '"etag-v2"',
+      })
+
+      const result = await updateTest('test-1', { name: 'Updated Test' })
+
+      expect(result.id).toBe('test-1')
+      expect((result as { etag?: string }).etag).toBe('"etag-v2"')
     })
 
     it('throws error with status on not found', async () => {
@@ -447,6 +488,20 @@ describe('Tests API', () => {
       expect(apiClient.get).toHaveBeenCalledWith('/tests/test-1')
       expect(result.id).toBe('test-1')
       expect(result.name).toBe('My Test')
+    })
+
+    it('returns the ETag of the read with the test, as the base version of a draft', async () => {
+      vi.mocked(apiClient.get).mockResolvedValue({
+        data: { id: 'test-1', name: 'My Test', version: '1.0', metadata: { tags: [] } },
+        meta: { requestId: '' },
+        status: 200,
+        etag: '"etag-v1"',
+      })
+
+      const result = await fetchTest('test-1')
+
+      expect(result.id).toBe('test-1')
+      expect((result as { etag?: string }).etag).toBe('"etag-v1"')
     })
 
     it('throws error with message from api-client', async () => {

@@ -37,6 +37,7 @@ import { WAVE_TYPES, WAVE_TYPE_LABELS } from './types'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { FieldErrorContext } from '@/components/shared/fields/field-error-context'
+import { useShownError } from '@/components/shared/fields/field-reveal'
 
 // Profiles are literal-only - the sheet's template autocomplete scope is empty.
 const PROFILE_AVAILABLE_VARIABLES: AvailableVariable[] = []
@@ -66,6 +67,8 @@ interface ParameterRowProps {
   disabled: boolean
   /** When true, name/type/delete are read-only; values remain editable. */
   structureLocked?: boolean
+  /** A declared secret of a typed profile: its Secret box stays checked and cannot change (REQ-4.7.4). */
+  secretLocked?: boolean
   onUpdate: (id: string, updates: Partial<Parameter>) => void
   onUpdateValue: (id: string, value: string, elementTypes?: ElementTypes) => void
   onDelete: (id: string) => void
@@ -78,7 +81,7 @@ function emptiedValues(values: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.keys(values).map((environmentId) => [environmentId, '']))
 }
 
-export function ParameterRow({ parameter, environmentId, plainText = false, valueError, disabled, structureLocked = false, onUpdate, onUpdateValue, onDelete, nameExists }: Readonly<ParameterRowProps>) {
+export function ParameterRow({ parameter, environmentId, plainText = false, valueError, disabled, structureLocked = false, secretLocked = false, onUpdate, onUpdateValue, onDelete, nameExists }: Readonly<ParameterRowProps>) {
   const [secretConfirmOpen, setSecretConfirmOpen] = React.useState(false)
   const valueErrorId = React.useId()
   const nameErrorId = React.useId()
@@ -132,12 +135,12 @@ export function ParameterRow({ parameter, environmentId, plainText = false, valu
     onUpdateValue(parameter.id, stored, elementTypes)
   }
 
-  // An unnamed parameter is dropped on save, so an empty name is an error
-  // ("Name is required") and blocks Save (use-profile-form canSubmit).
-  const nameError = validateVariableName(parameter.name, {
-    variableId: parameter.id,
-    nameExists,
-  })
+  // An unnamed parameter is dropped on save: an empty name waits until it is left or Create; a wrong one shows on the keystroke (FIELDERR-3).
+  const name = useShownError(
+    validateVariableName(parameter.name, { variableId: parameter.id, nameExists }),
+    parameter.name.trim() === '',
+  )
+  const nameError = name.shown
 
   return (
     <>
@@ -148,6 +151,7 @@ export function ParameterRow({ parameter, environmentId, plainText = false, valu
             name="parameter-name"
             value={parameter.name}
             onChange={(value) => onUpdate(parameter.id, { name: value })}
+            onBlur={name.onLeave}
             placeholder="name"
             disabled={disabled || structureLocked}
             className="h-8 text-sm font-mono"
@@ -170,7 +174,7 @@ export function ParameterRow({ parameter, environmentId, plainText = false, valu
             value={parameter.type}
             onChange={(e) => onUpdate(parameter.id, { type: e.target.value as WaveType })}
             disabled={disabled || structureLocked}
-            className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
             aria-label="Parameter type"
           >
             {WAVE_TYPES.map((type) => (
@@ -197,7 +201,7 @@ export function ParameterRow({ parameter, environmentId, plainText = false, valu
                 name="parameter-secret"
                 checked={parameter.secret}
                 onChange={(e) => handleSecretChange(e.target.checked)}
-                disabled={disabled || parameter.type === 'boolean'}
+                disabled={disabled || secretLocked || parameter.type === 'boolean'}
                 className="h-4 w-4 rounded border-primary disabled:opacity-50"
                 aria-label="Mark as secret"
               />

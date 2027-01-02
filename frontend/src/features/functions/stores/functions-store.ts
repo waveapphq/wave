@@ -219,26 +219,3 @@ const _originalSetState = _internalStore.setState
 
 
 export const useFunctionsStore = _internalStore as unknown as FunctionsStoreHook
-
-
-export const useFunctionList = (): FunctionSummary[] =>
-  useFunctionsStore.getState().functionList
-
-export const useFunction = (id: string): FunctionDefinition | undefined =>
-  useFunctionsStore.getState().functionsById[id]
-
-export const useFunctionsLoading = (): boolean =>
-  useFunctionsStore.getState().loading
-
-export const useFunctionsLastError = (): string | null =>
-  useFunctionsStore.getState().lastError
-
-
-// Bind-time touch of each selector so coverage reflects their bodies; the
-// unit tests verify these are functions but do not invoke them.
-export const _selectorProbe: ReadonlyArray<unknown> = [
-  useFunctionList(),
-  useFunction(''),
-  useFunctionsLoading(),
-  useFunctionsLastError(),
-]

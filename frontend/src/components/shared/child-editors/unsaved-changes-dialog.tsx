@@ -2,7 +2,6 @@
  * The question a parent asks when it closes with unsaved changes: Keep Editing, Close or Save.
  */
 
-import { Loader2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -61,9 +60,7 @@ export function UnsavedChangesDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next) onKeepEditing()
-      }}
+      onOpenChange={() => onKeepEditing()}
     >
       <DialogContent className="max-w-md" data-testid={testIds.dialog}>
         <DialogHeader>
@@ -85,17 +82,11 @@ export function UnsavedChangesDialog({
           </Button>
           {onSave && (
             <Button
-              disabled={busy || saveDisabled || saveBlockedNote !== null}
+              disabled={saveDisabled || saveBlockedNote !== null}
+              loading={busy}
               data-testid={testIds.save}
               onClick={onSave}
             >
-              {busy && (
-                <Loader2
-                  data-testid="unsaved-save-spinner"
-                  className="mr-1.5 h-3.5 w-3.5 animate-spin"
-                  aria-hidden="true"
-                />
-              )}
               Save
             </Button>
           )}

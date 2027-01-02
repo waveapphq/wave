@@ -18,59 +18,50 @@ import { useState, useCallback } from 'react'
 import type { PalettePanelProps } from './palette-types'
 import { PaletteCollapsed } from './palette-collapsed'
 import { PaletteExpanded } from './palette-expanded'
+import { PaletteDragPreview } from './palette-drag-preview'
 
 // ============================================================================
 // Main Component
 // ============================================================================
 
 export function PalettePanel({
-  defaultCollapsed = true,
-  collapsed: controlledCollapsed,
+  collapsed,
   onCollapsedChange,
   onOpenFunctionLibrary,
   disabled = false,
 }: Readonly<PalettePanelProps>) {
-  const [internalCollapsed, setInternalCollapsed] = useState(defaultCollapsed)
   const [searchQuery, setSearchQuery] = useState('')
   const [openFlyout, setOpenFlyout] = useState<string | null>(null)
 
-  const isCollapsed = disabled ? true : (controlledCollapsed ?? internalCollapsed)
-
-  // Toggle collapse
-  const toggleCollapsed = useCallback(
-    (newValue: boolean) => {
-      setInternalCollapsed(newValue)
-      onCollapsedChange?.(newValue)
-    },
-    [onCollapsedChange]
-  )
+  const isCollapsed = disabled || collapsed
 
   const handleExpand = useCallback(() => {
-    toggleCollapsed(false)
-  }, [toggleCollapsed])
+    onCollapsedChange?.(false)
+  }, [onCollapsedChange])
 
   const handleCollapse = useCallback(() => {
-    toggleCollapsed(true)
-  }, [toggleCollapsed])
-
-  if (isCollapsed) {
-    return (
-      <PaletteCollapsed
-        openFlyout={disabled ? null : openFlyout}
-        onFlyoutChange={setOpenFlyout}
-        onOpenFunctionLibrary={onOpenFunctionLibrary}
-        onExpand={handleExpand}
-        disabled={disabled}
-      />
-    )
-  }
+    onCollapsedChange?.(true)
+  }, [onCollapsedChange])
 
   return (
-    <PaletteExpanded
-      searchQuery={searchQuery}
-      onSearchChange={setSearchQuery}
-      onOpenFunctionLibrary={onOpenFunctionLibrary}
-      onCollapse={handleCollapse}
-    />
+    <>
+      {isCollapsed ? (
+        <PaletteCollapsed
+          openFlyout={disabled ? null : openFlyout}
+          onFlyoutChange={setOpenFlyout}
+          onOpenFunctionLibrary={onOpenFunctionLibrary}
+          onExpand={handleExpand}
+          disabled={disabled}
+        />
+      ) : (
+        <PaletteExpanded
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onOpenFunctionLibrary={onOpenFunctionLibrary}
+          onCollapse={handleCollapse}
+        />
+      )}
+      <PaletteDragPreview />
+    </>
   )
 }

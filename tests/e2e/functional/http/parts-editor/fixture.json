@@ -1,0 +1,59 @@
+{
+  "name": "Parts Editor Errors E2E",
+  "version": "1.0.0",
+  "description": "One HTTP Block in Multipart body mode holding one good text part, note = ok. The spec edits its parts in the parts editor and reads the stored Block back.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "http-upload",
+        "type": "workflowNode",
+        "position": {
+          "x": 320,
+          "y": 160
+        },
+        "data": {
+          "label": "Upload Report",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Upload Report",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "https://api.example.com/v1/upload",
+              "method": "POST",
+              "body_mode": "multipart",
+              "parts": [
+                {
+                  "kind": "text",
+                  "name": "note",
+                  "value": "ok"
+                }
+              ],
+              "timeout": 30
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e1",
+        "source": "start-node",
+        "target": "http-upload",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {},
+  "metadata": {}
+}

@@ -3,7 +3,7 @@
 These tests exercise the Function backend. They rely
 on the autouse temp_storage_path fixture in `backend/tests/conftest.py` to point
 storage at a temporary directory; this module adds Function-specific helpers
-that build sample payloads and reset any Function in-memory caches.
+that build sample payloads.
 """
 
 from collections.abc import Generator
@@ -14,27 +14,6 @@ from fastapi.testclient import TestClient
 
 # Reusable parameter type set.
 PARAM_TYPES = ("string", "integer", "float", "boolean", "array", "map", "table")
-
-
-@pytest.fixture(autouse=True)
-def _reset_functions_cache() -> Generator[None, None, None]:
-    """Reset any Function in-memory cache between tests.
-
-    The Function service exposes a private `_clear_in_memory_cache` helper for
-    test isolation. It is imported lazily so this fixture does not error when
-    the service module is missing.
-    """
-    try:
-        from wavecore.api.services.functions.service import (
-            _clear_in_memory_cache,
-        )
-    except (ImportError, ModuleNotFoundError):
-        yield
-        return
-
-    _clear_in_memory_cache()
-    yield
-    _clear_in_memory_cache()
 
 
 @pytest.fixture(autouse=True)

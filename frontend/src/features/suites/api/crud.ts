@@ -216,7 +216,6 @@ export async function createSuite(payload: CreateSuitePayload): Promise<SuiteDet
 /**
  * Transform API suite test response to frontend SuiteTestEntry
  */
-/* v8 ignore start - COV-V8-003: V8 tracks ?? branches */
 export function transformSuiteTest(apiTest: SuiteTestApiResponse): SuiteTestEntry {
   return {
     id: apiTest.id,
@@ -228,7 +227,6 @@ export function transformSuiteTest(apiTest: SuiteTestApiResponse): SuiteTestEntr
     updatedAt: apiTest.updated_at ?? null,
   }
 }
-/* v8 ignore stop */
 
 /**
  * Fetch full suite detail (metadata + tests) via Promise.all

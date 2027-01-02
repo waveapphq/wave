@@ -18,7 +18,7 @@ import { render, screen, waitFor, within, fireEvent } from '@testing-library/rea
 import { act } from 'react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { ProfilesListContainer } from '@/features/profiles/container'
-import { ToastProvider, ToastContainer } from '@/components/ui/toast'
+import { ToastProvider, ToastContainer, useToast } from '@/components/ui/toast'
 import { usePageBlockStore } from '@/stores/page-block-store'
 
 // ============================================================================
@@ -173,8 +173,6 @@ function changeDescription() {
 describe('ProfilesListContainer', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    // Silence console.error for expected error handling tests
-    vi.spyOn(console, 'error').mockImplementation(() => {})
     mockFetchProfiles.mockResolvedValue(mockProfilesResponse)
     mockFetchProfileTypes.mockResolvedValue(mockProfileTypes)
     mockFetchProfileTypeSchema.mockResolvedValue({
@@ -310,11 +308,12 @@ describe('ProfilesListContainer', () => {
       })
     })
 
-    it('handles duplicate error with Error instance', async () => {
+    it('a failed duplicate reports in a toast and keeps the list (REQ-5.2.1.19)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
-      mockDuplicateProfile.mockRejectedValue(new Error('Duplicate failed'))
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      mockDuplicateProfile.mockRejectedValue(new Error('The disk is full'))
       renderProfilesListContainer()
 
       await waitFor(() => {
@@ -336,16 +335,17 @@ describe('ProfilesListContainer', () => {
         expect(mockDuplicateProfile).toHaveBeenCalledWith('profile-1')
       })
 
-      // Error should be displayed
-      await waitFor(() => {
-        expect(screen.getByTestId('error-state')).toBeInTheDocument()
-      })
+      expect(await screen.findByText('Duplicate Failed')).toBeInTheDocument()
+      expect(screen.getByText('The disk is full')).toBeInTheDocument()
+      expect(screen.getByText('Production Database')).toBeInTheDocument()
+      expect(screen.queryByTestId('error-state')).not.toBeInTheDocument()
     })
 
     it('handles duplicate error with non-Error object', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
+      vi.spyOn(console, 'error').mockImplementation(() => {})
       mockDuplicateProfile.mockRejectedValue('String error')
       renderProfilesListContainer()
 
@@ -364,9 +364,9 @@ describe('ProfilesListContainer', () => {
       const duplicateOption = screen.getByRole('menuitem', { name: /duplicate/i })
       await user.click(duplicateOption)
 
-      await waitFor(() => {
-        expect(mockDuplicateProfile).toHaveBeenCalledWith('profile-1')
-      })
+      expect(await screen.findByText('Duplicate Failed')).toBeInTheDocument()
+      expect(mockDuplicateProfile).toHaveBeenCalledWith('profile-1')
+      expect(screen.getByText('Production Database')).toBeInTheDocument()
     })
   })
 
@@ -717,6 +717,127 @@ describe('ProfilesListContainer', () => {
     })
   })
 
+  describe('the Environments of a Profile window (REQ-5.2.1.28)', () => {
+    const QA = { id: 'env-3', name: 'QA', description: '', usage: 0 }
+
+    async function openList() {
+      renderProfilesListContainer()
+      expect(await screen.findByText('Production Database')).toBeInTheDocument()
+      await waitFor(() => expect(mockFetchEnvironments).toHaveBeenCalledTimes(1))
+    }
+
+    /** The names the window of Edit offers. */
+    async function offered(): Promise<string[]> {
+      fireEvent.click(await screen.findByTestId('env-selector'))
+      const names = within(await screen.findByRole('listbox')).getAllByRole('button').map((row) => row.textContent)
+      fireEvent.click(screen.getByTestId('env-selector'))
+      return names as string[]
+    }
+
+    it('are read again when Edit opens it', async () => {
+      await openList()
+      mockFetchEnvironments.mockResolvedValue([mockEnvironments[0], QA])
+
+      fireEvent.click(screen.getByTestId('action-edit'))
+      expect(await screen.findByText('Edit Profile')).toBeInTheDocument()
+
+      await waitFor(() => expect(mockFetchEnvironments).toHaveBeenCalledTimes(2))
+      expect(await offered()).toEqual(['Production', 'QA'])
+    })
+
+    it('are read again when New Profile opens it', async () => {
+      await openList()
+
+      fireEvent.click(screen.getByRole('button', { name: /new profile/i }))
+      expect(await screen.findByText('Create Profile')).toBeInTheDocument()
+
+      await waitFor(() => expect(mockFetchEnvironments).toHaveBeenCalledTimes(2))
+    })
+
+    it('stay as they were when that read fails', async () => {
+      await openList()
+      mockFetchEnvironments.mockRejectedValue(new Error('Service Unavailable'))
+
+      fireEvent.click(screen.getByTestId('action-edit'))
+      expect(await screen.findByText('Edit Profile')).toBeInTheDocument()
+
+      await waitFor(() => expect(mockFetchEnvironments).toHaveBeenCalledTimes(2))
+      expect(await offered()).toEqual(['Production', 'Staging'])
+      expect(usePageBlockStore.getState().block).toBeNull()
+    })
+  })
+
+  describe('Typed input while a notification comes and goes (REQ-4.7.4)', () => {
+    /** Renders the page beside a button that raises and then clears a notification. */
+    function renderWithNotifier() {
+      function Notifier() {
+        const { toast, dismiss } = useToast()
+        return (
+          <>
+            <button type="button" onClick={() => toast({ id: 'notice', variant: 'info', title: 'Heads Up', message: 'Unrelated notice' })}>raise notice</button>
+            <button type="button" onClick={() => dismiss('notice')}>clear notices</button>
+          </>
+        )
+      }
+      return render(
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/profiles']}>
+            <Routes>
+              <Route path="/profiles" element={<><ProfilesListContainer /><Notifier /></>} />
+            </Routes>
+          </MemoryRouter>
+          <ToastContainer />
+        </ToastProvider>
+      )
+    }
+
+    const nameBox = () => screen.getByRole('textbox', { name: /^name/i })
+
+    async function raiseAndClearNotice() {
+      fireEvent.click(screen.getByRole('button', { name: 'raise notice', hidden: true }))
+      expect(await screen.findByText('Heads Up')).toBeInTheDocument()
+      expect(nameBox()).toHaveValue('Typed Name')
+      fireEvent.click(screen.getByRole('button', { name: 'clear notices', hidden: true }))
+      await waitFor(() => expect(screen.queryByText('Heads Up')).not.toBeInTheDocument())
+    }
+
+    it('keeps the typed values of Create Profile', async () => {
+      renderWithNotifier()
+      await waitFor(() => expect(screen.getByText('Production Database')).toBeInTheDocument())
+      fireEvent.click(screen.getByRole('button', { name: /new profile/i }))
+      await waitFor(() => expect(screen.getByText('Create Profile')).toBeInTheDocument())
+      fireEvent.change(nameBox(), { target: { value: 'Typed Name' } })
+      expect(nameBox()).toHaveValue('Typed Name')
+
+      fireEvent.click(screen.getByRole('button', { name: 'raise notice', hidden: true }))
+      expect(await screen.findByText('Heads Up')).toBeInTheDocument()
+
+      expect(nameBox()).toHaveValue('Typed Name')
+      fireEvent.click(screen.getByRole('button', { name: 'clear notices', hidden: true }))
+      await waitFor(() => expect(screen.queryByText('Heads Up')).not.toBeInTheDocument())
+      await raiseAndClearNotice()
+      expect(nameBox()).toHaveValue('Typed Name')
+    })
+
+    it('keeps the typed values of Edit Profile', async () => {
+      renderWithNotifier()
+      await waitFor(() => expect(screen.getByText('Production Database')).toBeInTheDocument())
+      fireEvent.click(screen.getByTestId('action-edit'))
+      await waitFor(() => expect(screen.getByText('Edit Profile')).toBeInTheDocument())
+      fireEvent.change(nameBox(), { target: { value: 'Typed Name' } })
+      expect(nameBox()).toHaveValue('Typed Name')
+
+      fireEvent.click(screen.getByRole('button', { name: 'raise notice', hidden: true }))
+      expect(await screen.findByText('Heads Up')).toBeInTheDocument()
+
+      expect(nameBox()).toHaveValue('Typed Name')
+      fireEvent.click(screen.getByRole('button', { name: 'clear notices', hidden: true }))
+      await waitFor(() => expect(screen.queryByText('Heads Up')).not.toBeInTheDocument())
+      await raiseAndClearNotice()
+      expect(nameBox()).toHaveValue('Typed Name')
+    })
+  })
+
   describe('Column Visibility', () => {
     it('toggles column visibility when column is hidden', async () => {
       const { userEvent } = await import('@testing-library/user-event')
@@ -878,6 +999,7 @@ describe('ProfilesListContainer', () => {
           })
         )
       })
+      expect(await screen.findByText('Production Database')).toBeInTheDocument()
     })
 
     it('initializes page and pageSize from URL search params', async () => {
@@ -899,6 +1021,7 @@ describe('ProfilesListContainer', () => {
           })
         )
       })
+      expect(await screen.findByText('Production Database')).toBeInTheDocument()
     })
   })
 
@@ -963,7 +1086,7 @@ describe('ProfilesListContainer', () => {
     it('handles edit profile error with non-Error object', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.spyOn(console, 'error').mockImplementation(() => {})
 
       mockFetchProfile.mockRejectedValue('String error')
       renderProfilesListContainer()
@@ -979,21 +1102,18 @@ describe('ProfilesListContainer', () => {
         expect(mockFetchProfile).toHaveBeenCalled()
       })
 
-      // Should show fallback error message
-      await waitFor(() => {
-        expect(screen.getByTestId('error-state')).toBeInTheDocument()
-      })
-
-      consoleSpy.mockRestore()
+      expect(await screen.findByText('Profile Not Opened')).toBeInTheDocument()
+      expect(screen.getByText('Production Database')).toBeInTheDocument()
+      expect(screen.queryByTestId('error-state')).not.toBeInTheDocument()
     })
   })
 
-  describe('Profile with Legacy Values (no type metadata)', () => {
-    const mockProfileWithLegacyValues = {
-      id: 'profile-legacy',
-      name: 'Legacy Profile',
+  describe('Profile with Raw Values (no type metadata)', () => {
+    const mockProfileWithRawValues = {
+      id: 'profile-raw',
+      name: 'Raw Profile',
       type: 'custom',
-      description: 'Profile with legacy format',
+      description: 'Profile with raw values',
       tags: [],
       usage: 0,
       config: {},
@@ -1017,11 +1137,11 @@ describe('ProfilesListContainer', () => {
       updatedAt: '2025-01-15T14:30:00Z',
     }
 
-    it('loads profile with legacy values and detects types', async () => {
+    it('loads profile with raw values and detects types', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
 
-      mockFetchProfile.mockResolvedValue(mockProfileWithLegacyValues)
+      mockFetchProfile.mockResolvedValue(mockProfileWithRawValues)
       renderProfilesListContainer()
 
       await waitFor(() => {
@@ -1284,6 +1404,7 @@ describe('ProfilesListContainer', () => {
         expect(mockCreateProfile).toHaveBeenCalled()
       })
 
+      expect(consoleSpy).toHaveBeenCalledExactlyOnceWith('Failed to save profile:', 'String error')
       consoleSpy.mockRestore()
     })
 
@@ -1377,7 +1498,7 @@ describe('ProfilesListContainer', () => {
       })
 
       await waitFor(() => {
-        expect(consoleSpy).toHaveBeenCalled()
+        expect(consoleSpy).toHaveBeenCalledExactlyOnceWith('Failed to delete profile:', 'String error for delete')
       })
 
       consoleSpy.mockRestore()
@@ -1392,10 +1513,9 @@ describe('ProfilesListContainer', () => {
 
       renderProfilesListContainer()
 
-      await waitFor(() => {
-        // No profiles - show empty state
-        expect(mockFetchProfiles).toHaveBeenCalled()
-      })
+      // No profiles - show empty state
+      expect(await screen.findByTestId('empty-state')).toBeInTheDocument()
+      expect(mockFetchProfiles).toHaveBeenCalled()
 
       // The delete handler won't do anything if profile not found
       // This tests the early return in handleDeleteProfile
@@ -1410,6 +1530,7 @@ describe('ProfilesListContainer', () => {
       await waitFor(() => {
         expect(mockFetchEnvironments).toHaveBeenCalled()
       })
+      expect(await screen.findByText('Production Database')).toBeInTheDocument()
     })
 
     it('shows warning when trying to create profile without environments', async () => {
@@ -1671,7 +1792,6 @@ describe('ProfilesListContainer', () => {
     it('creates custom profile with wrapped config format', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
       renderProfilesListContainer()
 
@@ -1716,7 +1836,6 @@ describe('ProfilesListContainer', () => {
         expect(mockCreateProfile).toHaveBeenCalled()
       })
 
-      consoleSpy.mockRestore()
     })
 
     it('updates custom profile with wrapped config including type metadata', async () => {
@@ -1768,6 +1887,85 @@ describe('ProfilesListContainer', () => {
 
       await waitFor(() => {
         expect(mockUpdateProfile).toHaveBeenCalled()
+      })
+    })
+  })
+
+  describe('Own Secret Parameters of a Typed Profile (REQ-4.7.4)', () => {
+    const declaredFields = [
+      { name: 'host', type: 'string', required: false, secret: false },
+      { name: 'password', type: 'string', required: false, secret: true },
+    ]
+
+    function parameterRow(name: string): HTMLElement {
+      const boxes = screen.getAllByRole('textbox', { name: 'Parameter name' })
+      const box = boxes.find((entry) => (entry as HTMLTextAreaElement).value === name)
+      return box!.closest('tr') as HTMLElement
+    }
+
+    const secretBox = (name: string): HTMLElement =>
+      within(parameterRow(name)).getByRole('checkbox', { name: 'Mark as secret' })
+
+    it.each(['ssh', 'database', 'http', 'kubernetes', 'opensearch'])(
+      'edit of a %s profile sends each own secret with its mark',
+      async (type) => {
+        mockFetchProfileTypeSchema.mockResolvedValue({ fields: declaredFields })
+        mockFetchProfile.mockResolvedValue({
+          ...mockProfile,
+          type,
+          config: {},
+          environmentValues: {
+            'env-1': {
+              host: 'svc.lab',
+              password: '********',
+              saved_pin: { type: 'string', secret: true, value: '********' },
+              relay_code: 'relay-5t7w2',
+              region: 'eu-west',
+            },
+          },
+        })
+        renderProfilesListContainer()
+        fireEvent.click(await screen.findByTestId('action-edit'))
+        await waitFor(() => expect(secretBox('password')).toBeDisabled())
+        expect(secretBox('saved_pin')).toBeChecked()
+
+        fireEvent.click(secretBox('relay_code'))
+        fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit Profile' })).toBeNull())
+
+        expect(mockUpdateProfile.mock.calls[0][1].environment_values['env-1']).toEqual({
+          host: 'svc.lab',
+          password: '********',
+          saved_pin: { type: 'string', secret: true, value: '********' },
+          relay_code: { type: 'string', secret: true, value: 'relay-5t7w2' },
+          region: 'eu-west',
+        })
+      }
+    )
+
+    it('create sends an added secret parameter with its mark', async () => {
+      mockFetchProfileTypeSchema.mockResolvedValue({ fields: declaredFields })
+      renderProfilesListContainer()
+      await screen.findByText('Production Database')
+      fireEvent.click(screen.getByRole('button', { name: /new profile/i }))
+      const dialog = await screen.findByRole('dialog', { name: 'Create Profile' })
+      fireEvent.change(dialog.querySelector('textarea#name')!, { target: { value: 'Own secret' } })
+      fireEvent.click(screen.getByTestId('type-selector'))
+      fireEvent.click(await screen.findByRole('option', { name: 'ssh' }))
+      await waitFor(() => expect(secretBox('password')).toBeDisabled())
+
+      fireEvent.click(screen.getByTestId('add-parameter-btn'))
+      fireEvent.change(within(parameterRow('')).getByRole('textbox', { name: 'Parameter name' }), {
+        target: { value: 'relay_code' },
+      })
+      fireEvent.click(secretBox('relay_code'))
+      fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create Profile' })).toBeNull())
+
+      expect(mockCreateProfile.mock.calls[0][0].environment_values['env-1']).toEqual({
+        host: '',
+        password: '',
+        relay_code: { type: 'string', secret: true, value: '' },
       })
     })
   })
@@ -2238,6 +2436,9 @@ describe('ProfilesListContainer', () => {
 
       // Click delete
       await user.click(screen.getByTestId('bulk-action-delete'))
+      const question = await screen.findByRole('alertdialog')
+      expect(mockDeleteProfile).not.toHaveBeenCalled()
+      await user.click(within(question).getByRole('button', { name: 'Delete All' }))
 
       await waitFor(() => {
         expect(mockDeleteProfile).toHaveBeenCalledWith('profile-1')
@@ -2339,7 +2540,6 @@ describe('ProfilesListContainer', () => {
     it('handles bulk duplicate error gracefully', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
       mockDuplicateProfile.mockRejectedValue(new Error('Duplicate failed'))
 
@@ -2369,15 +2569,14 @@ describe('ProfilesListContainer', () => {
 
       // The reason is named in a titled toast; the list reloads either way.
       expect(await screen.findByText('Duplicate Failed')).toBeInTheDocument()
-      expect(screen.getByText('Duplicate failed')).toBeInTheDocument()
-
-      consoleSpy.mockRestore()
+      expect(
+        screen.getByText('0 of 1 profiles were duplicated. Not duplicated: "Production Database" (Duplicate failed).')
+      ).toBeInTheDocument()
     })
 
     it('handles bulk delete error gracefully', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
       mockDeleteProfile.mockRejectedValue(new Error('Delete failed'))
 
@@ -2404,12 +2603,97 @@ describe('ProfilesListContainer', () => {
       })
 
       await user.click(screen.getByTestId('bulk-action-delete'))
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete All' }))
 
       // The reason is named in a titled toast; the list reloads either way.
       expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
-      expect(screen.getByText('Delete failed')).toBeInTheDocument()
+      expect(
+        screen.getByText('0 of 1 profiles were deleted. Not deleted: "Production Database" (Delete failed).')
+      ).toBeInTheDocument()
+    })
+  })
 
-      consoleSpy.mockRestore()
+  describe('the question before a mass delete (REQ-5.2.1.35)', () => {
+    const NAMES = Array.from({ length: 11 }, (_, i) => `Profile ${String(i + 1).padStart(2, '0')}`)
+    const TEXT = 'This action cannot be undone. All selected profiles will be permanently removed.'
+
+    function answerList(names: string[]) {
+      const rows = names.map((name) => ({ ...mockProfilesResponse.data[0], id: `id-${name}`, name }))
+      const matching = (search?: string) => rows.filter((row) => row.name.includes(search ?? ''))
+      mockFetchProfiles.mockImplementation(async (params?: { search?: string }) => {
+        const data = matching(params?.search)
+        return { data, pagination: { page: 1, per_page: 25, total: data.length, total_pages: 1 } }
+      })
+      mockFetchProfile.mockImplementation(async (id: string) => rows.find((row) => row.id === id))
+    }
+
+    async function ask(names: string[]) {
+      const user = (await import('@testing-library/user-event')).default.setup()
+      answerList(names)
+      renderProfilesListContainer()
+      await screen.findByText(names[0])
+      await user.click(screen.getByRole('button', { name: /mass action/i }))
+      for (const name of names) await user.click(screen.getByRole('checkbox', { name: `Select ${name}` }))
+      await user.click(screen.getByTestId('selection-counter'))
+      await user.click(await screen.findByTestId('bulk-action-delete'))
+      return { user, question: await screen.findByRole('alertdialog') }
+    }
+
+    it('names each selected Profile, asks for no typed word, and Cancel deletes nothing', async () => {
+      const { user, question } = await ask(NAMES.slice(0, 3))
+
+      expect(within(question).getByText('Delete 3 items?')).toBeInTheDocument()
+      expect(within(question).getByText(TEXT)).toBeInTheDocument()
+      for (const name of NAMES.slice(0, 3)) expect(within(question).getByText(name)).toBeInTheDocument()
+      expect(within(question).queryByRole('textbox')).not.toBeInTheDocument()
+      expect(within(question).getByRole('button', { name: 'Delete All' })).toBeEnabled()
+
+      await user.click(within(question).getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+      expect(mockDeleteProfile).not.toHaveBeenCalled()
+      expect(screen.getByText(NAMES[0])).toBeInTheDocument()
+    })
+
+    it('shows no names above ten', async () => {
+      const { question } = await ask(NAMES)
+
+      expect(within(question).getByText('Delete 11 items?')).toBeInTheDocument()
+      expect(within(question).queryByText(NAMES[0])).not.toBeInTheDocument()
+    })
+
+    it('counts and names a selected Profile that a search hides', async () => {
+      const user = (await import('@testing-library/user-event')).default.setup()
+      answerList(['Login', 'Checkout'])
+      renderProfilesListContainer()
+      await screen.findByText('Login')
+      await user.click(screen.getByRole('button', { name: /mass action/i }))
+      await user.click(screen.getByRole('checkbox', { name: 'Select Login' }))
+      await user.type(screen.getByRole('searchbox'), 'Check')
+      await waitFor(() => expect(screen.queryByText('Login')).not.toBeInTheDocument())
+      await user.click(await screen.findByRole('checkbox', { name: 'Select Checkout' }))
+      await user.click(screen.getByTestId('selection-counter'))
+      await user.click(await screen.findByTestId('bulk-action-delete'))
+
+      const question = await screen.findByRole('alertdialog')
+      expect(within(question).getByText('Delete 2 items?')).toBeInTheDocument()
+      expect(within(question).getByText('Login')).toBeInTheDocument()
+      expect(within(question).getByText('Checkout')).toBeInTheDocument()
+    })
+
+    it('deletes the rest, names the one a Test uses, and leaves the selection', async () => {
+      mockDeleteProfile.mockImplementation(async (id: string) => {
+        if (id === 'id-Profile 02') throw new Error("Profile 'id-Profile 02' is in use by: test 'Smoke'")
+      })
+      const { user, question } = await ask(NAMES.slice(0, 3))
+
+      await user.click(within(question).getByRole('button', { name: 'Delete All' }))
+
+      expect(await screen.findByText('Delete Failed')).toBeInTheDocument()
+      expect(
+        screen.getByText('2 of 3 profiles were deleted. Not deleted: "Profile 02" (used by a Test).')
+      ).toBeInTheDocument()
+      expect(mockDeleteProfile).toHaveBeenCalledTimes(3)
+      for (const box of screen.queryAllByRole('checkbox')) expect(box).not.toBeChecked()
     })
   })
 })

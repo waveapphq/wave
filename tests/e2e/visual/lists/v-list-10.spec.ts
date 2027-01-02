@@ -2,13 +2,13 @@
  * V-LIST-10: Regression Run Dialog
  *
  * REQ: REQ-5.2.1.37
- * Design Decisions: LISTRUN-1 through LISTRUN-12
- * Component: src/components/shared/run-dialog.tsx (shared by Tests, Suites, Regressions)
+ * Design Decisions: LISTRUN-1 through LISTRUN-14
+ * Component: src/components/shared/dialogs/run-dialog.tsx (shared by Tests, Suites, Regressions)
  *
  * Main Purpose: Run dialog for starting regression execution with test and environment selection.
  *
  * Pass Criteria (Dialog Structure - LISTRUN-1 through LISTRUN-3):
- * 1. Modal dialog 320px width, centered with semi-transparent overlay
+ * 1. Modal dialog, 960px wide, centered with semi-transparent overlay
  * 2. Header: "Run Regression" title with close (×) button
  * 3. Subtitle shows regression name
  *
@@ -20,10 +20,7 @@
  * 8. Tests listed under each suite with individual checkboxes
  * 9. ScrollArea wraps the grouped list
  *
- * Pass Criteria (Environment Selection - LISTRUN-4 through LISTRUN-9):
- * 10. Search input: "Search environments..."
- * 11. ALL ENVIRONMENTS section with scrollable list
- * 12. No "Remember selection" checkbox (per LISTRUN-9)
+ * 10-12. Environment Selection (LISTRUN-4 through LISTRUN-8): a search box and one list
  *
  * Pass Criteria (Footer - LISTRUN-10 through LISTRUN-11):
  * 13. Divider above footer
@@ -36,7 +33,9 @@
  */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
+import { BACKEND_URL } from '../../helpers/config'
 import { exec } from '../../helpers/exec'
+import { seedQuickTest, seedRegression, seedSuite, uniqueName, waitForRunEnd } from '../../helpers/tracked-run'
 
 // Helper to wait for regressions page to fully load with data
 async function waitForRegressionsPageLoad(page: import('@playwright/test').Page) {
@@ -56,9 +55,60 @@ async function openRunDialog(page: import('@playwright/test').Page) {
   await page.waitForSelector('[data-testid="run-dialog-content"]', { state: 'visible' })
 }
 
+type Page = import('@playwright/test').Page
+type APIRequestContext = import('@playwright/test').APIRequestContext
+
+// Environments the recent tests run on, the oldest run first
+const RUN_ORDER = ['Development', 'Staging', 'Production', 'Local', 'Demo', 'Integration']
+// Every environment of the v-list-10 seed and the built-in Local, from A to Z
+const SEEDED_ENVIRONMENTS = ['Demo', 'Development', 'Integration', 'Local', 'Performance', 'Production', 'QA', 'Staging']
+
+// A regression of one quick test, for the runs that fill Recent
+let quick: { id: string; name: string }
+
+const envRows = (page: Page) =>
+  page.locator('[data-testid="run-dialog-content"] [data-env-option]:not([data-testid="manage-environments"])')
+
+const envRow = (page: Page, name: string) =>
+  envRows(page).filter({ hasText: new RegExp(`^${name}$`) })
+
+const listLabel = (page: Page, label: string) =>
+  page.locator('[data-testid="run-dialog-content"]').getByText(label, { exact: true })
+
+async function openQuickRunDialog(page: Page) {
+  await page.goto(`/regressions?search=${encodeURIComponent(quick.name)}`)
+  await waitForRegressionsPageLoad(page)
+  await page.locator(`[data-testid="regression-row"][data-row-id="${quick.id}"] [data-testid="row-action-run"]`).click()
+  await page.waitForSelector('[data-testid="run-dialog-content"]', { state: 'visible' })
+}
+
+// Runs the quick regression once on each environment, then opens its dialog again after a reload
+async function runReloadAndReopen(page: Page, request: APIRequestContext, names: string[]) {
+  for (const name of names) {
+    await openQuickRunDialog(page)
+    await envRow(page, name).click()
+    await page.locator('[data-testid="run-dialog-run"]').click()
+    await page.waitForURL(/\/executions\/[0-9a-f-]+/)
+    const runId = new URL(page.url()).pathname.split('/').pop()!
+    expect(await waitForRunEnd(request, runId, 30_000), `the run on ${name}`).toBe('passed')
+  }
+  await page.reload()
+  await openQuickRunDialog(page)
+}
+
 // Single reset+seed for ALL tests in this file
-test.beforeAll(() => {
+test.beforeAll(async ({ request }) => {
+  // The seed keeps the environments of earlier specs, so they go first.
+  exec('./tests/e2e/scripts/reset.sh')
   exec('./tests/e2e/fixtures/lists/v-list-10/01-seed.sh')
+  const environments = (await (await request.get(`${BACKEND_URL}/environments/names`)).json()).data as Array<{ name: string }>
+  const names = environments.map((env) => env.name)
+  expect(names.sort(), 'the seeded environments read back, with one Local').toEqual(SEEDED_ENVIRONMENTS)
+
+  const name = uniqueName('V-LIST-10 quick regression')
+  const testId = await seedQuickTest(request, uniqueName('V-LIST-10 quick test'))
+  const suiteId = await seedSuite(request, uniqueName('V-LIST-10 quick suite'), [testId])
+  quick = { id: await seedRegression(request, name, [suiteId]), name }
 })
 
 test.describe('V-LIST-10: Regression Run Dialog', () => {
@@ -78,13 +128,12 @@ test.describe('V-LIST-10: Regression Run Dialog', () => {
     const overlay = page.locator('[data-testid="dialog-overlay"]')
     await expect(overlay, 'Dialog overlay should be visible').toBeVisible()
 
-    // Per LISTRUN-2: Modal width varies by entity type - regression with test selection uses 800px
+    // Per LISTRUN-2: Modal width varies by entity type - regression with test selection uses 960px
     const dialogContent = page.locator('[data-testid="run-dialog-content"]')
     const box = await dialogContent.boundingBox()
     expect(box).toBeTruthy()
-    // Regression dialogs are wider (800px) for horizontal layout with test selection
-    expect(box!.width, 'Regression dialog width should be ~800px').toBeGreaterThan(700)
-    expect(box!.width, 'Regression dialog width should be ~800px').toBeLessThan(900)
+    // Regression dialogs are wider (960px) for horizontal layout with test selection
+    expect(Math.abs(box!.width - 960), 'Regression dialog width should be 960px').toBeLessThanOrEqual(1)
   })
 
   // Pass Criterion 2 & 3: Header per LISTRUN-3
@@ -193,9 +242,9 @@ test.describe('V-LIST-10: Regression Run Dialog', () => {
     const isExpanded = await firstGroup.getAttribute('data-state')
     if (isExpanded !== 'open') {
       await chevron.click()
-      // Wait for expansion animation
-      await expect(firstGroup).toHaveAttribute('data-state', 'open', { timeout: 5000 })
     }
+    // Wait for expansion animation
+    await expect(firstGroup).toHaveAttribute('data-state', 'open', { timeout: 5000 })
 
     // Tests should be visible under the suite
     const testItems = firstGroup.locator('[data-testid="run-dialog-test-item"]')
@@ -229,48 +278,102 @@ test.describe('V-LIST-10: Regression Run Dialog', () => {
     await waitForRegressionsPageLoad(page)
     await openRunDialog(page)
 
-    // Search input with placeholder "Search environments…"
-    const searchInput = page.locator('[data-testid="run-dialog-env-search"]')
+    const searchInput = page.getByRole('searchbox', { name: 'Search environments' })
     await expect(searchInput, 'Environment search input should be visible').toBeVisible()
-
-    const placeholder = await searchInput.getAttribute('placeholder')
-    expect(placeholder?.toLowerCase()).toContain('search')
+    await expect(searchInput).toHaveAttribute('placeholder', 'Search…')
   })
 
-  // Pass Criterion 11: ALL ENVIRONMENTS section per LISTRUN-8
-  test('V-LIST-10-S9: ALL ENVIRONMENTS section with scrollable list per LISTRUN-8', async ({
+  // Pass Criterion 10a: Recent per LISTRUN-6
+  test('V-LIST-10-S8: Recent shows the last 5 environments a run started with per LISTRUN-6', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(150_000)
+    await openQuickRunDialog(page)
+    await expect(envRow(page, 'QA'), 'each environment is listed once').toHaveCount(1)
+    await expect(page.getByText(/^all environments$/i), 'the list is one list').toHaveCount(0)
+
+    // A pick that starts no run is no use
+    await envRow(page, 'QA').click()
+    await page.locator('[data-testid="run-dialog-cancel"]').click()
+    await openQuickRunDialog(page)
+    await expect(listLabel(page, 'Recent'), 'a canceled pick puts nothing under Recent').toHaveCount(0)
+
+    await runReloadAndReopen(page, request, RUN_ORDER)
+
+    await expect(listLabel(page, 'Recent'), 'Recent is there after a reload').toBeVisible()
+    await expect(listLabel(page, 'Others')).toBeVisible()
+    await expect(envRows(page), 'the last 5 used, newest run first, then the others from A to Z').toHaveText([
+      'Integration',
+      'Demo',
+      'Local',
+      'Production',
+      'Staging',
+      'Development',
+      'Performance',
+      'QA',
+    ])
+    const others = (await listLabel(page, 'Others').boundingBox())!
+    const fifth = (await envRow(page, 'Staging').boundingBox())!
+    const sixth = (await envRow(page, 'Development').boundingBox())!
+    expect(others.y, 'Others starts after the fifth recent one').toBeGreaterThanOrEqual(fifth.y + fifth.height - 1)
+    expect(others.y + others.height, 'Others starts above the rest').toBeLessThanOrEqual(sixth.y + 1)
+  })
+
+  // Pass Criterion 11: one list per LISTRUN-8
+  test('V-LIST-10-S9: one list shows each environment once, from A to Z with no labels, per LISTRUN-8', async ({
     page,
   }) => {
     await page.goto('/regressions')
     await waitForRegressionsPageLoad(page)
     await openRunDialog(page)
 
-    // ALL ENVIRONMENTS section header
-    const allHeader = page.locator('[data-testid="run-dialog-all-envs-header"]')
-    await expect(allHeader, 'ALL ENVIRONMENTS section header should be visible').toBeVisible()
-    await expect(allHeader).toContainText(/ALL ENVIRONMENTS/i)
-
-    // All environments list
-    const allEnvs = page.locator('[data-testid="run-dialog-all-env"]')
-    const allCount = await allEnvs.count()
-    expect(allCount, 'Should have at least one environment').toBeGreaterThan(0)
+    await expect(page.getByText(/^all environments$/i), 'the list has no All Environments label').toHaveCount(0)
+    await expect(listLabel(page, 'Recent'), 'no Recent label with nothing used yet').toHaveCount(0)
+    await expect(listLabel(page, 'Others'), 'no Others label with nothing used yet').toHaveCount(0)
+    await expect(envRows(page), 'each once, from A to Z').toHaveText(SEEDED_ENVIRONMENTS)
   })
 
-  // Pass Criterion 12: No "Remember selection" checkbox per LISTRUN-9
-  test('V-LIST-10-S11: NO "Remember selection" checkbox per LISTRUN-9', async ({
+  // Pass Criterion 11a: Selected environment styling per LISTRUN-7
+  test('V-LIST-10-S10: the selected environment is filled and keeps its place per LISTRUN-7', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(90_000)
+    await openQuickRunDialog(page)
+    await expect(page.getByText(/^all environments$/i), 'the list is one list').toHaveCount(0)
+
+    await runReloadAndReopen(page, request, ['Development'])
+    const development = envRow(page, 'Development')
+    await expect(development, 'a used environment shows once').toHaveCount(1)
+    await expect(listLabel(page, 'Recent')).toBeVisible()
+    const order = await envRows(page).allTextContents()
+    expect(order[0], 'the used environment is under Recent').toBe('Development')
+
+    await development.click()
+    await expect(development).toHaveAttribute('aria-current', 'true')
+    await expect(development).toHaveClass(/\bbg-primary\b/)
+    await expect(development.locator('svg'), 'the selected environment has the checkmark').toHaveCount(1)
+    await envRow(page, 'Production').click()
+    await expect(envRow(page, 'Production')).toHaveAttribute('aria-current', 'true')
+    await expect(envRow(page, 'Production')).toHaveClass(/\bbg-primary\b/)
+    expect(await envRows(page).allTextContents(), 'a click moves no row').toEqual(order)
+  })
+
+  // Pass Criterion 12: No "Remember selection" checkbox
+  test('V-LIST-10-S11: NO "Remember selection" checkbox', async ({
     page,
   }) => {
     await page.goto('/regressions')
     await waitForRegressionsPageLoad(page)
     await openRunDialog(page)
 
-    // Per LISTRUN-9: No "Remember selection" checkbox
     const rememberCheckbox = page.locator('text=Remember').or(
       page.locator('[data-testid="run-dialog-remember-selection"]')
     )
     await expect(
       rememberCheckbox,
-      '"Remember selection" checkbox should NOT be present per LISTRUN-9'
+      '"Remember selection" checkbox should NOT be present'
     ).not.toBeVisible()
   })
 
@@ -472,18 +575,49 @@ test.describe('V-LIST-10: Environment Selection Behavior', () => {
     await waitForRegressionsPageLoad(page)
     await openRunDialog(page)
 
-    // Get initial count of all environments
-    const initialCount = await page.locator('[data-testid="run-dialog-all-env"]').count()
+    const allEnvs = envRows(page)
+    await expect(allEnvs.filter({ hasText: 'Development' })).toHaveCount(1)
+    await expect(allEnvs.filter({ hasText: 'Staging' })).toHaveCount(1)
 
     // Type in search
-    const searchInput = page.locator('[data-testid="run-dialog-env-search"]')
+    const searchInput = page.getByRole('searchbox', { name: 'Search environments' })
     await searchInput.fill('Dev')
 
-    // Wait for filtering
-    await page.waitForTimeout(300)
+    await expect(allEnvs.filter({ hasText: 'Staging' }), 'Staging does not match').toHaveCount(0)
+    await expect(allEnvs.filter({ hasNotText: /Dev/i }), 'only matches are left').toHaveCount(0)
+    await expect(allEnvs.filter({ hasText: 'Development' }), 'Development matches').toHaveCount(1)
+  })
 
-    // Count should be different (filtered)
-    const filteredCount = await page.locator('[data-testid="run-dialog-all-env"]').count()
-    expect(filteredCount, 'Filtered count should be different from initial').toBeLessThanOrEqual(initialCount)
+  // Only one environment can be selected (radio behavior)
+  test('V-LIST-10-E2: only one environment can be selected at a time', async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(90_000)
+    await openQuickRunDialog(page)
+    await expect(page.getByText(/^all environments$/i), 'the list is one list').toHaveCount(0)
+
+    await runReloadAndReopen(page, request, ['Staging', 'Development'])
+
+    const selected = page.locator('[data-testid="run-dialog-content"] [data-env-option][aria-current="true"]')
+    const first = envRow(page, 'Development')
+    const second = envRow(page, 'QA')
+    await expect(first, 'a recent environment shows once').toHaveCount(1)
+    await expect(second, 'another environment shows once').toHaveCount(1)
+    await expect(selected, 'nothing is selected at opening').toHaveCount(0)
+
+    // Select a recent environment
+    await first.click()
+    await expect(selected).toHaveText(['Development'])
+    await expect(first.locator('svg')).toHaveCount(1)
+
+    // Select one of the others
+    await second.click()
+    await expect(selected, 'Second environment should be the only one selected').toHaveText(['QA'])
+    await expect(second.locator('svg')).toHaveCount(1)
+
+    // First is no longer selected
+    await expect(first, 'First environment should lose the selection').not.toHaveClass(/\bbg-primary\b/)
+    await expect(first.locator('svg')).toHaveCount(0)
   })
 })

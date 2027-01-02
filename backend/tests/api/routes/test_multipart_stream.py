@@ -140,9 +140,10 @@ class TestMalformedRequests:
 
     async def test_a_part_without_a_name_is_refused(self) -> None:
         body = b"--" + _BOUNDARY.encode() + b"\r\nContent-Disposition: form-data\r\n\r\nx\r\n"
+        chunks = [body + _closing()]
 
         with pytest.raises(ValidationException, match=r"^Malformed multipart request$"):
-            await _events([body + _closing()])
+            await _events(chunks)
 
     async def test_an_oversized_field_value_is_refused(self) -> None:
         body = _part("path", None, b"x" * (1024 * 1024 + 1)) + _closing()
@@ -167,3 +168,15 @@ class TestCharset:
         events = await _events([_part("path", None, b"\xe9") + _closing()], content_type)
 
         assert events == [multipart_stream.Field(name="path", value="é")]
+
+
+def test_a_part_header_of_another_name_is_not_its_disposition() -> None:
+    from wavecore.api.routes import multipart_stream
+
+    parts = multipart_stream._PartCollector("utf-8")
+    for name, value in ((b"Content-Disposition", b'form-data; name="a"'), (b"X-Other", b"1")):
+        parts.on_header_field(name, 0, len(name))
+        parts.on_header_value(value, 0, len(value))
+        parts.on_header_end()
+
+    assert parts._disposition == b'form-data; name="a"'

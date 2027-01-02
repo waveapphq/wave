@@ -46,8 +46,9 @@ import yaml
 from cryptography.hazmat.primitives import hashes
 from fastapi.testclient import TestClient
 
-from tests.api.error_reply_support import assert_error_reply, assert_internal_error
+from tests.api.error_reply_support import assert_error_reply
 from tests.plugins.http.tls_material import make_credential
+from tests.timing_support import FakeDatetime
 from wavecore.api.exceptions import AuthorizationException
 
 
@@ -63,15 +64,14 @@ def _reset_admin_state() -> None:
 class TestAdminDeploymentGateConfiguration:
     """Test suite for deployment gate configuration (Layer 1 security)."""
 
-    def test_admin_allowed_defaults_to_disabled(self) -> None:
+    def test_admin_allowed_defaults_to_disabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Test that WAVE_ADMIN_ALLOWED defaults to disabled when not set."""
         from wavecore.api.routes.admin.routes import is_admin_allowed
 
         # Ensure env var is not set
         with patch.dict(os.environ, {}, clear=True):
             # Remove any existing WAVE_ADMIN_ALLOWED
-            if "WAVE_ADMIN_ALLOWED" in os.environ:
-                del os.environ["WAVE_ADMIN_ALLOWED"]
+            monkeypatch.delenv("WAVE_ADMIN_ALLOWED", raising=False)
 
             result = is_admin_allowed()
 
@@ -526,14 +526,17 @@ class TestAdminEnableEndpoint:
         assert "enabled" in data
         assert data["enabled"] is True
 
-    def test_enable_is_idempotent(self, client: TestClient) -> None:
+    def test_enable_is_idempotent(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Test that POST /admin/enable is idempotent (calling when already enabled updates
         reason/timestamp).
 
         REQ-5.2.6.1: Activation is idempotent; calling enable when already enabled
         updates the reason and refreshes the activation timestamp.
         """
-        import time
+        clock = FakeDatetime()
+        monkeypatch.setattr("wavecore.api.routes.admin.routes.datetime", clock)
 
         # First enable
         response1 = client.post("/admin/enable", json={"reason": "First reason"})
@@ -541,8 +544,7 @@ class TestAdminEnableEndpoint:
         data1 = response1.json()
         first_timestamp = data1["enabled_at"]
 
-        # Small delay to ensure timestamp difference is detectable
-        time.sleep(0.01)
+        clock.advance(1)
 
         # Second enable with different reason
         response2 = client.post("/admin/enable", json={"reason": "Second reason"})
@@ -1492,7 +1494,9 @@ class TestStateResetExplicitSystemCategories:
         assert response.status_code == 200
         data = response.json()
         assert data["cleared"]["environments"] == 2
-        assert len(environment_service._environments) == 0
+        # Only the built-in Local stays (REQ-4.7.10)
+        names = [env["name"] for env in environment_service.list_environment_names()]
+        assert names == ["Local"]
 
     def test_reset_clears_profiles_when_explicitly_scoped(
         self, client_admin_active: TestClient
@@ -2072,6 +2076,129 @@ class TestStateResetTestData:
         assert not path.exists()
 
 
+class TestStateResetFunctions:
+    """REQ-5.2.6.3: the default reset and the ``functions`` scope clear the Functions library."""
+
+    @pytest.fixture
+    def client_admin_active(self) -> Generator[TestClient, None, None]:
+        """Create FastAPI test client with admin mode fully active."""
+        _reset_admin_state()
+
+        with patch.dict(os.environ, {"WAVE_ADMIN_ALLOWED": "true"}):
+            from wavecore.api.app import app
+
+            client = TestClient(app)
+            client.post("/admin/enable", json={"reason": "Testing reset"})
+            yield client
+
+        _reset_admin_state()
+
+    @staticmethod
+    def _publish(client: TestClient, name: str) -> str:
+        response = client.post(
+            "/functions",
+            json={
+                "name": name,
+                "description": "",
+                "tags": [],
+                "inputs": [],
+                "outputs": [],
+                "dependencies": {"functions": [], "plugins": []},
+                "workflow": {"nodes": [], "edges": []},
+            },
+        )
+        assert response.status_code == 201, response.text
+        return str(response.json()["data"]["id"])
+
+    @staticmethod
+    def _library_names(client: TestClient) -> list[str]:
+        response = client.get("/functions")
+        assert response.status_code == 200, response.text
+        return sorted(row["name"] for row in response.json()["data"])
+
+    @staticmethod
+    def _seed_test(client: TestClient) -> str:
+        response = client.post("/tests", json={"name": "Kept by a functions reset"})
+        assert response.status_code in (200, 201), response.text
+        body = response.json()
+        return str((body.get("data") or body)["id"])
+
+    def test_functions_is_a_valid_scope_category(self) -> None:
+        from wavecore.api.routes.admin.routes import VALID_RESET_CATEGORIES
+
+        assert "functions" in VALID_RESET_CATEGORIES
+
+    def test_functions_is_a_default_scope_category(self) -> None:
+        from wavecore.api.routes.admin.routes import DEFAULT_RESET_CATEGORIES
+
+        assert "functions" in DEFAULT_RESET_CATEGORIES
+
+    def test_default_reset_clears_every_published_function(
+        self, client_admin_active: TestClient
+    ) -> None:
+        first = self._publish(client_admin_active, "reset_fn_a")
+        self._publish(client_admin_active, "reset_fn_b")
+        assert self._library_names(client_admin_active) == ["reset_fn_a", "reset_fn_b"]
+
+        response = client_admin_active.post("/admin/reset", json={"confirm": True})
+
+        assert response.status_code == 200, response.text
+        assert self._library_names(client_admin_active) == []
+        assert "functions" in response.json()["cleared"]
+        assert client_admin_active.get(f"/functions/{first}").status_code == 404
+
+    def test_a_cleared_name_can_be_published_again(self, client_admin_active: TestClient) -> None:
+        self._publish(client_admin_active, "reset_fn_again")
+        taken = client_admin_active.post(
+            "/functions",
+            json={
+                "name": "reset_fn_again",
+                "description": "",
+                "tags": [],
+                "inputs": [],
+                "outputs": [],
+                "dependencies": {"functions": [], "plugins": []},
+                "workflow": {"nodes": [], "edges": []},
+            },
+        )
+        assert taken.status_code == 400, taken.text
+
+        response = client_admin_active.post("/admin/reset", json={"confirm": True})
+
+        assert response.status_code == 200, response.text
+        self._publish(client_admin_active, "reset_fn_again")
+        assert self._library_names(client_admin_active) == ["reset_fn_again"]
+
+    def test_functions_scope_alone_clears_only_the_library(
+        self, client_admin_active: TestClient
+    ) -> None:
+        self._publish(client_admin_active, "reset_fn_alone")
+        test_id = self._seed_test(client_admin_active)
+        assert self._library_names(client_admin_active) == ["reset_fn_alone"]
+        assert client_admin_active.get(f"/tests/{test_id}").status_code == 200
+
+        response = client_admin_active.post(
+            "/admin/reset", json={"confirm": True, "scope": ["functions"]}
+        )
+
+        assert response.status_code == 200, response.text
+        assert list(response.json()["cleared"]) == ["functions"]
+        assert self._library_names(client_admin_active) == []
+        assert client_admin_active.get(f"/tests/{test_id}").status_code == 200
+
+    def test_functions_scope_on_an_empty_library_succeeds(
+        self, client_admin_active: TestClient
+    ) -> None:
+        assert self._library_names(client_admin_active) == []
+
+        response = client_admin_active.post(
+            "/admin/reset", json={"confirm": True, "scope": ["functions"]}
+        )
+
+        assert response.status_code == 200, response.text
+        assert list(response.json()["cleared"]) == ["functions"]
+
+
 class TestStateResetResponseStructure:
     """Test suite for state reset response structure.
 
@@ -2238,15 +2365,6 @@ class TestStateResetCacheInvalidation:
 
             assert response.status_code == 200
             # Cache invalidation should be called
-            mock_invalidate.assert_called_once()
-
-    def test_reset_invalidates_entity_caches(self, client_admin_active: TestClient) -> None:
-        """Test that reset invalidates entity-related caches."""
-        with patch("wavecore.api.routes.admin.routes.invalidate_entity_caches") as mock_invalidate:
-            response = client_admin_active.post("/admin/reset", json={"confirm": True})
-
-            assert response.status_code == 200
-            # Entity cache invalidation should be called
             mock_invalidate.assert_called_once()
 
 
@@ -2482,7 +2600,8 @@ class TestStateResetPreservesSystemInfrastructure:
     def test_reset_only_clears_test_data_categories(self, client_admin_active: TestClient) -> None:
         """Test that reset ONLY clears test data categories, not system infrastructure.
 
-        Valid clearable categories are: entities, blocks, executions, artifacts, testdata.
+        Valid clearable categories are: entities, blocks, executions, artifacts, testdata,
+        functions.
         System infrastructure (plugins, configuration, credentials) must NOT be clearable.
         """
         response = client_admin_active.post("/admin/reset", json={"confirm": True})
@@ -2492,7 +2611,14 @@ class TestStateResetPreservesSystemInfrastructure:
         cleared_categories = set(data["cleared"].keys())
 
         # Only test data categories should be in cleared
-        valid_test_data_categories = {"entities", "blocks", "executions", "artifacts", "testdata"}
+        valid_test_data_categories = {
+            "entities",
+            "blocks",
+            "executions",
+            "artifacts",
+            "testdata",
+            "functions",
+        }
         assert cleared_categories.issubset(
             valid_test_data_categories
         ), f"Unexpected categories cleared: {cleared_categories - valid_test_data_categories}"
@@ -2541,255 +2667,3 @@ class TestSystemInfrastructurePlaceholderFunctions:
 
         assert result == []
         assert isinstance(result, list)
-
-
-class TestLogLevelEndpoints:
-    """Tests for log level management endpoints (REQ-3.7.2.6)."""
-
-    @pytest.fixture
-    def client(self) -> Generator[TestClient, None, None]:
-        """Create test client with admin allowed."""
-        with patch.dict(os.environ, {"WAVE_ADMIN_ALLOWED": "true"}):
-            from wavecore.api.app import app
-
-            with TestClient(app) as client:
-                yield client
-
-    def test_get_log_level_returns_current_level(self, client: TestClient) -> None:
-        """GET /admin/log-level returns current log level."""
-        response = client.get("/admin/log-level")
-
-        assert response.status_code == 200
-        data = response.json()
-        assert "level" in data
-        assert data["level"] in ("DEBUG", "INFO", "WARN", "ERROR", "FATAL")
-        assert "timestamp" in data
-
-    def test_set_log_level_to_debug(self, client: TestClient) -> None:
-        """PUT /admin/log-level sets level to DEBUG."""
-        response = client.put("/admin/log-level", json={"level": "DEBUG"})
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["level"] == "DEBUG"
-        assert "timestamp" in data
-
-    def test_set_log_level_to_info(self, client: TestClient) -> None:
-        """PUT /admin/log-level sets level to INFO."""
-        response = client.put("/admin/log-level", json={"level": "INFO"})
-
-        assert response.status_code == 200
-        assert response.json()["level"] == "INFO"
-
-    def test_set_log_level_to_warn(self, client: TestClient) -> None:
-        """PUT /admin/log-level sets level to WARN."""
-        response = client.put("/admin/log-level", json={"level": "WARN"})
-
-        assert response.status_code == 200
-        assert response.json()["level"] == "WARN"
-
-    def test_set_log_level_to_error(self, client: TestClient) -> None:
-        """PUT /admin/log-level sets level to ERROR."""
-        response = client.put("/admin/log-level", json={"level": "ERROR"})
-
-        assert response.status_code == 200
-        assert response.json()["level"] == "ERROR"
-
-    def test_set_log_level_to_fatal(self, client: TestClient) -> None:
-        """PUT /admin/log-level sets level to FATAL."""
-        response = client.put("/admin/log-level", json={"level": "FATAL"})
-
-        assert response.status_code == 200
-        assert response.json()["level"] == "FATAL"
-
-    def test_set_log_level_normalizes_lowercase(self, client: TestClient) -> None:
-        """PUT /admin/log-level normalizes lowercase input."""
-        response = client.put("/admin/log-level", json={"level": "debug"})
-
-        assert response.status_code == 200
-        assert response.json()["level"] == "DEBUG"
-
-    def test_set_log_level_rejects_invalid_level(self, client: TestClient) -> None:
-        """PUT /admin/log-level returns 400 for invalid level."""
-        response = client.put("/admin/log-level", json={"level": "INVALID"})
-
-        assert_error_reply(
-            response,
-            400,
-            "VALIDATION_ERROR",
-            "Invalid log level: 'INVALID'. Must be one of: DEBUG, INFO, WARN, ERROR, FATAL",
-        )
-
-    def test_an_unexpected_fault_answers_the_generic_500(
-        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from wavecore.api.services import log_level
-
-        def _fail(_level: str) -> str:
-            raise ValueError("internal log level fault")
-
-        monkeypatch.setattr(log_level, "save", _fail)
-
-        response = client.put("/admin/log-level", json={"level": "DEBUG"})
-
-        assert_internal_error(response, "internal log level fault")
-
-    def test_log_level_does_not_require_admin_mode(self, client: TestClient) -> None:
-        """Log level endpoints work without admin mode enabled."""
-        # Ensure admin is NOT enabled
-        from wavecore.api.routes.admin import routes as _admin_routes
-
-        _admin_routes._admin_enabled = False
-
-        response = client.get("/admin/log-level")
-        assert response.status_code == 200
-
-        response = client.put("/admin/log-level", json={"level": "INFO"})
-        assert response.status_code == 200
-
-
-@pytest.mark.usefixtures("restore_log_levels")
-class TestLogLevelStorage:
-    """PUT /admin/log-level writes the config file, then applies the level (REQ-4.7.18)."""
-
-    @pytest.fixture(autouse=True)
-    def no_environment_level(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("WAVE_LOG_LEVEL", raising=False)
-
-    @pytest.fixture
-    def client(self) -> TestClient:
-        from wavecore.api.app import app
-
-        return TestClient(app)
-
-    @pytest.fixture
-    def level_in_force(self, restore_log_levels: None) -> str:
-        from wavecore.core.logging.formatter import set_log_level
-
-        return set_log_level("ERROR")
-
-    def test_get_returns_the_level_in_force_and_nothing_about_its_source(
-        self, client: TestClient, load_config: Callable[..., Any], level_in_force: str
-    ) -> None:
-        load_config({"logging": {"level": "DEBUG"}})
-
-        response = client.get("/admin/log-level")
-
-        assert response.status_code == 200
-        body = response.json()
-        assert set(body) == {"level", "timestamp"}
-        assert body["level"] == level_in_force
-        assert body["timestamp"].endswith("Z")
-
-    @pytest.mark.usefixtures("level_in_force")
-    def test_put_writes_the_config_file_and_the_next_get_reads_the_new_level(
-        self, client: TestClient, config_on_disk: Callable[[], dict[str, Any]]
-    ) -> None:
-        response = client.put("/admin/log-level", json={"level": "debug"})
-
-        assert response.status_code == 200
-        body = response.json()
-        assert set(body) == {"level", "timestamp"}
-        assert body["level"] == "DEBUG"
-        assert config_on_disk() == {"logging": {"level": "DEBUG"}}
-        assert logging.getLogger().level == logging.DEBUG
-        assert client.get("/admin/log-level").json()["level"] == "DEBUG"
-
-    @pytest.mark.parametrize(
-        ("given", "expected"),
-        [("warning", "WARN"), ("CRITICAL", "FATAL"), ("Error", "ERROR")],
-    )
-    def test_put_answers_with_and_writes_the_canonical_name(
-        self,
-        client: TestClient,
-        config_on_disk: Callable[[], dict[str, Any]],
-        given: str,
-        expected: str,
-    ) -> None:
-        response = client.put("/admin/log-level", json={"level": given})
-
-        assert response.status_code == 200
-        assert response.json()["level"] == expected
-        assert config_on_disk()["logging"]["level"] == expected
-        assert client.get("/admin/log-level").json()["level"] == expected
-
-    def test_put_changes_only_the_level_in_the_config_file(
-        self,
-        client: TestClient,
-        load_config: Callable[..., Any],
-        config_on_disk: Callable[[], dict[str, Any]],
-    ) -> None:
-        load_config(
-            {
-                "logging": {"level": "INFO", "output_dest": "stdout"},
-                "secret_masking": {"run_output": True},
-            }
-        )
-
-        response = client.put("/admin/log-level", json={"level": "ERROR"})
-
-        assert response.status_code == 200
-        assert config_on_disk() == {
-            "logging": {"level": "ERROR", "output_dest": "stdout"},
-            "secret_masking": {"run_output": True},
-        }
-
-    def test_saved_level_survives_a_restart(
-        self, client: TestClient, load_config: Callable[..., Any]
-    ) -> None:
-        response = client.put("/admin/log-level", json={"level": "DEBUG"})
-
-        assert response.status_code == 200
-        assert load_config().logging.level == "DEBUG"
-
-    @pytest.mark.usefixtures("level_in_force")
-    def test_put_saves_and_applies_while_the_environment_names_a_level(
-        self,
-        client: TestClient,
-        config_on_disk: Callable[[], dict[str, Any]],
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        monkeypatch.setenv("WAVE_LOG_LEVEL", "ERROR")
-
-        response = client.put("/admin/log-level", json={"level": "DEBUG"})
-
-        assert response.status_code == 200
-        assert response.json()["level"] == "DEBUG"
-        assert config_on_disk()["logging"]["level"] == "DEBUG"
-        assert client.get("/admin/log-level").json()["level"] == "DEBUG"
-
-    def test_invalid_level_keeps_the_exact_400_and_changes_nothing(
-        self, client: TestClient, config_file: Path, level_in_force: str
-    ) -> None:
-        before = config_file.read_bytes()
-
-        response = client.put("/admin/log-level", json={"level": "verbose"})
-
-        assert_error_reply(
-            response,
-            400,
-            "VALIDATION_ERROR",
-            "Invalid log level: 'verbose'. Must be one of: DEBUG, INFO, WARN, ERROR, FATAL",
-        )
-        assert config_file.read_bytes() == before
-        assert client.get("/admin/log-level").json()["level"] == level_in_force
-
-    def test_read_only_config_file_refuses_the_save_and_the_level_stays(
-        self, client: TestClient, read_only_config: Path, level_in_force: str
-    ) -> None:
-        from wavecore.api.config import get_config
-
-        before = read_only_config.read_bytes()
-
-        response = client.put("/admin/log-level", json={"level": "DEBUG"})
-
-        assert response.status_code == 500
-        error = response.json()["error"]
-        assert error["code"] == "INTERNAL_ERROR"
-        assert error["message"] == (
-            f"Settings cannot be saved: the config file {read_only_config} is read-only"
-        )
-        assert read_only_config.read_bytes() == before
-        assert client.get("/admin/log-level").json()["level"] == level_in_force
-        assert logging.getLogger().level == logging.ERROR
-        assert get_config().logging.level == "INFO"

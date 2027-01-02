@@ -3,7 +3,7 @@
 Verify list settings drawn as one-line list fields:
 OpenSearch Fields and Stats, Python Arguments, HTTP Parts, Verify Server Certificate and Cipher Suites
 (FIELD-10, FIELD-6, FIELD-2, FIELD-1, HTTP-13).
-Spec: `tests/e2e/visual/canvas/v-field-list-fields.spec.ts`.
+Spec: `tests/e2e/visual/block-settings/v-field-list-fields.spec.ts`.
 
 ## Prerequisites
 

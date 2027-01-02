@@ -18,6 +18,7 @@ from wavecore.api.exceptions import (
 )
 from wavecore.api.services.network._ssh_host_lines import check_addition, parse_host_lines
 from wavecore.core.ssh import trusted_hosts
+from wavecore.plugins._ssh_session import use_local_name_fallback
 
 logger = logging.getLogger(__name__)
 
@@ -208,6 +209,7 @@ def _os_reason(exc: OSError) -> str:
 
 async def _probe(host: str, port: int, algorithms: tuple[str, ...]) -> asyncssh.SSHKey | None:
     """The host key of one type; None when the host offers no key of it (REQ-4.5.15)."""
+    use_local_name_fallback()
     try:
         return await asyncssh.get_server_host_key(
             host, port, server_host_key_algs=list(algorithms), config=[]

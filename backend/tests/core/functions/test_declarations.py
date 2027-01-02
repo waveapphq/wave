@@ -861,7 +861,6 @@ class TestDeclaredValues:
             {"type": "string", "value": "abc"},
             {"type": "integer", "value": "count + 1", "isExpression": True},
             {"type": "integer", "value": "{{ n }}", "isTemplate": True},
-            {"type": "integer", "computed": True, "expression": "1 + 1"},
             {"type": "array", "value": ["1", "x"], "elementTypes": ["integer", "string"]},
         ],
         ids=[
@@ -873,12 +872,18 @@ class TestDeclaredValues:
             "text",
             "expression",
             "template",
-            "computed",
             "typed-items",
         ],
     )
     def test_a_value_that_follows_the_rule_has_no_problem(self, entry: dict[str, Any]) -> None:
         assert value_problems(entry, "x", kind="variable") == []
+
+    def test_a_computed_key_does_not_lift_the_rule(self) -> None:
+        entry = {"type": "integer", "value": "3.5"}
+        plain = value_problems(entry, "x", kind="variable")
+        assert len(plain) == 1
+
+        assert value_problems({**entry, "computed": True}, "x", kind="variable") == plain
 
     @pytest.mark.parametrize(
         ("entry", "message"),
@@ -989,16 +994,22 @@ class TestStoredDeclaration:
         [
             {"type": "float", "value": "1e-07 * 2", "isExpression": True},
             {"type": "float", "value": "{{ n }}", "isTemplate": True},
-            {"type": "float", "value": 1e-07, "computed": True},
             {"type": "float"},
             {"type": "string", "value": 1e-07},
         ],
-        ids=["expression", "template", "computed", "no-value", "text-type"],
+        ids=["expression", "template", "no-value", "text-type"],
     )
     def test_a_declaration_with_no_typed_literal_stays_as_given(
         self, entry: dict[str, Any]
     ) -> None:
         assert _stored_declaration(entry, kind="variable") == entry
+
+    def test_a_computed_key_does_not_keep_a_literal_from_its_wire_form(self) -> None:
+        entry = {"type": "float", "value": 1e-07, "computed": True}
+
+        stored = _stored_declaration(entry, kind="variable")
+
+        assert stored == {"type": "float", "value": "0.0000001", "computed": True}
 
     def test_the_value_key_follows_the_kind(self) -> None:
         entry = {"type": "float", "value": 1e-07, "default": 1e-07}

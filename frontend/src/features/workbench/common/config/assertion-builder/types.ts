@@ -2,6 +2,8 @@
  * Assertion Builder - Types, Constants and Utility Functions
  */
 
+import { randomUUID } from '@/lib/uuid'
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -145,9 +147,12 @@ const DEFAULT_OPERATORS = [
   IS_NOT_NULL,
 ]
 
-let idCounter = 0
+/** The message of a condition list or group with no row (FIELDERR-3). */
+export const EMPTY_LIST_MESSAGE = 'At least one assertion is required'
+
+/** A new item's id: random, so it never meets an id a saved Test already holds (REQ-3.5.1.11). */
 export function nextId(prefix: string): string {
-  return `${prefix}-${++idCounter}`
+  return `${prefix}-${randomUUID()}`
 }
 
 export function getOperatorsForType(valueType: string): Array<{ value: string; label: string }> {

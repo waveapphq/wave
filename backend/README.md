@@ -18,7 +18,7 @@ The WAVE backend is a FastAPI-based REST API server that provides:
 - **Framework**: FastAPI
 - **Server**: Uvicorn (with uvloop and httptools for performance)
 - **Data Validation**: Pydantic v2
-- **Testing**: pytest with 100% coverage requirement
+- **Testing**: pytest, with 100% coverage of lines and branches required
 
 ## Quick Start
 
@@ -39,11 +39,11 @@ cd backend
 poetry install
 
 # 5. Fetch the prebuilt driver wheels Remote Execution carries to a remote host
-../scripts/fetch-remote-wheels.sh
+../scripts/lib/fetch-remote-wheels.sh
 
 # Only when updating the OpenSearch editor's Query DSL vocabulary: clone
 # https://github.com/opensearch-project/opensearch-api-specification, then (from the repository root)
-#   node scripts/opensearch-api-spec-extract.mjs --spec-dir <clone> --commit <the clone's HEAD sha>
+#   node scripts/dev/opensearch-api-spec-extract.mjs --spec-dir <clone> --commit <the clone's HEAD sha>
 # It rewrites wavecore/api/services/opensearch_tools/api-spec-extract.json, which records the sha
 # under "source"; put the same sha in the repository's NOTICE.
 
@@ -53,7 +53,7 @@ poetry run pytest tests/secrets/test_key_provider.py
 # All set! ✅
 ```
 
-The full suite runs through `./scripts/ci-backend-local.sh`, from the root of the clone, on the required host that CONTRIBUTING states. Some of its tests load the Linux wheels from step 5 for this interpreter. They fail when the wheels are missing; they never skip.
+The full suite runs through the gate script `./scripts/gate/08-backend-tests.sh`, from the root of the clone, on the required host that CONTRIBUTING states. Some of its tests load the Linux wheels from step 5 for this interpreter. They fail when the wheels are missing; they never skip.
 
 ## Development Workflow
 
@@ -64,20 +64,22 @@ The full suite runs through `./scripts/ci-backend-local.sh`, from the root of th
 poetry run pytest tests/<area>
 ```
 
-From the root of the clone, `./scripts/ci-backend-local.sh` runs every test and fails below 100% coverage.
+From the root of the clone, `./scripts/gate/08-backend-tests.sh` runs every test and fails below 100% coverage of lines and branches. Gate 08 runs `scripts/lib/run-coverage-backend.sh` inside the container. `./scripts/gate/run.sh backend` runs every gate check a backend change needs, in order, and stops at the first failure.
 
 ### Code Quality
 
 ```bash
 # Format code
-poetry run black wavecore/
+poetry run black wavecore/ tests/
 
 # Lint and auto-fix
-poetry run ruff check wavecore/ --fix
+poetry run ruff check wavecore/ tests/ --fix
 
 # Type checking
 poetry run mypy wavecore/
 ```
+
+From the root of the clone, `./scripts/gate/04-backend-static.sh` runs these three checks together, reports each one, and ends with `04 Backend static: passed` or `04 Backend static: failed (<reason>)`.
 
 ### Running the Server
 
@@ -108,12 +110,9 @@ WAVE_ADMIN_ALLOWED=true poetry run uvicorn wavecore.api.app:app --reload --reloa
 CORS is pre-configured for ports 3000 and 3001 in `config/config.example.yaml`.
 
 **Coverage Requirements:**
-- **100% code coverage** is required for all modules
-- `./scripts/ci-backend-local.sh`, run from the root of the clone, writes the coverage reports to:
-  - Terminal (with missing line numbers)
-  - HTML format: `htmlcov/index.html`
-  - JSON format: `coverage.json`
-- Tests must pass AND coverage must be 100% before committing
+- **100% coverage of lines and branches** is required for all modules
+- `./scripts/gate/08-backend-tests.sh`, run from the root of the clone, prints the coverage report with the missing line numbers and writes `coverage.xml` for SonarQube
+- Tests must pass AND coverage of lines and branches must be 100% before committing
 
 ## Project Structure
 
@@ -157,8 +156,8 @@ WAVE refuses to start when the config file is missing, cannot be read or holds a
 setting, and the message names the file. The startup log names the file in use, and
 Settings > WAVE Server shows its path.
 
-Settings pages save this WAVE's own settings into the config file: the log level, secret
-masking, the SSH lock and default host key action, the choice of public certificate authorities,
+Settings pages save this WAVE's own settings into the config file: the WAVE Log Level and the Run
+Log Level, the defaults of the Workbench's runtime and console options, secret masking, the SSH lock and default host key action, the choice of public certificate authorities,
 the proxy, the MCP server and the periodic backup schedule. A Save changes only the saved settings, keeps
 the file's comments and layout, and keeps any edit made to the file by hand since WAVE started.
 When the file cannot be written, the Save is refused with the reason and nothing changes in the
@@ -194,7 +193,7 @@ from the environment:
 | `WAVE_SECURITY_CORS_ORIGIN_REGEX` | `security.cors_origin_regex` | A pattern for further browser origins; empty sets none |
 | `WAVE_STORAGE_BASE_PATH` | `storage.base_path` | Overrides the data folder from the config file; must be an absolute path |
 | `WAVE_SERVER_DEBUG` | `server.debug` | `true`/`1`/`yes` vs `false`/`0`/`no`. When false, API error responses are sanitized |
-| `WAVE_LOG_LEVEL` | `logging.level` | Overrides `logging.level` at startup. One of `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`; an unknown level fails startup |
+| `WAVE_LOG_LEVEL` | `logging.level` | Overrides `logging.level` (WAVE Log Level) at startup; it never sets `logging.run_level` (Run Log Level). One of `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`; an unknown level fails startup |
 | `WAVE_SERVER_HOST` | `server.host` | Inert: the bind address comes from uvicorn's `--host` |
 | `WAVE_SERVER_PORT` | `server.port` | Inert, but a non-numeric value fails startup |
 | `WAVE_SERVER_WORKER_COUNT` | `server.worker_count` | Inert, but a value below 1 fails startup |
@@ -240,22 +239,28 @@ under the new key, not just changing the key.
 
 ### Log Level Control
 
-**At Startup**: The level is `logging.level` in the config file (default: INFO). The
-`WAVE_LOG_LEVEL` environment variable overrides it:
+WAVE has two log levels, both `INFO` by default:
+
+- **WAVE Log Level** (`logging.level`) rules what the WAVE server writes to its own log.
+- **Run Log Level** (`logging.run_level`) rules what Tests, Suites, Regressions and Functions write
+  when they run. A line below it is written nowhere: not to the console, not to the stored run and
+  not to WAVE's own log.
+
+**At Startup**: Both come from the config file. The `WAVE_LOG_LEVEL` environment variable overrides
+the WAVE Log Level:
 ```bash
 WAVE_LOG_LEVEL=DEBUG poetry run uvicorn wavecore.api.app:app --reload --reload-exclude "$PWD/data" --reload-exclude "$PWD/tests" --port 8000
 ```
 
-**At Runtime**: Use the log-level endpoints. Unlike the rest of `/admin`, these
-two are always available and do not need `WAVE_ADMIN_ALLOWED`. A change is written
-to `logging.level` in the config file and applied at once; when `WAVE_LOG_LEVEL` is
-set, it still wins at the next start.
+**At Runtime**: Use the `/settings/log-level` endpoints. A change is written to the config
+file and applied at once; when `WAVE_LOG_LEVEL` is set, it still wins at the next start. A run in
+progress outside the Workbench keeps the Run Log Level it started with.
 ```bash
-# Get current log level
-curl http://localhost:8000/admin/log-level
+# Get both levels
+curl http://localhost:8000/settings/log-level
 
-# Change log level
-curl -X PUT http://localhost:8000/admin/log-level -H "Content-Type: application/json" -d '{"level": "DEBUG"}'
+# Change the WAVE Log Level (level), the Run Log Level (run_level) or both
+curl -X PUT http://localhost:8000/settings/log-level -H "Content-Type: application/json" -d '{"level": "DEBUG", "run_level": "DEBUG"}'
 ```
 
 Supported levels: `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`

@@ -1,0 +1,712 @@
+{
+  "name": "HTTP Parts Runtime Check E2E Test",
+  "version": "1.0.0",
+  "description": "Three HTTP Blocks with a bad multipart part, each in a Try/Catch, then a probe of the same http-echo key that shows whether the Block sent anything.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "7ec7d2c2-ee98-46ea-88c2-d9e6c28a55e6",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "TC: Text part with no Name",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "text_error",
+              "caught": "text_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "f9779a0b-9355-454a-a61b-711faaae3240",
+        "type": "workflowNode",
+        "position": {
+          "x": -250,
+          "y": 200
+        },
+        "data": {
+          "label": "HTTP",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "POST Text part with no Name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "timeout": 15,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://127.0.0.1:9449/retry?key=parts-text-{run_key}&fail_count=1'",
+              "body_mode": "multipart",
+              "parts": [
+                {
+                  "kind": "text",
+                  "name": "",
+                  "value": "report"
+                }
+              ]
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "1e2aaf4d-6357-499a-a6a3-5fecb2828539",
+        "type": "workflowNode",
+        "position": {
+          "x": 100,
+          "y": 200
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught: Text part with no Name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'text-part-caught'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "76e9cbc3-eaf8-4a65-aa34-d12a98e288f7",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 300
+        },
+        "data": {
+          "label": "HTTP",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Probe: Text part with no Name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 15,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://127.0.0.1:9449/retry?key=parts-text-{run_key}&fail_count=1'"
+            },
+            "outputBindings": {
+              "status_code": "text_probe_status",
+              "body": "text_probe_body"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "72aef52a-0509-4088-95ee-3c9b4bf791d4",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 400
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "TC: File part with no Name after a good part",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "file_name_error",
+              "caught": "file_name_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "77606f76-a3c6-4827-897e-d5aca936d3d5",
+        "type": "workflowNode",
+        "position": {
+          "x": -250,
+          "y": 500
+        },
+        "data": {
+          "label": "HTTP",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "POST File part with no Name after a good part",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "timeout": 15,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://127.0.0.1:9449/retry?key=parts-file-name-{run_key}&fail_count=1'",
+              "body_mode": "multipart",
+              "parts": [
+                {
+                  "kind": "text",
+                  "name": "meta",
+                  "value": "report"
+                },
+                {
+                  "kind": "file",
+                  "name": "",
+                  "source": "testdata://parts-payload.txt"
+                }
+              ]
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "628f7175-5c77-43b2-85f1-d5bfdd9aa2a8",
+        "type": "workflowNode",
+        "position": {
+          "x": 100,
+          "y": 500
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught: File part with no Name after a good part",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'file-name-part-caught'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "5ece713a-f828-4ea3-89ab-e8f43bc52fd0",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 600
+        },
+        "data": {
+          "label": "HTTP",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Probe: File part with no Name after a good part",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 15,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://127.0.0.1:9449/retry?key=parts-file-name-{run_key}&fail_count=1'"
+            },
+            "outputBindings": {
+              "status_code": "file_name_probe_status",
+              "body": "file_name_probe_body"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "04301b9d-3e19-4c59-ad88-647501873d77",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 700
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "TC: File part with no Source",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "file_source_error",
+              "caught": "file_source_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "1943ef5c-503b-4604-8ab9-e938cb957092",
+        "type": "workflowNode",
+        "position": {
+          "x": -250,
+          "y": 800
+        },
+        "data": {
+          "label": "HTTP",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "POST File part with no Source",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "POST",
+              "timeout": 15,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://127.0.0.1:9449/retry?key=parts-file-source-{run_key}&fail_count=1'",
+              "body_mode": "multipart",
+              "parts": [
+                {
+                  "kind": "file",
+                  "name": "report",
+                  "source": ""
+                }
+              ]
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "c7c2b3b6-135c-4c8d-99bc-ee5f32ace0a1",
+        "type": "workflowNode",
+        "position": {
+          "x": 100,
+          "y": 800
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught: File part with no Source",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'file-source-part-caught'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "09933634-5c90-400d-baaa-ec30a6d2f2fd",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 900
+        },
+        "data": {
+          "label": "HTTP",
+          "elementType": "http-client",
+          "nodeType": "plugin",
+          "category": "network",
+          "version": "1.0.0",
+          "description": "Probe: File part with no Source",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "url"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "method": "GET",
+              "timeout": 15,
+              "retry_count": 0,
+              "retry_delay": 1,
+              "retry_backoff_factor": 2,
+              "retryable_status_codes": [
+                "502",
+                "503",
+                "504"
+              ],
+              "verify_ssl": false,
+              "allow_redirects": true,
+              "max_redirects": 10,
+              "url": "f'https://127.0.0.1:9449/retry?key=parts-file-source-{run_key}&fail_count=1'"
+            },
+            "outputBindings": {
+              "status_code": "file_source_probe_status",
+              "body": "file_source_probe_body"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "1eb1a3d7-e2b2-44a9-b0a4-539b524a84c2",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 1000
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'parts-runtime-check-done-{run_key}'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-7ec7d2c2-ee98-46ea-88c2-d9e6c28a55e6",
+        "source": "start-node",
+        "target": "7ec7d2c2-ee98-46ea-88c2-d9e6c28a55e6",
+        "type": "default"
+      },
+      {
+        "id": "e-7ec7d2c2-ee98-46ea-88c2-d9e6c28a55e6-try",
+        "source": "7ec7d2c2-ee98-46ea-88c2-d9e6c28a55e6",
+        "sourceHandle": "try",
+        "target": "f9779a0b-9355-454a-a61b-711faaae3240",
+        "type": "default"
+      },
+      {
+        "id": "e-7ec7d2c2-ee98-46ea-88c2-d9e6c28a55e6-catch",
+        "source": "7ec7d2c2-ee98-46ea-88c2-d9e6c28a55e6",
+        "sourceHandle": "catch",
+        "target": "1e2aaf4d-6357-499a-a6a3-5fecb2828539",
+        "type": "default"
+      },
+      {
+        "id": "e-7ec7d2c2-ee98-46ea-88c2-d9e6c28a55e6-then",
+        "source": "7ec7d2c2-ee98-46ea-88c2-d9e6c28a55e6",
+        "sourceHandle": "then",
+        "target": "76e9cbc3-eaf8-4a65-aa34-d12a98e288f7",
+        "type": "default"
+      },
+      {
+        "id": "e-76e9cbc3-eaf8-4a65-aa34-d12a98e288f7-72aef52a-0509-4088-95ee-3c9b4bf791d4",
+        "source": "76e9cbc3-eaf8-4a65-aa34-d12a98e288f7",
+        "target": "72aef52a-0509-4088-95ee-3c9b4bf791d4",
+        "type": "default"
+      },
+      {
+        "id": "e-72aef52a-0509-4088-95ee-3c9b4bf791d4-try",
+        "source": "72aef52a-0509-4088-95ee-3c9b4bf791d4",
+        "sourceHandle": "try",
+        "target": "77606f76-a3c6-4827-897e-d5aca936d3d5",
+        "type": "default"
+      },
+      {
+        "id": "e-72aef52a-0509-4088-95ee-3c9b4bf791d4-catch",
+        "source": "72aef52a-0509-4088-95ee-3c9b4bf791d4",
+        "sourceHandle": "catch",
+        "target": "628f7175-5c77-43b2-85f1-d5bfdd9aa2a8",
+        "type": "default"
+      },
+      {
+        "id": "e-72aef52a-0509-4088-95ee-3c9b4bf791d4-then",
+        "source": "72aef52a-0509-4088-95ee-3c9b4bf791d4",
+        "sourceHandle": "then",
+        "target": "5ece713a-f828-4ea3-89ab-e8f43bc52fd0",
+        "type": "default"
+      },
+      {
+        "id": "e-5ece713a-f828-4ea3-89ab-e8f43bc52fd0-04301b9d-3e19-4c59-ad88-647501873d77",
+        "source": "5ece713a-f828-4ea3-89ab-e8f43bc52fd0",
+        "target": "04301b9d-3e19-4c59-ad88-647501873d77",
+        "type": "default"
+      },
+      {
+        "id": "e-04301b9d-3e19-4c59-ad88-647501873d77-try",
+        "source": "04301b9d-3e19-4c59-ad88-647501873d77",
+        "sourceHandle": "try",
+        "target": "1943ef5c-503b-4604-8ab9-e938cb957092",
+        "type": "default"
+      },
+      {
+        "id": "e-04301b9d-3e19-4c59-ad88-647501873d77-catch",
+        "source": "04301b9d-3e19-4c59-ad88-647501873d77",
+        "sourceHandle": "catch",
+        "target": "c7c2b3b6-135c-4c8d-99bc-ee5f32ace0a1",
+        "type": "default"
+      },
+      {
+        "id": "e-04301b9d-3e19-4c59-ad88-647501873d77-then",
+        "source": "04301b9d-3e19-4c59-ad88-647501873d77",
+        "sourceHandle": "then",
+        "target": "09933634-5c90-400d-baaa-ec30a6d2f2fd",
+        "type": "default"
+      },
+      {
+        "id": "e-09933634-5c90-400d-baaa-ec30a6d2f2fd-1eb1a3d7-e2b2-44a9-b0a4-539b524a84c2",
+        "source": "09933634-5c90-400d-baaa-ec30a6d2f2fd",
+        "target": "1eb1a3d7-e2b2-44a9-b0a4-539b524a84c2",
+        "type": "default"
+      }
+    ]
+  },
+  "variables": {
+    "run_key": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "text_error": {
+      "value": null,
+      "type": "map",
+      "scope": "test"
+    },
+    "text_caught": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "text_probe_status": {
+      "value": null,
+      "type": "integer",
+      "scope": "test"
+    },
+    "text_probe_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "file_name_error": {
+      "value": null,
+      "type": "map",
+      "scope": "test"
+    },
+    "file_name_caught": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "file_name_probe_status": {
+      "value": null,
+      "type": "integer",
+      "scope": "test"
+    },
+    "file_name_probe_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "file_source_error": {
+      "value": null,
+      "type": "map",
+      "scope": "test"
+    },
+    "file_source_caught": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "file_source_probe_status": {
+      "value": null,
+      "type": "integer",
+      "scope": "test"
+    },
+    "file_source_probe_body": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

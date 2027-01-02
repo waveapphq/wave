@@ -34,7 +34,7 @@ const SEARCH_BY_NAME = { field: 'search_by', values: ['name'] }
 const SEARCH_BY_SELECTOR = { field: 'search_by', values: ['selector'] }
 const SEARCH_BY_LIST_MODES = { field: 'search_by', values: ['selector', 'list'] }
 
-// Search by picks the Output Format row, so the first option is named after the type it yields (K8SREAD-15).
+// Select by picks the Output Format row, so the first option is named after the type it yields (K8SREAD-15).
 const OUTPUT_FORMAT_LIST_LABELS: Record<string, string> = {
   map: 'Array',
   table: 'Table',
@@ -57,7 +57,7 @@ export const inputs: InputParam[] = [
   ...k8sConnectionInputs(),
   // --- Resource ---
   ...k8sKindInputs('Resource'),
-  param('search_by', 'Search by', 'string', false, 'Name reads one object and fails when it is not there. Selector and List read a list, which can legitimately come back empty.', {
+  param('search_by', 'Select by', 'string', false, 'Name reads one object and fails when it is not there. Selector and List read a list, which can legitimately come back empty.', {
     enumValues: ['name', 'selector', 'list'],
     enumLabels: { name: 'Name', selector: 'Selector', list: 'List' },
     defaultValue: 'name',
@@ -106,7 +106,7 @@ export const inputs: InputParam[] = [
   }),
 ]
 
-// Result's declared type follows Output Format, and Map splits on Search by (K8SREAD-6).
+// Result's declared type follows Output Format, and Map splits on Select by (K8SREAD-6).
 const RESULT_TYPE_WHEN: OutputTypeRule[] = [
   ...K8S_FORMAT_TYPE_RULES,
   {

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Markdown Documentation Loader Tests
  *
@@ -425,6 +426,16 @@ describe('parseVersions', () => {
     expect(result).toEqual([])
   })
 
+  it('keeps the text of a version section that has no --- line', () => {
+    const frontmatter = { versions: [{ version: '1.1.0' }, { version: '1.0.0' }] }
+    const body = 'Latest text.\n\n<!-- version: 1.0.0 -->\n\nFirst release text.'
+
+    expect(parseVersions(frontmatter, body).map((version) => version.details)).toEqual([
+      'Latest text.',
+      'First release text.',
+    ])
+  })
+
   it('extracts a single version with body as details', () => {
     const frontmatter = {
       versions: [
@@ -764,6 +775,19 @@ describe('CONTROL_METADATA registry', () => {
 
     expect(details).toMatch(/one INFO line naming the (shell|interpreter)/)
     expect(details).toMatch(/error message ends with the last line the (script|command) wrote to Stderr/)
+  })
+
+  // SHRUN-3, REQ-3.4.1.1: the POSIX shell check before the script starts.
+  it('"shell-script" documents the POSIX shell check, its Validation message and the missing start line', () => {
+    const details = CONTROL_METADATA['shell-script'].versions[0].details
+    expect(details).toMatch(/one INFO line naming the shell/)
+
+    const message = "Shell '<shell>' is not a POSIX shell. Shell Script supports only sh, bash, dash, zsh, ksh."
+    expect(details).toContain(message)
+    const bullet = details.split('\n').find((line) => line.includes(message)) ?? ''
+    expect(bullet).toMatch(/before the script starts/)
+    expect(bullet).toMatch(/Validation/)
+    expect(bullet).toMatch(/not written/)
   })
 
   // PYRUN-1: the Python details page carries one version whose changelog names

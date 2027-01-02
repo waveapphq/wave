@@ -646,6 +646,33 @@ class TestFieldsRefusals:
         assert_error(response, status_code=422, code="UNPROCESSABLE_ENTITY", message=expected)
         assert catalog_jobs._JOBS == {}
 
+    def test_connect_timeout_text_that_is_not_an_integer_is_refused_by_its_label(
+        self, client: TestClient, reads: Callable[..., SteppedReads]
+    ) -> None:
+        reads(stepped=False)
+
+        response = start(client, fields_request(connection(connect_timeout="45s")))
+
+        assert_error(
+            response,
+            status_code=422,
+            code="UNPROCESSABLE_ENTITY",
+            message=(
+                "Cannot resolve Connect timeout: Setting 'connect_timeout' is not a valid integer"
+            ),
+        )
+        assert catalog_jobs._JOBS == {}
+
+    def test_an_emptied_connect_timeout_starts_the_pull(
+        self, client: TestClient, reads: Callable[..., SteppedReads]
+    ) -> None:
+        reads(stepped=False)
+
+        response = start(client, fields_request(connection(connect_timeout="")))
+
+        assert response.status_code < 300, response.text
+        assert response.json()["data"]["job_id"]
+
     @pytest.mark.parametrize(
         ("row", "label"),
         [

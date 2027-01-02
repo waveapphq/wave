@@ -45,19 +45,15 @@ const {
   let capturedHandler: EventHandler<unknown> | null = null
   let isConnected = true
   const unsubscribeFn = vi.fn()
-  const subscribeFn = vi.fn().mockImplementation(
-    (topic: string, handler: EventHandler<unknown>) => {
+  const subscribeFn = vi.fn((topic: string, handler: EventHandler<unknown>) => {
       if (topic.startsWith('workbench:')) capturedHandler = handler
       return { topic, unsubscribe: unsubscribeFn }
-    }
-  )
-  const subscribeAsyncFn = vi.fn().mockImplementation(
-    async (topic: string, handler: EventHandler<unknown>) => {
+    })
+  const subscribeAsyncFn = vi.fn(async (topic: string, handler: EventHandler<unknown>) => {
       if (topic.startsWith('workbench:')) capturedHandler = handler
       return { topic, unsubscribe: unsubscribeFn }
-    }
-  )
-  const connectFn = vi.fn().mockResolvedValue(undefined)
+    })
+  const connectFn = vi.fn(async () => undefined)
   return {
     mockStartDebugRun: vi.fn(),
     mockApiGetCurrentSession: vi.fn(),
@@ -72,7 +68,7 @@ const {
     setCapturedWsHandler: (h: EventHandler<unknown> | null) => { capturedHandler = h },
     mockIsConnected: () => isConnected,
     setMockIsConnected: (v: boolean) => { isConnected = v },
-    mockStartExecution: vi.fn().mockReturnValue('mock-exec-id'),
+    mockStartExecution: vi.fn(() => 'mock-exec-id'),
     mockUpdateBlockExecution: vi.fn(),
     mockCompleteExecution: vi.fn(),
     mockClearExecution: vi.fn(),
@@ -83,25 +79,25 @@ vi.mock('@/features/workbench/api/workbench', () => ({
   workbenchApi: {
     startRun: vi.fn(),
     startDebugRun: mockStartDebugRun,
-    stopRun: vi.fn().mockResolvedValue({}),
+    stopRun: vi.fn(async () => ({})),
     getCurrentSession: mockApiGetCurrentSession,
-    clearSession: vi.fn().mockResolvedValue({ cleared: true }),
+    clearSession: vi.fn(async () => ({ cleared: true })),
     updateSkippedNodes: vi.fn(),
-    updateWorkbenchBreakpoints: vi.fn().mockResolvedValue(undefined),
-    continueExecution: vi.fn().mockResolvedValue(undefined),
-    skipBlockAtPause: vi.fn().mockResolvedValue(undefined),
-    stepOver: vi.fn().mockResolvedValue(undefined),
-    stepInto: vi.fn().mockResolvedValue(undefined),
-    repeatStep: vi.fn().mockResolvedValue(undefined),
+    updateWorkbenchBreakpoints: vi.fn(async () => undefined),
+    continueExecution: vi.fn(async () => undefined),
+    skipBlockAtPause: vi.fn(async () => undefined),
+    stepOver: vi.fn(async () => undefined),
+    stepInto: vi.fn(async () => undefined),
+    repeatStep: vi.fn(async () => undefined),
   },
 }))
 
 vi.mock('@/lib/api', () => ({
   apiClient: {
-    put: vi.fn().mockResolvedValue({ data: {} }),
-    post: vi.fn().mockResolvedValue({ data: {} }),
-    get: vi.fn().mockResolvedValue({ data: {} }),
-    delete: vi.fn().mockResolvedValue({ data: {} }),
+    put: vi.fn(async () => ({ data: {} })),
+    post: vi.fn(async () => ({ data: {} })),
+    get: vi.fn(async () => ({ data: {} })),
+    delete: vi.fn(async () => ({ data: {} })),
   },
 }))
 
@@ -145,6 +141,12 @@ vi.mock('@/components/ui/toast', async (importOriginal) => {
     }),
   }
 })
+
+// This tab's id, apart from the run's own session id.
+vi.mock('@/lib/session-identity', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/session-identity')>()),
+  getSessionId: () => 'tab-1',
+}))
 
 import { useWorkbenchRun } from '@/features/workbench/hooks/use-workbench-run'
 
@@ -259,6 +261,29 @@ describe('useWorkbenchRun - Ad-hoc fields', () => {
       expect(mockStartDebugRun).toHaveBeenCalledWith(
         expect.objectContaining({ single_node_id: 'py-1', block_draft: true })
       )
+    })
+
+    it('names this tab as the holder of a debug run, so its kept secrets fill the draft (REQ-5.2.7.16)', async () => {
+      mockStartDebugRun.mockResolvedValueOnce({
+        session_id: 'session-uuid-adhoc',
+        status: 'running',
+        websocket_topic: 'workbench:session-uuid-adhoc',
+        warnings: [],
+      })
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+
+      await act(async () => {
+        await result.current.startDebugRun({
+          testId: 'test-1',
+          environmentId: 'env-1',
+          breakpoints: [],
+          debugOptions: { pauseOnFirstBlock: false, pauseOnErrors: false },
+        })
+      })
+
+      expect(mockStartDebugRun).toHaveBeenCalledTimes(1)
+      expect(mockStartDebugRun).toHaveBeenCalledWith(expect.objectContaining({ session_id: 'session-uuid-adhoc' }))
+      expect(mockStartDebugRun).toHaveBeenCalledWith(expect.objectContaining({ holder_id: 'tab-1' }))
     })
 
     it('forwards scopedFunctionNodeId as scoped_function_node_id in the API call', async () => {
@@ -601,6 +626,36 @@ describe('useWorkbenchRun - Ad-hoc fields', () => {
           expect.stringMatching(/^Block 'Silent Block' failed$/)
         )
       })
+    })
+
+    it.each(['stopped', 'skipped'])('shows no toast when an ad-hoc run ends as %s', async (status) => {
+      mockStartDebugRun.mockResolvedValueOnce({
+        session_id: 'session-uuid-adhoc',
+        status: 'running',
+        websocket_topic: 'workbench:session-uuid-adhoc',
+        warnings: [],
+      })
+      const { result } = renderHook(() => useWorkbenchRun(), { wrapper: TestWrapper })
+      await act(async () => {
+        await result.current.startDebugRun({
+          testId: 'test-1',
+          environmentId: 'env-1',
+          breakpoints: [],
+          debugOptions: { pauseOnFirstBlock: false, pauseOnErrors: false },
+          singleNodeId: 'node-target',
+        })
+      })
+
+      await act(async () => {
+        getCapturedWsHandler()!(
+          { type: 'execution_completed', status },
+          createEventMetadata('workbench:session-uuid-adhoc')
+        )
+      })
+
+      expect(result.current.status).toBe(status)
+      expect(mockToastError).not.toHaveBeenCalled()
+      expect(mockToastSuccess).not.toHaveBeenCalled()
     })
 
     it('does NOT emit completion toast for non-ad-hoc full runs', async () => {

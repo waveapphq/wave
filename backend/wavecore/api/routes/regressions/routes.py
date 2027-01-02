@@ -26,11 +26,11 @@ from wavecore.api.routes.shared import (
     entity_etag,
     read_json_object,
     refuse_stale_etag,
-    validate_computed_expression,
     validate_uuid,
     validate_variable_types,
 )
 from wavecore.api.services.regressions import service as regression_service
+from wavecore.api.services.shared import LAST_STATUSES
 
 # Create router for regression endpoints
 router = APIRouter(tags=["Regressions"])
@@ -61,11 +61,18 @@ def regression_not_found(regression_id: str) -> NotFoundException:
 # Reusable string constants
 _CACHE_CONTROL_60 = "max-age=60"
 
-# Valid status values for filtering
-VALID_STATUS_VALUES = ["passed", "failed", "never_run"]
-
 # Valid sort fields
-VALID_SORT_FIELDS = ["name", "version", "status", "last_run", "suites_count", "tests_count"]
+VALID_SORT_FIELDS = [
+    "name",
+    "version",
+    "status",
+    "last_run",
+    "suites_count",
+    "tests_count",
+    "tags",
+    "created_at",
+    "updated_at",
+]
 
 
 def _parse_status_filter(status_param: str | None) -> list[str] | None:
@@ -74,9 +81,9 @@ def _parse_status_filter(status_param: str | None) -> list[str] | None:
         return None
     status_list = [s.strip() for s in status_param.split(",") if s.strip()]
     for s in status_list:
-        if s not in VALID_STATUS_VALUES:
+        if s not in LAST_STATUSES:
             raise ValidationException(
-                f"Invalid status filter: '{s}' must be one of: {', '.join(VALID_STATUS_VALUES)}"
+                f"Invalid status filter: '{s}' must be one of: {', '.join(LAST_STATUSES)}"
             )
     return status_list
 
@@ -178,10 +185,6 @@ async def create_regression(request: Request, response: Response) -> dict[str, A
 
     if "variables" in body:
         validate_variable_types(body["variables"])
-        for var_name, var_info in body["variables"].items():
-            if isinstance(var_info, dict) and var_info.get("computed"):
-                expression = var_info.get("expression", "")
-                validate_computed_expression(var_name, expression)
 
     regression = regression_service.create_regression(body)
     response.headers["X-Cache-Invalidated"] = "regressions_list"

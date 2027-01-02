@@ -63,7 +63,7 @@ export function CollisionResolutionModal({
   fixAction,
 }: Readonly<CollisionResolutionModalProps>): ReactNode {
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) onClose() }}>
+    <Dialog open={open} onOpenChange={() => onClose()}>
       <DialogContent className="sm:max-w-lg" data-testid="collision-resolution-modal">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">

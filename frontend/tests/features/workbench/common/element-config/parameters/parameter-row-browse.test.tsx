@@ -5,6 +5,7 @@
  * Design Reference: REQ-3.4.2.2
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { useImperativeHandle, type Ref } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within, waitFor } from '@testing-library/react'

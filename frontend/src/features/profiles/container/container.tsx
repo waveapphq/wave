@@ -8,12 +8,13 @@
  * CRUD actions, table UI, and export/import functionality.
  */
 
-import { type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { ProfilesPage } from '@/features/profiles/page'
 import { ProfileFormModal } from '@/features/profiles/components/profile-form-modal'
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog'
 import { ExportDialog } from '@/components/shared/dialogs/export-dialog'
 import { ImportDialog } from '@/components/shared/dialogs/import-dialog'
+import { alreadyReported } from '@/lib/already-reported'
 import { validateProfileImport, importProfiles } from '@/features/profiles/api/import-export'
 import { apiEnvsToModalEnvs } from './transforms'
 import { useProfilesData } from './use-profiles-data'
@@ -43,7 +44,7 @@ export function ProfilesListContainer(): ReactNode {
     data.environments,
     data.environmentsFailed,
     data.loadData,
-    data.setError
+    data.rereadEnvironments
   )
 
   // Export/Import
@@ -55,8 +56,8 @@ export function ProfilesListContainer(): ReactNode {
     table.handleExitSelectionMode
   )
 
-  // Transform environments for modal
-  const modalEnvironments = apiEnvsToModalEnvs(data.environments)
+  // One list per read, so the open form never sees a new environments array on an unrelated render.
+  const modalEnvironments = useMemo(() => apiEnvsToModalEnvs(data.environments), [data.environments])
 
   return (
     <>
@@ -94,8 +95,8 @@ export function ProfilesListContainer(): ReactNode {
         onExportProfile={exportImport.handleExportProfile}
         onImport={exportImport.handleImportOpen}
         onBulkExport={exportImport.handleBulkExport}
-        onBulkDuplicate={exportImport.handleBulkDuplicate}
-        onBulkDelete={exportImport.handleBulkDelete}
+        onBulkDuplicate={() => { exportImport.handleBulkDuplicate().catch(alreadyReported) }}
+        onBulkDelete={() => { exportImport.handleBulkDelete().catch(alreadyReported) }}
         onEnterSelectionMode={table.handleEnterSelectionMode}
         onExitSelectionMode={table.handleExitSelectionMode}
       />
@@ -122,6 +123,18 @@ export function ProfilesListContainer(): ReactNode {
         onClose={actions.handleCloseDeleteDialog}
         onConfirm={actions.handleConfirmDelete}
       />
+
+      {exportImport.massDeleteNames && (
+        <ConfirmationDialog
+          isOpen
+          variant="delete-multiple"
+          itemCount={exportImport.massDeleteNames.length}
+          itemNames={exportImport.massDeleteNames}
+          description="This action cannot be undone. All selected profiles will be permanently removed."
+          onClose={exportImport.cancelMassDelete}
+          onConfirm={() => { exportImport.confirmMassDelete().catch(alreadyReported) }}
+        />
+      )}
 
       {/* Export Dialog */}
       <ExportDialog

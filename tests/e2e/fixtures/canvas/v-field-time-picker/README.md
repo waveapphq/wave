@@ -3,7 +3,7 @@
 Verify the OpenSearch From and To rows as the one value field with the clock icon, and the time picker that
 From's expand opens (FIELD-9, FIELD-1, FIELD-2,
 FIELD-3, OS-4).
-Spec: `tests/e2e/visual/canvas/v-field-time-picker.spec.ts`.
+Spec: `tests/e2e/visual/block-settings/v-field-time-picker.spec.ts`.
 
 ## Prerequisites
 

@@ -20,13 +20,42 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { ToastProvider } from '@/components/ui/toast'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import userEvent from '@testing-library/user-event'
+import { ToastContainer, ToastProvider } from '@/components/ui/toast'
+
+// The real drag context runs; its handlers are kept for the drag tests, since jsdom has no pointer layout.
+const dragContext = vi.hoisted(() => ({ props: null as null | import('@dnd-kit/core').DndContextProps }))
+vi.mock('@dnd-kit/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@dnd-kit/core')>()
+  return {
+    ...actual,
+    DndContext: (props: import('@dnd-kit/core').DndContextProps) => {
+      dragContext.props = props
+      return <actual.DndContext {...props} />
+    },
+  }
+})
+
+// The real dialog renders; its props are kept to call what the page hands it.
+type VariablesDialogModule = typeof import('@/components/shared/dialogs/edit-variables-dialog')
+type VariablesDialogProps = Parameters<VariablesDialogModule['EditVariablesDialog']>[0]
+const variablesDialog = vi.hoisted(() => ({ props: null as null | VariablesDialogProps }))
+vi.mock('@/components/shared/dialogs/edit-variables-dialog', async (importOriginal) => {
+  const actual = await importOriginal<VariablesDialogModule>()
+  return {
+    EditVariablesDialog: (props: VariablesDialogProps) => {
+      variablesDialog.props = props
+      return <actual.EditVariablesDialog {...props} />
+    },
+  }
+})
 
 // Mock the regression API module
 vi.mock('@/features/regressions/api/crud', () => ({
   fetchRegressionDetail: vi.fn(),
   fetchRegressionsTags: vi.fn(),
+  fetchRegressionSuitesWithTests: vi.fn(),
   updateRegression: vi.fn(),
   deleteRegression: vi.fn(),
 }))
@@ -55,6 +84,7 @@ vi.mock('@/hooks/use-environments', () => ({
     useEnvironmentsMock(primary)
     return {
       environments: [{ id: 'env-1', name: 'Development' }],
+      readLatest: async () => [{ id: 'env-1', name: 'Development' }],
       loading: false,
       error: null,
     }
@@ -63,10 +93,8 @@ vi.mock('@/hooks/use-environments', () => ({
 
 vi.mock('@/features/executions/api/executions', () => ({
   startExecution: vi.fn(),
-}))
-
-vi.mock('@/features/regressions/api/regressions', () => ({
-  fetchRegressionSuitesWithTests: vi.fn().mockResolvedValue([]),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
 }))
 
 // The injected workbench value cell, mocked to surface the structured value
@@ -77,11 +105,13 @@ vi.mock('@/features/workbench/common/variables/variable-value-cell', () => ({
   ),
 }))
 
+import { exportRegression } from '@/features/regressions/api/export-import'
 import { RegressionDetailPage } from '@/features/regressions/container/regression-detail-page'
 
 import {
   fetchRegressionDetail,
   fetchRegressionsTags,
+  fetchRegressionSuitesWithTests,
   updateRegression,
   deleteRegression,
 } from '@/features/regressions/api/crud'
@@ -97,6 +127,9 @@ const mockDeleteRegressionById = vi.mocked(deleteRegression)
 
 import type { RegressionDetail, RegressionSuiteEntry } from '@/features/regressions/api/types'
 import type { SuiteListApiResponse } from '@/features/suites/api/types'
+import { expectBusyButton, expectRestingButton } from '../../../utils/busy-button'
+import { address, query, step } from '../../../utils/address-router'
+import { usePageBlockStore } from '@/stores/page-block-store'
 
 const mockRegression: RegressionDetail = {
   id: 'reg-1',
@@ -147,19 +180,30 @@ const mockSuites: RegressionSuiteEntry[] = [
 // Test Utilities
 // ============================================================================
 
-function renderWithRouter(regressionId = 'reg-1') {
-  return render(
+type AddressRouter = ReturnType<typeof createMemoryRouter>
+
+function renderWithRoute(entry: string) {
+  const router = createMemoryRouter(
+    [
+      { path: '/regressions/:regressionId', element: <RegressionDetailPage /> },
+      { path: '/regressions', element: <div data-testid="regressions-list">Regressions List</div> },
+      { path: '/suites/:suiteId', element: <div data-testid="suite-detail">Suite Detail</div> },
+      { path: '/workbench', element: <div data-testid="test-edit">Test Edit</div> },
+      { path: '/dashboard', element: <div data-testid="dashboard" /> },
+    ],
+    { initialEntries: ['/regressions', entry] },
+  )
+  const view = render(
     <ToastProvider>
-      <MemoryRouter initialEntries={[`/regressions/${regressionId}`]}>
-        <Routes>
-          <Route path="/regressions/:regressionId" element={<RegressionDetailPage />} />
-          <Route path="/regressions" element={<div data-testid="regressions-list">Regressions List</div>} />
-          <Route path="/suites/:suiteId" element={<div data-testid="suite-detail">Suite Detail</div>} />
-          <Route path="/workbench" element={<div data-testid="test-edit">Test Edit</div>} />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={router} />
+      <ToastContainer />
     </ToastProvider>
   )
+  return { ...view, router }
+}
+
+function renderWithRouter(regressionId = 'reg-1') {
+  return renderWithRoute(`/regressions/${regressionId}`)
 }
 
 // Candidate suites returned by the picker (NOT already in the regression).
@@ -526,6 +570,39 @@ describe('RegressionDetailPage', () => {
   // Edit Details Dialog
   // =========================================================================
 
+  it('keeps the word Save beside its spinner while the Suites are saved', async () => {
+    mockUpdateRegression.mockReturnValue(new Promise(() => {}))
+    renderWithRouter()
+    fireEvent.click(await screen.findByTestId('edit-suites-btn'))
+    expectRestingButton(screen.getByTestId('save-suites-btn'), 'Save')
+
+    fireEvent.click(screen.getByTestId('save-suites-btn'))
+
+    await waitFor(() => expect(screen.getByTestId('save-suites-btn')).toBeDisabled())
+    expectBusyButton(screen.getByTestId('save-suites-btn'), 'Save')
+  })
+
+  it('keeps the word Delete beside its spinner while the Regression is deleted', async () => {
+    mockDeleteRegressionById.mockReturnValue(new Promise(() => {}))
+    renderWithRouter()
+    fireEvent.click(await screen.findByTestId('delete-regression-btn'))
+    const confirm = () =>
+      within(screen.getByTestId('delete-confirmation-dialog')).getByRole('button', { name: 'Delete' })
+    expectRestingButton(confirm(), 'Delete')
+
+    fireEvent.click(confirm())
+
+    await waitFor(() => expect(confirm()).toBeDisabled())
+    expectBusyButton(confirm(), 'Delete')
+  })
+
+  it('names the pencils of its sidebar for a screen reader (REQ-5.2.1.32)', async () => {
+    renderWithRouter()
+
+    expect(await screen.findByRole('button', { name: 'Edit Details' })).toBe(screen.getByTestId('edit-details-btn'))
+    expect(screen.getByRole('button', { name: 'Edit Variables' })).toBe(screen.getByTestId('edit-variables-btn'))
+  })
+
   it('opens edit details dialog when edit button is clicked', async () => {
     renderWithRouter()
 
@@ -784,7 +861,7 @@ describe('RegressionDetailPage', () => {
     const details = screen.getByTestId('collision-details')
     expect(details).toHaveTextContent('timeout')
     const timeoutMatches = details.textContent?.match(/timeout/g) ?? []
-    expect(timeoutMatches.length).toBe(1)
+    expect(timeoutMatches).toHaveLength(1)
   })
 
   // =========================================================================
@@ -904,7 +981,9 @@ describe('RegressionDetailPage', () => {
 
     // Select the page-2 suite and add it.
     fireEvent.click(screen.getByText('Cand Suite 3'))
-    fireEvent.click(screen.getByTestId('suite-picker-add-btn'))
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('suite-picker-add-btn'))
+    })
 
     await waitFor(() => {
       expect(screen.queryByTestId('suite-picker-modal')).not.toBeInTheDocument()
@@ -1098,6 +1177,20 @@ describe('RegressionDetailPage', () => {
     expect(screen.getByTestId('regression-detail-page')).toBeInTheDocument()
   })
 
+  it('announces a failed reload after a save as an alert (REQ-5.2.1.22)', async () => {
+    renderWithRouter()
+    await screen.findByTestId('regression-detail-page')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    mockFetchRegressionDetail.mockRejectedValue(new Error('Reload failed'))
+    mockUpdateRegression.mockResolvedValue(mockRegression)
+    fireEvent.click(screen.getByTestId('edit-details-btn'))
+    fireEvent.click(await screen.findByTestId('edit-dialog-save'))
+
+    const line = await screen.findByText('Reload failed')
+    expect(within(screen.getByTestId('regression-detail-page')).getByRole('alert')).toBe(line)
+  })
+
   // =========================================================================
   // No Console Panel (V-REG-DETAIL-01 criterion 4)
   // =========================================================================
@@ -1235,6 +1328,22 @@ describe('RegressionDetailPage', () => {
       expect(screen.getByTestId('delete-confirmation-dialog')).toBeInTheDocument()
     })
     expect(screen.queryByTestId('delete-regression-error')).not.toBeInTheDocument()
+  })
+
+  it('announces the reason of a failed delete as an alert in the Delete Regression window (REQ-5.2.1.22)', async () => {
+    mockDeleteRegressionById.mockRejectedValueOnce(
+      Object.assign(new Error('backend unavailable'), { status: 500 }),
+    )
+    renderWithRouter()
+    await screen.findByTestId('regression-detail-page')
+    fireEvent.click(screen.getByTestId('delete-regression-btn'))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete Regression' })
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByTestId('confirm-delete-regression-btn'))
+
+    await within(dialog).findByText('backend unavailable')
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('backend unavailable')
   })
 
   it('surfaces a delete error inside the dialog and clears it on close', async () => {
@@ -1508,5 +1617,753 @@ describe('RegressionDetailPage', () => {
     fireEvent.click(unchecked!)
 
     expect(screen.getByTestId('regression-detail-page')).toBeInTheDocument()
+  })
+})
+
+describe('RegressionDetailPage - what a person drives on the page', () => {
+  const COLLISIONS = [
+    {
+      variable: 'env', this_type: 'string', other_type: 'boolean',
+      this_suite: 'Suite One', this_suite_id: 'suite-1', other_suite: 'Suite Two', other_suite_id: 'suite-2',
+    },
+  ]
+  const collisionError = () => Object.assign(new Error('Variable type collision'), { details: { collisions: COLLISIONS } })
+
+  beforeEach(() => {
+    mockFetchRegressionDetail.mockResolvedValue({ regression: mockRegression, suites: mockSuites })
+    mockFetchRegressionsTags.mockResolvedValue(['release'])
+    mockFetchSuitesTags.mockResolvedValue(['nightly'])
+    mockFetchSuitesList.mockResolvedValue({
+      success: true,
+      data: CANDIDATE_PAGE_1,
+      pagination: { total: 2, page: 1, per_page: 25, total_pages: 1 },
+    } as never)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  async function openPage() {
+    renderWithRouter()
+    await screen.findByTestId('regression-detail-page')
+  }
+
+  /** The page under a route whose regression id can leave the address. */
+  async function openPageWithLeavingId() {
+    const router = createMemoryRouter(
+      [
+        { path: '/regressions/:regressionId?', element: <RegressionDetailPage /> },
+        { path: '/suites/:suiteId', element: <div data-testid="suite-detail" /> },
+      ],
+      { initialEntries: ['/regressions/reg-1'] },
+    )
+    render(
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    )
+    await screen.findByTestId('regression-detail-page')
+    const leave = () => act(async () => { await router.navigate('/regressions') })
+    return { router, leave }
+  }
+
+  async function clickOption(name: string) {
+    const option = await screen.findByRole('option', { name })
+    await act(async () => {
+      fireEvent.click(option)
+    })
+  }
+
+  /** Clicks a column header and lets the table settle its page. */
+  async function sortBy(header: HTMLElement) {
+    await act(async () => {
+      fireEvent.click(header)
+    })
+  }
+
+  const shownSuites = () => screen.getAllByTestId('suite-name').map((cell) => cell.textContent)
+
+  it('sits in the loading shell when the route carries no regression id', () => {
+    mockFetchRegressionDetail.mockClear()
+    render(
+      <ToastProvider>
+        <RouterProvider router={createMemoryRouter([{ path: '/', element: <RegressionDetailPage /> }])} />
+      </ToastProvider>
+    )
+
+    expect(screen.getByTestId('regression-detail-loading')).toBeInTheDocument()
+    expect(mockFetchRegressionDetail).not.toHaveBeenCalled()
+  })
+
+  it('filters the suites by search', async () => {
+    await openPage()
+    expect(shownSuites()).toEqual(['Auth Suite', 'API Suite'])
+
+    fireEvent.change(within(screen.getByTestId('search-input')).getByRole('searchbox'), { target: { value: 'AUTH' } })
+
+    await waitFor(() => expect(shownSuites()).toEqual(['Auth Suite']))
+  })
+
+  it.each([
+    ['Failed', ['API Suite']],
+    ['Never Run', ['New Suite']],
+  ])('filters the suites by the status %s', async (status, shown) => {
+    mockFetchRegressionDetail.mockResolvedValue({
+      regression: mockRegression,
+      suites: [...mockSuites, { ...mockSuites[0], id: 'suite-3', name: 'New Suite', status: '' as never }],
+    })
+    await openPage()
+
+    fireEvent.click(screen.getByTestId('filter-status'))
+    await clickOption(status)
+
+    expect(shownSuites()).toEqual(shown)
+  })
+
+  it('shows a suite without a status as Never Run', async () => {
+    mockFetchRegressionDetail.mockResolvedValue({
+      regression: mockRegression,
+      suites: [{ ...mockSuites[0], status: '' as never }],
+    })
+    await openPage()
+
+    expect(screen.getByTestId('status-badge-never-run')).toBeInTheDocument()
+  })
+
+  it('filters the suites by tag', async () => {
+    await openPage()
+
+    fireEvent.click(screen.getByTestId('filter-tags'))
+    await clickOption('auth')
+
+    expect(shownSuites()).toEqual(['Auth Suite'])
+  })
+
+  it('shows the suites that carry any of two picked tags (REQ-5.2.1.36)', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('filter-tags'))
+    await clickOption('auth')
+    expect(shownSuites()).toEqual(['Auth Suite'])
+
+    await clickOption('api')
+
+    expect(shownSuites()).toEqual(['Auth Suite', 'API Suite'])
+  })
+
+  it.each([
+    ['the message of an error', new Error('Disk full'), 'Disk full'],
+    ['a general text for a reason that is no error', 'refused', 'Failed to save'],
+  ])('names %s when the variables cannot be saved', async (_case, reason, text) => {
+    mockUpdateRegression.mockRejectedValue(reason)
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-variables-btn'))
+    const dialog = await screen.findByTestId('edit-variables-dialog')
+    expect(dialog).not.toHaveTextContent(text)
+    renameFirstVariable()
+
+    fireEvent.click(screen.getByTestId('edit-dialog-save'))
+
+    await waitFor(() => expect(dialog).toHaveTextContent(text))
+  })
+
+  it('gives the variables dialog a message that names the collisions', async () => {
+    await openPage()
+
+    const message = variablesDialog.props!.formatError(collisionError())
+
+    render(<>{message}</>)
+    expect(screen.getByTestId('collision-error')).toHaveTextContent('env')
+  })
+
+  it('names the collisions when the variables cannot be saved', async () => {
+    mockUpdateRegression.mockRejectedValue(collisionError())
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-variables-btn'))
+    await screen.findByTestId('edit-variables-dialog')
+    renameFirstVariable()
+
+    fireEvent.click(screen.getByTestId('edit-dialog-save'))
+
+    expect(await screen.findByTestId('collision-resolution-modal')).toHaveTextContent('env')
+  })
+
+  it('names the collisions when the details cannot be saved', async () => {
+    mockUpdateRegression.mockRejectedValue(collisionError())
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-details-btn'))
+    await screen.findByTestId('edit-details-dialog')
+
+    fireEvent.click(screen.getByTestId('edit-dialog-save'))
+
+    expect(await screen.findByTestId('collision-resolution-modal')).toHaveTextContent('env')
+  })
+
+  it('opens the details of a regression without a description with an empty field and no change', async () => {
+    mockFetchRegressionDetail.mockResolvedValue({
+      regression: { ...mockRegression, description: null },
+      suites: mockSuites,
+    })
+    await openPage()
+
+    fireEvent.click(screen.getByTestId('edit-details-btn'))
+    expect(await screen.findByTestId('edit-details-description')).toHaveValue('')
+    fireEvent.click(screen.getByTestId('edit-dialog-cancel'))
+
+    await waitFor(() => expect(screen.queryByTestId('edit-details-dialog')).not.toBeInTheDocument())
+  })
+
+  it('duplicates and deletes the selected variables', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-variables-btn'))
+    const dialog = await screen.findByTestId('edit-variables-dialog')
+    const rows = () => within(dialog).getAllByTestId('variable-editor-row')
+    expect(rows()).toHaveLength(2)
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Select base_url' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Duplicate' }))
+    expect(rows()).toHaveLength(3)
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Select base_url' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    expect(rows()).toHaveLength(2)
+    expect(within(dialog).queryByRole('checkbox', { name: 'Select base_url' })).not.toBeInTheDocument()
+  })
+
+  it('tells the workbench of the saved variables, with no suites when the regression names none', async () => {
+    const regression = { ...mockRegression, suiteIds: undefined as unknown as string[] }
+    mockFetchRegressionDetail.mockResolvedValue({ regression, suites: mockSuites })
+    mockUpdateRegression.mockResolvedValue(regression as never)
+    const heard = vi.fn()
+    globalThis.addEventListener('regression-variables-changed', heard)
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-variables-btn'))
+    await screen.findByTestId('edit-variables-dialog')
+    renameFirstVariable()
+
+    fireEvent.click(screen.getByTestId('edit-dialog-save'))
+
+    await waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
+    globalThis.removeEventListener('regression-variables-changed', heard)
+    expect((heard.mock.calls[0][0] as CustomEvent).detail).toEqual(
+      expect.objectContaining({ regressionId: 'reg-1', suiteIds: [] }),
+    )
+    await screen.findByTestId('regression-detail-page')
+  })
+
+  it('reads the picker by tag', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-suites-btn'))
+    fireEvent.click(screen.getByTestId('add-suites-btn'))
+    await screen.findByText('Cand Suite 1')
+
+    fireEvent.click(screen.getByTestId('suite-picker-tag-filter'))
+    await clickOption('nightly')
+
+    await waitFor(() =>
+      expect(mockFetchSuitesList).toHaveBeenLastCalledWith({ search: undefined, tags: ['nightly'], page: 1, per_page: 25 })
+    )
+  })
+
+  it('adds a picked suite whose list row carries no details with the values of a new one', async () => {
+    mockUpdateRegression.mockResolvedValue(mockRegression as never)
+    mockFetchSuitesList.mockResolvedValue({
+      success: true,
+      data: [{ id: 'cand-9', name: 'Bare Suite' }],
+      pagination: { total: 1, page: 1, per_page: 25, total_pages: 1 },
+    } as never)
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-suites-btn'))
+    fireEvent.click(screen.getByTestId('add-suites-btn'))
+    fireEvent.click(await screen.findByTestId('suite-picker-suite-row'))
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('suite-picker-add-btn'))
+    })
+
+    expect(shownSuites()).toEqual(['Auth Suite', 'API Suite', 'Bare Suite'])
+    expect(screen.getByTestId('status-badge-never-run')).toBeInTheDocument()
+  })
+
+  it('excludes one suite', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-suites-btn'))
+
+    fireEvent.click(screen.getAllByTestId('suite-exclude-btn')[0])
+
+    expect(shownSuites()).toEqual(['API Suite'])
+  })
+
+  it('excludes the selected suites in one action', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-suites-btn'))
+    fireEvent.click(screen.getByRole('button', { name: /mass action/i }))
+    fireEvent.click(screen.getByTestId('selection-counter'))
+    expect(await screen.findByTestId('bulk-action-exclude')).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(screen.getByTestId('selection-counter'))
+    fireEvent.click(screen.getAllByTestId('row-checkbox')[0])
+
+    fireEvent.click(screen.getByTestId('selection-counter'))
+    fireEvent.click(await screen.findByTestId('bulk-action-exclude'))
+
+    await waitFor(() => expect(shownSuites()).toEqual(['API Suite']))
+  })
+
+  it('reorders the suites by a drag', async () => {
+    mockUpdateRegression.mockResolvedValue(mockRegression as never)
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-suites-btn'))
+    expect(shownSuites()).toEqual(['Auth Suite', 'API Suite'])
+
+    act(() => dragContext.props!.onDragEnd!({ active: { id: 'suite-2' }, over: { id: 'suite-1' } } as never))
+
+    expect(shownSuites()).toEqual(['API Suite', 'Auth Suite'])
+  })
+
+  it('reports a save refused for a reason that is no error', async () => {
+    mockUpdateRegression.mockRejectedValue('refused')
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-suites-btn'))
+
+    fireEvent.click(screen.getByTestId('save-suites-btn'))
+
+    expect(await screen.findByText('Save Failed')).toBeInTheDocument()
+  })
+
+  it('reports a failed save in a toast and stays in edit mode (REQ-5.2.1.19)', async () => {
+    mockUpdateRegression.mockRejectedValue(new Error('Disk full'))
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-suites-btn'))
+
+    fireEvent.click(screen.getByTestId('save-suites-btn'))
+
+    expect(await screen.findByText('Save Failed')).toBeInTheDocument()
+    expect(screen.getByText('Disk full')).toBeInTheDocument()
+    expect(screen.getByTestId('save-suites-btn')).toBeInTheDocument()
+  })
+
+  it('opens a suite with the regression in the address', async () => {
+    const { router } = await openPageWithLeavingId()
+
+    const href = '/suites/suite-1?regressionId=reg-1'
+    expect(screen.getAllByTestId('suite-edit-btn')[0]).toHaveAttribute('href', href)
+    expect(screen.getByRole('link', { name: 'Auth Suite' })).toHaveAttribute('href', href)
+    fireEvent.click(screen.getAllByTestId('suite-edit-btn')[0])
+
+    await screen.findByTestId('suite-detail')
+    expect(router.state.location.search).toBe('?regressionId=reg-1')
+  })
+
+  it('shows the created and updated times once their columns are on', async () => {
+    await openPage()
+    expect(screen.queryByTestId('suite-created-at')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('suite-updated-at')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /columns/i }))
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Created At' }))
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Updated At' }))
+
+    expect(screen.getAllByTestId('suite-created-at')).toHaveLength(2)
+    expect(screen.getAllByTestId('suite-updated-at')).toHaveLength(2)
+  })
+
+  it('sorts the suites by their place in the regression when the Order header is clicked', async () => {
+    await openPage()
+    await sortBy(screen.getByRole('columnheader', { name: 'Name' }))
+    expect(shownSuites()).toEqual(['API Suite', 'Auth Suite'])
+    const header = screen.getByRole('columnheader', { name: 'Order' })
+
+    await sortBy(header)
+    expect(header).toHaveAttribute('aria-sort', 'ascending')
+    expect(shownSuites()).toEqual(['Auth Suite', 'API Suite'])
+
+    await sortBy(header)
+    expect(header).toHaveAttribute('aria-sort', 'descending')
+    expect(shownSuites()).toEqual(['API Suite', 'Auth Suite'])
+  })
+
+  it('opens the run dialog of the regression from the header', async () => {
+    vi.mocked(fetchRegressionSuitesWithTests).mockResolvedValue([
+      { id: 'suite-1', name: 'Auth Suite', tests: [{ id: 't1', name: 'Login Test' }] },
+    ] as never)
+    await openPage()
+    expect(screen.queryByTestId('run-dialog-content')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('regression-run-btn'))
+
+    const dialog = await screen.findByTestId('run-dialog-content')
+    expect(fetchRegressionSuitesWithTests).toHaveBeenCalledExactlyOnceWith('reg-1')
+    expect(dialog).toHaveTextContent('WAVE 26.04')
+    expect(dialog).toHaveTextContent('Login Test')
+  })
+
+  it('saves nothing when the changed variables are discarded', async () => {
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-variables-btn'))
+    await screen.findByTestId('edit-variables-dialog')
+    renameFirstVariable()
+
+    fireEvent.click(screen.getByTestId('edit-dialog-cancel'))
+    fireEvent.click(await screen.findByTestId('unsaved-discard'))
+
+    await waitFor(() => expect(screen.queryByTestId('edit-variables-dialog')).not.toBeInTheDocument())
+    expect(mockUpdateRegression).not.toHaveBeenCalled()
+  })
+
+  it('closes the collision window and keeps the suites', async () => {
+    mockUpdateRegression.mockRejectedValue(collisionError())
+    await openPage()
+    fireEvent.click(screen.getByTestId('edit-suites-btn'))
+    fireEvent.click(screen.getByTestId('save-suites-btn'))
+    await screen.findByTestId('collision-resolution-modal')
+
+    fireEvent.click(screen.getByTestId('collision-cancel'))
+
+    await waitFor(() => expect(screen.queryByTestId('collision-resolution-modal')).not.toBeInTheDocument())
+    expect(shownSuites()).toEqual(['Auth Suite', 'API Suite'])
+  })
+
+  it('downloads the exported regression and closes the dialog', async () => {
+    vi.mocked(exportRegression).mockResolvedValue(new Blob(['x']))
+    const revokeObjectURL = vi.fn()
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:regression'), revokeObjectURL })
+    let downloaded = ''
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloaded = this.download
+    })
+    await openPage()
+    fireEvent.click(screen.getByTestId('regression-export-btn'))
+
+    fireEvent.click(await screen.findByTestId('export-button'))
+
+    await waitFor(() => expect(screen.queryByTestId('export-dialog')).not.toBeInTheDocument())
+    expect(exportRegression).toHaveBeenCalledWith('reg-1', { format: 'yaml', secrets: 'mask' })
+    expect(downloaded).toBe('WAVE 26.04.yaml')
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:regression')
+  })
+
+  it('reports the reason when the export fails', async () => {
+    vi.mocked(exportRegression).mockRejectedValue(new Error('Export failed: Not Found'))
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await openPage()
+    fireEvent.click(screen.getByTestId('regression-export-btn'))
+
+    fireEvent.click(await screen.findByTestId('export-button'))
+
+    await waitFor(() =>
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+        'Export failed:',
+        expect.objectContaining({ message: 'Export failed: Not Found' }),
+      )
+    )
+    expect(screen.getByTestId('export-dialog')).toBeInTheDocument()
+  })
+
+  it('falls back to a general reason when the delete fails for a reason that is no error', async () => {
+    mockDeleteRegressionById.mockRejectedValue('refused')
+    await openPage()
+    fireEvent.click(screen.getByTestId('delete-regression-btn'))
+
+    fireEvent.click(await screen.findByTestId('confirm-delete-regression-btn'))
+
+    expect(await screen.findByText('Failed to delete regression')).toBeInTheDocument()
+  })
+
+  it('closes the delete dialog when the regression is running', async () => {
+    mockDeleteRegressionById.mockRejectedValue(
+      Object.assign(new Error('Conflict'), { status: 409, code: 'CONFLICT', details: { execution_ids: ['exec-9'] } }),
+    )
+    await openPage()
+    fireEvent.click(screen.getByTestId('delete-regression-btn'))
+
+    fireEvent.click(await screen.findByTestId('confirm-delete-regression-btn'))
+
+    await waitFor(() => expect(screen.queryByTestId('confirm-delete-regression-btn')).not.toBeInTheDocument())
+  })
+
+  describe('once the regression id has left the address', () => {
+    it('saves no details', async () => {
+      const { leave } = await openPageWithLeavingId()
+      fireEvent.click(screen.getByTestId('edit-details-btn'))
+      await screen.findByTestId('edit-details-dialog')
+      await leave()
+
+      fireEvent.click(screen.getByTestId('edit-dialog-save'))
+
+      await waitFor(() => expect(screen.queryByTestId('edit-details-dialog')).not.toBeInTheDocument())
+      expect(mockUpdateRegression).not.toHaveBeenCalled()
+    })
+
+    it('saves no variables', async () => {
+      const { leave } = await openPageWithLeavingId()
+      fireEvent.click(screen.getByTestId('edit-variables-btn'))
+      await screen.findByTestId('edit-variables-dialog')
+      renameFirstVariable()
+      await leave()
+
+      fireEvent.click(screen.getByTestId('edit-dialog-save'))
+
+      await waitFor(() => expect(screen.queryByTestId('edit-variables-dialog')).not.toBeInTheDocument())
+      expect(mockUpdateRegression).not.toHaveBeenCalled()
+    })
+
+    it('saves no suites', async () => {
+      const { leave } = await openPageWithLeavingId()
+      fireEvent.click(screen.getByTestId('edit-suites-btn'))
+      await leave()
+
+      fireEvent.click(screen.getByTestId('save-suites-btn'))
+
+      expect(mockUpdateRegression).not.toHaveBeenCalled()
+      expect(screen.getByTestId('save-suites-btn')).toBeEnabled()
+    })
+
+    it('exports nothing', async () => {
+      const { leave } = await openPageWithLeavingId()
+      fireEvent.click(screen.getByTestId('regression-export-btn'))
+      await screen.findByTestId('export-dialog')
+      await leave()
+
+      fireEvent.click(screen.getByTestId('export-button'))
+
+      expect(exportRegression).not.toHaveBeenCalled()
+    })
+
+    it('deletes nothing', async () => {
+      const { leave } = await openPageWithLeavingId()
+      fireEvent.click(screen.getByTestId('delete-regression-btn'))
+      const confirm = await screen.findByTestId('confirm-delete-regression-btn')
+      await leave()
+
+      fireEvent.click(confirm)
+
+      expect(mockDeleteRegressionById).not.toHaveBeenCalled()
+    })
+
+    it('opens a suite with no regression in the address', async () => {
+      const { router, leave } = await openPageWithLeavingId()
+      await leave()
+
+      fireEvent.click(screen.getAllByTestId('suite-edit-btn')[0])
+
+      await screen.findByTestId('suite-detail')
+      expect(router.state.location.search).toBe('')
+    })
+  })
+})
+
+describe('RegressionDetailPage - the address of its table and what leaving it asks', () => {
+  const COLLISION = Object.assign(new Error('Variable type collision'), {
+    status: 409,
+    details: { collisions: [{ variable: 'env', this_type: 'string', other_regression: 'Nightly', other_regression_id: 'reg-2', other_type: 'integer' }] },
+  })
+
+  beforeEach(() => {
+    usePageBlockStore.setState({ block: null, retrying: false, retiredOwners: new Set() })
+    mockUpdateRegression.mockReset()
+    mockFetchRegressionDetail.mockResolvedValue({ regression: mockRegression, suites: mockSuites })
+    mockFetchRegressionsTags.mockResolvedValue(['release'])
+    mockFetchSuitesTags.mockResolvedValue([])
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const shown = () => screen.getAllByTestId('suite-name').map((cell) => cell.textContent)
+  const leaveQuestion = () => screen.queryByRole('dialog', { name: 'Unsaved changes' })
+
+  async function openAt(entry = '/regressions/reg-1') {
+    const user = userEvent.setup()
+    const view = renderWithRoute(entry)
+    await screen.findByTestId('regression-detail-page')
+    return { user, router: view.router }
+  }
+
+  /** Edit mode with the first row taken out. */
+  async function openWithUnsavedList(entry?: string) {
+    const opened = await openAt(entry)
+    await opened.user.click(screen.getByTestId('edit-suites-btn'))
+    await opened.user.click(screen.getAllByTestId('suite-exclude-btn')[0])
+    expect(shown()).toEqual(['API Suite'])
+    return opened
+  }
+
+  it('opens with the search, status and tags of its address (REQ-5.2.1.50)', async () => {
+    await openAt('/regressions/reg-1?status=failed')
+    expect(shown()).toEqual(['API Suite'])
+  })
+
+  it('a search and a status are each one step, and Back undoes them (REQ-5.2.1.50)', async () => {
+    const { user, router } = await openAt('/regressions/reg-1')
+    expect(shown()).toEqual(['Auth Suite', 'API Suite'])
+    await user.type(screen.getByRole('searchbox'), 'auth')
+    await waitFor(() => expect(shown()).toEqual(['Auth Suite']))
+    expect(query(router).get('search')).toBe('auth')
+    
+    await user.click(screen.getByTestId('filter-status'))
+    await user.click(await screen.findByRole('option', { name: 'Passed' }))
+    await waitFor(() => expect(query(router).get('status')).toBe('passed'))
+
+    await step(router, -1)
+    expect(query(router).get('status')).toBeNull()
+    expect(query(router).get('search')).toBe('auth')
+    await step(router, -1)
+    expect(address(router)).toBe('/regressions/reg-1')
+    await waitFor(() => expect(shown()).toEqual(['Auth Suite', 'API Suite']))
+  })
+
+  it('a page of its table stands in the address (REQ-5.2.1.50)', async () => {
+    mockFetchRegressionDetail.mockResolvedValue({
+      regression: mockRegression,
+      suites: Array.from({ length: 12 }, (_, i) => ({
+        ...mockSuites[0],
+        id: `row-${i}`,
+        name: `Row ${String(i + 1).padStart(2, '0')}`,
+      })),
+    })
+    const { user, router } = await openAt('/regressions/reg-1?pageSize=10')
+    expect(shown()).toHaveLength(10)
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(shown()[0]).toBe('Row 11')
+    expect(query(router).get('page')).toBe('2')
+
+    await step(router, -1)
+
+    expect(shown()[0]).toBe('Row 01')
+  })
+
+  it('the Status filter offers the six statuses', async () => {
+    const { user } = await openAt()
+    await user.click(screen.getByTestId('filter-status'))
+
+    await screen.findByRole('option', { name: 'Passed' })
+    expect(screen.getAllByRole('option').map((option) => option.textContent?.trim())).toEqual([
+      'Running',
+      'Passed',
+      'Failed',
+      'Stopped',
+      'Skipped',
+      'Never Run',
+    ])
+  })
+
+  it('Back is a link', async () => {
+    await openAt()
+
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/regressions')
+  })
+
+  it.each([
+    ['Back', (router: AddressRouter) => router.navigate(-1), 'regressions-list'],
+    ['another page', (router: AddressRouter) => router.navigate('/dashboard'), 'dashboard'],
+  ])('leaving with an unsaved list by %s asks, and Discard leaves (REQ-5.2.1.37)', async (_way, leave, landing) => {
+    const { user, router } = await openWithUnsavedList()
+    await act(async () => { await leave(router) })
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    expect(question).toHaveTextContent('You have unsaved changes. What would you like to do?')
+    expect(router.state.location.pathname).toBe('/regressions/reg-1')
+    await user.click(within(question).getByRole('button', { name: 'Discard' }))
+    expect(await screen.findByTestId(landing)).toBeInTheDocument()
+    expect(mockUpdateRegression).not.toHaveBeenCalled()
+  })
+
+  it('Cancel stays with the edits', async () => {
+    const { user, router } = await openWithUnsavedList()
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    await user.click(within(question).getByRole('button', { name: 'Cancel' }))
+
+    expect(leaveQuestion()).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/regressions/reg-1')
+    expect(shown()).toEqual(['API Suite'])
+    expect(screen.getByTestId('save-suites-btn')).toBeInTheDocument()
+  })
+
+  it('Save saves the list and leaves', async () => {
+    mockUpdateRegression.mockResolvedValue({} as never)
+    const { user } = await openWithUnsavedList()
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    await user.click(within(question).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByTestId('regressions-list')).toBeInTheDocument()
+    expect(mockUpdateRegression).toHaveBeenCalledExactlyOnceWith('reg-1', { suites: ['suite-2'] })
+  })
+
+  it('a Save that fails stays with the edits and says why', async () => {
+    mockUpdateRegression.mockRejectedValue(new Error('The disk is full'))
+    const { user, router } = await openWithUnsavedList()
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    await user.click(within(question).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText('Save Failed')).toBeInTheDocument()
+    expect(screen.getByText('The disk is full')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/regressions/reg-1')
+    expect(shown()).toEqual(['API Suite'])
+  })
+
+  it('the question waits behind the window about conflicting variables', async () => {
+    mockUpdateRegression.mockRejectedValue(COLLISION)
+    const { user, router } = await openWithUnsavedList()
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    const question = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+    await user.click(within(question).getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByTestId('collision-resolution-modal')).toBeInTheDocument()
+    expect(leaveQuestion()).not.toBeInTheDocument()
+    await user.click(screen.getByTestId('collision-cancel'))
+    expect(router.state.location.pathname).toBe('/regressions/reg-1')
+    expect(shown()).toEqual(['API Suite'])
+  })
+
+  it('edit mode with the list unchanged asks nothing', async () => {
+    const { user } = await openAt()
+    await user.click(screen.getByTestId('edit-suites-btn'))
+
+    await user.click(screen.getByTestId('detail-back-btn'))
+
+    expect(await screen.findByTestId('regressions-list')).toBeInTheDocument()
+  })
+
+  it('a filter step in edit mode asks nothing and keeps the edits', async () => {
+    const { user, router } = await openWithUnsavedList()
+    await user.type(screen.getByRole('searchbox'), 'api')
+    await waitFor(() => expect(query(router).get('search')).toBe('api'))
+    expect(leaveQuestion()).not.toBeInTheDocument()
+
+    await step(router, -1)
+
+    expect(leaveQuestion()).not.toBeInTheDocument()
+    expect(screen.getByTestId('save-suites-btn')).toBeInTheDocument()
+    expect(shown()).toEqual(['API Suite'])
+  })
+
+  it('failed tags block the page over the loaded Regression, and Try Again reads them again (REQ-5.2.1.22)', async () => {
+    mockFetchRegressionsTags.mockRejectedValueOnce(new Error('Tags unavailable'))
+    await openAt()
+    await waitFor(() => expect(usePageBlockStore.getState().block?.title).toBe('Could not load tags'))
+
+    expect(usePageBlockStore.getState().block?.detail.message).toBe('Tags unavailable')
+    expect(screen.getByTestId('regression-detail-page')).toBeInTheDocument()
+    await act(async () => { await usePageBlockStore.getState().block!.retry() })
+    expect(usePageBlockStore.getState().block).toBeNull()
+    expect(mockFetchRegressionDetail).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows only the error state when the Regression and its tags both fail', async () => {
+    mockFetchRegressionDetail.mockRejectedValue(new Error('Regression unavailable'))
+    mockFetchRegressionsTags.mockRejectedValue(new Error('Tags unavailable'))
+    renderWithRoute('/regressions/reg-1')
+
+    expect(await screen.findByTestId('regression-detail-error')).toHaveTextContent('Regression unavailable')
+    expect(usePageBlockStore.getState().block).toBeNull()
   })
 })

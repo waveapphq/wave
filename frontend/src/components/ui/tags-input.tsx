@@ -12,7 +12,6 @@
  * - Keyboard navigation
  */
 
-/* v8 ignore next - COV-V8-001 */
 import * as React from 'react'
 import { Check, ChevronsUpDown, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -107,8 +106,8 @@ export function TagsInput({
     if (value.includes(tag)) {
       // Remove tag
       onChange(value.filter((t) => t !== tag))
-    } else if (!atMaxTags) {
-      // Add tag (if not at max)
+    } else {
+      // Add tag (its row is disabled at the maximum)
       onChange([...value, tag])
     }
   }
@@ -149,12 +148,9 @@ export function TagsInput({
 
   // Programmatic event assignment to avoid SQ flagging interactive attrs on div
   React.useEffect(() => {
-    const el = triggerRef.current
-    /* v8 ignore next - COV-DEF-110 */
-    if (!el) return
+    const el = triggerRef.current!
     el.tabIndex = disabled ? -1 : 0
     const onTriggerKeyDown = (e: globalThis.KeyboardEvent) => {
-      /* v8 ignore next 3 - COV-V8-003: V8 tracks compound condition branches */
       if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) {
         e.preventDefault()
         ;(e.currentTarget as HTMLElement).click()

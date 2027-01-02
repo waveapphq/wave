@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Shared block-name search.
  *

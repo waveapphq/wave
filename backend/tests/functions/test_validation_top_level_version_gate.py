@@ -10,7 +10,7 @@ single pass every surface routes through.
 
 Wording: the missing-version message carries no raw Function UUID and reads
 ``Pinned version {version} is no longer available in the library`` so it matches
-the FE wording and the approved mockup (CANVAS-218).
+the FE wording (CANVAS-218).
 """
 
 from __future__ import annotations
@@ -144,6 +144,17 @@ class TestTopLevelMissingVersionBlocks:
         test = _test_with_nodes([_shared_node(function_id=fn_id, function_version="2.0.0")])
 
         result = _validate_test_data(test, context="run")
+
+        assert "MISSING_FUNCTION_VERSION" in _codes(result["errors"])
+
+    @pytest.mark.parametrize("context", ["load", "import"])
+    def test_load_and_import_contexts_emit_missing_version_error(self, context: str) -> None:
+        from wavecore.api.services.tests.service import _validate_test_data
+
+        fn_id = _seed_library_function()
+        test = _test_with_nodes([_shared_node(function_id=fn_id, function_version="2.0.0")])
+
+        result = _validate_test_data(test, context=context)
 
         assert "MISSING_FUNCTION_VERSION" in _codes(result["errors"])
 

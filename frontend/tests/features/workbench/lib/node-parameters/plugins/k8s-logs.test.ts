@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * K8s Logs plugin parameter schema tests (K8SREAD-8, K8SREAD-9, K8SREAD-10,
  * K8SREAD-20).

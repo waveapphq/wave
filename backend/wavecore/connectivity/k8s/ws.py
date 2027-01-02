@@ -1,4 +1,4 @@
-"""Pure-Python Kubernetes exec-channel client (REQ-5.1.1, REQ-3.4.1.5).
+"""Kubernetes exec-channel client (REQ-5.1.1, REQ-3.4.1.5).
 
 Opens the pods/exec subresource as an RFC 6455 WebSocket over the same socket
 and TLS plumbing the REST core uses, offers the v5 and v4 Kubernetes channel
@@ -9,7 +9,7 @@ terminal Status frame keying on reason and causes[].reason only, never on the
 message text. A stream mode hands stdout out as it arrives, for callers that
 must not hold it whole. The channel is dialed through the proxy core, which
 tunnels it when a proxy route is in force (REQ-4.7.14). Sync by design - local
-plugins call it via a thread offload. Imports stdlib, the bundled TLS engine
+plugins call it via a thread offload. Imports stdlib, WAVE's own TLS engine
 and the proxy core only, so the module stays vendorable.
 """
 
@@ -146,6 +146,7 @@ class _Reader:
 
 def _accept(key: str) -> str:
     """The Sec-WebSocket-Accept value RFC 6455 section 4.2.2 derives from a key."""
+    # SonarQube exclusion: SQ-HASH-001
     return base64.b64encode(hashlib.sha1((key + _GUID).encode()).digest()).decode()
 
 
@@ -199,7 +200,8 @@ def _request(context: K8sContextLike, call: _Call, key: str) -> bytes:
     if call.stdin is not None:
         query.append(("stdin", "true"))
     lines = [
-        f"GET {path}?{urllib.parse.urlencode(query)} HTTP/1.1",
+        # An argument holding a name byte that is not UTF-8 carries that byte (REQ-4.6.9).
+        f"GET {path}?{urllib.parse.urlencode(query, errors='surrogateescape')} HTTP/1.1",
         f"Host: {host_header(address)}",
         "Upgrade: websocket",
         "Connection: Upgrade",
@@ -319,8 +321,8 @@ def _readable(size: int) -> str:
 
 
 def _text(data: bytearray) -> str:
-    """Decoded once, over the whole stream, so no character and no byte is lost."""
-    return data.decode("utf-8", "surrogateescape")
+    """Decoded once, over the whole stream; a byte that is not UTF-8 becomes U+FFFD."""
+    return data.decode("utf-8", "replace")
 
 
 def _streams(reader: _Reader, limit: int | None) -> tuple[str, str, int]:

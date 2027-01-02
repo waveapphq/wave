@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Plugin Definitions Tests - REQ-3.4.4.1, REQ-3.4.4.2, REQ-3.4.1.17, REQ-3.4.1.3
  *
@@ -148,7 +149,7 @@ describe('Plugin Definitions - REQ-3.4.4.1', () => {
       expect(new Set(icons).size).toBe(icons.length)
     })
 
-    it('no longer defines the retired k8s-api stub', async () => {
+    it('defines no k8s-api stub', async () => {
       const { getPluginById } = await import('@/features/workbench/lib/plugin-definitions')
       expect(getPluginById('k8s-api')).toBeUndefined()
     })
@@ -780,7 +781,7 @@ describe('Plugin Definitions - REQ-3.4.4.1', () => {
       expect(data?.name).toBe('Data')
     })
 
-    it('no longer declares an empty custom category', async () => {
+    it('declares no empty custom category', async () => {
       // The backend keeps `custom` as a valid plugin-authoring value; the
       // frontend category list only carries categories that have plugins.
       const { PLUGIN_CATEGORIES } = await import('@/features/workbench/lib/plugin-definitions')
@@ -800,9 +801,8 @@ describe('Plugin Definitions - REQ-3.4.4.1', () => {
 
 describe('Plugin Type Exports', () => {
   it('exports PluginCategory type', async () => {
-    const module = await import('@/features/workbench/lib/plugin-definitions')
     // Type check: this should compile if the type is exported
-    const category: (typeof module)['PLUGIN_CATEGORIES'][number]['id'] = 'network'
+    const category: (typeof import('@/features/workbench/lib/plugin-definitions'))['PLUGIN_CATEGORIES'][number]['id'] = 'network'
     expect(category).toBe('network')
   })
 

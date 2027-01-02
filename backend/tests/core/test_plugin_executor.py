@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 import yaml
 
+from tests.timing_support import FakeClock
 from wavecore.core.table import Table
 
 
@@ -330,12 +331,13 @@ class TestPluginExecutor:
         assert "Missing required parameter" in result["error"]
 
     @pytest.mark.asyncio
-    async def test_execute_plugin_returns_duration(self):
+    async def test_execute_plugin_returns_duration(self, monkeypatch):
         """Test that execution duration is measured and returned."""
-        import asyncio
-
         from wavecore.core.execution.plugin_executor import execute_plugin
         from wavecore.plugins.base import PluginBase
+
+        clock = FakeClock()
+        monkeypatch.setattr("wavecore.core.execution.plugin_executor.time", clock)
 
         class SlowPlugin(PluginBase):
             @property
@@ -351,7 +353,7 @@ class TestPluginExecutor:
                 }
 
             async def execute(self, context: dict[str, Any]) -> Any:
-                await asyncio.sleep(0.1)  # 100ms
+                clock.advance(0.125)
                 return None
 
             async def validate(self, params: dict[str, Any]) -> None:
@@ -1458,6 +1460,43 @@ class TestResolveParametersSecretRegistration:
         )
 
         assert registry.scan_values() == ()
+
+    def test_a_client_key_path_stays_visible_and_key_text_registers(self):
+        """REQ-4.5.16: a Client Key file path shows in the log; inline key text is masked."""
+        from wavecore.core.execution.plugin_executor import resolve_parameters
+
+        key_path = "/home/u/client-key.der"
+        key_text = "\n".join(
+            [
+                "-----BEGIN PRIVATE KEY-----",
+                "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC",
+                "-----END PRIVATE KEY-----",
+                "",
+            ]
+        )
+
+        by_path = self._registry()
+        result = resolve_parameters(
+            {"client_key": key_path},
+            set(),
+            {},
+            {"client_key": "string"},
+            secret_fields={"client_key"},
+            registry=by_path,
+        )
+        assert result["client_key"] == key_path
+        assert key_path not in by_path.scan_values()
+
+        by_text = self._registry()
+        resolve_parameters(
+            {"client_key": key_text},
+            set(),
+            {},
+            {"client_key": "string"},
+            secret_fields={"client_key"},
+            registry=by_text,
+        )
+        assert key_text in by_text.scan_values()
 
     def test_secret_fields_without_registry_is_a_no_op(self):
         from wavecore.core.execution.plugin_executor import resolve_parameters
@@ -2807,7 +2846,7 @@ class TestTemplateFillNullPieces:
     def test_a_piece_that_fails_on_null_reports_the_null_value(self) -> None:
         from wavecore.core.expressions.errors import ExpressionEvaluationError
 
-        message = "A value is null: unsupported operand type(s) for +: 'null' and 'int'"
+        message = "A value is empty (null), so '+' cannot use it: x + 1"
         with pytest.raises(ExpressionEvaluationError, match=f"^{re.escape(message)}$"):
             _fill("n={{ x + 1 }}", {"x": None}, setting="body")
 
@@ -3007,19 +3046,9 @@ class TestExpressionsThatMeetNull:
         ("expression", "variables", "message"),
         [
             (
-                "None + 1",
-                {},
-                "A value is null: unsupported operand type(s) for +: 'null' and 'int'",
-            ),
-            (
                 "'a' + None",
                 {},
                 'A value is null: can only concatenate str (not "null") to str',
-            ),
-            (
-                "x + y",
-                {"x": None, "y": None},
-                "A value is null: unsupported operand type(s) for +: 'null' and 'null'",
             ),
             (
                 "x.upper()",
@@ -3029,27 +3058,13 @@ class TestExpressionsThatMeetNull:
             ("x[0]", {"x": None}, "A value is null: 'null' object is not subscriptable"),
             ("len(x)", {"x": None}, "A value is null: object of type 'null' has no len()"),
             (
-                "x > 1",
-                {"x": None},
-                "A value is null: '>' not supported between instances of 'null' and 'int'",
-            ),
-            (
                 "int(x)",
                 {"x": None},
                 "A value is null: int() argument must be a string, a bytes-like object "
                 "or a real number, not 'null'",
             ),
         ],
-        ids=[
-            "none-plus-one",
-            "text-plus-none",
-            "two-nulls",
-            "attribute",
-            "subscript",
-            "length",
-            "comparison",
-            "conversion",
-        ],
+        ids=["text-plus-none", "attribute", "subscript", "length", "conversion"],
     )
     def test_python_none_type_is_written_null(
         self, expression: str, variables: dict[str, Any], message: str
@@ -3060,11 +3075,95 @@ class TestExpressionsThatMeetNull:
         with pytest.raises(ExpressionEvaluationError, match=f"^{re.escape(message)}$"):
             evaluate_expression(expression, variables)
 
+    @pytest.mark.parametrize(
+        ("expression", "variables", "operator"),
+        [
+            ("x < 3", {"x": None}, "<"),
+            ("x <= 3", {"x": None}, "<="),
+            ("x > 3", {"x": None}, ">"),
+            ("x >= 3", {"x": None}, ">="),
+            ("3 > x", {"x": None}, ">"),
+        ],
+        ids=["less", "less-or-equal", "greater", "greater-or-equal", "null-on-the-right"],
+    )
+    def test_a_comparison_on_null_says_it_cannot_compare(
+        self, expression: str, variables: dict[str, Any], operator: str
+    ) -> None:
+        from wavecore.core.execution.plugin_executor import evaluate_expression
+        from wavecore.core.expressions.errors import ExpressionEvaluationError
+
+        message = f"A value is empty (null), so '{operator}' cannot compare it: {expression}"
+        with pytest.raises(ExpressionEvaluationError, match=f"^{re.escape(message)}$"):
+            evaluate_expression(expression, variables)
+
+    @pytest.mark.parametrize(
+        ("expression", "variables", "operator"),
+        [
+            ("None + 1", {}, "+"),
+            ("x + y", {"x": None, "y": None}, "+"),
+            ("x - 1", {"x": None}, "-"),
+            ("x * 2", {"x": None}, "*"),
+            ("x / 2", {"x": None}, "/"),
+            ("x // 2", {"x": None}, "//"),
+            ("x % 2", {"x": None}, "%"),
+            ("x ** 2", {"x": None}, "**"),
+            ("-x", {"x": None}, "-"),
+        ],
+        ids=[
+            "none-plus-one",
+            "two-nulls",
+            "minus",
+            "times",
+            "divide",
+            "floor-divide",
+            "modulo",
+            "power",
+            "unary-minus",
+        ],
+    )
+    def test_arithmetic_on_null_says_it_cannot_use_it(
+        self, expression: str, variables: dict[str, Any], operator: str
+    ) -> None:
+        from wavecore.core.execution.plugin_executor import evaluate_expression
+        from wavecore.core.expressions.errors import ExpressionEvaluationError
+
+        message = f"A value is empty (null), so '{operator}' cannot use it: {expression}"
+        with pytest.raises(ExpressionEvaluationError, match=f"^{re.escape(message)}$"):
+            evaluate_expression(expression, variables)
+
+    @pytest.mark.parametrize(
+        ("expression", "message"),
+        [
+            (
+                "t.cell(1, 'x') > 3",
+                "A value is empty (null), so '>' cannot compare it: t.cell(1, 'x') > 3",
+            ),
+            (
+                "t.cell(1, 'x') + 1",
+                "A value is empty (null), so '+' cannot use it: t.cell(1, 'x') + 1",
+            ),
+        ],
+        ids=["compare", "add"],
+    )
+    def test_an_empty_table_cell_gets_the_plain_message(
+        self, expression: str, message: str
+    ) -> None:
+        from wavecore.core.execution.plugin_executor import evaluate_expression
+        from wavecore.core.expressions.errors import ExpressionEvaluationError
+
+        table = Table(columns=[("x", "integer")])
+        table.add_row([4])
+        table.add_row([None])
+        assert table.cell(1, "x") is None
+
+        with pytest.raises(ExpressionEvaluationError, match=f"^{re.escape(message)}$"):
+            evaluate_expression(expression, {"t": table})
+
     def test_a_field_expression_that_fails_on_null_reports_the_null_value(self) -> None:
         from wavecore.core.execution.plugin_executor import resolve_parameters
         from wavecore.core.expressions.errors import ExpressionEvaluationError
 
-        message = "A value is null: unsupported operand type(s) for *: 'null' and 'int'"
+        message = "A value is empty (null), so '*' cannot use it: base * 2"
         with pytest.raises(ExpressionEvaluationError, match=f"^{re.escape(message)}$"):
             resolve_parameters(
                 {"timeout": "base * 2"}, {"timeout"}, {"base": None}, {"timeout": "integer"}
@@ -3357,8 +3456,10 @@ class TestFillFieldDefaultsRefusesARequiredFieldWithNothing:
     def test_a_required_function_input_is_never_filled(self) -> None:
         from wavecore.core.expressions.errors import NullValueError
 
+        fields = [_function_input("count", "integer")]
+
         with pytest.raises(NullValueError, match=r"^'count' is null$"):
-            _fill_defaults({}, [_function_input("count", "integer")])
+            _fill_defaults({}, fields)
 
     def test_a_required_function_input_declared_with_a_default_is_never_filled(self) -> None:
         """REQ-3.1.2.10: the declared default serves only a Function run on its own."""
@@ -3755,10 +3856,12 @@ class TestAValueGivenToAFunctionInputIsCheckedByItsType:
     ) -> None:
         from wavecore.core.expressions.errors import ExpressionTypeError
 
+        fields = [_function_input("n", "integer")]
+
         with pytest.raises(ExpressionTypeError, match=r"^Parameter 'n' expects integer, got str$"):
             await _resolve_fields(
                 {"n": "label"},
-                [_function_input("n", "integer")],
+                fields,
                 expression_fields={"n"},
                 variables={"label": "abc"},
                 exact_numbers=True,
@@ -3861,3 +3964,44 @@ class TestTwoLevelEntryFlags:
         assert first == {"host_list": ["web-1", "web-2"], "limits": {"max": 6}}
         assert second == {"host_list": ["web-1", "web-9"], "limits": {"max": 10}}
         assert rows == {"host_list": ["web-1", "backup_host"], "limits": {"max": "attempts * 2"}}
+
+
+class TestFlaggedEntryGuards:
+    """The other side of each guard in the entry expressions and the cleanup."""
+
+    @staticmethod
+    def _resolve_map(value: Any, flagged: set[str]) -> Any:
+        from wavecore.core.execution import plugin_executor
+
+        resolved = {"rows": value}
+        plugin_executor._resolve_flagged_map_entries(resolved, "rows", flagged, str.upper)
+        return resolved["rows"]
+
+    def test_a_flag_that_names_no_entry_changes_nothing(self):
+        assert self._resolve_map({"a": ["x"]}, {"b.0", "a.9"}) == {"a": ["x"]}
+
+    def test_a_flagged_entry_that_is_no_text_stays(self):
+        assert self._resolve_map({"a": [1, "x"]}, {"a.0", "a.1"}) == {"a": [1, "X"]}
+
+    def test_a_flagged_item_that_is_no_text_stays(self):
+        from wavecore.core.execution import plugin_executor
+
+        resolved = {"items": [1, "x"]}
+        plugin_executor._resolve_indexed_expression_keys(resolved, "items", {"0", "1"}, {"x": 5})
+
+        assert resolved["items"] == [1, 5]
+
+    async def test_a_failed_cleanup_keeps_the_run_failure(self):
+        from unittest.mock import AsyncMock, MagicMock
+
+        from wavecore.core.execution.plugin_executor import execute_plugin
+
+        plugin = MagicMock(metadata={"id": "probe", "parameters": []})
+        plugin.validate = AsyncMock()
+        plugin.initialize = AsyncMock()
+        plugin.execute = AsyncMock(side_effect=RuntimeError("the run failed"))
+        plugin.cleanup = AsyncMock(side_effect=RuntimeError("the cleanup failed"))
+
+        result = await execute_plugin(plugin, {})
+
+        assert (result["status"], result["error"]) == ("error", "the run failed")

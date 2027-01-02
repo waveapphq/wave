@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from wavecore.core.functions.references import function_holders
+from wavecore.core.nested_walk import Below, walk_in_order
 from wavecore.core.secrets.masking import is_unfilled_secret
 from wavecore.core.secrets.sealing import (
     SETTER_ROW,
@@ -90,12 +91,16 @@ def _owed_declarations(definition: Mapping[str, Any], prefix: str) -> list[OwedS
 
 def _held_definitions(workflow: Any, prefix: str) -> Iterator[tuple[str, Mapping[str, Any]]]:
     """Each Local or edit-mode Function definition at any depth, with its block's step prefix."""
+    return walk_in_order(_held_step, workflow, prefix)
+
+
+def _held_step(workflow: Any, prefix: str) -> Iterator[tuple[str, Mapping[str, Any]] | Below]:
     nodes = workflow.get("nodes") if isinstance(workflow, Mapping) else None
     for node in nodes if isinstance(nodes, list) else []:
         for definition in function_holders({"nodes": [node]}):
             step = f"{prefix}blocks.{node.get('id')}."
             yield step, definition
-            yield from _held_definitions(definition.get("workflow"), step)
+            yield Below((definition.get("workflow"), step))
 
 
 def owed_in_workflow(

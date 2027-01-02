@@ -8,8 +8,8 @@
  * Logs / Files render the collapsible ArtifactTree (the entity tree for Logs).
  */
 
-import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { cn } from '@/lib/utils'
 import { buildArtifactReference } from '@/lib/file-references'
 import { FileRow } from '@/components/shared/file-row'
@@ -60,8 +60,12 @@ export function ArtifactDrillSection({
   onDownload,
   onDelete,
 }: Readonly<ArtifactDrillSectionProps>) {
-  const [open, setOpen] = useState(true)
-  const [mode, setMode] = useState<ArtifactTreeMode>('tree')
+  const [open, setOpen] = useSessionLayoutState(`artifacts.detail.${title}.open`, true)
+  // Logs starts as the tree of its Suites and Tests, Files as the flat list (REQ-5.2.1.41).
+  const [mode, setMode] = useSessionLayoutState<ArtifactTreeMode>(
+    `artifacts.detail.${title}.view`,
+    entityTree ? 'tree' : 'flat',
+  )
 
   const nodes = entityTree ? buildLogTree(artifacts) : buildArtifactTree(artifacts)
   const isFailure = variant === 'failure'
@@ -74,7 +78,7 @@ export function ArtifactDrillSection({
         <button
           type="button"
           aria-expanded={open}
-          onClick={() => setOpen((prev) => !prev)}
+          onClick={() => setOpen(!open)}
           className="flex min-w-0 items-center gap-2 text-left"
         >
           {open ? (
@@ -105,6 +109,7 @@ export function ArtifactDrillSection({
         <div className="border-t">
           {withTree ? (
             <ArtifactTree
+              layoutKey={`artifacts.run.${artifacts[0]?.execution_id}.${title}`}
               nodes={nodes}
               mode={mode}
               entityIcons={entityTree}

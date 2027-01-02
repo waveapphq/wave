@@ -65,8 +65,7 @@ export function transformApiTest(apiTest: TestApiResponse): Test {
     suiteNames: apiTest.suite_names ?? [],
     status: (apiTest.metadata?.status as TestStatus) ?? 'never_run',
     lastRun: apiTest.metadata?.last_run ?? null,
-    // Check both top-level and metadata for tags (backend may return in either location)
-    tags: apiTest.tags ?? apiTest.metadata?.tags ?? [],
+    tags: apiTest.metadata?.tags ?? [],
     createdAt: apiTest.created_at ?? null,
     updatedAt: apiTest.updated_at ?? null,
   }
@@ -87,11 +86,19 @@ export async function cloneTest(testId: string): Promise<TestApiResponse> {
   return response.data
 }
 
+/** One test a batch delete did not remove, with the server's reason. */
+export interface BatchDeleteFailure {
+  index: number
+  error: string
+}
+
 /**
  * Batch delete multiple tests
  */
-export async function batchDeleteTests(testIds: string[]): Promise<{ deleted: string[]; failed: string[] }> {
-  const response = await apiClient.delete<{ deleted: string[]; failed: string[] }>(
+export async function batchDeleteTests(
+  testIds: string[],
+): Promise<{ deleted: string[]; failed: BatchDeleteFailure[] }> {
+  const response = await apiClient.delete<{ deleted: string[]; failed: BatchDeleteFailure[] }>(
     '/tests/batch',
     { ids: testIds },
     { rawResponse: true }
@@ -109,20 +116,29 @@ export async function batchUpdateTests(
   return response.data
 }
 
+/** A save the workbench tab makes of the draft it holds names that tab. */
+function savePath(path: string, holderId?: string): string {
+  return holderId ? `${path}?holder_id=${encodeURIComponent(holderId)}` : path
+}
+
 /**
  * Create a new test
  */
-export async function createTest(payload: CreateTestPayload): Promise<TestApiResponse> {
-  const response = await apiClient.post<TestApiResponse>('/tests', payload)
+export async function createTest(payload: CreateTestPayload, holderId?: string): Promise<TestApiResponse> {
+  const response = await apiClient.post<TestApiResponse>(savePath('/tests', holderId), payload)
   return response.data
 }
 
 /**
  * Update an existing test
  */
-export async function updateTest(testId: string, payload: UpdateTestPayload): Promise<TestApiResponse> {
-  const response = await apiClient.put<TestApiResponse>(`/tests/${testId}`, payload)
-  return response.data
+export async function updateTest(
+  testId: string,
+  payload: UpdateTestPayload,
+  holderId?: string,
+): Promise<TestApiResponse> {
+  const response = await apiClient.put<TestApiResponse>(savePath(`/tests/${testId}`, holderId), payload)
+  return response.etag === undefined ? response.data : { ...response.data, etag: response.etag }
 }
 
 /**
@@ -139,7 +155,7 @@ export async function updateTestMetadata(testId: string, payload: UpdateTestMeta
  */
 export async function fetchTest(testId: string): Promise<TestDetailApiResponse> {
   const response = await apiClient.get<TestDetailApiResponse>(`/tests/${testId}`)
-  return response.data
+  return response.etag === undefined ? response.data : { ...response.data, etag: response.etag }
 }
 
 /**

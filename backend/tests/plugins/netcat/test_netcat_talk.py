@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests.plugins.home_support import NO_HOME_KINDS, home_is, no_home_message, take_home_away
 from tests.plugins.netcat.conftest import (
     ANSWER_PREFIX,
     BANNER,
@@ -52,7 +53,8 @@ def exact(message: str) -> str:
 
 
 def outputs(envelope: dict[str, Any]) -> dict[str, Any]:
-    assert envelope["__wave_type"] == "result" and envelope["secrets"] == []
+    assert envelope["__wave_type"] == "result"
+    assert envelope["secrets"] == []
     return envelope["outputs"]
 
 
@@ -322,6 +324,41 @@ class TestPayloadFileOnWave:
         assert await echo.settled(1) == [b"from the server home"]
         assert result["reply"] == "from the server home"
 
+    async def test_a_tilde_path_starts_at_the_server_home(
+        self,
+        listen: Listen,
+        log: LogRecorder,
+        server_home: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """REQ-3.4.3.12: `~/x` names the same file as `x`, in the WAVE account's home folder."""
+        home_is(monkeypatch, server_home)
+        echo = await listen("tcp-echo")
+        (server_home / "payload.bin").write_bytes(b"from the tilde path")
+        (server_home / "~").mkdir()
+        (server_home / "~" / "payload.bin").write_bytes(b"from a folder named ~")
+        params = talk(echo.port, send="file", file="~/payload.bin", close_after_send=True)
+        result = await plugin(log)(params)
+        assert await echo.settled(1) == [b"from the tilde path"]
+        assert result["reply"] == "from the tilde path"
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    @pytest.mark.parametrize("file", ["payload.bin", "~/payload.bin"])
+    async def test_a_path_that_needs_a_missing_home_folder_fails_by_name(
+        self,
+        log: LogRecorder,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        kind: str,
+        file: str,
+    ) -> None:
+        """REQ-3.4.3.12: a relative or `~` File with no home folder names the missing home."""
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "payload.bin").write_bytes(b"beside the start folder")
+        take_home_away(monkeypatch, tmp_path, kind)
+        params = talk(free_port(), send="file", file=file)
+        await check_start_failure(plugin(log), params, no_home_message(file), log)
+
     @pytest.mark.parametrize("case", MISSING_FILES.values(), ids=list(MISSING_FILES))
     async def test_missing_file_is_not_found_as_written(
         self,
@@ -391,6 +428,27 @@ class TestPayloadOnRemoteHost:
         out = outputs(await run(params, log))
         assert await echo.settled(1) == [b"read on the remote host"]
         assert out["reply"] == "read on the remote host"
+
+    async def test_a_tilde_file_is_read_from_the_home_folder(
+        self,
+        listen: Listen,
+        log: LogRecorder,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """REQ-3.4.3.12: on a remote host `~/x` is the SSH user's home folder."""
+        home = tmp_path / "ssh-home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.chdir(tmp_path)
+        (home / "payload.bin").write_bytes(b"read through the tilde")
+        (home / "~").mkdir()
+        (home / "~" / "payload.bin").write_bytes(b"read from a folder named ~")
+        echo = await listen("tcp-echo")
+        params = talk(echo.port, send="file", file="~/payload.bin", close_after_send=True)
+        out = outputs(await run(params, log))
+        assert await echo.settled(1) == [b"read through the tilde"]
+        assert out["reply"] == "read through the tilde"
 
     async def test_shipped_payload_is_decoded_and_sent(
         self, listen: Listen, log: LogRecorder
@@ -538,7 +596,8 @@ class TestReplyEnd:
         echo = await listen("tcp-echo")
         out, row = await talk_once(talk(echo.port, text="hello", close_after_send=True), log)
         assert out["reply"] == "hello"
-        assert is_ms(row["time_ms"]) and 0 <= row["time_ms"] < 500
+        assert is_ms(row["time_ms"])
+        assert 0 <= row["time_ms"] < 500
 
     async def test_silence_ends_the_reply(
         self, listen: Listen, log: LogRecorder, monkeypatch: pytest.MonkeyPatch
@@ -547,7 +606,8 @@ class TestReplyEnd:
         resolve_to(monkeypatch, "127.0.0.1")
         out, row = await talk_once(talk(silent.port, text="hello", timeout=FAST), log)
         assert (out["reply"], row["state"]) == ("", "open")
-        assert is_ms(row["time_ms"]) and row["time_ms"] >= 40
+        assert is_ms(row["time_ms"])
+        assert row["time_ms"] >= 40
 
     async def test_time_spans_to_the_end_of_reading(
         self, listen: Listen, log: LogRecorder, monkeypatch: pytest.MonkeyPatch
@@ -556,7 +616,8 @@ class TestReplyEnd:
         resolve_to(monkeypatch, "127.0.0.1")
         out, row = await talk_once(talk(echo.port, text="hello", timeout=FAST), log)
         assert out["reply"] == "hello"
-        assert is_ms(row["time_ms"]) and row["time_ms"] >= 40
+        assert is_ms(row["time_ms"])
+        assert row["time_ms"] >= 40
 
     @pytest.mark.parametrize(
         ("kind", "overrides"),
@@ -742,7 +803,8 @@ class TestConsoleLines:
         )
         out = await core(log)(params)
         assert [row["reply"] for row in rows(out)] == [DISTINCT]
-        assert log and not [line for line in log if DISTINCT in line[1]]
+        assert log
+        assert not [line for line in log if DISTINCT in line[1]]
 
 
 class TestRangeTalk:
@@ -852,7 +914,8 @@ class TestSendWhileReading:
         params = talk(deaf.port, send="file", file="big.bin", timeout=0.1, close_after_send=True)
         out, row = await talk_once(params, log, payload=b"x" * BIG)
         sent, received = traffic(log)
-        assert 0 < sent < BIG and received == 0
+        assert 0 < sent < BIG
+        assert received == 0
         assert (row["state"], out["success"], out["reply"]) == ("open", True, "")
         assert row["time_ms"] >= 180
 
@@ -864,7 +927,8 @@ class TestSendWhileReading:
         params = talk(echo.port, send="file", file="big.bin", timeout=0.3, close_after_send=True)
         out, row = await talk_once(params, log, payload=payload, opener=narrow_client)
         assert traffic(log) == (BIG, BIG)
-        assert len(out["reply"]) == BIG and row["time_ms"] >= 4 * PAUSE * 1000 * 0.9
+        assert len(out["reply"]) == BIG
+        assert row["time_ms"] >= 4 * PAUSE * 1000 * 0.9
         assert await echo.settled(1) == [payload]
 
     async def test_a_reply_reaching_max_reply_size_ends_the_send_at_once(
@@ -875,7 +939,8 @@ class TestSendWhileReading:
         out, row = await talk_once(params, log, payload=b"z" * BIG)
         sent, received = traffic(log)
         assert (out["reply"], received) == ("z" * 1000, 1000)
-        assert sent < BIG and row["time_ms"] < WAIT * 1000 / 2
+        assert sent < BIG
+        assert row["time_ms"] < WAIT * 1000 / 2
         assert log[-1] == ("WARN", f"Reply from port {echo.port} stopped at 1000 bytes")
         assert len((await echo.settled(1))[0]) < BIG
 

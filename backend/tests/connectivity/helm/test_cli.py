@@ -72,6 +72,7 @@ from tests.connectivity.helm._helm_fixtures import (
     test_hook,
     test_table_envelope,
 )
+from tests.plugins.home_support import own_user_name
 from tests.plugins.k8s._k8s_fixtures import NAMESPACE, SERVER, RecordingLog, exact, session_value
 from wavecore.connectivity.helm import _cli
 from wavecore.connectivity.run_log import RUN_LOG, RunLog
@@ -525,9 +526,10 @@ class TestKubeconfigProxy:
 
     def test_a_proxy_value_wave_cannot_use_stops_the_run_with_its_own_text(self) -> None:
         _use(_refusing(_UNUSABLE_HOST_VALUE, "https"))
+        session = _session_at()
 
         with pytest.raises(Exception, match=exact(_UNUSABLE_HOST_VALUE)):
-            _cli.kubeconfig_text(_session_at())
+            _cli.kubeconfig_text(session)
 
     def test_on_a_remote_host_wave_decides_nothing(self) -> None:
         proxy = importlib.import_module("wavecore.connectivity.proxy")
@@ -574,11 +576,25 @@ class TestHelmExecutable:
         assert _cli._helm_executable("") == "helm"
 
     def test_a_home_shorthand_starts_at_the_home_folder(
-        self, server_home: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("HOME", str(server_home))
+        ssh_home = tmp_path / "ssh-home"
+        monkeypatch.setenv("HOME", str(ssh_home))
 
-        assert _cli._helm_executable("~/bin/helm") == os.path.join(str(server_home), "bin/helm")
+        assert os.path.normpath(_cli._helm_executable("~/bin/helm")) == str(
+            ssh_home / "bin" / "helm"
+        )
+
+    def test_a_tilde_with_a_name_stays_literal(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        ssh_home = tmp_path / "ssh-home"
+        monkeypatch.setenv("HOME", str(ssh_home))
+        name = f"~{own_user_name()}"
+
+        assert os.path.normpath(_cli._helm_executable(f"{name}/bin/helm")) == str(
+            ssh_home / name / "bin" / "helm"
+        )
 
     def test_run_helm_launches_a_relative_path_from_the_home_folder(
         self, tmp_path: Any, server_home: Path, monkeypatch: pytest.MonkeyPatch
@@ -613,10 +629,11 @@ class TestHelmWorkspace:
 
     def test_the_directory_is_removed_when_the_body_raises(self) -> None:
         path = ""
+        boom = RuntimeError("boom")
         with pytest.raises(RuntimeError, match=exact("boom")):
             with _cli.helm_workspace() as work:
                 path = work.path
-                raise RuntimeError("boom")
+                raise boom
 
         assert not os.path.exists(path)
 

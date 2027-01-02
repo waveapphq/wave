@@ -21,7 +21,6 @@
  * - LIST-7: Status badges (Passed=green, Failed=red, Never Run=gray)
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useMemo } from 'react'
 import type { ColumnDef, OnChangeFn, RowSelectionState, SortingState, VisibilityState } from '@tanstack/react-table'
 import { TestTube2 } from 'lucide-react'
@@ -79,7 +78,6 @@ export interface TestsPageProps {
   onRemoveFromSuite?: (testId: string, suiteId: string) => void
   // Bulk actions
   onBulkDelete: () => void
-  onBulkRun: () => void
   onBulkExport: () => void
   onBulkDuplicate: () => void
   onBulkAddToSuite: (suiteId: string) => void
@@ -130,7 +128,6 @@ export function TestsPage({
   onAddToSuite,
   onRemoveFromSuite,
   onBulkDelete,
-  onBulkRun,
   onBulkExport,
   onBulkDuplicate,
   onBulkAddToSuite,
@@ -167,13 +164,11 @@ export function TestsPage({
   )
 
   // Check if any filters are active
-  /* v8 ignore start - COV-BRANCH-096: V8 branch tracking inconsistency with || chain */
   const hasActiveFilters =
     filters.search !== '' ||
     filters.status.length > 0 ||
     filters.suiteIds.length > 0 ||
     filters.tags.length > 0
-  /* v8 ignore stop */
 
   // Handle clear filters
   const handleClearFilters = () => {
@@ -219,7 +214,6 @@ export function TestsPage({
               totalCount={tests.length}
               selectionModeActive={enableSelection}
               selectedTestSuiteIds={[...new Set(tests.filter(t => selectedIds.includes(t.id)).flatMap(t => t.suiteIds))]}
-              onRun={onBulkRun}
               onExport={onBulkExport}
               onDuplicate={onBulkDuplicate}
               onAddToSuite={onBulkAddToSuite}

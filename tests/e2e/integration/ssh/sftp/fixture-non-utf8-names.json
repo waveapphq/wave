@@ -1,0 +1,1474 @@
+{
+  "name": "SFTP Names Not UTF-8 __RUN_UUID__",
+  "version": "1.0.0",
+  "description": "SFTP over names that are not UTF-8: List, wildcard, Stats, Download, Create folder, Move and Delete by the listed \\xNN path, and three path rows holding a character UTF-8 cannot write; the Finally path removes the spec folder.",
+  "variables": {
+    "nu_session": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "nu_error": {
+      "value": null,
+      "type": "map",
+      "scope": "test"
+    },
+    "nu_caught": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "make_exit": {
+      "value": -1,
+      "type": "integer",
+      "scope": "test"
+    },
+    "make_stderr": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "plain_entries": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "plain_count": {
+      "value": -1,
+      "type": "integer",
+      "scope": "test"
+    },
+    "plain_success": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "deep_entries": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "deep_count": {
+      "value": -1,
+      "type": "integer",
+      "scope": "test"
+    },
+    "deep_success": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "wild_entries": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "wild_count": {
+      "value": -1,
+      "type": "integer",
+      "scope": "test"
+    },
+    "wild_success": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "st_exists": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "st_type": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "st_size": {
+      "value": -1,
+      "type": "integer",
+      "scope": "test"
+    },
+    "dl_summary": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "dl_success": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "dl_content": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "tree_summary": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "tree_success": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "tree_content": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "mk_success": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "mv_success": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "after_entries": {
+      "value": [],
+      "type": "table",
+      "scope": "test"
+    },
+    "after_count": {
+      "value": -1,
+      "type": "integer",
+      "scope": "test"
+    },
+    "del_success": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "del_gone_exists": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "path_error": {
+      "value": null,
+      "type": "map",
+      "scope": "test"
+    },
+    "path_caught": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "source_error": {
+      "value": null,
+      "type": "map",
+      "scope": "test"
+    },
+    "source_caught": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "destination_error": {
+      "value": null,
+      "type": "map",
+      "scope": "test"
+    },
+    "destination_caught": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "kept_exists": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "gone_exists": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "remove_exit": {
+      "value": -1,
+      "type": "integer",
+      "scope": "test"
+    }
+  },
+  "workflow": {
+    "nodes": [
+      {
+        "id": "cc6abab9-2684-533b-a8e6-2fc89c3c90aa",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open the SFTP session",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9445,
+              "username": "wave",
+              "password": "wave-secret",
+              "host_key_verification": "strict"
+            },
+            "outputBindings": {
+              "session_id": "nu_session"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "2d9464ab-58e6-5684-b635-5c558025e45e",
+        "type": "workflowNode",
+        "position": {
+          "x": -95,
+          "y": 190
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Names not UTF-8 then remove the folder",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": false,
+              "enable_finally": true
+            },
+            "outputBindings": {
+              "error": "nu_error",
+              "caught": "nu_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "d28bfc97-1c2e-517c-a4ef-2f0e0dc6c644",
+        "type": "workflowNode",
+        "position": {
+          "x": -420,
+          "y": 300
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Make the names",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "timeout": 60,
+              "command": "mkdir -p __FOLDER__/n/sub && cd __FOLDER__/n && printf %s latin-__RUN_UUID__ > \"$(printf '\u0063af\\351.txt')\" && printf %s utf8-__RUN_UUID__ > \"$(printf '\u0063af\\303\\251.txt')\" && printf %s deep-__RUN_UUID__ > \"sub/$(printf '\u0063af\\351.txt')\""
+            },
+            "outputBindings": {
+              "exit_code": "make_exit",
+              "stderr": "make_stderr"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "fd130967-5be2-5f7c-a95d-a82100c9aae6",
+        "type": "workflowNode",
+        "position": {
+          "x": -420,
+          "y": 380
+        },
+        "data": {
+          "label": "List the folder",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "List the folder",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "list",
+              "path": "__FOLDER__/n",
+              "recursive": false
+            },
+            "outputBindings": {
+              "entries": "plain_entries",
+              "count": "plain_count",
+              "success": "plain_success"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "84b0d830-f0b3-5d8b-a85c-a065e505dd30",
+        "type": "workflowNode",
+        "position": {
+          "x": -420,
+          "y": 460
+        },
+        "data": {
+          "label": "List with subfolders",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "List with subfolders",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "list",
+              "path": "__FOLDER__/n",
+              "recursive": true
+            },
+            "outputBindings": {
+              "entries": "deep_entries",
+              "count": "deep_count",
+              "success": "deep_success"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "f4b24f10-97f8-5c84-80fe-c7ccf0315d95",
+        "type": "workflowNode",
+        "position": {
+          "x": -420,
+          "y": 540
+        },
+        "data": {
+          "label": "List the wildcard matches",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "List the wildcard matches",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "list",
+              "path": "__FOLDER__/n/\u0063af*",
+              "recursive": false
+            },
+            "outputBindings": {
+              "entries": "wild_entries",
+              "count": "wild_count",
+              "success": "wild_success"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "ef9fafd9-4ae7-5ce2-ab41-7293ea80d988",
+        "type": "workflowNode",
+        "position": {
+          "x": -420,
+          "y": 620
+        },
+        "data": {
+          "label": "Stats by the listed path",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Stats by the listed path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "stats",
+              "path": "__FOLDER__/n/\u0063af\\xe9.txt"
+            },
+            "outputBindings": {
+              "exists": "st_exists",
+              "type": "st_type",
+              "size": "st_size"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "cfd3f49f-86e2-5cbb-ab10-f913ddc652f8",
+        "type": "workflowNode",
+        "position": {
+          "x": -420,
+          "y": 700
+        },
+        "data": {
+          "label": "Download by the listed path",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Download by the listed path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "download",
+              "source": "__FOLDER__/n/\u0063af\\xe9.txt",
+              "destination": "artifact://nu-file/",
+              "if_exists": "overwrite"
+            },
+            "outputBindings": {
+              "summary": "dl_summary",
+              "success": "dl_success"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "1720fbdc-7afe-50df-aae4-9ff1a53dabdb",
+        "type": "workflowNode",
+        "position": {
+          "x": -420,
+          "y": 780
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Read the downloaded file",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "read",
+              "path": "artifact://nu-file/\u0063af\\xe9.txt"
+            },
+            "outputBindings": {
+              "content": "dl_content"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "25d28d0f-ad6c-5cca-9365-c344d49c606a",
+        "type": "workflowNode",
+        "position": {
+          "x": -420,
+          "y": 860
+        },
+        "data": {
+          "label": "Download the folder",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Download the folder",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "download",
+              "source": "__FOLDER__/n",
+              "destination": "artifact://nu-tree/",
+              "if_exists": "overwrite"
+            },
+            "outputBindings": {
+              "summary": "tree_summary",
+              "success": "tree_success"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "18738821-6bf6-559e-917d-217e1b5442f3",
+        "type": "workflowNode",
+        "position": {
+          "x": -420,
+          "y": 940
+        },
+        "data": {
+          "label": "File I/O",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Read the deep file of the folder",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "read",
+              "path": "artifact://nu-tree/n/sub/\u0063af\\xe9.txt"
+            },
+            "outputBindings": {
+              "content": "tree_content"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "af4c34ea-fbc2-5ef3-ae86-a26cf42766e5",
+        "type": "workflowNode",
+        "position": {
+          "x": -420,
+          "y": 1020
+        },
+        "data": {
+          "label": "Create a folder by such a name",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Create a folder by such a name",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "create_folder",
+              "path": "__FOLDER__/n/dir\\xe9"
+            },
+            "outputBindings": {
+              "success": "mk_success"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "d6558cf8-bc25-5630-a0e9-5f50bd8b4ee2",
+        "type": "workflowNode",
+        "position": {
+          "x": -420,
+          "y": 1100
+        },
+        "data": {
+          "label": "Move by the listed path",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Move by the listed path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "move",
+              "source": "__FOLDER__/n/\u0063af\\xe9.txt",
+              "destination": "__FOLDER__/n/mv\\xe9.txt",
+              "if_exists": "overwrite"
+            },
+            "outputBindings": {
+              "success": "mv_success"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "02d2d274-e09f-5cc4-a9ab-91af58ad665d",
+        "type": "workflowNode",
+        "position": {
+          "x": -420,
+          "y": 1180
+        },
+        "data": {
+          "label": "List after the move",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "List after the move",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "list",
+              "path": "__FOLDER__/n",
+              "recursive": false
+            },
+            "outputBindings": {
+              "entries": "after_entries",
+              "count": "after_count"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "f6d71975-a70e-5e35-8cd8-4101c9593ed0",
+        "type": "workflowNode",
+        "position": {
+          "x": -420,
+          "y": 1260
+        },
+        "data": {
+          "label": "Delete by the listed path",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Delete by the listed path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "delete",
+              "path": "__FOLDER__/n/mv\\xe9.txt",
+              "missing_ok": false
+            },
+            "outputBindings": {
+              "success": "del_success"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "a5bf7c58-01f2-5b26-aaae-58aa5155bee1",
+        "type": "workflowNode",
+        "position": {
+          "x": -420,
+          "y": 1340
+        },
+        "data": {
+          "label": "Stats of the deleted file",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Stats of the deleted file",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "stats",
+              "path": "__FOLDER__/n/mv\\xe9.txt"
+            },
+            "outputBindings": {
+              "exists": "del_gone_exists"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "0a4427de-db78-5ed4-9079-7364f6aa0659",
+        "type": "workflowNode",
+        "position": {
+          "x": -220,
+          "y": 300
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard Stats bad Path",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "path_error",
+              "caught": "path_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "1ff5ed7c-3bc8-56b8-9377-e662a7abf346",
+        "type": "workflowNode",
+        "position": {
+          "x": -220,
+          "y": 380
+        },
+        "data": {
+          "label": "Stats bad Path",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Stats bad Path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id",
+            "path"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "stats",
+              "path": "'__FOLDER__/n/x\\udce9'"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "2a1600d0-78bd-5766-93ed-fdd810e0f698",
+        "type": "workflowNode",
+        "position": {
+          "x": -20,
+          "y": 380
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught Stats bad Path",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'non-utf8 caught path'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "6cf97f24-0d65-5d31-aa81-18712f295576",
+        "type": "workflowNode",
+        "position": {
+          "x": -220,
+          "y": 460
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard Download bad Source",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "source_error",
+              "caught": "source_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "c57605f0-ce5e-545e-9eb0-526580d35b7a",
+        "type": "workflowNode",
+        "position": {
+          "x": -220,
+          "y": 540
+        },
+        "data": {
+          "label": "Download bad Source",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Download bad Source",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id",
+            "source"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "download",
+              "source": "'__FOLDER__/n/x\\udce9'",
+              "destination": "artifact://nu-bad/",
+              "if_exists": "overwrite"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "5f1792bc-7f87-5e0f-ae38-e8daee27843c",
+        "type": "workflowNode",
+        "position": {
+          "x": -20,
+          "y": 540
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught Download bad Source",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'non-utf8 caught source'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "a61ad092-2c86-5ef3-b181-7a8d5b706d3a",
+        "type": "workflowNode",
+        "position": {
+          "x": -220,
+          "y": 620
+        },
+        "data": {
+          "label": "Try/Catch",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Guard Move bad Destination",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "destination_error",
+              "caught": "destination_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "ce7ab27f-57dd-5495-a03b-a652c54a458e",
+        "type": "workflowNode",
+        "position": {
+          "x": -220,
+          "y": 700
+        },
+        "data": {
+          "label": "Move bad Destination",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Move bad Destination",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id",
+            "destination"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "move",
+              "source": "__FOLDER__/n/\u0063afé.txt",
+              "destination": "'__FOLDER__/n/x\\udce9'",
+              "if_exists": "overwrite"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "ac5d0e41-0377-5fe8-88f5-95db6099565d",
+        "type": "workflowNode",
+        "position": {
+          "x": -20,
+          "y": 700
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Caught Move bad Destination",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'non-utf8 caught destination'",
+              "level": "WARN"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "17f179de-d81e-50da-8810-a03bb3c8e6db",
+        "type": "workflowNode",
+        "position": {
+          "x": -220,
+          "y": 780
+        },
+        "data": {
+          "label": "Stats after the refused Move",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Stats after the refused Move",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "stats",
+              "path": "__FOLDER__/n/\u0063afé.txt"
+            },
+            "outputBindings": {
+              "exists": "kept_exists"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "6e3d28c6-cb2e-5fb4-915b-46e4032d21d0",
+        "type": "workflowNode",
+        "position": {
+          "x": 60,
+          "y": 300
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Remove the spec folder",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "timeout": 60,
+              "command": "rm -rf __FOLDER__"
+            },
+            "outputBindings": {
+              "exit_code": "remove_exit"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "a6e6051f-2c04-52da-967f-413d3fe4c2fe",
+        "type": "workflowNode",
+        "position": {
+          "x": 60,
+          "y": 380
+        },
+        "data": {
+          "label": "Stats of the removed folder",
+          "elementType": "sftp",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Stats of the removed folder",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session",
+              "operation": "stats",
+              "path": "__FOLDER__"
+            },
+            "outputBindings": {
+              "exists": "gone_exists"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "315369c4-453d-5679-84ec-c71e09159b7f",
+        "type": "workflowNode",
+        "position": {
+          "x": 280,
+          "y": 300
+        },
+        "data": {
+          "label": "SSH Session Close",
+          "elementType": "ssh-session-close",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Close the SFTP session",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "nu_session"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "cc4285dc-30a3-5566-af2d-4b9ba0eda09b",
+        "type": "workflowNode",
+        "position": {
+          "x": 280,
+          "y": 380
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'sftp-non-utf8-done-__RUN_UUID__'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "9b5a187c-ff0b-5975-8129-f299d7baae58",
+        "source": "start-node",
+        "target": "cc6abab9-2684-533b-a8e6-2fc89c3c90aa",
+        "type": "default"
+      },
+      {
+        "id": "0db134ee-c59f-59d5-9f43-fe432ed81a79",
+        "source": "cc6abab9-2684-533b-a8e6-2fc89c3c90aa",
+        "target": "2d9464ab-58e6-5684-b635-5c558025e45e",
+        "type": "default"
+      },
+      {
+        "id": "e0b0365b-8f6a-5d9e-bdc1-342e57c18678",
+        "source": "d28bfc97-1c2e-517c-a4ef-2f0e0dc6c644",
+        "target": "fd130967-5be2-5f7c-a95d-a82100c9aae6",
+        "type": "default"
+      },
+      {
+        "id": "cd2a5ab4-b81a-58b3-ab10-8a873ac44831",
+        "source": "fd130967-5be2-5f7c-a95d-a82100c9aae6",
+        "target": "84b0d830-f0b3-5d8b-a85c-a065e505dd30",
+        "type": "default"
+      },
+      {
+        "id": "da86289c-c17b-5eb8-a031-ba350890899b",
+        "source": "84b0d830-f0b3-5d8b-a85c-a065e505dd30",
+        "target": "f4b24f10-97f8-5c84-80fe-c7ccf0315d95",
+        "type": "default"
+      },
+      {
+        "id": "7f15ffa9-1058-55ec-921d-c13fb87adf82",
+        "source": "f4b24f10-97f8-5c84-80fe-c7ccf0315d95",
+        "target": "ef9fafd9-4ae7-5ce2-ab41-7293ea80d988",
+        "type": "default"
+      },
+      {
+        "id": "4813a2db-4529-51b8-b930-069fc30f92b4",
+        "source": "ef9fafd9-4ae7-5ce2-ab41-7293ea80d988",
+        "target": "cfd3f49f-86e2-5cbb-ab10-f913ddc652f8",
+        "type": "default"
+      },
+      {
+        "id": "618d26e1-0450-52fc-aaa1-3f79b68be25e",
+        "source": "cfd3f49f-86e2-5cbb-ab10-f913ddc652f8",
+        "target": "1720fbdc-7afe-50df-aae4-9ff1a53dabdb",
+        "type": "default"
+      },
+      {
+        "id": "e486435a-9f6c-52c0-b2c6-e8bc87f23f35",
+        "source": "1720fbdc-7afe-50df-aae4-9ff1a53dabdb",
+        "target": "25d28d0f-ad6c-5cca-9365-c344d49c606a",
+        "type": "default"
+      },
+      {
+        "id": "4dbb8be7-36a6-5e33-8c8a-30d831c2b98c",
+        "source": "25d28d0f-ad6c-5cca-9365-c344d49c606a",
+        "target": "18738821-6bf6-559e-917d-217e1b5442f3",
+        "type": "default"
+      },
+      {
+        "id": "88a4a7e7-baa9-5b1e-bceb-fab4ab8de993",
+        "source": "18738821-6bf6-559e-917d-217e1b5442f3",
+        "target": "af4c34ea-fbc2-5ef3-ae86-a26cf42766e5",
+        "type": "default"
+      },
+      {
+        "id": "79ac5410-e647-5da9-afc5-b59519bf6f6a",
+        "source": "af4c34ea-fbc2-5ef3-ae86-a26cf42766e5",
+        "target": "d6558cf8-bc25-5630-a0e9-5f50bd8b4ee2",
+        "type": "default"
+      },
+      {
+        "id": "b2bf6f90-ae04-522c-9121-97811697dfcd",
+        "source": "d6558cf8-bc25-5630-a0e9-5f50bd8b4ee2",
+        "target": "02d2d274-e09f-5cc4-a9ab-91af58ad665d",
+        "type": "default"
+      },
+      {
+        "id": "5b292d8a-363a-50fa-acb6-b08bb73612b3",
+        "source": "02d2d274-e09f-5cc4-a9ab-91af58ad665d",
+        "target": "f6d71975-a70e-5e35-8cd8-4101c9593ed0",
+        "type": "default"
+      },
+      {
+        "id": "55534987-a0e4-5837-b1cb-25ed42c2d071",
+        "source": "f6d71975-a70e-5e35-8cd8-4101c9593ed0",
+        "target": "a5bf7c58-01f2-5b26-aaae-58aa5155bee1",
+        "type": "default"
+      },
+      {
+        "id": "e89a09b0-3e18-51c3-8926-92baefec2c2f",
+        "source": "2d9464ab-58e6-5684-b635-5c558025e45e",
+        "target": "d28bfc97-1c2e-517c-a4ef-2f0e0dc6c644",
+        "type": "default",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "db0e816f-d3ce-5e79-84e8-3a402f947262",
+        "source": "a5bf7c58-01f2-5b26-aaae-58aa5155bee1",
+        "target": "0a4427de-db78-5ed4-9079-7364f6aa0659",
+        "type": "default"
+      },
+      {
+        "id": "49d736d8-df9f-5c3e-a303-7f123417a869",
+        "source": "0a4427de-db78-5ed4-9079-7364f6aa0659",
+        "target": "1ff5ed7c-3bc8-56b8-9377-e662a7abf346",
+        "type": "default",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "99246334-5ccc-591d-af36-a04f5ff9d795",
+        "source": "0a4427de-db78-5ed4-9079-7364f6aa0659",
+        "target": "2a1600d0-78bd-5766-93ed-fdd810e0f698",
+        "type": "default",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "2ba41c68-bc46-55a4-91e8-687a13df8834",
+        "source": "0a4427de-db78-5ed4-9079-7364f6aa0659",
+        "target": "6cf97f24-0d65-5d31-aa81-18712f295576",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "56e6cb5b-6ccd-5790-a89a-0259dcfeb0ca",
+        "source": "6cf97f24-0d65-5d31-aa81-18712f295576",
+        "target": "c57605f0-ce5e-545e-9eb0-526580d35b7a",
+        "type": "default",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "4ff0d7bb-6c80-5395-b793-b70ff2d01282",
+        "source": "6cf97f24-0d65-5d31-aa81-18712f295576",
+        "target": "5f1792bc-7f87-5e0f-ae38-e8daee27843c",
+        "type": "default",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "25610564-ce31-5dbe-bb88-7611ab9040d6",
+        "source": "6cf97f24-0d65-5d31-aa81-18712f295576",
+        "target": "a61ad092-2c86-5ef3-b181-7a8d5b706d3a",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "4977e9d8-fa0a-51f8-9029-3c62f0be23b4",
+        "source": "a61ad092-2c86-5ef3-b181-7a8d5b706d3a",
+        "target": "ce7ab27f-57dd-5495-a03b-a652c54a458e",
+        "type": "default",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "605fb778-3880-50e3-b129-06614a8a9cc2",
+        "source": "a61ad092-2c86-5ef3-b181-7a8d5b706d3a",
+        "target": "ac5d0e41-0377-5fe8-88f5-95db6099565d",
+        "type": "default",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "aa270b19-9a5d-5d15-a135-b60d95298dbe",
+        "source": "a61ad092-2c86-5ef3-b181-7a8d5b706d3a",
+        "target": "17f179de-d81e-50da-8810-a03bb3c8e6db",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "4352a09d-8097-53ed-9835-0a109966812f",
+        "source": "2d9464ab-58e6-5684-b635-5c558025e45e",
+        "target": "6e3d28c6-cb2e-5fb4-915b-46e4032d21d0",
+        "type": "default",
+        "sourceHandle": "finally"
+      },
+      {
+        "id": "f1afec31-f235-59ab-8e4f-4c1c3b1d540c",
+        "source": "6e3d28c6-cb2e-5fb4-915b-46e4032d21d0",
+        "target": "a6e6051f-2c04-52da-967f-413d3fe4c2fe",
+        "type": "default"
+      },
+      {
+        "id": "974ecf85-6e02-59bd-bedd-dbad0186ec64",
+        "source": "2d9464ab-58e6-5684-b635-5c558025e45e",
+        "target": "315369c4-453d-5679-84ec-c71e09159b7f",
+        "type": "default",
+        "sourceHandle": "then"
+      },
+      {
+        "id": "3a4d2d04-7e02-5640-adb0-b3617c03af2d",
+        "source": "315369c4-453d-5679-84ec-c71e09159b7f",
+        "target": "cc4285dc-30a3-5566-af2d-4b9ba0eda09b",
+        "type": "default"
+      }
+    ]
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

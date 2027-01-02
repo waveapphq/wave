@@ -7,8 +7,9 @@
  * Settings page with data fetching and state management.
  */
 
-import { useCallback, useEffect, type ReactNode } from 'react'
-import { useNavigate, useLocation, useSearchParams } from 'react-router-dom'
+import { useEffect, type ReactNode } from 'react'
+import { useLocation, useSearchParams } from 'react-router-dom'
+import { NotFoundPage } from '@/components/shared/not-found'
 import { SettingsPage as SettingsPageComponent } from '@/features/settings/page/page'
 import { EnvironmentForm } from '@/features/settings/components/environment-form'
 import { ExportDialog } from '@/components/shared/dialogs/export-dialog'
@@ -18,12 +19,18 @@ import { UnsavedChangesNavigationGuard } from '@/components/shared/unsaved-chang
 import { useFailureToast } from '@/hooks/use-failure-toast'
 import { validateEnvironmentImport, importEnvironments } from '@/features/settings/api/environments/import-export'
 import {
+  isGeneralSection,
   isNetworkSection,
   isProxySection,
+  type GeneralSection,
   type SettingsSection,
 } from '@/features/settings/components/settings-nav'
 import { useEnvironmentsState } from './use-environments-state'
-import { useGeneralSettings } from './use-general-settings'
+import { useLoggingSettings } from '@/features/settings/container/use-logging-settings'
+import { useWorkbenchDefaults } from '@/features/settings/container/use-workbench-defaults'
+import { useTimeZoneSetting } from '@/features/settings/container/use-time-zone-setting'
+import { useSecretMaskingSettings } from '@/features/settings/container/use-secret-masking-settings'
+import { ApplyDefaultsDialog } from '@/features/settings/components/apply-defaults-dialog'
 import { useMcpSettings } from './use-mcp-settings'
 import { usePeriodicBackup } from './use-periodic-backup'
 import { useServerSessions } from './use-server-sessions'
@@ -42,7 +49,7 @@ interface GuardedPage {
 }
 
 type GuardedSection =
-  | 'general'
+  | GeneralSection
   | 'network-ssh-hosts'
   | 'network-certificates'
   | 'network-proxy-setup'
@@ -57,7 +64,10 @@ const UNGUARDED: GuardedPage = { dirty: false, saving: false, save: NOOP, cancel
 /** The staged page the unsaved-changes guard follows; a section without staged edits holds nothing (NET-1). */
 function guardedPage(section: SettingsSection, pages: GuardedPages): GuardedPage {
   switch (section) {
-    case 'general':
+    case 'general-logging':
+    case 'general-workbench':
+    case 'general-time-zone':
+    case 'general-secret-masking':
     case 'network-ssh-hosts':
     case 'network-certificates':
     case 'network-proxy-setup':
@@ -69,9 +79,9 @@ function guardedPage(section: SettingsSection, pages: GuardedPages): GuardedPage
   }
 }
 
-/** /settings for General, /settings/network/{page} or /settings/network/proxy/{page} for a Network page, /settings/{section} otherwise. */
+/** /settings/general/{page} for a General page, /settings/network/{page} or /settings/network/proxy/{page} for a Network page, /settings/{section} otherwise. */
 function settingsPath(section: SettingsSection): string {
-  if (section === 'general') return '/settings'
+  if (isGeneralSection(section)) return `/settings/general/${section.slice('general-'.length)}`
   if (isProxySection(section)) {
     return `/settings/network/proxy/${section.slice('network-proxy-'.length)}`
   }
@@ -79,41 +89,56 @@ function settingsPath(section: SettingsSection): string {
   return `/settings/${section}`
 }
 
-function sectionFromPath(path: string): SettingsSection {
-  if (path.includes('/settings/network/certificates')) return 'network-certificates'
-  if (path.includes('/settings/network/proxy/blocks')) return 'network-proxy-blocks'
-  // The bare Proxy path opens Setup, as the bare Network path opens SSH Hosts.
-  if (path.includes('/settings/network/proxy')) return 'network-proxy-setup'
-  if (path.includes('/settings/network')) return 'network-ssh-hosts'
-  if (path.includes('/settings/environments')) return 'environments'
-  if (path.includes('/settings/variables')) return 'variables'
-  if (path.includes('/settings/mcp')) return 'mcp'
-  if (path.includes('/settings/server')) return 'server'
-  if (path.includes('/settings/backup')) return 'backup'
-  if (path.includes('/settings/about')) return 'about'
-  return 'general'
+/** Every Settings address, the bare group addresses included; any other is mistyped. */
+const SECTION_BY_PATH: Readonly<Record<string, SettingsSection>> = {
+  '/settings': 'general-logging',
+  '/settings/general': 'general-logging',
+  '/settings/general/logging': 'general-logging',
+  '/settings/general/workbench': 'general-workbench',
+  '/settings/general/time-zone': 'general-time-zone',
+  '/settings/general/secret-masking': 'general-secret-masking',
+  '/settings/environments': 'environments',
+  '/settings/variables': 'variables',
+  '/settings/network': 'network-ssh-hosts',
+  '/settings/network/ssh-hosts': 'network-ssh-hosts',
+  '/settings/network/certificates': 'network-certificates',
+  '/settings/network/proxy': 'network-proxy-setup',
+  '/settings/network/proxy/setup': 'network-proxy-setup',
+  '/settings/network/proxy/blocks': 'network-proxy-blocks',
+  '/settings/mcp': 'mcp',
+  '/settings/server': 'server',
+  '/settings/backup': 'backup',
+  '/settings/about': 'about',
+}
+
+/** The page of the address, or the Page Not Found page for a mistyped one. */
+export function SettingsContainer(): ReactNode {
+  const { pathname } = useLocation()
+  const section = SECTION_BY_PATH[pathname.replace(/\/$/, '')]
+  if (section === undefined) return <NotFoundPage />
+  return <SettingsSections activeSection={section} />
 }
 
 /**
  * SettingsPage - Connected settings page with state management
  */
-export function SettingsContainer(): ReactNode {
-  const navigate = useNavigate()
-  const location = useLocation()
+function SettingsSections({ activeSection }: Readonly<{ activeSection: SettingsSection }>): ReactNode {
   const [searchParams] = useSearchParams()
   // Workbench "See connection" deep-link: /settings/mcp?session=<id> (assistant)
   // or /settings/server?session=<id> (person). One shared query param.
   const targetSessionId = searchParams.get('session') ?? undefined
-
-  // The URL alone picks the section, so a navigation the unsaved-changes guard holds back never switches the page.
-  const activeSection = sectionFromPath(location.pathname)
 
   // Each section reads only while it is showing, so an unseen section cannot block the page.
   const envState = useEnvironmentsState(activeSection === 'environments')
   const sysState = useSystemInfo()
   const serverState = useServerSessions(activeSection === 'server')
   // The staged pages run on every render; one with staged edits is left only through Save or Discard (SETTINGS-18).
-  const general = useGeneralSettings(activeSection === 'general')
+  const logging = useLoggingSettings(activeSection === 'general-logging')
+  const workbench = useWorkbenchDefaults(activeSection === 'general-workbench')
+  const timeZone = useTimeZoneSetting()
+  const masking = useSecretMaskingSettings(activeSection === 'general-secret-masking')
+  // Only the page that is showing can ask.
+  const applyDialog = logging.applyDialog ?? workbench.applyDialog
   const sshHosts = useSshHosts(activeSection === 'network-ssh-hosts')
   const certificates = useCertificates(activeSection === 'network-certificates')
   const proxy = useProxySettings(activeSection === 'network-proxy-setup')
@@ -122,7 +147,10 @@ export function SettingsContainer(): ReactNode {
   const mcpState = useMcpSettings(activeSection === 'mcp')
   const periodicBackup = usePeriodicBackup(activeSection === 'backup')
   const guarded = guardedPage(activeSection, {
-    general,
+    'general-logging': { ...logging, confirming: logging.applyDialog !== undefined },
+    'general-workbench': { ...workbench, confirming: workbench.applyDialog !== undefined },
+    'general-time-zone': timeZone,
+    'general-secret-masking': masking,
     'network-ssh-hosts': sshHosts,
     'network-certificates': certificates,
     'network-proxy-setup': proxy,
@@ -150,14 +178,6 @@ export function SettingsContainer(): ReactNode {
     }
   }, [activeSection, envState.loadEnvironments, report, sysState.loadSystemInfo])
 
-  // Handlers
-  const handleSectionChange = useCallback(
-    (section: SettingsSection) => {
-      void navigate(settingsPath(section))
-    },
-    [navigate]
-  )
-
   return (
     <>
       <UnsavedChangesNavigationGuard
@@ -167,6 +187,7 @@ export function SettingsContainer(): ReactNode {
         onDiscard={guarded.cancel}
         confirming={guarded.confirming}
       />
+      {applyDialog ? <ApplyDefaultsDialog {...applyDialog} /> : null}
       <SettingsPageComponent
         environments={envState.environments}
         environmentsPageInfo={envState.environmentsPageInfo}
@@ -181,7 +202,10 @@ export function SettingsContainer(): ReactNode {
         systemInfo={sysState.systemInfo}
         systemInfoLoading={sysState.systemInfoLoading}
         systemInfoError={sysState.systemInfoError}
-        general={general}
+        logging={logging}
+        workbench={workbench}
+        timeZone={timeZone}
+        masking={masking}
         periodicBackup={periodicBackup}
         mcpSettings={mcpState.settings}
         mcpStatus={mcpState.status}
@@ -213,7 +237,7 @@ export function SettingsContainer(): ReactNode {
         proxy={proxy}
         proxyBlocks={proxyBlocks}
         activeSection={activeSection}
-        onSectionChange={handleSectionChange}
+        hrefFor={settingsPath}
         onCreateEnvironment={envState.handleCreateEnvironment}
         onEditEnvironment={envState.handleEditEnvironment}
         onDeleteEnvironment={envState.handleDeleteEnvironment}
@@ -273,6 +297,22 @@ export function SettingsContainer(): ReactNode {
         onImport={importEnvironments}
         onImportComplete={envState.handleImportComplete}
       />
+
+      {/* Mass delete: the typed word when a Profile stores values for one of them (REQ-5.2.1.35) */}
+      {envState.massDelete && (
+        <ConfirmationDialog
+          isOpen
+          variant="delete-multiple"
+          itemCount={envState.massDelete.names.length}
+          itemNames={envState.massDelete.names}
+          description={`This action cannot be undone. All selected environments will be permanently removed.${
+            envState.massDelete.inUse ? ' The values that profiles store for them are removed too.' : ''
+          }`}
+          requireConfirmation={envState.massDelete.inUse ? 'delete' : undefined}
+          onClose={envState.cancelMassDelete}
+          onConfirm={run(envState.confirmMassDelete)}
+        />
+      )}
 
       {/* Delete Environment Confirmation */}
       {envState.envToDelete && (

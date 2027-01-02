@@ -16,7 +16,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom'
 import { ToastProvider } from '@/components/ui/toast'
 import type { SuiteDetail, SuiteTestEntry } from '@/features/suites/api/types'
 
@@ -37,6 +37,7 @@ vi.mock('@/features/tests/api/crud', () => ({
 vi.mock('@/hooks/use-environments', () => ({
   useEnvironments: () => ({
     environments: [{ id: 'env-1', name: 'Development' }],
+    readLatest: async () => [{ id: 'env-1', name: 'Development' }],
     loading: false,
     error: null,
   }),
@@ -44,6 +45,8 @@ vi.mock('@/hooks/use-environments', () => ({
 
 vi.mock('@/features/executions/api/executions', () => ({
   startExecution: vi.fn(),
+  checkExecution: vi.fn(async () => undefined),
+  fetchRunInProgress: vi.fn(async () => false),
 }))
 
 vi.mock('@/features/regressions/api/crud', () => ({
@@ -97,14 +100,16 @@ function LocationProbe() {
 }
 
 function renderWithRoute(initialEntry: string) {
+  const router = createMemoryRouter(
+    [
+      { path: '/suites/:suiteId', element: <SuiteDetailPage /> },
+      { path: '/workbench', element: <LocationProbe /> },
+    ],
+    { initialEntries: [initialEntry] },
+  )
   return render(
     <ToastProvider>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <Routes>
-          <Route path="/suites/:suiteId" element={<SuiteDetailPage />} />
-          <Route path="/workbench" element={<LocationProbe />} />
-        </Routes>
-      </MemoryRouter>
+      <RouterProvider router={router} />
     </ToastProvider>,
   )
 }

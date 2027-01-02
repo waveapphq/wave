@@ -9,14 +9,13 @@
  *   - 'collapsed' is icon-only for the 64px icon strip.
  */
 
-import { useCallback, type DragEvent, type ReactNode } from 'react'
+import { useCallback, type ComponentPropsWithRef, type DragEvent, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { ConditionalTooltip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { NEW_FUNCTION_DRAG_PAYLOAD, startPaletteDrag } from '@/features/workbench/common/palette/palette-drag-preview'
 
 const HINT_COPY = 'Drag onto the canvas to create a new Function'
-
-const DRAG_PAYLOAD = JSON.stringify({ type: 'function-new-local' })
 
 interface NewFunctionHandleProps {
   /** Layout variant - text+icon for the expanded sidebar, icon-only for the collapsed strip. */
@@ -27,22 +26,23 @@ interface NewFunctionHandleProps {
   testId?: string
 }
 
+/** The tooltip trigger hands its hover, focus and ref props down, so they reach the button. */
+type TriggerProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'onClick' | 'onDragStart'>
+
 function HandleSurface({
   variant,
   onClickWithoutDrag,
   testId,
   children,
+  ...triggerProps
 }: Readonly<{
   variant: NewFunctionHandleProps['variant']
   onClickWithoutDrag?: () => void
   testId?: string
   children: ReactNode
-}>): ReactNode {
+} & TriggerProps>): ReactNode {
   const handleDragStart = useCallback((event: DragEvent<HTMLButtonElement>) => {
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move'
-      event.dataTransfer.setData('application/wave-block', DRAG_PAYLOAD)
-    }
+    startPaletteDrag(event, NEW_FUNCTION_DRAG_PAYLOAD)
   }, [])
 
   const handleClick = useCallback(() => {
@@ -59,6 +59,7 @@ function HandleSurface({
   if (variant === 'expanded') {
     return (
       <button
+        {...triggerProps}
         type="button"
         data-testid={testId}
         draggable="true"
@@ -77,6 +78,7 @@ function HandleSurface({
 
   return (
     <button
+      {...triggerProps}
       type="button"
       data-testid={testId}
       draggable="true"

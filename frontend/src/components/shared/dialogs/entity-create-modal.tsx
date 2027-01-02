@@ -20,7 +20,6 @@ import { TagsInput } from '@/components/ui/tags-input'
 import { NameField } from '@/components/shared/fields/name-field'
 import { DescriptionField } from '@/components/shared/fields/description-field'
 import { MAX_ENTITY_NAME_LENGTH } from '@/lib/field-constraints'
-import { Loader2 } from 'lucide-react'
 import { RequiredMark } from '@/components/shared/fields/required-mark'
 
 export interface EntityCreateModalProps {
@@ -86,7 +85,7 @@ export function EntityCreateModal({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+    <Dialog open={open} onOpenChange={() => onClose()}>
       <DialogContent data-testid={`${testIdPrefix}-create-modal`}>
         <form onSubmit={handleSubmit}>
           <DialogHeader>
@@ -183,11 +182,8 @@ export function EntityCreateModal({
             <Button
               type="submit"
               data-testid={`${testIdPrefix}-create-submit`}
-              disabled={loading}
+              loading={loading}
             >
-              {loading && (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              )}
               Create
             </Button>
           </DialogFooter>

@@ -96,7 +96,7 @@ function validateClassified(
     case 'method_call':
       return validateMethodCall(classification, trimmed, from, to, ctx)
     case 'function_call':
-      return validateFunctionCall(classification, trimmed, from, to, ctx)
+      return validateFunctionCall(trimmed, from, to, ctx)
     case 'complex':
       return validateComplexExpression(trimmed, from, to, ctx)
   }

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * K8s Top plugin parameter schema tests (REQ-3.4.1.5, REQ-5.1.1, K8SREAD-8,
  * K8SREAD-9, K8SREAD-10).

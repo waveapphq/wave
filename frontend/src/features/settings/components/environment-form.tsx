@@ -9,7 +9,6 @@
  */
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -23,6 +22,7 @@ import { TagsInput } from '@/components/ui/tags-input'
 import { NameField } from '@/components/shared/fields/name-field'
 import { DescriptionField } from '@/components/shared/fields/description-field'
 import { MAX_ENTITY_NAME_LENGTH } from '@/lib/field-constraints'
+import { LOCAL_ENVIRONMENT_ID } from '@/features/settings/api/environments/types'
 
 // ============================================================================
 // Types
@@ -89,8 +89,7 @@ export function EnvironmentForm({
       if (mode === 'edit' && environment) {
         setName(environment.name)
         setDescription(environment.description || '')
-        /* v8 ignore next - COV-DEF-030 */
-        setTags(environment.tags || [])
+        setTags(environment.tags)
       } else {
         setName('')
         setDescription('')
@@ -163,11 +162,14 @@ export function EnvironmentForm({
     }
   }
 
+  // REQ-4.7.10: the built-in Local keeps its name.
+  const nameLocked = mode === 'edit' && environment?.id === LOCAL_ENVIRONMENT_ID
+
   const dialogTitle = mode === 'create' ? 'New Environment' : 'Edit Environment'
   const submitLabel = mode === 'create' ? 'Create' : 'Save Changes'
 
   return (
-    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose() }}>
+    <Dialog open={open} onOpenChange={() => onClose()}>
       <DialogContent className={className}>
         <DialogHeader>
           <DialogTitle>{dialogTitle}</DialogTitle>
@@ -191,6 +193,8 @@ export function EnvironmentForm({
               onKeyDown={handleKeyDown}
               placeholder="Enter environment name"
               disabled={loading}
+              readOnly={nameLocked}
+              className={nameLocked ? 'opacity-50' : undefined}
               aria-required
               aria-invalid={!!nameError}
               aria-describedby={nameError ? nameErrorId : undefined}
@@ -242,10 +246,7 @@ export function EnvironmentForm({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!isValid || loading}>
-              {loading && (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" data-testid="submit-loading" />
-              )}
+            <Button type="submit" disabled={!isValid} loading={loading}>
               {submitLabel}
             </Button>
           </DialogFooter>

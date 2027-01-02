@@ -151,13 +151,13 @@ class TestEnvironmentVariableIntegration:
         for key, value in original_env.items():
             os.environ[key] = value
 
-    def test_environment_variable_prefix(self) -> None:
+    def test_environment_variable_prefix(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Test that environment variables use WAVE_ prefix."""
         from wavecore.api.config import Config
 
         # Set environment variables
-        os.environ["WAVE_SERVER_HOST"] = "test.example.com"
-        os.environ["WAVE_SERVER_PORT"] = "9000"
+        monkeypatch.setenv("WAVE_SERVER_HOST", "test.example.com")
+        monkeypatch.setenv("WAVE_SERVER_PORT", "9000")
 
         # Create new config instance
         config = Config()
@@ -165,12 +165,12 @@ class TestEnvironmentVariableIntegration:
         assert config.server.host == "test.example.com", "WAVE_SERVER_HOST must override default"
         assert config.server.port == 9000, "WAVE_SERVER_PORT must override default"
 
-    def test_environment_variable_type_coercion_int(self) -> None:
+    def test_environment_variable_type_coercion_int(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Test that environment variables are coerced to int when needed."""
         from wavecore.api.config import Config
 
-        os.environ["WAVE_SERVER_PORT"] = "8080"
-        os.environ["WAVE_SERVER_WORKER_COUNT"] = "4"
+        monkeypatch.setenv("WAVE_SERVER_PORT", "8080")
+        monkeypatch.setenv("WAVE_SERVER_WORKER_COUNT", "4")
 
         config = Config()
 
@@ -179,7 +179,7 @@ class TestEnvironmentVariableIntegration:
         assert isinstance(config.server.worker_count, int), "worker_count must be coerced to int"
         assert config.server.worker_count == 4, "worker_count must have correct value"
 
-    def test_environment_variable_type_coercion_bool(self) -> None:
+    def test_environment_variable_type_coercion_bool(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Test that environment variables are coerced to bool when needed."""
         from wavecore.api.config import Config
 
@@ -196,17 +196,19 @@ class TestEnvironmentVariableIntegration:
         ]
 
         for env_value, expected_bool in test_cases:
-            os.environ["WAVE_SERVER_DEBUG"] = env_value
+            monkeypatch.setenv("WAVE_SERVER_DEBUG", env_value)
             config = Config()
             assert (
                 config.server.debug == expected_bool
             ), f"'{env_value}' must be coerced to {expected_bool}"
 
-    def test_environment_variable_type_coercion_list(self) -> None:
+    def test_environment_variable_type_coercion_list(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Test that environment variables are coerced to list when needed."""
         from wavecore.api.config import Config
 
-        os.environ["WAVE_SECURITY_CORS_ORIGINS"] = "http://localhost:3000,https://app.example.com"
+        monkeypatch.setenv(
+            "WAVE_SECURITY_CORS_ORIGINS", "http://localhost:3000,https://app.example.com"
+        )
 
         config = Config()
 
@@ -218,11 +220,13 @@ class TestEnvironmentVariableIntegration:
             "https://app.example.com",
         ], "must hold both origins in order"
 
-    def test_environment_variable_invalid_type_raises_error(self) -> None:
+    def test_environment_variable_invalid_type_raises_error(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Test that invalid type coercion raises validation error."""
         from wavecore.api.config import Config, ConfigValidationError
 
-        os.environ["WAVE_SERVER_PORT"] = "not_a_number"
+        monkeypatch.setenv("WAVE_SERVER_PORT", "not_a_number")
 
         with pytest.raises(ConfigValidationError, match="^.*port.*invalid.*$"):
             Config()
@@ -359,7 +363,7 @@ class TestConfigurationPriority:
         for key, value in original_env.items():
             os.environ[key] = value
 
-    def test_environment_overrides_file(self) -> None:
+    def test_environment_overrides_file(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Test that environment variables override config file values."""
         from wavecore.api.config import Config
 
@@ -374,7 +378,7 @@ class TestConfigurationPriority:
 
         try:
             # Set environment variable
-            os.environ["WAVE_SERVER_HOST"] = "env.example.com"
+            monkeypatch.setenv("WAVE_SERVER_HOST", "env.example.com")
 
             config = Config(config_file=config_file)
 
@@ -1282,11 +1286,11 @@ class TestConfigurationInternalBehavior:
 
         assert config.cors_origin_regex == "^http://localhost(:\\d+)?$", "data must override"
 
-    def test_environment_variable_cors_origin_regex(self) -> None:
+    def test_environment_variable_cors_origin_regex(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Test WAVE_SECURITY_CORS_ORIGIN_REGEX environment variable."""
         from wavecore.api.config import Config
 
-        os.environ["WAVE_SECURITY_CORS_ORIGIN_REGEX"] = "^http://192\\.168\\.1\\.5(:\\d+)?$"
+        monkeypatch.setenv("WAVE_SECURITY_CORS_ORIGIN_REGEX", "^http://192\\.168\\.1\\.5(:\\d+)?$")
 
         config = Config()
 
@@ -2030,3 +2034,48 @@ class TestDataFolderSetting:
         config = Config(config_file=_write_config_file(tmp_path / "install", {}))
 
         assert "base_path" not in config.storage._data
+
+
+class TestConfigLoaderGuards:
+    """The other side of each guard in the config loader."""
+
+    def test_a_refused_value_of_a_new_key_has_nothing_to_go_back_to(self) -> None:
+        from wavecore.api.config import loader
+
+        config = loader.Config()
+        refused = loader.ConfigValidationError("refused")
+        with (
+            patch.object(config, "_validate", side_effect=refused),
+            pytest.raises(loader.ConfigValidationError, match="^refused$"),
+        ):
+            config.set("server.unknown_field", 1)
+
+        assert config.server._data["unknown_field"] == 1
+
+    def test_secrets_that_are_not_set_are_not_shown_as_set(self) -> None:
+        from wavecore.api.config import loader
+
+        config = loader.Config()
+        sections = {name: {} for name in loader._SECTION_NAMES}
+        sections["network"] = {"proxy": {}}
+        with patch.object(config, "_section_to_dict", side_effect=list(sections.values())):
+            assert config.to_dict()["security"] == {}
+
+    def test_a_config_another_thread_loaded_first_is_kept(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from wavecore.api.config import loader
+
+        first = loader.Config()
+
+        class LoadedMeanwhile:
+            def __enter__(self) -> None:
+                loader._config_instance = first
+
+            def __exit__(self, *_args: Any) -> None:
+                pass
+
+        monkeypatch.setattr(loader, "_config_instance", None)
+        monkeypatch.setattr(loader, "_config_lock", LoadedMeanwhile())
+
+        assert loader.get_config() is first

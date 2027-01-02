@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * listVisibility - what an entity list shows while it loads (LIST-6).
  *

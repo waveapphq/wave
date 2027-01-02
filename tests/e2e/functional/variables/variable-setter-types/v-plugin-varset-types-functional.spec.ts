@@ -1,0 +1,151 @@
+/** V-PLUGIN-VARSET-TYPES-FUNCTIONAL: Variable Setter types end to end (REQ-3.4.1.14, REQ-3.1.3.15). */
+
+import { test, expect } from '../../../helpers/playwright-fixtures'
+import { runTexts, runLines, recordRuns } from '../../../helpers/log-reader'
+import { waitForCanvasLoad } from '../../../helpers/canvas'
+import { BACKEND_PORT, ensureEnvironment } from '../../../helpers/config'
+import { selectEnvironment } from '../../../helpers/workbench'
+import fs from 'fs'
+import path from 'path'
+
+test.beforeEach(async ({ page }) => {
+  await recordRuns(page)
+})
+
+function loadFixture(): Record<string, unknown> {
+  return JSON.parse(fs.readFileSync(path.resolve(__dirname, 'fixture.json'), 'utf-8'))
+}
+
+// Node description -> stable id (the fixture uses the description as the label).
+const NODE_DESCRIPTIONS = [
+  'Set All Types',
+  'Log String',
+  'Log Integer',
+  'Log Float',
+  'Log Boolean',
+  'Log Array',
+  'Log Map',
+  'Log Table',
+  'Log Expression',
+  'Log Template',
+] as const
+
+function buildNodeIds(fixture: Record<string, unknown>): Map<string, string> {
+  const ids = new Map<string, string>()
+  const workflow = fixture.workflow as { nodes: Array<Record<string, unknown>> }
+  for (const node of workflow.nodes) {
+    const data = node.data as Record<string, unknown> | undefined
+    const description = data?.description as string | undefined
+    if (description) ids.set(description, `workflow-node-${node.id}`)
+  }
+  return ids
+}
+
+test.describe('Variable Setter types end to end', () => {
+  test('All value types + expression + template resolve through the setter', async ({
+    page,
+  }) => {
+    const fixture = loadFixture()
+    const nodeIds = buildNodeIds(fixture)
+    for (const desc of NODE_DESCRIPTIONS) {
+      expect(nodeIds.has(desc), `Node "${desc}" missing from fixture`).toBeTruthy()
+    }
+
+    // STEP 1: Import + validate (zero errors)
+    let testId: string | undefined
+    await test.step('Import test via API and validate with zero errors', async () => {
+      await page.request
+        .delete(`http://localhost:${BACKEND_PORT}/workbench/session/`)
+        .catch(() => {})
+      await ensureEnvironment(page.request)
+
+      const createResponse = await page.request.post(
+        `http://localhost:${BACKEND_PORT}/tests`,
+        { data: fixture },
+      )
+      const createBody = (await createResponse.json().catch(() => null)) as Record<
+        string,
+        unknown
+      > | null
+      expect(
+        createResponse.ok(),
+        `POST /tests failed: ${createResponse.status()} - ${JSON.stringify(createBody)}`,
+      ).toBeTruthy()
+      const created = createBody as Record<string, unknown>
+      const testData = created.data as Record<string, unknown> | undefined
+      testId = (testData?.id || created.id) as string
+
+      const validateResp = await page.request.post(
+        `http://localhost:${BACKEND_PORT}/tests/${testId}/validate`,
+      )
+      const validateBody = await validateResp.json().catch(() => null)
+      expect(
+        validateResp.ok(),
+        `POST /tests/${testId}/validate failed: ${validateResp.status()}`,
+      ).toBeTruthy()
+      const errors =
+        validateBody?.data?.errors ??
+        validateBody?.error?.details?.[0]?.errors ??
+        validateBody?.errors ??
+        []
+      expect(
+        errors.length,
+        `Fixture failed validation: ${JSON.stringify(errors)}`,
+      ).toBe(0)
+
+      await page.goto(`/workbench?editTest=${testId}`)
+      await page.evaluate(() => localStorage.clear())
+      await page.goto(`/workbench?editTest=${testId}`)
+      await waitForCanvasLoad(page)
+    })
+
+    // STEP 2: Run the workflow to completion
+    await test.step('Run workflow and wait for passed', async () => {
+      await selectEnvironment(page)
+      await page.locator('[data-testid="run-button"]').click()
+
+      const status = page.locator('[data-testid="workflow-status"]')
+      await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 5_000 })
+      await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 30_000 })
+
+      const statusVal = await status.getAttribute('data-status')
+      if (statusVal !== 'passed') {
+        const lines = await runLines(page)
+        console.log('=== WORKFLOW NOT PASSED ===')
+        console.log(JSON.stringify(lines.filter((l) => l.startsWith('[ERROR]') || l.startsWith('[WARN]')), null, 2))
+      }
+      expect(statusVal).toBe('passed')
+    })
+
+    // STEP 3: Each target's resolved value reaches the console
+    await test.step('Verify every type resolved to the expected value', async () => {
+      const logTexts = await runTexts(page)
+      const all = logTexts.join('\n')
+      const expectValue = (value: string) =>
+        expect(logTexts.some((t) => t === value), `Expected log "${value}"\n${all}`).toBeTruthy()
+
+      // Literals
+      expectValue('str=hello world')
+      // Exact-text numbers preserved: no parseInt/parseFloat rounding.
+      expectValue('int=42')
+      expectValue('float=2.718281828459045')
+      expectValue('bool=True')
+      // Complex types persisted and resolved at run time.
+      expectValue('arr=a,b,c')
+      expectValue('map=v1,v2')
+      expectValue('tbl=1,alpha,beta')
+      // Per-key expression evaluates eagerly.
+      expectValue('expr=42')
+      // Per-key template renders eagerly to the target.
+      expectValue('tmpl=Hi Ada')
+    })
+
+    // STEP 4: Every node succeeded
+    await test.step('Verify all nodes show success status', async () => {
+      for (const desc of NODE_DESCRIPTIONS) {
+        const node = page.locator(`[data-testid="${nodeIds.get(desc)!}"]`)
+        await expect(node).toHaveAttribute('data-execution-status', 'success')
+      }
+    })
+  })
+})

@@ -30,6 +30,7 @@ import asyncio
 import inspect
 import re
 import socket
+import ssl
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -43,6 +44,9 @@ import pytest
 
 from tests.connectivity._proxy_servers import Proxy, closed_port
 from tests.connectivity.opensearch.fakes import record_sni
+from tests.plugins.home_support import NO_HOME_KINDS, home_is, no_home_message, take_home_away
+from tests.plugins.http import tls_material as pki
+from tests.plugins.http.conftest import RecordingHTTPServer, _start_server
 from tests.plugins.http.httpx_fakes import make_mock_client, patch_async_client
 from tests.plugins.netcat.conftest import tunnel_registry
 
@@ -414,6 +418,66 @@ class TestClientWiring:
         assert mock_client.call_args.kwargs["verify"] is False
 
 
+class TestCertificatePathsWithoutAHomeFolder:
+    """REQ-3.4.3.12: a certificate path that needs a home folder fails by name without one."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    @pytest.mark.parametrize("path", ["certs/ca.pem", "~/certs/ca.pem"])
+    async def test_the_path_fails_before_any_file_is_read(self, tmp_path, monkeypatch, kind, path):
+        from wavecore.plugins import http_client
+
+        monkeypatch.chdir(tmp_path)
+        take_home_away(monkeypatch, tmp_path, kind)
+
+        with pytest.raises(Exception, match=_exact(no_home_message(path))):
+            await http_client._pem_text(path)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    async def test_inline_pem_needs_no_home_folder(self, tmp_path, monkeypatch, kind, tls_material):
+        from wavecore.plugins import http_client
+
+        take_home_away(monkeypatch, tmp_path, kind)
+        pem = Path(tls_material.ca_cert_path).read_text(encoding="utf-8")
+
+        assert await http_client._pem_text(pem) == pem
+
+
+def _file_body(source: str) -> dict[str, Any]:
+    return {"body_mode": "file", "file_source": source}
+
+
+def _file_part(source: str) -> dict[str, Any]:
+    return {"body_mode": "multipart", "parts": [{"kind": "file", "name": "up", "source": source}]}
+
+
+class TestFileSourcesWithoutAHomeFolder:
+    """REQ-3.4.3.12: a File Source or file part that needs a missing home folder fails by name."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    @pytest.mark.parametrize("source", ["data/payload.bin", "~/data/payload.bin"])
+    @pytest.mark.parametrize("body", [_file_body, _file_part], ids=["file", "multipart"])
+    async def test_the_request_fails_before_anything_is_sent(
+        self, tmp_path, monkeypatch, kind, source, body
+    ):
+        from wavecore.plugins.http_client import HTTPClientPlugin
+
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "data").mkdir()
+        (tmp_path / "data" / "payload.bin").write_bytes(b"beside the start folder")
+        take_home_away(monkeypatch, tmp_path, kind)
+        client, _ = make_mock_client(text="OK")
+        context = _context({"method": "POST", "url": "http://example.com/upload", **body(source)})
+
+        with patch_async_client(client):
+            with pytest.raises(Exception, match=_exact(no_home_message(source))):
+                await HTTPClientPlugin().execute(context)
+
+        client.request.assert_not_called()
+
+
 class TestMutualTLS:
     """Real handshakes against a server that REQUIRES a client certificate."""
 
@@ -467,6 +531,36 @@ class TestMutualTLS:
 
         assert result["status_code"] == 200
         assert result["body"] == "relative-identity"
+
+    @pytest.mark.asyncio
+    async def test_tilde_certificate_paths_start_from_the_server_users_home(
+        self, mtls_server, tls_material, tmp_path, monkeypatch, server_home
+    ):
+        """REQ-3.4.3.12: `~/x` names the same file as `x` on the WAVE host."""
+        from wavecore.plugins.http_client import HTTPClientPlugin
+
+        home_is(monkeypatch, server_home)
+        (server_home / "certs").mkdir()
+        for name in ("ca.pem", "client-cert.pem", "client-key.pem"):
+            source = Path(tls_material.ca_cert_path).parent / name
+            (server_home / "certs" / name).write_text(source.read_text())
+        monkeypatch.chdir(tmp_path)
+        mtls_server.enqueue(body=b"tilde-identity")
+
+        result = await HTTPClientPlugin().execute(
+            _context(
+                {
+                    "method": "GET",
+                    "url": f"{mtls_server.base_url}/secure",
+                    "ca_cert": "~/certs/ca.pem",
+                    "client_cert": "~/certs/client-cert.pem",
+                    "client_key": "~/certs/client-key.pem",
+                }
+            )
+        )
+
+        assert result["status_code"] == 200
+        assert result["body"] == "tilde-identity"
 
     @pytest.mark.asyncio
     async def test_inline_pem_client_identity_completes_the_handshake(
@@ -525,17 +619,51 @@ class TestMutualTLS:
 
         plugin = HTTPClientPlugin()
 
+        context = _context(
+            {
+                "method": "GET",
+                "url": f"{mtls_server.base_url}/secure",
+                "ca_cert": tls_material.ca_cert_path,
+                "tls_max_version": "1.2",
+            }
+        )
         with pytest.raises(httpx.HTTPError):
-            await plugin.execute(
-                _context(
-                    {
-                        "method": "GET",
-                        "url": f"{mtls_server.base_url}/secure",
-                        "ca_cert": tls_material.ca_cert_path,
-                        "tls_max_version": "1.2",
-                    }
-                )
-            )
+            await plugin.execute(context)
+
+
+NON_PEM_ROWS = [
+    pytest.param("ca_cert", "CA Certificate", id="ca-certificate"),
+    pytest.param("client_cert", "Client Certificate", id="client-certificate"),
+    pytest.param("client_key", "Client Key", id="client-key"),
+]
+
+
+class TestNonPemCertificateFiles:
+    """REQ-4.5.16: a TLS file that is not PEM text fails the block before any request is sent."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("row", "label"), NON_PEM_ROWS)
+    async def test_the_block_fails_with_the_row_label_and_sends_nothing(
+        self, mtls_server, tls_material, tmp_path, row, label
+    ):
+        from wavecore.plugins.http_client import HTTPClientPlugin
+
+        binary = tmp_path / f"{row}.der"
+        binary.write_bytes(pki.make_credential("wave-test-client", key_kind="ec256").der)
+        files = {
+            "ca_cert": tls_material.ca_cert_path,
+            "client_cert": tls_material.client_cert_path,
+            "client_key": tls_material.client_key_path,
+            row: str(binary),
+        }
+        params = {"method": "GET", "url": f"{mtls_server.base_url}/secure", **files}
+        plugin = HTTPClientPlugin()
+        context = _context(params)
+
+        with pytest.raises(ValueError, match=_exact(f"{label} is not PEM text: {binary}")):
+            await plugin.execute(context)
+
+        assert mtls_server.requests == []
 
 
 class TestProxyModes:
@@ -612,7 +740,8 @@ class TestWaveSettingWithoutAProxy:
         result = await _run(target.parameters("/data", **choice))
 
         assert result["status_code"] == 200
-        assert built.clients and built.transport_trust_env
+        assert built.clients
+        assert built.transport_trust_env
         assert [client.trust_env for client in built.clients] == [False] * len(built.clients)
         assert built.transport_trust_env == [False] * len(built.transport_trust_env)
 
@@ -760,7 +889,8 @@ class TestWaveSettingRouting:
         result = await _run(target.parameters("/data", **choice))
 
         assert result["status_code"] == 200
-        assert built.clients and built.transport_trust_env
+        assert built.clients
+        assert built.transport_trust_env
         assert [client.trust_env for client in built.clients] == [False] * len(built.clients)
         assert built.transport_trust_env == [False] * len(built.transport_trust_env)
 
@@ -940,8 +1070,9 @@ class TestTheProxyLogLine:
         _put_in_force(forward_proxy)
         logger = Mock()
 
+        parameters = {"method": "GET", "url": tls_target.url("/secure"), **_WAVE_SETTING}
         with pytest.raises(httpx.HTTPError, match=_UNTRUSTED):
-            await _run({"method": "GET", "url": tls_target.url("/secure"), **_WAVE_SETTING}, logger)
+            await _run(parameters, logger)
 
         assert _asked(forward_proxy) == [tls_target.asked_of_a_proxy()]
         assert tls_target.server.requests == []
@@ -955,17 +1086,15 @@ class TestTheProxyLogLine:
         _put_in_force(forward_proxy)
         logger = Mock()
 
+        parameters = {
+            "method": "GET",
+            "url": tls_target.url("/secure"),
+            "retry_count": 1,
+            "retry_delay": 0.01,
+            **_WAVE_SETTING,
+        }
         with pytest.raises(httpx.HTTPError, match=_UNTRUSTED):
-            await _run(
-                {
-                    "method": "GET",
-                    "url": tls_target.url("/secure"),
-                    "retry_count": 1,
-                    "retry_delay": 0.01,
-                    **_WAVE_SETTING,
-                },
-                logger,
-            )
+            await _run(parameters, logger)
 
         assert _asked(forward_proxy) == [tls_target.asked_of_a_proxy()] * 2
         assert _proxy_lines(logger) == [
@@ -976,11 +1105,12 @@ class TestTheProxyLogLine:
         self, tls_target, forward_proxy
     ):
         _put_in_force(forward_proxy)
-        tls_target.server.enqueue(body=b"slow", delay=1.5)
+        tls_target.server.enqueue(body=b"slow", hold=True)
         logger = Mock()
 
+        parameters = tls_target.parameters("/slow", timeout=1, **_WAVE_SETTING)
         with pytest.raises(httpx.ReadTimeout):
-            await _run(tls_target.parameters("/slow", timeout=1, **_WAVE_SETTING), logger)
+            await _run(parameters, logger)
 
         assert _asked(forward_proxy) == [tls_target.asked_of_a_proxy()]
         assert _proxy_lines(logger) == [
@@ -995,8 +1125,9 @@ class TestTheProxyLogLine:
         plain_target.server.enqueue(status=302, headers=[("Location", there)])
         logger = Mock()
 
+        parameters = plain_target.parameters("/start", **_WAVE_SETTING)
         with pytest.raises(httpx.HTTPError, match=_UNTRUSTED):
-            await _run(plain_target.parameters("/start", **_WAVE_SETTING), logger)
+            await _run(parameters, logger)
 
         assert _asked(forward_proxy) == [
             plain_target.asked_of_a_proxy("/start"),
@@ -1015,8 +1146,9 @@ class TestTheProxyLogLine:
         with Proxy(refuse=(status, reason)) as server:
             _put_in_force(server)
 
+            parameters = tls_target.parameters("/secure", **_WAVE_SETTING)
             with pytest.raises(httpx.ProxyError, match=rf": {status} {reason}$"):
-                await _run(tls_target.parameters("/secure", **_WAVE_SETTING), logger)
+                await _run(parameters, logger)
 
             assert _asked(server) == [tls_target.asked_of_a_proxy()]
 
@@ -1028,8 +1160,9 @@ class TestTheProxyLogLine:
         with Proxy(login=_LOGIN) as server:
             _put_in_force(server)
 
+            parameters = plain_target.parameters("/data", **_WAVE_SETTING)
             with pytest.raises(httpx.ProxyError, match=r": 407 Proxy Authentication Required$"):
-                await _run(plain_target.parameters("/data", **_WAVE_SETTING), logger)
+                await _run(parameters, logger)
 
         assert _proxy_lines(logger) == []
 
@@ -1039,10 +1172,11 @@ class TestTheProxyLogLine:
         _use_proxy(dead, dead)
         logger = Mock()
 
+        parameters = target.parameters("/data", timeout=5, **_WAVE_SETTING)
         with pytest.raises(
             httpx.ConnectError, match=rf"^Proxy 127\.0\.0\.1:{port} cannot be reached: .+$"
         ):
-            await _run(target.parameters("/data", timeout=5, **_WAVE_SETTING), logger)
+            await _run(parameters, logger)
 
         assert _proxy_lines(logger) == []
 
@@ -1052,8 +1186,9 @@ class TestTheProxyLogLine:
         _put_in_force(forward_proxy, _never)
         logger = Mock()
 
+        parameters = {"method": "GET", "url": tls_target.url("/secure"), **_WAVE_SETTING}
         with pytest.raises(httpx.HTTPError, match=_UNTRUSTED):
-            await _run({"method": "GET", "url": tls_target.url("/secure"), **_WAVE_SETTING}, logger)
+            await _run(parameters, logger)
 
         assert forward_proxy.untouched
         assert _proxy_lines(logger) == []
@@ -1071,6 +1206,7 @@ class TestProxyFailures:
         with Proxy(refuse=(status, reason)) as server:
             _put_in_force(server)
 
+            parameters = tls_target.parameters("/secure", **_WAVE_SETTING)
             with pytest.raises(
                 Exception,
                 match=_exact(
@@ -1078,7 +1214,7 @@ class TestProxyFailures:
                     f"127.0.0.1:{tls_target.port}: {status} {reason}"
                 ),
             ):
-                await _run(tls_target.parameters("/secure", **_WAVE_SETTING))
+                await _run(parameters)
 
         assert tls_target.server.requests == []
 
@@ -1111,8 +1247,9 @@ class TestProxyFailures:
         dead = core.ProxyEndpoint("127.0.0.1", port, None, None)
         _use_proxy(dead, dead)
 
+        parameters = target.parameters("/data", timeout=5, **_WAVE_SETTING)
         with pytest.raises(Exception, match=rf"^Proxy 127\.0\.0\.1:{port} cannot be reached: .+$"):
-            await _run(target.parameters("/data", timeout=5, **_WAVE_SETTING))
+            await _run(parameters)
 
         assert target.server.requests == []
 
@@ -1121,6 +1258,7 @@ class TestProxyFailures:
         with Proxy(login=_LOGIN) as server:
             _put_in_force(server)
 
+            parameters = plain_target.parameters("/data", **_WAVE_SETTING)
             with pytest.raises(
                 Exception,
                 match=_exact(
@@ -1128,7 +1266,7 @@ class TestProxyFailures:
                     f"127.0.0.1:{plain_target.port}: 407 Proxy Authentication Required"
                 ),
             ):
-                await _run(plain_target.parameters("/data", **_WAVE_SETTING))
+                await _run(parameters)
 
         assert plain_target.server.requests == []
 
@@ -1146,13 +1284,11 @@ class TestRetryCountAndTheProxy:
                 f"127.0.0.1:{tls_target.port}: 403 Forbidden"
             )
 
+            parameters = tls_target.parameters(
+                "/secure", retry_count=1, retry_delay=0.01, **_WAVE_SETTING
+            )
             with pytest.raises(httpx.ProxyError, match=_exact(refused)):
-                await _run(
-                    tls_target.parameters(
-                        "/secure", retry_count=1, retry_delay=0.01, **_WAVE_SETTING
-                    ),
-                    logger,
-                )
+                await _run(parameters, logger)
 
             assert _asked(server) == [tls_target.asked_of_a_proxy()] * 2
 
@@ -1162,12 +1298,11 @@ class TestRetryCountAndTheProxy:
         with Proxy(login=_LOGIN) as server:
             _put_in_force(server)
 
+            parameters = plain_target.parameters(
+                "/data", retry_count=1, retry_delay=0.01, **_WAVE_SETTING
+            )
             with pytest.raises(httpx.ProxyError, match=r": 407 Proxy Authentication Required$"):
-                await _run(
-                    plain_target.parameters(
-                        "/data", retry_count=1, retry_delay=0.01, **_WAVE_SETTING
-                    )
-                )
+                await _run(parameters)
 
             assert _asked(server) == [plain_target.asked_of_a_proxy("/data")] * 2
 
@@ -1178,15 +1313,13 @@ class TestRetryCountAndTheProxy:
         _use_proxy(dead, dead)
         logger = Mock()
 
+        parameters = target.parameters(
+            "/data", timeout=5, retry_count=1, retry_delay=0.01, **_WAVE_SETTING
+        )
         with pytest.raises(
             httpx.ConnectError, match=rf"^Proxy 127\.0\.0\.1:{port} cannot be reached: .+$"
         ) as caught:
-            await _run(
-                target.parameters(
-                    "/data", timeout=5, retry_count=1, retry_delay=0.01, **_WAVE_SETTING
-                ),
-                logger,
-            )
+            await _run(parameters, logger)
 
         logger.warning.assert_called_once_with(f"Request failed: {caught.value}, retrying (1/1)")
 
@@ -1200,11 +1333,9 @@ class TestRetryCountAndTheProxy:
         _put_in_force(forward_proxy, decide)
         logger = Mock()
 
+        parameters = target.parameters("/data", retry_count=2, retry_delay=0.01, **_WAVE_SETTING)
         with pytest.raises(_proxy_core().ProxyError, match=_exact(_UNUSABLE_HOST_VALUE)):
-            await _run(
-                target.parameters("/data", retry_count=2, retry_delay=0.01, **_WAVE_SETTING),
-                logger,
-            )
+            await _run(parameters, logger)
 
         assert asked == [target.scheme]
         assert forward_proxy.untouched
@@ -1222,8 +1353,9 @@ class TestAWaveHostValueWaveCannotUse:
             through_proxy=_unusable(target.scheme),
         )
 
+        parameters = target.parameters("/data", **_WAVE_SETTING)
         with pytest.raises(Exception, match=_exact(_UNUSABLE_HOST_VALUE)):
-            await _run(target.parameters("/data", **_WAVE_SETTING))
+            await _run(parameters)
 
         assert forward_proxy.untouched
         assert target.server.requests == []
@@ -1338,6 +1470,7 @@ class TestTheProxyPasswordNeverShows:
             endpoint = _endpoint(server, *_LOGIN)
             _use_proxy(endpoint, endpoint)
 
+            parameters = tls_target.parameters("/secure", **_WAVE_SETTING)
             with pytest.raises(
                 Exception,
                 match=_exact(
@@ -1345,7 +1478,7 @@ class TestTheProxyPasswordNeverShows:
                     f"127.0.0.1:{tls_target.port}: 403 Forbidden"
                 ),
             ) as caught:
-                await _run(tls_target.parameters("/secure", **_WAVE_SETTING), logger)
+                await _run(parameters, logger)
 
         assert "s3cret" not in repr(caught.value)
         assert "s3cret" not in repr(logger.mock_calls)
@@ -1356,10 +1489,11 @@ class TestTheProxyPasswordNeverShows:
         dead = _proxy_core().ProxyEndpoint("127.0.0.1", port, *_LOGIN)
         _use_proxy(dead, dead)
 
+        parameters = target.parameters("/data", timeout=5, **_WAVE_SETTING)
         with pytest.raises(
             Exception, match=rf"^Proxy 127\.0\.0\.1:{port} cannot be reached: .+$"
         ) as caught:
-            await _run(target.parameters("/data", timeout=5, **_WAVE_SETTING), logger)
+            await _run(parameters, logger)
 
         assert "s3cret" not in f"{caught.value} {caught.value!r}"
         assert "s3cret" not in repr(logger.mock_calls)
@@ -1370,6 +1504,7 @@ class TestTheProxyPasswordNeverShows:
         with Proxy(login=("wave", "another")) as server:
             _use_proxy(http=_endpoint(server, *_LOGIN))
 
+            parameters = plain_target.parameters("/data", **_WAVE_SETTING)
             with pytest.raises(
                 Exception,
                 match=_exact(
@@ -1377,7 +1512,7 @@ class TestTheProxyPasswordNeverShows:
                     f"127.0.0.1:{plain_target.port}: 407 Proxy Authentication Required"
                 ),
             ) as caught:
-                await _run(plain_target.parameters("/data", **_WAVE_SETTING), logger)
+                await _run(parameters, logger)
 
         assert "s3cret" not in repr(caught.value)
         assert "s3cret" not in repr(logger.mock_calls)
@@ -1412,8 +1547,9 @@ class TestHttpsThroughTheProxy:
         """No block CA means WAVE's built-in list, which does not hold the test CA."""
         _put_in_force(forward_proxy)
 
+        parameters = {"method": "GET", "url": tls_target.url("/secure"), **_WAVE_SETTING}
         with pytest.raises(httpx.HTTPError, match=_UNTRUSTED):
-            await _run({"method": "GET", "url": tls_target.url("/secure"), **_WAVE_SETTING})
+            await _run(parameters)
 
         assert _asked(forward_proxy) == [tls_target.asked_of_a_proxy()]
         assert tls_target.server.requests == []
@@ -1424,8 +1560,9 @@ class TestHttpsThroughTheProxy:
         monkeypatch.setenv("SSL_CERT_FILE", tls_material.ca_cert_path)
         _put_in_force(forward_proxy)
 
+        parameters = {"method": "GET", "url": tls_target.url("/secure"), **_WAVE_SETTING}
         with pytest.raises(httpx.HTTPError, match=_UNTRUSTED):
-            await _run({"method": "GET", "url": tls_target.url("/secure"), **_WAVE_SETTING})
+            await _run(parameters)
 
         assert _asked(forward_proxy) == [tls_target.asked_of_a_proxy()]
 
@@ -1488,8 +1625,9 @@ class TestHttpsThroughTheProxy:
     async def test_an_address_sent_direct_is_still_verified(self, tls_target, forward_proxy):
         _put_in_force(forward_proxy, _never)
 
+        parameters = {"method": "GET", "url": tls_target.url("/secure"), **_WAVE_SETTING}
         with pytest.raises(httpx.HTTPError, match=_UNTRUSTED):
-            await _run({"method": "GET", "url": tls_target.url("/secure"), **_WAVE_SETTING})
+            await _run(parameters)
 
         assert forward_proxy.untouched
 
@@ -1517,6 +1655,63 @@ class TestHttpsThroughTheProxy:
         assert result["status_code"] == 407
         assert result["body"] == "asked by the target"
         assert _asked(forward_proxy) == [tls_target.asked_of_a_proxy()]
+
+
+@pytest.fixture
+def ipv6_named_tls_target(tmp_path: Path) -> Iterator[_Target]:
+    """An HTTPS server on 127.0.0.1 whose certificate names ::1, reached through the proxy."""
+    root = pki.make_credential("wave-ipv6-ca", is_ca=True)
+    leaf = pki.make_credential("wave-ipv6-server", issuer=root, san_ips=["::1"])
+    ca_path, cert_path, key_path = (tmp_path / name for name in ("ca.pem", "cert.pem", "key.pem"))
+    ca_path.write_text(root.cert_pem, encoding="utf-8")
+    cert_path.write_text(leaf.cert_pem, encoding="utf-8")
+    key_path.write_text(leaf.key_pem, encoding="utf-8")
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(str(cert_path), str(key_path))
+    server = RecordingHTTPServer(("127.0.0.1", 0))
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    _start_server(server, "https")
+    yield _Target("https", server, {"ca_cert": str(ca_path)})
+    server.shutdown()
+    server.server_close()
+
+
+class TestAnIpv6TargetThroughTheProxy:
+    """REQ-3.4.3.9: the proxy reads an IPv6 target in brackets; the proxy dials 127.0.0.1."""
+
+    async def test_the_absolute_request_line_and_its_host_bracket_the_address(self, plain_target):
+        plain_target.server.enqueue(body=b"through the proxy")
+
+        with Proxy(upstream=("127.0.0.1", plain_target.port)) as server:
+            _put_in_force(server)
+
+            result = await _run(plain_target.parameters("/x", host="[::1]", **_WAVE_SETTING))
+
+            assert [
+                (asked.method, asked.target, asked.headers.get("host")) for asked in server.requests
+            ] == [("GET", f"http://[::1]:{plain_target.port}/x", f"[::1]:{plain_target.port}")]
+
+        assert result["status_code"] == 200
+        assert result["body"] == "through the proxy"
+
+    async def test_the_connect_line_and_its_host_bracket_the_address(self, ipv6_named_tls_target):
+        target = ipv6_named_tls_target
+        target.server.enqueue(body=b"through the tunnel")
+
+        with Proxy(upstream=("127.0.0.1", target.port)) as server:
+            _put_in_force(server)
+
+            result = await _run(target.parameters("/x", host="[::1]", **_WAVE_SETTING))
+
+            assert [
+                (asked.method, asked.target, asked.headers.get("host")) for asked in server.requests
+            ] == [("CONNECT", f"[::1]:{target.port}", f"[::1]:{target.port}")]
+
+        assert result["status_code"] == 200
+        assert result["body"] == "through the tunnel"
+        assert result["trace"]["tls"]["peer_subject"] == "CN=wave-ipv6-server"
+        assert [seen["path"] for seen in target.server.requests] == ["/x"]
 
 
 class TestTLSConfigParameterMetadata:
@@ -1680,19 +1875,18 @@ class TestTLSVersionPins:
         client, _ = make_mock_client(text="OK")
 
         with patch_async_client(client):
+            context = _context(
+                {
+                    "method": "GET",
+                    "url": "https://example.com",
+                    "tls_min_version": "1.3",
+                    "tls_max_version": "1.2",
+                }
+            )
             with pytest.raises(
                 ValueError, match=r"^Min TLS Version cannot exceed Max TLS Version$"
             ):
-                await plugin.execute(
-                    _context(
-                        {
-                            "method": "GET",
-                            "url": "https://example.com",
-                            "tls_min_version": "1.3",
-                            "tls_max_version": "1.2",
-                        }
-                    )
-                )
+                await plugin.execute(context)
 
         client.request.assert_not_awaited()
 
@@ -1800,16 +1994,15 @@ class TestCipherSuitePins:
         client, _ = make_mock_client(text="OK")
 
         with patch_async_client(client):
+            context = _context(
+                {
+                    "method": "GET",
+                    "url": "https://example.com",
+                    "cipher_suites": ["NOT-A-CIPHER"],
+                }
+            )
             with pytest.raises(ValueError, match=r'^Unknown cipher suite "NOT-A-CIPHER"$'):
-                await plugin.execute(
-                    _context(
-                        {
-                            "method": "GET",
-                            "url": "https://example.com",
-                            "cipher_suites": ["NOT-A-CIPHER"],
-                        }
-                    )
-                )
+                await plugin.execute(context)
 
         client.request.assert_not_awaited()
 
@@ -1837,7 +2030,6 @@ class TestCipherSuitePins:
                 NullValueError, match=_exact(f"Row {row} in 'cipher_suites' is null")
             ):
                 await plugin.validate(params)
-                await plugin.execute(_context(params))
 
         client.request.assert_not_awaited()
 
@@ -1954,18 +2146,17 @@ class TestLegacyTLS:
         client, _ = make_mock_client(text="OK")
 
         with patch_async_client(client):
+            context = _context(
+                {
+                    "method": "GET",
+                    "url": "https://example.com",
+                    "tls_max_version": "1.0",
+                }
+            )
             with pytest.raises(
                 ValueError, match=r"^Min TLS Version cannot exceed Max TLS Version$"
             ):
-                await plugin.execute(
-                    _context(
-                        {
-                            "method": "GET",
-                            "url": "https://example.com",
-                            "tls_max_version": "1.0",
-                        }
-                    )
-                )
+                await plugin.execute(context)
 
         client.request.assert_not_awaited()
 
@@ -1979,17 +2170,16 @@ class TestZeroCipherSuites:
 
         plugin = HTTPClientPlugin()
 
+        context = _context(
+            {
+                "method": "GET",
+                "url": f"{tls_server.base_url}/zero",
+                "verify_ssl": False,
+                "cipher_suites": [],
+            }
+        )
         with pytest.raises(httpx.HTTPError):
-            await plugin.execute(
-                _context(
-                    {
-                        "method": "GET",
-                        "url": f"{tls_server.base_url}/zero",
-                        "verify_ssl": False,
-                        "cipher_suites": [],
-                    }
-                )
-            )
+            await plugin.execute(context)
 
 
 class TestServerVerification:
@@ -2002,6 +2192,7 @@ class TestServerVerification:
 
         plugin = HTTPClientPlugin()
 
+        context = _context({"method": "GET", "url": f"{tls_server.base_url}/secure"})
         with pytest.raises(
             httpx.HTTPError,
             match=(
@@ -2009,9 +2200,7 @@ class TestServerVerification:
                 r'for certificate "CN=wave-test-server"$'
             ),
         ):
-            await plugin.execute(
-                _context({"method": "GET", "url": f"{tls_server.base_url}/secure"})
-            )
+            await plugin.execute(context)
 
     @pytest.mark.asyncio
     async def test_custom_ca_file_path_passes_verification(self, tls_server, tls_material):
@@ -2104,8 +2293,9 @@ class TestAnSshTunnel:
     ):
         registry = tunnel_registry({tls_target.port: "api.internal:443"}, Mock())
 
+        parameters = tls_target.parameters("/secure", host)
         with pytest.raises(httpx.HTTPError, match=_far_host_mismatch("api.internal")):
-            await _run_with_tunnels(registry, tls_target.parameters("/secure", host))
+            await _run_with_tunnels(registry, parameters)
 
         assert tls_target.server.requests == []
 
@@ -2148,8 +2338,9 @@ class TestAnSshTunnel:
         names = record_sni(tls_target.server)
         registry = tunnel_registry({tls_target.port: "api.internal:443"}, Mock())
 
+        parameters = tls_target.parameters("/secure", **_WAVE_SETTING)
         with pytest.raises(httpx.HTTPError, match=_far_host_mismatch("api.internal")):
-            await _run_with_tunnels(registry, tls_target.parameters("/secure", **_WAVE_SETTING))
+            await _run_with_tunnels(registry, parameters)
 
         assert names == ["api.internal"]
         assert forward_proxy.untouched
@@ -2168,17 +2359,16 @@ class TestNetworkFailurePaths:
         probe.close()
         plugin = HTTPClientPlugin()
 
+        context = _context(
+            {
+                "method": "GET",
+                "url": f"https://127.0.0.1:{dead_port}/x",
+                "verify_ssl": False,
+                "timeout": 5,
+            }
+        )
         with pytest.raises(httpx.ConnectError):
-            await plugin.execute(
-                _context(
-                    {
-                        "method": "GET",
-                        "url": f"https://127.0.0.1:{dead_port}/x",
-                        "verify_ssl": False,
-                        "timeout": 5,
-                    }
-                )
-            )
+            await plugin.execute(context)
 
     @pytest.mark.asyncio
     async def test_saturated_backlog_maps_to_connect_timeout(self):
@@ -2200,10 +2390,9 @@ class TestNetworkFailurePaths:
         plugin = HTTPClientPlugin()
 
         try:
+            context = _context({"method": "GET", "url": f"http://127.0.0.1:{port}/x", "timeout": 1})
             with pytest.raises(httpx.ConnectTimeout):
-                await plugin.execute(
-                    _context({"method": "GET", "url": f"http://127.0.0.1:{port}/x", "timeout": 1})
-                )
+                await plugin.execute(context)
         finally:
             for filler in saturating:
                 filler.close()
@@ -2214,31 +2403,29 @@ class TestNetworkFailurePaths:
         from wavecore.plugins.http_client import HTTPClientPlugin
 
         plugin = HTTPClientPlugin()
-        tls_server.enqueue(body=b"slow", delay=3.0)
+        tls_server.enqueue(body=b"slow", hold=True)
 
+        context = _context(
+            {
+                "method": "GET",
+                "url": f"{tls_server.base_url}/slow",
+                "ca_cert": tls_material.ca_cert_path,
+                "timeout": 1,
+            }
+        )
         with pytest.raises(httpx.ReadTimeout):
-            await plugin.execute(
-                _context(
-                    {
-                        "method": "GET",
-                        "url": f"{tls_server.base_url}/slow",
-                        "ca_cert": tls_material.ca_cert_path,
-                        "timeout": 1,
-                    }
-                )
-            )
+            await plugin.execute(context)
 
     @pytest.mark.asyncio
     async def test_plain_response_delay_maps_to_read_timeout(self, http_server):
         from wavecore.plugins.http_client import HTTPClientPlugin
 
         plugin = HTTPClientPlugin()
-        http_server.enqueue(body=b"slow", delay=3.0)
+        http_server.enqueue(body=b"slow", hold=True)
 
+        context = _context({"method": "GET", "url": f"{http_server.base_url}/slow", "timeout": 1})
         with pytest.raises(httpx.ReadTimeout):
-            await plugin.execute(
-                _context({"method": "GET", "url": f"{http_server.base_url}/slow", "timeout": 1})
-            )
+            await plugin.execute(context)
 
 
 _TLS_VERSIONS = ("1.0", "1.1", "1.2", "1.3")

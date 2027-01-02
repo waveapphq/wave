@@ -1,0 +1,150 @@
+{
+  "name": "SHPROBE __TOKEN__",
+  "version": "1.0.0",
+  "description": "Two Shell Script Blocks under /bin/sh and /bin/bash that export their output, then one whose Shell is python3, a program that is not a POSIX shell, so the run fails on it before its script starts.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "4178ad9c-750b-421a-933a-c2092b12461f",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "Under sh",
+          "elementType": "shell-script",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Under sh",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "shell": "/bin/sh",
+              "script": "echo probe-sh-__TOKEN__"
+            },
+            "outputBindings": {
+              "stdout": "sh_out"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "de277324-1e61-4dda-ad14-2a792344bd63",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 200
+        },
+        "data": {
+          "label": "Under bash",
+          "elementType": "shell-script",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Under bash",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "shell": "/bin/bash",
+              "script": "echo probe-bash-__TOKEN__"
+            },
+            "outputBindings": {
+              "stdout": "bash_out"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "0141760c-8d73-4f7c-8682-6dd3474de0a3",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 300
+        },
+        "data": {
+          "label": "Shell Script",
+          "elementType": "shell-script",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Shell Script",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "shell": "python3",
+              "script": "echo probe-python-__TOKEN__"
+            },
+            "outputBindings": {
+              "stdout": "python_out"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-sh",
+        "source": "start-node",
+        "target": "4178ad9c-750b-421a-933a-c2092b12461f"
+      },
+      {
+        "id": "e-sh-bash",
+        "source": "4178ad9c-750b-421a-933a-c2092b12461f",
+        "target": "de277324-1e61-4dda-ad14-2a792344bd63"
+      },
+      {
+        "id": "e-bash-python",
+        "source": "de277324-1e61-4dda-ad14-2a792344bd63",
+        "target": "0141760c-8d73-4f7c-8682-6dd3474de0a3"
+      }
+    ]
+  },
+  "variables": {
+    "sh_out": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "bash_out": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "python_out": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

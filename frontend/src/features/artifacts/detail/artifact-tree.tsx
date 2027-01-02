@@ -8,18 +8,20 @@
  * scopes. Flat mode lists every leaf with its path.
  */
 
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { Download, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { BreadcrumbSegmentIcon } from '@/components/shared/breadcrumb-segment-icon'
 import { FileRow } from '@/components/shared/file-row'
 import { FolderRow } from '@/components/shared/folder-row'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { buildArtifactReference } from '@/lib/file-references'
 import {
   logEntityKind,
   logScopeKey,
   nodeCounts,
   subtreeSize,
+  treeArtifacts,
   type ArtifactTreeNode,
 } from '@/features/artifacts/lib/artifact-sections'
 import type { ArtifactMeta } from '@/features/artifacts/api/types'
@@ -28,6 +30,8 @@ export type ArtifactTreeMode = 'tree' | 'flat'
 export type ArtifactSubtreeTarget = ArtifactMeta | ArtifactTreeNode
 
 export interface ArtifactTreeProps {
+  /** The run and section whose folders come back as left; without one a choice lasts while the tree is shown. */
+  layoutKey?: string | null
   nodes: ArtifactTreeNode[]
   mode: ArtifactTreeMode
   showRemoved: boolean
@@ -39,6 +43,7 @@ export interface ArtifactTreeProps {
 
 interface NodeRowProps {
   node: ArtifactTreeNode
+  layoutKey: string | null
   depth: number
   entityIcons: boolean
   failedScopes?: Set<string>
@@ -50,19 +55,6 @@ const FAIL_TINT = '#EF4444'
 const EMPTY_SCOPES = new Set<string>()
 const ENTITY_TILE_CLASS = 'h-6 w-6'
 const ENTITY_ICON_CLASS = 'h-3.5 w-3.5'
-
-function collectLeaves(nodes: ArtifactTreeNode[]): ArtifactMeta[] {
-  const leaves: ArtifactMeta[] = []
-  for (const node of nodes) {
-    if (node.artifact) {
-      leaves.push(node.artifact)
-    }
-    if (node.children.length > 0) {
-      leaves.push(...collectLeaves(node.children))
-    }
-  }
-  return leaves
-}
 
 function NodeMeta({ node, failedScopes }: Readonly<{ node: ArtifactTreeNode; failedScopes: Set<string> }>) {
   const counts = nodeCounts(node, failedScopes)
@@ -113,13 +105,17 @@ function SubtreeActions({ node, onDownload, onDelete }: Readonly<SubtreeActionsP
 
 function ArtifactTreeNodeRow({
   node,
+  layoutKey,
   depth,
   entityIcons,
   failedScopes,
   onDownload,
   onDelete,
 }: Readonly<NodeRowProps>) {
-  const [expanded, setExpanded] = useState(true)
+  const [expanded, setExpanded] = useSessionLayoutState(
+    layoutKey === null ? null : `${layoutKey}.folder.${node.path}.open`,
+    true,
+  )
 
   if (node.artifact) {
     let leafIcon: ReactNode
@@ -158,7 +154,7 @@ function ArtifactTreeNodeRow({
       <FolderRow
         name={node.name}
         expanded={expanded}
-        onToggle={() => setExpanded((prev) => !prev)}
+        onToggle={() => setExpanded(!expanded)}
         indent={depth}
         sizeBytes={subtreeSize(node)}
         icon={
@@ -183,6 +179,7 @@ function ArtifactTreeNodeRow({
             <ArtifactTreeNodeRow
               key={child.path}
               node={child}
+              layoutKey={layoutKey}
               depth={depth + 1}
               entityIcons={entityIcons}
               failedScopes={failedScopes}
@@ -197,6 +194,7 @@ function ArtifactTreeNodeRow({
 }
 
 export function ArtifactTree({
+  layoutKey = null,
   nodes,
   mode,
   entityIcons = false,
@@ -207,7 +205,7 @@ export function ArtifactTree({
   if (mode === 'flat') {
     return (
       <ul className="list-none">
-        {collectLeaves(nodes).map((artifact) => (
+        {treeArtifacts(nodes).map((artifact) => (
           <li key={artifact.id}>
             <FileRow
               name={artifact.name}
@@ -233,6 +231,7 @@ export function ArtifactTree({
         <ArtifactTreeNodeRow
           key={node.path}
           node={node}
+          layoutKey={layoutKey}
           depth={0}
           entityIcons={entityIcons}
           failedScopes={failedScopes}

@@ -1,4 +1,8 @@
-"""The SFTP block's seven operations on an open SSH session's server, run on WAVE (REQ-3.4.1.8)."""
+"""The SFTP block's seven operations on an open SSH session's server, run on WAVE (REQ-3.4.1.8).
+
+A name byte that is not UTF-8 shows as \\xNN in every name, path and message, and the server
+path rows other than Upload's read \\xNN back as that byte (REQ-4.6.9).
+"""
 
 import asyncio
 import os
@@ -15,8 +19,9 @@ from typing import Any, NamedTuple
 import asyncssh
 
 from wavecore.connectivity.block_outputs import block_failure, block_success, summary_table
+from wavecore.core.nested_walk import Below, walk_in_order
 from wavecore.core.ssh.session_registry import SSHSessionRegistry
-from wavecore.plugins._file_ops import iso_modified
+from wavecore.plugins._file_ops import from_shown, iso_modified, shown
 from wavecore.plugins._file_paths import (
     _READ_ONLY_MESSAGE,
     has_wildcard,
@@ -31,6 +36,7 @@ from wavecore.plugins._ssh_session import (
     close_sftp_client,
     open_sftp_client,
     require_session,
+    require_utf8,
 )
 
 OPERATIONS = ("upload", "download", "list", "stats", "delete", "move", "create_folder")
@@ -59,6 +65,19 @@ _ENTRY_COLUMNS = [
     ("modified", "string"),
     ("size", "integer"),
 ]
+# The rows that name a path on the server, each refused before sending when UTF-8 cannot write it.
+_SERVER_ROWS = {
+    "upload": ("destination",),
+    "download": ("source",),
+    "list": ("path",),
+    "stats": ("path",),
+    "delete": ("path",),
+    "move": ("source", "destination"),
+    "create_folder": ("path",),
+}
+# Upload reads its rows as typed; every other server row reads \\xNN back as the byte.
+_READ_BACK_ROWS = {**_SERVER_ROWS, "upload": ()}
+_ROW_LABELS = {"source": "Source", "destination": "Destination", "path": "Path"}
 _CLEANUP_SECONDS = 5
 _MIB = 1_048_576
 _FOLDER = asyncssh.FILEXFER_TYPE_DIRECTORY
@@ -293,6 +312,11 @@ def check_download_limits(files: list[PlannedEntry], params: dict[str, Any], sou
         )
 
 
+def _shown_order(item: PlannedEntry) -> tuple[str, str]:
+    """Target order as the Summary shows the paths, so it reads sorted (REQ-4.6.9)."""
+    return shown(item.target), shown(item.source)
+
+
 def _transferred(verb: str, done: list[list[Any]], source: str, destination: str) -> str:
     total = sum(row[2] for row in done)
     files = plural(len(done), "file", "files")
@@ -358,29 +382,38 @@ async def _followed(remote: _Remote, entries: list[RemoteEntry]) -> list[RemoteE
     ]
 
 
-async def walk_remote(
-    remote: _Remote, root: str, log: Log, prefix: str = ""
-) -> list[tuple[RemoteEntry, str]]:
+async def walk_remote(remote: _Remote, root: str, log: Log) -> list[tuple[RemoteEntry, str]]:
     """A folder download's tree read with readdir, with each entry's path below the root."""
     found: list[tuple[RemoteEntry, str]] = []
-    for name, attrs in await _listing(remote, root):
-        _check_name(name, root)
-        entry = RemoteEntry(posixpath.join(root, name), name, attrs)
+    folders = [(root, "", iter(await _listing(remote, root)))]
+    while folders:
+        folder, prefix, listing = folders[-1]
+        child = next(listing, None)
+        if child is None:
+            folders.pop()
+            continue
+        name, attrs = child
+        _check_name(name, folder)
+        entry = RemoteEntry(posixpath.join(folder, name), name, attrs)
         if attrs.type == _LINK:
             log("INFO", f"Skipped symbolic link {entry.path}")
             continue
         relative = prefix + name
         found.append((entry, relative))
         if attrs.type == _FOLDER:
-            found.extend(await walk_remote(remote, entry.path, log, f"{relative}/"))
+            inner = iter(await _listing(remote, entry.path))
+            folders.append((entry.path, f"{relative}/", inner))
     return found
 
 
-def walk_local(root: Path, log: Log, prefix: str = "") -> list[LocalEntry]:
+def walk_local(root: Path, log: Log) -> list[LocalEntry]:
     """Every file and folder below root, hidden names included; links skipped as sftp -r does."""
+    return list(walk_in_order(_local_step, root, log, ""))
+
+
+def _local_step(root: Path, log: Log, prefix: str) -> Iterator[LocalEntry | Below]:
     with _wave(root, "read"), os.scandir(root) as listing:
         children = sorted(listing, key=lambda child: child.name)
-    found: list[LocalEntry] = []
     for child in children:
         path = root / child.name
         if child.is_symlink():
@@ -390,10 +423,9 @@ def walk_local(root: Path, log: Log, prefix: str = "") -> list[LocalEntry]:
         with _wave(path, "read"):
             folder = child.is_dir()
             size = 0 if folder else child.stat().st_size
-        found.append(LocalEntry(path, relative, folder, size))
+        yield LocalEntry(path, relative, folder, size)
         if folder:
-            found.extend(walk_local(path, log, f"{relative}/"))
-    return found
+            yield Below((path, log, f"{relative}/"))
 
 
 def _local_tree(match: Path, log: Log) -> list[LocalEntry]:
@@ -498,7 +530,7 @@ async def upload(
             )
             for entry in tree
         )
-    items.sort()
+    items.sort(key=_shown_order)
     await _check_server_targets(remote, items, params.get("if_exists") == "fail")
     made: set[str] = set()
     for item in items:
@@ -511,7 +543,7 @@ async def upload(
             continue
         with _wave(Path(item.source), "read"), _server(remote, item.target):
             await _send(remote, item.source, item.target)
-        done.append([item.source, item.target, item.size])
+        done.append([shown(item.source), shown(item.target), item.size])
     log("INFO", _transferred("Uploaded", done, source, destination))
     return {"summary": summary_table(_SUMMARY_COLUMNS, done)}
 
@@ -560,7 +592,7 @@ async def download(
             )
             for entry, relative in await _remote_tree(remote, top, log)
         )
-    items.sort()
+    items.sort(key=_shown_order)
     check_download_limits([item for item in items if not item.folder], params, source)
     _check_shape(len(tops), landing.folder, source, row)
     _check_wave_targets(items, params.get("if_exists") == "fail")
@@ -573,7 +605,7 @@ async def download(
             continue
         with _wave(target, "write"), _server(remote, item.source):
             size = await _receive(remote, item.source, target)
-        done.append([item.source, item.target, size])
+        done.append([shown(item.source), shown(item.target), size])
         if artifacts is not None and target.is_relative_to(artifacts):
             relative = target.relative_to(artifacts).as_posix()
             log("INFO", f"Saved artifact://{relative} at {target}, {size} bytes")
@@ -584,19 +616,26 @@ async def download(
 def _entry_row(entry: RemoteEntry) -> list[Any]:
     kind = "folder" if entry.attrs.type == _FOLDER else "file"
     modified = iso_modified(entry.attrs.mtime or 0)
-    return [entry.name, entry.path, kind, modified, _size(entry.attrs)]
+    return [shown(entry.name), shown(entry.path), kind, modified, _size(entry.attrs)]
 
 
 async def _listed(remote: _Remote, folder: str, recursive: bool) -> list[RemoteEntry]:
     """A folder's listable entries (FIO-7): links and hidden folders skipped."""
     found: list[RemoteEntry] = []
-    for name, attrs in await _listing(remote, folder):
+    folders = [(folder, iter(await _listing(remote, folder)))]
+    while folders:
+        folder, listing = folders[-1]
+        child = next(listing, None)
+        if child is None:
+            folders.pop()
+            continue
+        name, attrs = child
         if attrs.type == _LINK or (attrs.type == _FOLDER and name.startswith(".")):
             continue
         entry = RemoteEntry(posixpath.join(folder, name), name, attrs)
         found.append(entry)
         if recursive and attrs.type == _FOLDER:
-            found.extend(await _listed(remote, entry.path, recursive))
+            folders.append((entry.path, iter(await _listing(remote, entry.path))))
     return found
 
 
@@ -847,11 +886,19 @@ async def run(
 ) -> dict[str, Any]:
     """Worker entry: the whole block inside one Timeout, answered as the result envelope."""
     operation = str(params.get("operation") or "upload")
+    for name in _SERVER_ROWS[operation]:
+        require_utf8(_ROW_LABELS[name], str(params.get(name) or ""))
+    read_back = {name: from_shown(_row(params, name)) for name in _READ_BACK_ROWS[operation]}
+    params = {**params, **read_back}
     timeout = number_setting(params, "timeout", TIMEOUT_DEFAULT)
     done: list[list[Any]] = []
+
+    def shown_log(level: str, message: str) -> None:
+        log(level, shown(message))
+
     try:
         async with asyncio.timeout(timeout):
-            outputs = await _operate(operation, params, log, registry, wave, done)
+            outputs = await _operate(operation, params, shown_log, registry, wave, done)
     except SFTPBlockFailure as exc:
         failure = exc
     except TimeoutError:
@@ -862,7 +909,7 @@ async def run(
     recorded = block_failure(
         params,
         empty_outputs(operation, done),
-        failure.message,
+        shown(failure.message),
         failure.reason,
         log,
         action=LABELS[operation],

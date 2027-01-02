@@ -8,7 +8,6 @@ import {
   Clock,
   GitBranch,
   Puzzle,
-  Plus,
   FunctionSquare,
   PanelRightClose,
   Wrench,
@@ -19,8 +18,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
-import { useCallback, type DragEvent } from 'react'
-import { cn } from '@/lib/utils'
+import { NewFunctionHandle } from '@/features/functions/palette/new-function-handle'
 import { IconButton } from './palette-helpers'
 import {
   SearchFlyout,
@@ -43,8 +41,6 @@ interface PaletteCollapsedProps {
   disabled?: boolean
 }
 
-const NEW_FUNCTION_DRAG_PAYLOAD = JSON.stringify({ type: 'function-new-local' })
-
 export function PaletteCollapsed({
   openFlyout,
   onFlyoutChange,
@@ -52,13 +48,6 @@ export function PaletteCollapsed({
   onExpand,
   disabled = false,
 }: Readonly<PaletteCollapsedProps>) {
-  const handleNewFunctionDragStart = useCallback((event: DragEvent<HTMLButtonElement>) => {
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move'
-      event.dataTransfer.setData('application/wave-block', NEW_FUNCTION_DRAG_PAYLOAD)
-    }
-  }, [])
-
   // When disabled, `pointer-events-none` on the root blocks drag, click,
   // and Popover-trigger events so flyouts can never open, palette buttons
   // never fire, and the expand button is inert. Force any stale
@@ -95,6 +84,7 @@ export function PaletteCollapsed({
               <PopoverTrigger asChild>
                 <IconButton
                   testId="palette-icon-search"
+                  aria-label="Search"
                   icon={<Search className="h-5 w-5" />}
                   colorClass="text-cyan-500"
                   size="lg"
@@ -115,6 +105,7 @@ export function PaletteCollapsed({
               <PopoverTrigger asChild>
                 <IconButton
                   testId="palette-icon-recent"
+                  aria-label="Recent"
                   icon={<Clock className="h-5 w-5" />}
                   colorClass="text-cyan-500"
                   size="lg"
@@ -135,6 +126,7 @@ export function PaletteCollapsed({
               <PopoverTrigger asChild>
                 <IconButton
                   testId="palette-icon-most-used"
+                  aria-label="Most Used"
                   icon={<Star className="h-5 w-5" />}
                   colorClass="text-yellow-500"
                   size="lg"
@@ -158,6 +150,7 @@ export function PaletteCollapsed({
               <PopoverTrigger asChild>
                 <IconButton
                   testId="palette-icon-controls"
+                  aria-label="Controls"
                   icon={<GitBranch className="h-5 w-5" />}
                   colorClass="text-orange-500"
                   size="lg"
@@ -178,6 +171,7 @@ export function PaletteCollapsed({
               <PopoverTrigger asChild>
                 <IconButton
                   testId="palette-icon-plugins"
+                  aria-label="Plugins"
                   icon={<Puzzle className="h-5 w-5" />}
                   colorClass="text-violet-400"
                   size="lg"
@@ -192,34 +186,15 @@ export function PaletteCollapsed({
         {/* Separator after Plugins */}
         <div className="w-10 h-px bg-border my-2" />
 
-        {/* Add icon - drag to create a new local Function. */}
-        <ConditionalTooltip content="New Function" side="right">
-            <div>
-              <button
-                data-testid="palette-icon-add"
-                type="button"
-                draggable="true"
-                aria-label="New Function"
-                onDragStart={handleNewFunctionDragStart}
-                className={cn(
-                  'flex items-center justify-center rounded-md',
-                  'hover:bg-muted/50 transition-colors',
-                  'w-9 h-9',
-                  'text-cyan-500',
-                  'cursor-grab active:cursor-grabbing',
-                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                )}
-              >
-                <Plus className="h-5 w-5" />
-              </button>
-            </div>
-        </ConditionalTooltip>
+        {/* Add icon - drag to create a new local Function (the shared handle, REQ-3.1.1.1). */}
+        <NewFunctionHandle variant="collapsed" testId="palette-icon-add" />
 
         {/* Library icon - opens the Functions Library modal. */}
         <ConditionalTooltip content="Function Lib" side="right">
             <div>
               <IconButton
                 testId="palette-icon-library"
+                aria-label="Function Lib"
                 icon={<FunctionSquare className="h-5 w-5" />}
                 colorClass="text-indigo-400"
                 size="lg"
@@ -239,6 +214,7 @@ export function PaletteCollapsed({
         <div className="flex flex-1 items-center justify-center">
           <IconButton
             testId="palette-expand-button"
+            aria-label="Expand palette"
             icon={<PanelRightClose className="h-4 w-4" />}
             colorClass="text-muted-foreground hover:text-foreground"
             onClick={onExpand}

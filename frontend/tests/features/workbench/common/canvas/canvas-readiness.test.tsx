@@ -18,6 +18,7 @@
  * - Pixel-level rendering validation
  */
 
+import '@/features/workbench/common/canvas/workflow-canvas'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -69,6 +70,8 @@ vi.mock('@xyflow/react', () => ({
     screenToFlowPosition: vi.fn((pos: { x: number; y: number }) => pos),
     flowToScreenPosition: (pos: { x: number; y: number }) => pos,
     fitView: mockFitView,
+    setViewport: vi.fn(),
+    getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
   }),
   useStoreApi: () => ({
     getState: () => ({ nodeLookup: new Map() }),
@@ -98,6 +101,8 @@ const mockWorkflowStore = {
   fitViewOptions: null as { padding?: number; duration?: number } | null,
   acknowledgeFitView: vi.fn(),
   requestFitView: vi.fn(),
+  recallView: vi.fn(() => null),
+  rememberView: vi.fn(),
   clearSelection: vi.fn(),
   selectedNodeIds: [] as string[],
   openConfigNodeIds: [] as string[],

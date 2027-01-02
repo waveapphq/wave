@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * SQL connection helpers: the SQL adapter on the generic catalog request - the 13 connection rows a pull
  * sends as the block holds them (no default copies), the Get Tables request built from them and its shared

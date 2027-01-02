@@ -12,7 +12,7 @@
  * 3. Selection count displayed - per wireframe: "X selected"
  * 4. Bulk action buttons enabled/disabled - per BULK-4: 0 selected = disabled
  * 5. Per BULK-1: Selection button 118px, dropdown 155px
- * 6. Per BULK-3: Actions grouped (Run/Export/Duplicate/Move to Suite, separator, Delete red)
+ * 6. Per BULK-3: Actions grouped (Export/Duplicate, the list's own entries, separator, Delete red); of the own entries, only Add to Suite is checked
  * 7. Header checkbox for select all
  * 8. Close button (X) to exit selection mode
  */
@@ -138,16 +138,16 @@ test.describe('V-LIST-05: Tests List Selection', () => {
     await bulkActionsDropdown.click()
 
     // Menu items should be disabled when 0 selected per BULK-4
-    const runAllAction = page.locator('[data-testid="bulk-action-run"]')
-    await expect(runAllAction, 'Run All action should be visible').toBeVisible()
+    const exportAction = page.locator('[data-testid="bulk-action-export"]')
+    await expect(exportAction, 'Export action should be visible').toBeVisible()
 
     // Check if disabled
-    const isRunDisabled =
-      (await runAllAction.getAttribute('disabled')) !== null ||
-      (await runAllAction.getAttribute('aria-disabled')) === 'true' ||
-      (await runAllAction.getAttribute('data-disabled')) === 'true'
+    const isExportDisabled =
+      (await exportAction.getAttribute('disabled')) !== null ||
+      (await exportAction.getAttribute('aria-disabled')) === 'true' ||
+      (await exportAction.getAttribute('data-disabled')) === 'true'
 
-    expect(isRunDisabled, 'Run All should be disabled with 0 selected').toBeTruthy()
+    expect(isExportDisabled, 'Export should be disabled with 0 selected').toBeTruthy()
   })
 
   test('V-LIST-05-S5: bulk actions enabled when items selected', async ({
@@ -169,15 +169,15 @@ test.describe('V-LIST-05: Tests List Selection', () => {
     const bulkActionsDropdown = page.locator('[data-testid="bulk-actions-dropdown"]')
     await bulkActionsDropdown.click()
 
-    // Run All action should now be enabled
-    const runAllAction = page.locator('[data-testid="bulk-action-run"]')
-    const isRunDisabled =
-      (await runAllAction.getAttribute('disabled')) !== null ||
-      (await runAllAction.getAttribute('aria-disabled')) === 'true'
+    // Export action should now be enabled
+    const exportAction = page.locator('[data-testid="bulk-action-export"]')
+    const isExportDisabled =
+      (await exportAction.getAttribute('disabled')) !== null ||
+      (await exportAction.getAttribute('aria-disabled')) === 'true'
 
     expect(
-      isRunDisabled,
-      'Run All should be enabled with items selected'
+      isExportDisabled,
+      'Export should be enabled with items selected'
     ).toBeFalsy()
   })
 
@@ -193,11 +193,8 @@ test.describe('V-LIST-05: Tests List Selection', () => {
     const bulkActionsDropdown = page.locator('[data-testid="bulk-actions-dropdown"]')
     await bulkActionsDropdown.click()
 
-    // 6. Per BULK-3: Actions grouped (Run/Export/Duplicate/Move to Suite, separator, Delete red)
+    // 6. Per BULK-3: Actions grouped (Export/Duplicate, the list's own entries, separator, Delete red); of the own entries, only Add to Suite is checked
     // Verify all action items present
-    const runAction = page.locator('[data-testid="bulk-action-run"]')
-    await expect(runAction, 'Run All action should be present').toBeVisible()
-
     const exportAction = page.locator('[data-testid="bulk-action-export"]')
     await expect(exportAction, 'Export All action should be present').toBeVisible()
 

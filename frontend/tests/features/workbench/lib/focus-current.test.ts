@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * focusCurrentBlock tests - navigate to a block's Function scope (if different),
  * then center on it. Same scope centers with no drilling; a missing node is a

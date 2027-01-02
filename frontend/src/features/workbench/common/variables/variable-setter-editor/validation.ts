@@ -9,7 +9,7 @@
 import { PYTHON_KEYWORD_SET } from '@/features/workbench/lib/python-builtins'
 import { NAMESPACE_ROOTS } from '@/features/workbench/lib/namespace-roots'
 import { blankEntryMessage } from '@/features/workbench/lib/node-parameters/field-modes'
-import { literalNumberProblem } from '@/features/workbench/lib/validation/number-bounds'
+import { literalNumberProblem } from '@/lib/number-bounds'
 import {
   VARIABLE_NAME_PATTERN,
   VARIABLE_NAME_REQUIRED_MESSAGE,
@@ -21,7 +21,7 @@ import type { AvailableVariable, RowProblems, VariableRow } from './types'
 type FieldCheck = { error: string | null }
 
 const VALID: FieldCheck = { error: null }
-const VALUE_REQUIRED_MESSAGE = 'Value is required'
+export const VALUE_REQUIRED_MESSAGE = 'Value is required'
 
 export function validateName(
   name: string,
@@ -57,7 +57,7 @@ export function validateName(
     return { error: `'${name}' conflicts with profile alias from ${aliasConflict.source}` }
   }
   // A Function's inputs are read-only inside its body; its outputs are writable targets (REQ-3.4.3.8).
-  const inputConflict = availableVariables.find(
+  const inputConflict = availableVariables.some(
     (v) => v.name === name && v.source === 'Function input',
   )
   if (inputConflict) {

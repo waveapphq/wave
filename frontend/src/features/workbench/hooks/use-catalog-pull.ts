@@ -4,11 +4,7 @@
 
 import { use, useEffect, useState } from 'react'
 import { ToastContext } from '@/components/ui/toast'
-import {
-  OPENSEARCH_CATALOG_NOUNS,
-  SQL_CATALOG_NOUNS,
-  type CatalogChipState,
-} from '@/features/workbench/common/variables/variable-inspect-modal/catalog-chip'
+import type { CatalogChipState } from '@/features/workbench/common/variables/variable-inspect-modal/catalog-chip'
 import {
   catalogStateKey,
   type CatalogJobStatus,
@@ -59,9 +55,10 @@ type CatalogKind = 'sql' | 'opensearch'
 /** Tells the author why a pull failed; a row list has no room for the chip's tooltip. */
 type ReportFailure = (error: string) => void
 
+// The toast names what failed; the chip's own text adds that a click tries again.
 const FAILED_TITLES: Record<CatalogKind, string> = {
-  sql: SQL_CATALOG_NOUNS.failed,
-  opensearch: OPENSEARCH_CATALOG_NOUNS.failed,
+  sql: 'Could not get tables',
+  opensearch: 'Could not get fields',
 }
 
 type BusyEntry = CatalogPullEntry & { status: 'connecting' | 'reading' }

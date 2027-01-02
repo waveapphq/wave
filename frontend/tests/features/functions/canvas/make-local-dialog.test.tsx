@@ -14,7 +14,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 const detachMock = vi.fn()
@@ -182,6 +182,30 @@ describe('MakeLocalDialog - cancel & escape (ConfirmationDialog behavior)', () =
     await user.keyboard('{Escape}')
     expect(onClose).not.toHaveBeenCalled()
     expect(detachMock).not.toHaveBeenCalled()
+  })
+
+  it('Escape does not close the dialog while the change is pending', async () => {
+    const user = userEvent.setup()
+    detachMock.mockReturnValue(new Promise(() => {}))
+    const onClose = vi.fn()
+    render(
+      <MakeLocalDialog
+        isOpen={true}
+        onClose={onClose}
+        onDetached={() => {}}
+        publishedRef={defaultPublishedRef()}
+        onConfirm={makeConfirm()}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: /^make local$/i }))
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+
+    await user.keyboard('{Escape}')
+    // One that cannot be canceled gets past the dialog's own Escape rule
+    fireEvent.keyDown(document.body, { key: 'Escape', cancelable: false })
+
+    expect(onClose).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
   })
 
   it('clicking outside the dialog does NOT close it (ConfirmationDialog policy)', () => {

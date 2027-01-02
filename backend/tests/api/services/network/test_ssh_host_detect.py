@@ -2,7 +2,9 @@
 
 import asyncio
 import base64
+import getpass
 import inspect
+import pwd
 import socket
 import struct
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -371,3 +373,28 @@ class TestWritesNothing:
             await ssh_hosts.detect_host_keys(LOOPBACK, port)
 
         assert not _store_file(data_folder).exists()
+
+
+@pytest.fixture
+def no_local_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The WAVE host has no user name for WAVE's account and none of the name variables set."""
+    for name in ("LOGNAME", "USER", "LNAME", "USERNAME"):
+        monkeypatch.delenv(name, raising=False)
+
+    def unknown(uid: int) -> Any:
+        raise KeyError(f"getpwuid(): uid not found: {uid}")
+
+    monkeypatch.setattr(pwd, "getpwuid", unknown)
+
+
+class TestNoLocalUserName:
+    """The key read connects without a name for WAVE's own account (REQ-4.5.15)."""
+
+    async def test_the_keys_are_read(self, host_keys: HostKeys, no_local_name: None) -> None:
+        with pytest.raises(KeyError):
+            getpass.getuser()
+
+        async with ssh_host(host_keys.paths["ed25519"]) as port:
+            result = await ssh_hosts.detect_host_keys(LOOPBACK, port)
+
+        assert result == {"entries": [host_keys.entry("ed25519", port, "ED25519")]}

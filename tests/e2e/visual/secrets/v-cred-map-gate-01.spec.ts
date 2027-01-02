@@ -1,8 +1,7 @@
 /**
  * V-CRED-MAP-GATE-01: declared MAP credential - the K8s Apply Secret Data field
  *
- * Phase: no-data (parallel) - self-seeds a Test via POST /tests and drives its two
- * K8s Apply config sheets; no execution. Runs under dark + light projects.
+ * Phase: fixture (parallel) - self-seeds a Test via POST /tests and drives its two K8s Apply config sheets; no execution.
  * Design Decisions: SECFLD-1, SECFLD-4, K8SWRITE-3, FIELD-1
  * REQ: REQ-3.1.3.18, REQ-3.1.3.16, REQ-5.1.1
  *
@@ -205,7 +204,7 @@ let testId = ''
 test.describe('V-CRED-MAP-GATE-01: K8s Apply Secret Data map credential', () => {
   test.beforeEach(async ({ page }) => {
     // Masked baseline (credential_inputs off) so a sealed map renders write-only.
-    await page.request.put(`${BACKEND_URL}/admin/secret-masking`, { data: MASKING_ALL_OFF })
+    await page.request.put(`${BACKEND_URL}/settings/secret-masking`, { data: MASKING_ALL_OFF })
     testId = await importValidateAndNavigate(page, loadFixture())
   })
 

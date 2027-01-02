@@ -16,6 +16,8 @@ from unittest.mock import patch
 import pytest
 import yaml
 
+from tests import cache_support
+
 # Throwaway suite key (bytes 0-31): sealing and the startup key check need no config (REQ-4.5.1).
 os.environ.setdefault("WAVE_SECRET_KEY", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
 
@@ -56,6 +58,8 @@ def config_file(
     monkeypatch.setenv("WAVE_CONFIG_FILE", str(path))
     original = loader._config_instance
     loader._config_instance = loader.Config(config_file=str(path))
+    # Runs write every line here; a test of the Run Log Level loads a config of its own.
+    loader._config_instance.set("logging.run_level", "DEBUG", validate=False)
 
     yield path
 
@@ -113,10 +117,10 @@ def read_only_config(config_file: Path, monkeypatch: pytest.MonkeyPatch) -> Path
     return config_file
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def restore_log_levels() -> Generator[None, None, None]:
     """Put back every logger and handler level that a log level change touches."""
-    names = (None, "uvicorn", "uvicorn.error", "uvicorn.asgi", "asyncssh")
+    names = (None, "uvicorn", "uvicorn.error", "uvicorn.asgi", "asyncssh", "pytds")
     loggers = [logging.getLogger(name) for name in names]
     before = [(target, target.level) for item in loggers for target in (item, *item.handlers)]
 
@@ -124,6 +128,20 @@ def restore_log_levels() -> Generator[None, None, None]:
 
     for target, level in before:
         target.setLevel(level)
+
+
+@pytest.fixture(autouse=True)
+def restore_request_logging() -> Generator[None, None, None]:
+    """Put back the request logging settings, which hold for the whole process."""
+    from wavecore.api.middleware.middleware_module import _logging_config
+
+    before = dict(_logging_config)
+
+    yield
+
+    # In place: the package exports the dict itself.
+    _logging_config.clear()
+    _logging_config.update(before)
 
 
 class _RecordList(logging.Handler):
@@ -173,21 +191,22 @@ def temp_storage_path(fresh_folder: Callable[[str], Path]) -> Generator[Path, No
     ``tmp_path`` directly never sees the product's storage directories there.
     """
     from wavecore.api.services import storage_paths
-    from wavecore.api.services.tests.service import _clear_in_memory_cache
 
     # Reset and set the storage path to temp directory
     base_path = fresh_folder("wave-data")
-    storage_paths.reset_path_cache()
+    cache_support.clear_path_cache()
     storage_paths.set_base_path(str(base_path))
-    # Clear test cache so it reloads from the new temp path
-    _clear_in_memory_cache()
+    # Clear the caches so they reload from the new temp path
+    cache_support.clear_test_cache()
+    cache_support.clear_execution_cache()
     _forget_system_variables()
 
     yield base_path
 
     # Reset after test
-    storage_paths.reset_path_cache()
-    _clear_in_memory_cache()
+    cache_support.clear_path_cache()
+    cache_support.clear_test_cache()
+    cache_support.clear_execution_cache()
     _forget_system_variables()
 
 
@@ -257,14 +276,12 @@ def clear_config_cache() -> Generator[None, None, None]:
     This ensures tests that mock config functions are isolated
     from each other and don't inherit cached values.
     """
-    from wavecore.api.services import config_service
-
-    config_service.invalidate_config_cache()
+    cache_support.clear_config_cache()
 
     yield
 
     # Clear after test as well
-    config_service.invalidate_config_cache()
+    cache_support.clear_config_cache()
 
 
 @pytest.fixture(autouse=True)
@@ -285,7 +302,7 @@ def clear_dashboard_cache() -> Generator[None, None, None]:
 
 
 @pytest.fixture(autouse=True)
-def clear_environment_storage(temp_storage_path: Path) -> Generator[None, None, None]:
+def clear_environment_storage(temp_storage_path: Path) -> None:
     """Clear environment storage between tests.
 
     This ensures tests for environment service are isolated
@@ -303,7 +320,6 @@ def clear_environment_storage(temp_storage_path: Path) -> Generator[None, None, 
 
     environment_service._clear_storage()
 
-    yield
     # Note: No teardown clearing - next test's setup will handle it
 
 
@@ -314,7 +330,7 @@ TEST_ENVIRONMENT_ID = "env-test-00000000-0000-0000-0000-000000000001"
 @pytest.fixture(autouse=True)
 def seed_test_environment(
     clear_environment_storage: None,
-) -> Generator[str, None, None]:
+) -> str:
     """Seed a default test environment for execution tests.
 
     Many execution tests call start_execution(), which requires
@@ -335,9 +351,8 @@ def seed_test_environment(
     environment_service._save_environment(environment)
     environment_service._environments[TEST_ENVIRONMENT_ID] = environment
 
-    yield TEST_ENVIRONMENT_ID
-
     # Cleanup happens via clear_environment_storage on next test
+    return TEST_ENVIRONMENT_ID
 
 
 _WORKBENCH_START_MOCK_FILES = {
@@ -375,13 +390,6 @@ def mock_workbench_start_for_executions(
             "warnings": [],
         }
         yield mock_start
-
-
-@pytest.fixture
-def mock_ssh_session():
-    """Mock asyncssh module for SSH session plugin tests."""
-    with patch("wavecore.plugins.ssh_session_open.AsyncSSH") as mock:
-        yield mock
 
 
 def create_test_plugin(**kwargs):

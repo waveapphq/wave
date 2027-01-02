@@ -15,6 +15,7 @@ import { randomUUID } from '@/lib/uuid'
 import { isElementTypes, type ElementTypes } from '@/lib/variable-validation'
 import { numberTextProblem, plainNumberText, wireNumber } from '@/lib/number-rule'
 import { numberShapeType } from '@/lib/variable-format'
+import { isStoredSecretValue } from '@/lib/secret-envelope'
 
 // ============================================================================
 // Type Guards & Helpers
@@ -48,7 +49,6 @@ function isTypedValue(val: unknown): val is TypedValue {
  * Convert a typed value back to string for the form
  */
 export function valueToString(value: unknown, type: Parameter['type']): string {
-  /* v8 ignore next - COV-DEF-027 */
   if (value === null || value === undefined) return ''
 
   switch (type) {
@@ -62,26 +62,23 @@ export function valueToString(value: unknown, type: Parameter['type']): string {
     case 'table':
       return typeof value === 'string' ? value : JSON.stringify(value)
     default:
-      /* v8 ignore next - COV-BRANCH-113 */
       return typeof value === 'object' ? JSON.stringify(value) : String(value as string | number | boolean)
   }
 }
 
 /**
- * Detect type from a raw value (legacy format without type info)
+ * Detect type from a raw value, which carries no type info
  */
 function detectType(value: unknown): Parameter['type'] {
   if (typeof value === 'number') return numberShapeType(value)
   if (typeof value === 'boolean') return 'boolean'
   if (Array.isArray(value)) {
     // Check if it's a table (2D array or object with headers/rows)
-    /* v8 ignore next - COV-DEF-021 */
     if (value.length > 0 && Array.isArray(value[0])) return 'table'
     return 'array'
   }
   if (value !== null && typeof value === 'object') {
     // Check if it's a table format
-    /* v8 ignore next - COV-DEF-028 */
     if ('headers' in value && 'rows' in value) return 'table'
     return 'map'
   }
@@ -93,6 +90,7 @@ function detectType(value: unknown): Parameter['type'] {
 // ============================================================================
 
 const NO_DECLARED_TYPES: Readonly<Record<string, Parameter['type']>> = {}
+const NO_DECLARED_SECRETS: ReadonlySet<string> = new Set()
 
 /** A raw number, or digit text that keeps the number rule, reads as the declared number type; else by its shape. */
 function rawValueType(value: unknown, declared: Parameter['type'] | undefined): Parameter['type'] {
@@ -101,35 +99,32 @@ function rawValueType(value: unknown, declared: Parameter['type'] | undefined): 
   return isNumber ? declared : detectType(value)
 }
 
-/** The type and secret flag the first provided value of `key` carries (K8SPROF-6: an unprovided field carries none). */
+/** Type and secret flag of the first provided value of `key` (K8SPROF-6); a declared secret is always secret. */
 function detectParameterKind(
   environmentValues: Record<string, Record<string, unknown>>,
   key: string,
   declared: Parameter['type'] | undefined,
+  declaredSecret: boolean,
 ): { type: Parameter['type'] | undefined; secret: boolean } {
   for (const envConfig of Object.values(environmentValues)) {
     const val = envConfig[key]
     if (!(key in envConfig) || val === null) continue
-    if (isTypedValue(val)) return { type: val.type, secret: val.secret }
-    return { type: rawValueType(val, declared), secret: looksSecret(key) }
+    if (isTypedValue(val)) return { type: val.type, secret: declaredSecret || val.secret }
+    return { type: rawValueType(val, declared), secret: declaredSecret || isStoredSecretValue(val) }
   }
-  return { type: declared, secret: looksSecret(key) }
+  return { type: declared, secret: declaredSecret }
 }
 
-/** A name that reads like a credential, for a value that carries no secret flag of its own. */
-function looksSecret(key: string): boolean {
-  return key.includes('password') || key.includes('secret') || key.includes('token') || key.includes('key')
-}
-
-/** Each environment's cell text for `key`, and its element types where the value has them. */
+/** Each environment's cell text for `key`, its element types, and the environments whose stored secret has no typed wrapper. */
 function environmentCells(
   environmentValues: Record<string, Record<string, unknown>>,
   environments: Environment[],
   key: string,
   paramType: Parameter['type'],
-): { values: Record<string, string>; elementTypes: Record<string, ElementTypes> } {
+): { values: Record<string, string>; elementTypes: Record<string, ElementTypes>; rawSecretEnvironments: string[] } {
   const values: Record<string, string> = {}
   const elementTypes: Record<string, ElementTypes> = {}
+  const rawSecretEnvironments: string[] = []
   for (const env of environments) {
     const val = environmentValues[env.id]?.[key]
     if (isTypedValue(val)) {
@@ -137,20 +132,22 @@ function environmentCells(
       if (isElementTypes(val.elementTypes)) elementTypes[env.id] = val.elementTypes
     } else {
       values[env.id] = val === undefined ? '' : valueToString(val, paramType)
+      if (isStoredSecretValue(val)) rawSecretEnvironments.push(env.id)
     }
   }
-  return { values, elementTypes }
+  return { values, elementTypes, rawSecretEnvironments }
 }
 
 /**
  * Transform API profile environment_values to modal parameters
  * Note: API stores per-environment configs; we transform to modal parameters
- * Supports both new typed format { type, secret, value } and legacy raw values
+ * A value is either typed { type, secret, value } or raw
  */
 export function environmentValuesToParameters(
   environmentValues: Record<string, Record<string, unknown>>,
   environments: Environment[],
-  declaredTypes: Readonly<Record<string, Parameter['type']>> = NO_DECLARED_TYPES
+  declaredTypes: Readonly<Record<string, Parameter['type']>> = NO_DECLARED_TYPES,
+  declaredSecrets: ReadonlySet<string> = NO_DECLARED_SECRETS
 ): Parameter[] {
   // Collect all unique parameter names across all environments
   const allParamNames = new Set<string>()
@@ -162,10 +159,10 @@ export function environmentValuesToParameters(
 
   // Create parameter for each unique name
   return Array.from(allParamNames).map((key) => {
-    const detected = detectParameterKind(environmentValues, key, declaredTypes[key])
+    const detected = detectParameterKind(environmentValues, key, declaredTypes[key], declaredSecrets.has(key))
     const paramType = detected.type ?? 'string'
     const paramSecret = detected.secret
-    const { values, elementTypes } = environmentCells(environmentValues, environments, key, paramType)
+    const { values, elementTypes, rawSecretEnvironments } = environmentCells(environmentValues, environments, key, paramType)
 
     const parameter: Parameter = {
       id: randomUUID(),
@@ -175,6 +172,7 @@ export function environmentValuesToParameters(
       values,
     }
     if (Object.keys(elementTypes).length > 0) parameter.elementTypes = elementTypes
+    if (rawSecretEnvironments.length > 0) parameter.rawSecretEnvironments = rawSecretEnvironments
     return parameter
   })
 }
@@ -261,6 +259,19 @@ export function headersRowsToRowObjects(table: {
   })
 }
 
+/** The value a typed wrapper carries: a stored secret and number text go as they are, exact past 2^53. */
+function wrappedValue(value: string, type: Parameter['type']): unknown {
+  const keepText = type === 'integer' || type === 'float' || isStoredSecretValue(value)
+  return keepText ? value : convertValueToType(value, type)
+}
+
+/** A person's own secret of a typed profile needs the wrapper to carry its mark; a stored raw one is kept only by its bare mask. */
+function isOwnSecret(param: Parameter, environmentId: string, declaredSecrets: ReadonlySet<string>): boolean {
+  if (!param.secret || declaredSecrets.has(param.name)) return false
+  const storedRaw = param.rawSecretEnvironments?.includes(environmentId) ?? false
+  return !(storedRaw && isStoredSecretValue(param.values[environmentId]))
+}
+
 /**
  * Transform modal parameters to API config for a specific environment
  *
@@ -268,20 +279,20 @@ export function headersRowsToRowObjects(table: {
  * doesn't have a schema and needs this metadata.
  *
  * For typed profiles (ssh, database, etc.): sends simple values since backend
- * validates against its predefined schema.
+ * validates against its predefined schema; an own secret goes wrapped with its mark.
  */
 export function parametersToConfig(
   parameters: Parameter[],
   environmentId: string,
-  profileType: string
+  profileType: string,
+  declaredSecrets: ReadonlySet<string> = NO_DECLARED_SECRETS
 ): Record<string, unknown> {
   const config: Record<string, unknown> = {}
   const isCustomType = !profileType || profileType.toLowerCase() === 'custom'
 
   for (const param of parameters) {
     if (param.name.trim()) {
-      /* v8 ignore next - COV-DEF-022 */
-      const value = param.values[environmentId] ?? ''
+      const value = param.values[environmentId]
       const elementTypes = environmentElementTypes(param, environmentId)
 
       if (elementTypes !== undefined) {
@@ -292,15 +303,11 @@ export function parametersToConfig(
           value: convertValueToType(value, param.type),
           elementTypes,
         }
-      } else if (isCustomType) {
-        // Custom profiles: include type metadata for backend storage. integer /
-        // float stay exact digit-strings (a JS Number rounds past 2^53 / ~17 sig
-        // digits); the backend coerces them to int / Decimal at execution.
-        const keepExact = param.type === 'integer' || param.type === 'float'
+      } else if (isCustomType || isOwnSecret(param, environmentId, declaredSecrets)) {
         config[param.name] = {
           type: param.type,
           secret: param.secret,
-          value: keepExact ? value : convertValueToType(value, param.type),
+          value: wrappedValue(value, param.type),
         }
       } else if ((param.type === 'integer' || param.type === 'float') && value.trim() === '') {
         // An empty number is not provided (K8SPROF-6), never zero.
@@ -321,11 +328,12 @@ export function parametersToConfig(
 export function parametersToAllConfigs(
   parameters: Parameter[],
   environments: Environment[],
-  profileType: string
+  profileType: string,
+  declaredSecrets?: ReadonlySet<string>
 ): Record<string, Record<string, unknown>> {
   const configs: Record<string, Record<string, unknown>> = {}
   for (const env of environments) {
-    configs[env.id] = parametersToConfig(parameters, env.id, profileType)
+    configs[env.id] = parametersToConfig(parameters, env.id, profileType, declaredSecrets)
   }
   return configs
 }
@@ -336,7 +344,8 @@ export function parametersToAllConfigs(
 export function apiProfileToModalProfile(
   profile: Profile,
   environments: Environment[],
-  declaredTypes?: Readonly<Record<string, Parameter['type']>>
+  declaredTypes?: Readonly<Record<string, Parameter['type']>>,
+  declaredSecrets?: ReadonlySet<string>
 ): ModalProfile {
   return {
     id: profile.id,
@@ -345,7 +354,7 @@ export function apiProfileToModalProfile(
     description: profile.description,
     tags: profile.tags,
     usage: profile.usage,
-    parameters: environmentValuesToParameters(profile.environmentValues, environments, declaredTypes),
+    parameters: environmentValuesToParameters(profile.environmentValues, environments, declaredTypes, declaredSecrets),
     createdAt: profile.createdAt,
     updatedAt: profile.updatedAt,
   }

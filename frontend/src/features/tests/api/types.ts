@@ -7,7 +7,7 @@
 import type { ExportSecretsMode } from '@/types/import-export'
 
 // Domain types (used by both API and components)
-export type TestStatus = 'passed' | 'failed' | 'running' | 'stopped' | 'never_run'
+export type TestStatus = 'running' | 'passed' | 'failed' | 'stopped' | 'skipped' | 'never_run'
 
 export interface Test {
   id: string
@@ -34,8 +34,9 @@ export interface TestApiResponse {
   version: string
   created_at: string
   updated_at: string
+  /** The write's ETag, the saved version a later draft of unsaved edits starts from (not sent by the server body). */
+  etag?: string
   description?: string
-  tags?: string[]
   suite_count?: number
   suite_ids?: string[]
   suite_names?: string[]
@@ -63,20 +64,6 @@ export interface TestsApiResult {
 // Test Create/Update Types
 // ===========================================================================
 
-export interface WorkflowBlock {
-  id: string
-  type: 'plugin' | 'control' | 'block'
-  name: string
-  category: string
-  config: Record<string, unknown>
-  position: { x: number; y: number }
-  connections: {
-    incoming: string[]
-    outgoing: string[]
-  }
-  branches?: Record<string, string>
-}
-
 export interface WorkflowPayload {
   nodes: Array<{
     id: string
@@ -100,7 +87,6 @@ export interface CreateTestPayload {
   description?: string
   tags?: string[]
   workflow?: WorkflowPayload
-  workflow_blocks?: WorkflowBlock[]
   /** Variables for the test, keyed by name - test-local only */
   variables?: Record<string, { value?: unknown; type: string; isExpression?: boolean }>
 }
@@ -110,7 +96,6 @@ export interface UpdateTestPayload {
   description?: string
   tags?: string[]
   workflow?: WorkflowPayload
-  workflow_blocks?: WorkflowBlock[]
   /** Variables for the test, keyed by name - test-local only */
   variables?: Record<string, { value?: unknown; type: string; isExpression?: boolean }>
 }
@@ -132,7 +117,6 @@ export interface TestDetailApiResponse {
   created_at: string
   updated_at: string
   description?: string
-  tags?: string[]
   suite_ids?: string[]
   suite_names?: string[]
   /** Merged variable metadata from all suites containing this test (name + type) */
@@ -146,6 +130,8 @@ export interface TestDetailApiResponse {
   }
   /** Test variables keyed by name; `value` is absent for a declaration holding null */
   variables?: Record<string, { value?: unknown; type: string; isExpression?: boolean }>
+  /** The read's ETag, the saved version a draft of unsaved edits starts from (not sent by the server body). */
+  etag?: string
 }
 
 export interface TestWorkflowApiResponse {

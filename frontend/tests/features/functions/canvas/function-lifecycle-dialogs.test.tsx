@@ -12,6 +12,7 @@
  *   - When no dialog node id is queued → renders nothing
  */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type React from 'react'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -231,6 +232,31 @@ describe('FunctionLifecycleDialogs - Publish (saved + clean Test path)', () => {
       .nodes.find((n) => n.id === 'fn-local')
     expect(node?.data.functionLifecycle).toBe('shared')
     expect(node?.data.functionId).toBe('pub-1')
+  })
+
+  it('keeps the name typed in the publish dialog on the Block as its library name', async () => {
+    const user = userEvent.setup()
+    act(() => {
+      useWorkflowStore.setState({
+        nodes: [LOCAL_NODE],
+        editingTestId: '00000000-0000-0000-0000-000000000001',
+        isDirty: false,
+        publishDialogNodeId: 'fn-local',
+      })
+    })
+    render(<FunctionLifecycleDialogs />)
+    await screen.findByRole('dialog')
+    const nameInput = screen.getByLabelText(/^name\b/i)
+    expect(nameInput).toHaveValue('My Local Function')
+    await user.clear(nameInput)
+    await user.type(nameInput, 'Greet Customer')
+    await user.click(screen.getByRole('button', { name: /publish/i }))
+    const publishedBlock = () => useWorkflowStore.getState().nodes.find((n) => n.id === 'fn-local')
+    await waitFor(() => {
+      expect(publishedBlock()?.data.functionLifecycle).toBe('shared')
+    })
+    expect(publishMock.mock.calls[0][2]).toMatchObject({ name: 'Greet Customer' })
+    expect(publishedBlock()?.data).toHaveProperty('originalLibraryName', 'Greet Customer')
   })
 })
 

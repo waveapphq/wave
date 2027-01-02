@@ -96,6 +96,7 @@ vi.mock('@/features/workbench/common/canvas/workflow-canvas/canvas-constants', a
   }
 })
 
+import { computeFreshNodeWidth } from '@/features/workbench/common/canvas/workflow-node/node-width'
 import { useCanvasDrop } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-drop'
 
 // ===========================================================================
@@ -155,6 +156,16 @@ describe('useCanvasDrop - Function payloads', () => {
           }),
         }),
       )
+    })
+
+    it('stores the 240 px creation width on a new Local Function (REQ-3.1.1.1)', () => {
+      const { result } = renderHook(() => useCanvasDrop({ isExecuting: false }))
+      act(() => {
+        result.current.handleDrop(dragEventWith({ type: 'function-new-local' }))
+      })
+      expect(mockAddNode).toHaveBeenCalledTimes(1)
+
+      expect(mockAddNode.mock.calls[0][0]).toMatchObject({ width: 240 })
     })
 
     it('auto-names the local Function "Function" on an empty canvas (no _N suffix on first)', () => {
@@ -220,15 +231,17 @@ describe('useCanvasDrop - Function payloads', () => {
       expect(data?.functionId).toBeUndefined()
     })
 
-    it('places the new node at the drop position (screen-to-flow conversion)', () => {
+    it('places the new node with its center at the drop position (screen-to-flow conversion)', () => {
       mockScreenToFlowPosition.mockReturnValue({ x: 250, y: 175 })
       const { result } = renderHook(() => useCanvasDrop({ isExecuting: false }))
       act(() => {
         result.current.handleDrop(dragEventWith({ type: 'function-new-local' }))
       })
-      expect(mockAddNode).toHaveBeenCalledWith(
-        expect.objectContaining({ position: { x: 250, y: 175 } }),
-      )
+      const node = mockAddNode.mock.calls[0][0]
+      expect(node.position.x + (node.width ?? computeFreshNodeWidth(node)) / 2).toBe(250)
+      // The Block's height is fixed by its rows; its top edge lies above the pointer.
+      expect(node.position.y).toBeLessThan(175)
+      expect(node.position.y).toBeGreaterThan(175 - 100)
     })
   })
 
@@ -259,6 +272,16 @@ describe('useCanvasDrop - Function payloads', () => {
           }),
         }),
       )
+    })
+
+    it('stores the 240 px creation width on a Function Library drop (REQ-3.1.1.1)', () => {
+      const { result } = renderHook(() => useCanvasDrop({ isExecuting: false }))
+      act(() => {
+        result.current.handleDrop(dragEventWith(PUBLISHED))
+      })
+      expect(mockAddNode).toHaveBeenCalledTimes(1)
+
+      expect(mockAddNode.mock.calls[0][0]).toMatchObject({ width: 240 })
     })
 
     it('uses the library name as the bare label on first drop AND stores it as originalLibraryName', () => {

@@ -97,6 +97,19 @@ describe('evaluateXPath', () => {
       expect(result.value).toBe('auto')
     })
 
+    it('takes only the namespace declarations of a root that has a plain attribute too', () => {
+      const xml = '<root version="2" xmlns:ex="http://example.com"><ex:item>auto</ex:item></root>'
+      expect(evaluateXPath(xml, '//ex:item/text()').value).toBe('auto')
+
+      const evaluate = vi.spyOn(Document.prototype, 'evaluate')
+      evaluateXPath(xml, '//ex:item/text()')
+      const resolver = evaluate.mock.calls[0][2] as { lookupNamespaceURI: (prefix: string) => string | null }
+
+      expect(resolver.lookupNamespaceURI('ex')).toBe('http://example.com')
+      // 'n' is what is left of the attribute's name past the length of "xmlns:"
+      expect(resolver.lookupNamespaceURI('n')).toBeNull()
+    })
+
     it('user-provided namespaces merge with auto-extracted', () => {
       const xml = '<root xmlns:ex="http://example.com"><ex:item>test</ex:item></root>'
       // Provide the same mapping explicitly - should still work
@@ -141,7 +154,7 @@ describe('evaluateXPath', () => {
 
     it('catches DOMParser non-Error throw', () => {
       vi.spyOn(DOMParser.prototype, 'parseFromString').mockImplementation(() => {
-        throw 'parser broke' // eslint-disable-line no-throw-literal
+        throw 'parser broke'
       })
       const result = evaluateXPath('<root/>', '//item')
       expect(result.success).toBe(false)
@@ -305,7 +318,7 @@ describe('evaluateXPath - snapshot result types', () => {
       function (this: DOMParser, ...args: [string, DOMParserSupportedType]) {
         const doc = origParseFromString.apply(this, args)
         doc.evaluate = () => {
-          throw 42 // eslint-disable-line no-throw-literal
+          throw 42
         }
         return doc
       }
@@ -383,7 +396,7 @@ describe('validateXPathSyntax', () => {
       function (this: DOMParser, ...args: [string, DOMParserSupportedType]) {
         const doc = originalParseFromString.apply(this, args)
         doc.evaluate = () => {
-          throw 'not an error object' // eslint-disable-line no-throw-literal
+          throw 'not an error object'
         }
         return doc
       }

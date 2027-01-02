@@ -18,8 +18,9 @@
  *
  * REQ-3.1.1.5: Block parameter configuration forms
  */
+import '../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, render, screen, within, waitFor, fireEvent } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen, within, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import {
@@ -28,6 +29,7 @@ import {
   moveCipherInFamily,
   heldName,
 } from '@/features/workbench/common/element-config/cipher-picker/cipher-picker-sheet'
+import { useTlsCapabilities } from '@/features/workbench/common/element-config/cipher-picker/tls-inventory'
 import { ParameterTable } from '@/features/workbench/common/element-config/parameters/parameter-table'
 import { fetchTlsCapabilities } from '@/services/tls-capabilities'
 import type { Parameter } from '@/features/workbench/common/element-config/parameters/parameter-table-types'
@@ -215,7 +217,7 @@ describe('CipherPickerSheet - two-table family split', () => {
     }
   })
 
-  it('renders TLS 1.3 rows selectable and draggable (the read-only block is gone)', async () => {
+  it('renders TLS 1.3 rows selectable and draggable, none read-only', async () => {
     renderSheet()
     await ready()
     const table13 = screen.getByTestId('cipher-table-tls13')
@@ -1044,6 +1046,10 @@ describe('Cipher Suites field - expand opens the cipher picker', () => {
 })
 
 describe('the parent the cipher picker was opened from', () => {
+  beforeEach(() => {
+    mockedFetch.mockResolvedValue(CAPABILITIES)
+  })
+
   function renderInParent(value?: string[]) {
     const onSave = vi.fn()
     const onClose = vi.fn()
@@ -1121,5 +1127,51 @@ describe('Cipher Suites field - the row a picker is named after', () => {
     expect(parentChildren()).toEqual([
       { label: 'cipher_suites', hasChanges: true, cannotBeSaved: false },
     ])
+  })
+})
+
+describe('CipherPickerSheet - sections kept for the browser session (REQ-5.2.1.50)', () => {
+  beforeEach(() => {
+    mockedFetch.mockReset()
+    mockedFetch.mockResolvedValue(CAPABILITIES)
+  })
+
+  const section = (key: string) => screen.getByTestId(`cipher-section-toggle-${key}`)
+
+  it('opens again with each section as it was left', async () => {
+    const user = userEvent.setup()
+    renderSheet()
+    await ready()
+    expect(section('tls12')).toHaveAttribute('aria-expanded', 'true')
+    expect(section('tls13')).toHaveAttribute('aria-expanded', 'true')
+    await user.click(section('tls12'))
+    expect(section('tls12')).toHaveAttribute('aria-expanded', 'false')
+    cleanup()
+
+    renderSheet()
+    await ready()
+    expect(section('tls12')).toHaveAttribute('aria-expanded', 'false')
+    expect(section('tls13')).toHaveAttribute('aria-expanded', 'true')
+
+    await user.click(section('tls12'))
+    cleanup()
+    renderSheet()
+    await ready()
+    expect(section('tls12')).toHaveAttribute('aria-expanded', 'true')
+  })
+})
+
+describe('useTlsCapabilities - a read left behind', () => {
+  it('sets no error when the read fails after its picker is gone', async () => {
+    let fail!: (reason: Error) => void
+    mockedFetch.mockReturnValue(new Promise((_resolve, reject) => { fail = reject }))
+    const { result, rerender } = renderHook(({ shown }) => useTlsCapabilities(shown), {
+      initialProps: { shown: true },
+    })
+    rerender({ shown: false })
+
+    await act(async () => fail(new Error('Service Unavailable')))
+
+    expect(result.current).toEqual({ capabilities: null, error: null })
   })
 })

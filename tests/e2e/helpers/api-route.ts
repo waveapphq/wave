@@ -65,20 +65,37 @@ export interface ApiFailure {
   detail?: string
   /** Defaults to a fresh uuid; set it to assert the id reaches the UI. */
   requestId?: string
-  /** Held before answering, so a busy state stays observable. */
-  delayMs?: number
+  /** Held unanswered until the spec calls the release, so a busy state stays observable. */
+  held?: boolean
 }
 
 /** A fixed failure, or a supplier consulted per request where `null` lets the request through. */
 export type ApiFailureSource = ApiFailure | (() => ApiFailure | null)
 
-/** Answer one API path with the backend's real error envelope. */
+/** Lets every held request go on, the ones held now and any that come later. */
+export type ReleaseHold = () => void
+
+interface RouteGate {
+  opened: Promise<void>
+  release: ReleaseHold
+}
+
+function routeGate(): RouteGate {
+  let release: ReleaseHold = () => undefined
+  const opened = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { opened, release }
+}
+
+/** Answer one API path with the backend's real error envelope; a `held` failure waits for the release. */
 export async function failApiRoute(
   page: Page,
   matcher: ApiUrlMatcher,
   source: ApiFailureSource,
   method = 'GET',
-): Promise<void> {
+): Promise<ReleaseHold> {
+  const gate = routeGate()
   await page.route(matcher, async (route: Route) => {
     if (route.request().method() !== method) {
       await route.fallback()
@@ -89,8 +106,8 @@ export async function failApiRoute(
       await route.fallback()
       return
     }
-    if (failure.delayMs) {
-      await new Promise((resolve) => setTimeout(resolve, failure.delayMs))
+    if (failure.held) {
+      await gate.opened
     }
     const status = failure.status ?? 500
     await route.fulfill({
@@ -115,28 +132,24 @@ export async function failApiRoute(
       }),
     })
   })
+  return gate.release
 }
 
-/**
- * Hold one API path's real response back, so a read that succeeds can be made
- * to land after something else has already happened. A supplier is consulted
- * per request; a value <= 0 means no hold.
- */
-export async function delayApiRoute(
+/** Hold one API path's real request until the spec calls the returned release; a supplier false lets it through. */
+export async function holdApiRoute(
   page: Page,
   matcher: ApiUrlMatcher,
-  delayMs: number | (() => number),
+  hold: boolean | (() => boolean) = true,
   method = 'GET',
-): Promise<void> {
+): Promise<ReleaseHold> {
+  const gate = routeGate()
   await page.route(matcher, async (route: Route) => {
-    if (route.request().method() === method) {
-      const holdMs = typeof delayMs === 'function' ? delayMs() : delayMs
-      if (holdMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, holdMs))
-      }
+    if (route.request().method() === method && (typeof hold === 'function' ? hold() : hold)) {
+      await gate.opened
     }
     await route.fallback()
   })
+  return gate.release
 }
 
 /**

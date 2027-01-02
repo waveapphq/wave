@@ -1,11 +1,11 @@
 /**
- * RegressionsPage Component Tests - DataTable Migration
+ * RegressionsPage Component Tests
  *
  * REQ-5.2.1.37: Regression management screen (list, create, edit, version control)
  *
  * V-LIST-09: Regressions list populated
  *
- * Tests for RegressionsPage component after DataTable migration:
+ * Tests for the RegressionsPage component:
  * - Uses TanStack native props (sorting, onSortingChange, columnVisibility, etc.)
  * - DataTable replaces hand-rolled RegressionsTable
  * - No more SortableTh - DataTableColumnHeader handles sort UI
@@ -120,7 +120,7 @@ function renderRegressionsPage(props: Partial<RegressionsPageProps> = {}) {
     allTags: mockAllTags,
     loading: false,
     error: undefined,
-    // TanStack native props (DataTable migration)
+    // TanStack native props
     sorting: [],
     onSortingChange: vi.fn(),
     columnVisibility: {},
@@ -132,11 +132,9 @@ function renderRegressionsPage(props: Partial<RegressionsPageProps> = {}) {
     rowSelection: {},
     onRowSelectionChange: vi.fn(),
     onNewRegression: vi.fn(),
-    onEditRegression: vi.fn(),
     onDeleteRegression: vi.fn(),
     onDuplicateRegression: vi.fn(),
     onRunRegression: vi.fn(),
-    onBulkRun: vi.fn(),
     onBulkExport: vi.fn(),
     onBulkDuplicate: vi.fn(),
     onBulkDelete: vi.fn(),
@@ -158,9 +156,14 @@ function renderRegressionsPage(props: Partial<RegressionsPageProps> = {}) {
 
 describe('RegressionsPage', () => {
   describe('Page Structure', () => {
-    it('renders page container with correct testid', () => {
+    it.each([
+      ['renders page container with correct testid', 'regressions-page'],
+      ['renders filters section', 'filters-section'],
+      ['renders regressions DataTable', 'regressions-table'],
+      ['renders pagination controls', 'pagination'],
+    ])('%s', (_name, testId) => {
       renderRegressionsPage()
-      expect(screen.getByTestId('regressions-page')).toBeInTheDocument()
+      expect(screen.getByTestId(testId)).toBeInTheDocument()
     })
 
     it('renders page title "Regressions" as h1', () => {
@@ -178,21 +181,6 @@ describe('RegressionsPage', () => {
       const newButton = screen.getByRole('button', { name: /New Regression/i })
       expect(newButton).toBeVisible()
       expect(newButton).toBeEnabled()
-    })
-
-    it('renders filters section', () => {
-      renderRegressionsPage()
-      expect(screen.getByTestId('filters-section')).toBeInTheDocument()
-    })
-
-    it('renders regressions DataTable', () => {
-      renderRegressionsPage()
-      expect(screen.getByTestId('regressions-table')).toBeInTheDocument()
-    })
-
-    it('renders pagination controls', () => {
-      renderRegressionsPage()
-      expect(screen.getByTestId('pagination')).toBeInTheDocument()
     })
   })
 
@@ -336,7 +324,7 @@ describe('RegressionsPage', () => {
     })
   })
 
-  describe('TanStack Sorting (DataTable migration)', () => {
+  describe('TanStack Sorting', () => {
     it('passes sorting state to DataTable', () => {
       const sorting: SortingState = [{ id: 'name', desc: false }]
       renderRegressionsPage({ sorting })
@@ -442,17 +430,15 @@ describe('RegressionsPage', () => {
       expect(screen.queryByRole('menuitem', { name: /Move to Regression/i })).not.toBeInTheDocument()
     })
 
-    it('calls onEditRegression when Edit is selected', async () => {
+    it('Edit is a link to the regression (REQ-5.2.1.5)', async () => {
       const { userEvent } = await import('@testing-library/user-event')
       const user = userEvent.setup()
-      const handleEditRegression = vi.fn()
 
-      renderRegressionsPage({ onEditRegression: handleEditRegression })
+      renderRegressionsPage()
       const firstRow = screen.getAllByTestId('regression-row')[0]
       await user.click(within(firstRow).getByTestId('row-actions-menu'))
-      await user.click(screen.getByRole('menuitem', { name: /Edit/i }))
 
-      expect(handleEditRegression).toHaveBeenCalledWith('reg-1')
+      expect(screen.getByRole('menuitem', { name: /Edit/i })).toHaveAttribute('href', '/regressions/reg-1/edit')
     })
 
     it('calls onDeleteRegression when Delete is selected', async () => {
@@ -817,11 +803,9 @@ describe('RegressionsPage', () => {
             rowSelection={{}}
             onRowSelectionChange={vi.fn()}
             onNewRegression={vi.fn()}
-            onEditRegression={vi.fn()}
             onDeleteRegression={vi.fn()}
             onDuplicateRegression={vi.fn()}
             onRunRegression={vi.fn()}
-            onBulkRun={vi.fn()}
             onBulkExport={vi.fn()}
             onBulkDuplicate={vi.fn()}
             onBulkDelete={vi.fn()}
@@ -867,17 +851,11 @@ describe('RegressionsPage', () => {
   })
 
   describe('Table Sorting and Row Interaction', () => {
-    it('calls onEditRegression when row is clicked', async () => {
-      const { userEvent } = await import('@testing-library/user-event')
-      const user = userEvent.setup()
-      const handleEditRegression = vi.fn()
-
-      renderRegressionsPage({ onEditRegression: handleEditRegression })
+    it('the name is a link to the regression (REQ-5.2.1.5)', () => {
+      renderRegressionsPage()
       const firstRow = screen.getAllByTestId('regression-row')[0]
 
-      await user.click(within(firstRow).getByTestId('regression-name'))
-
-      expect(handleEditRegression).toHaveBeenCalledWith('reg-1')
+      expect(within(firstRow).getByTestId('regression-name')).toHaveAttribute('href', '/regressions/reg-1/edit')
     })
   })
 

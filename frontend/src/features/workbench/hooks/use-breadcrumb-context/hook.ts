@@ -17,6 +17,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useWorkbenchRun } from '@/features/workbench/hooks/use-workbench-run'
+import { placeOf, placeSearch } from '@/features/workbench/lib/workbench-place'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { fetchSuiteDetail } from '@/features/suites/api/crud'
 import { fetchRegressionDetail } from '@/features/regressions/api/crud'
@@ -49,10 +50,29 @@ function toParentInfo(data: ExecutionApiResponse): ParentExecutionInfo {
   return {
     id: data.id,
     name: data.name,
-    /* v8 ignore next - COV-V8-003: nullish-fallback chain on backend response shape */
-    entityType: data.entity_type ?? data.type ?? '',
+    entityType: data.entity_type,
     parentExecutionId: parentField ?? null,
   }
+}
+
+interface TestLeafInputs {
+  /** The Test the address asks for, unless its load failed. */
+  requestedTestId: string | null
+  openingTestId: string | null
+  editingTestId: string | null
+  editingTestName: string | null
+  recoveryOpensTest: boolean
+}
+
+/** The leaf of the nav-origin path; a test on its way shows a placeholder, never Draft or the test open before it (REQ-5.2.1.25). */
+function buildTestLeaf(inputs: TestLeafInputs): BreadcrumbSegment {
+  const { requestedTestId, openingTestId, editingTestId, editingTestName, recoveryOpensTest } = inputs
+  const isLoadingTest =
+    (requestedTestId !== null && editingTestId !== requestedTestId) ||
+    (Boolean(openingTestId) && openingTestId !== editingTestId) ||
+    (recoveryOpensTest && editingTestId === null)
+  if (isLoadingTest) return { type: 'test', label: '', isPending: true }
+  return { type: 'test', label: editingTestId && editingTestName ? editingTestName : DRAFT_LABEL }
 }
 
 interface HistoryOverrideInputs {
@@ -84,7 +104,6 @@ function buildExecutionBreadcrumb(inputs: ExecutionInputs): BreadcrumbContext {
   const { parentExecutionId, parentExec, grandparentExec, grandparentId, sessionTestName, isLoading } = inputs
   const leaf: BreadcrumbSegment = {
     type: 'test',
-    /* v8 ignore next - COV-V8-003: sessionTestName nullish fallback - always set in practice by useWorkbenchRun.applyRunResponse / session-recovery */
     label: sessionTestName ?? '',
   }
   if (!parentExecutionId) {
@@ -98,7 +117,6 @@ function buildExecutionBreadcrumb(inputs: ExecutionInputs): BreadcrumbContext {
       pendingParents: [{ type: 'suite' }],
     }
   }
-  /* v8 ignore start - COV-V8-003: parent.entity_type='regression' (test launched directly from a regression with no suite layer) - rare in practice */
   if (parentExec.entityType === 'regression') {
     const regressionSeg: BreadcrumbSegment = {
       type: 'regression',
@@ -113,7 +131,6 @@ function buildExecutionBreadcrumb(inputs: ExecutionInputs): BreadcrumbContext {
       pendingParents: [],
     }
   }
-  /* v8 ignore stop */
   const suiteSeg: BreadcrumbSegment = {
     type: 'suite',
     label: parentExec.name,
@@ -163,13 +180,16 @@ function appendSegmentOrPending(
   else pendingParents.push({ type: pendingType })
 }
 
-/** One segment per drill entry; parents carry `#drill-<depth>` so a click pops back to them. */
-function buildFunctionSegments(drillPath: ReadonlyArray<{ label: string }>): BreadcrumbSegment[] {
+/** One segment per drill entry; every parent carries the address that opens it. */
+function buildFunctionSegments(
+  drillPath: ReadonlyArray<{ label: string }>,
+  hrefAt: (depth: number) => string,
+): BreadcrumbSegment[] {
   const lastIndex = drillPath.length - 1
   return drillPath.map((entry, index) => {
     const depth = index + 1
     const segment: BreadcrumbSegment = { type: 'function', label: entry.label, id: String(depth) }
-    return index === lastIndex ? segment : { ...segment, href: `#drill-${depth}` }
+    return index === lastIndex ? segment : { ...segment, href: hrefAt(depth) }
   })
 }
 
@@ -212,9 +232,14 @@ export function useBreadcrumbContext(): BreadcrumbContext {
   const executionId = run.executionId
   const sessionTestName = run.sessionTestName
   const parentExecutionId = run.parentExecutionId
+  // Session recovery may still open a running test: no Draft label before it does (REQ-3.1.1.12.4).
+  const recoveryOpensTest =
+    run.isSessionRecoveryComplete === false || (Boolean(run.isRunning) && Boolean(run.testId))
 
   const editingTestId = useWorkflowStore((s) => s.editingTestId)
   const editingTestName = useWorkflowStore((s) => s.editingTestName)
+  const openingTestId = useWorkflowStore((s) => s.openingTestId)
+  const failedTestId = useWorkflowStore((s) => s.failedTestId)
   const drillPath = useWorkflowStore((s) => s.drillPath)
   const functionViewMode = useWorkflowStore((s) => s.functionViewMode)
 
@@ -255,7 +280,6 @@ export function useBreadcrumbContext(): BreadcrumbContext {
           setPendingCount((c) => c + 1)
           try {
             const { suite } = await fetchSuiteDetail(suiteId)
-            /* v8 ignore next - COV-V8-003: canceled guard fires only when the effect unmounts mid-fetch */
             if (canceled) return
             suiteCacheRef.current.set(suite.id, suite.name)
             setSuiteName(suite.name)
@@ -295,7 +319,6 @@ export function useBreadcrumbContext(): BreadcrumbContext {
           setPendingCount((c) => c + 1)
           try {
             const { regression } = await fetchRegressionDetail(regressionId)
-            /* v8 ignore next - COV-V8-003: canceled guard fires only when the effect unmounts mid-fetch */
             if (canceled) return
             regressionCacheRef.current.set(regression.id, regression.name)
             setRegressionName(regression.name)
@@ -335,7 +358,6 @@ export function useBreadcrumbContext(): BreadcrumbContext {
           setPendingCount((c) => c + 1)
           try {
             const resp = await fetchExecution(parentExecutionId)
-            /* v8 ignore next - COV-V8-003: canceled/!success guard fires on race conditions not scripted by unit tests */
             if (canceled || !resp.success) return
             const info = toParentInfo(resp.data)
             executionCacheRef.current.set(parentExecutionId, info)
@@ -366,7 +388,6 @@ export function useBreadcrumbContext(): BreadcrumbContext {
       return
     }
     const cached = executionCacheRef.current.get(grandparentId)
-    /* v8 ignore next 4 - COV-V8-003: grandparent cache hit only fires when a regression child's grandparent id was previously fetched and is re-encountered; the lookup chain (parent.parentExecutionId) makes targeted re-entry impractical to script */
     if (cached) {
       setGrandparentExec(cached)
       return
@@ -381,7 +402,6 @@ export function useBreadcrumbContext(): BreadcrumbContext {
           setPendingCount((c) => c + 1)
           try {
             const resp = await fetchExecution(grandparentId)
-            /* v8 ignore next - COV-V8-003: canceled/!success guard fires on race conditions not scripted by unit tests */
             if (canceled || !resp.success) return
             const info = toParentInfo(resp.data)
             executionCacheRef.current.set(grandparentId, info)
@@ -401,10 +421,15 @@ export function useBreadcrumbContext(): BreadcrumbContext {
   }, [grandparentId, blockPage, clearPageBlock])
 
   return useMemo<BreadcrumbContext>(() => {
+    // The history canvas keeps its drill out of the address (its page names a run, not a Test).
+    const hrefAt = (depth: number) =>
+      historyOverride
+        ? `#drill-${depth}`
+        : `/workbench${placeSearch(placeOf({ editingTestId, functionViewMode, drillPath }, depth), searchParams)}`
     // Library View: Function segments only, no Test leaf (VIEW-2).
     if (functionViewMode) {
       return {
-        segments: buildFunctionSegments(drillPath),
+        segments: buildFunctionSegments(drillPath, hrefAt),
         backHref: `/functions/${functionViewMode.functionId}`,
         isLoading: false,
         pendingParents: [],
@@ -424,23 +449,19 @@ export function useBreadcrumbContext(): BreadcrumbContext {
         isLoading,
       })
     } else {
-      // Nav-origin path: editingTestId drives the leaf label. The URL `editTest`
-      // param keeps the breadcrumb in edit-mode hierarchy with a skeleton leaf
-      // while the workflow store hydrates, so the bar doesn't flash Draft.
       const editTestUrl = searchParams.get('editTest')
-      const hasEditIntent = editTestUrl !== null
-      const isLoadingTest = hasEditIntent && editingTestId !== editTestUrl
-      const isInEditMode = hasEditIntent || editingTestId !== null
-      const loadedTestLabel = editingTestId && editingTestName ? editingTestName : DRAFT_LABEL
-      const testLabel = isLoadingTest ? '' : loadedTestLabel
-      const leaf: BreadcrumbSegment = {
-        type: 'test',
-        label: testLabel,
-        ...(isLoadingTest ? { isPending: true } : {}),
-      }
+      // A test that failed to load is not on its way: the bar names what is on the canvas.
+      const hasEditIntent = editTestUrl !== null && editTestUrl !== failedTestId
+      const leaf = buildTestLeaf({
+        requestedTestId: hasEditIntent ? editTestUrl : null,
+        openingTestId,
+        editingTestId,
+        editingTestName,
+        recoveryOpensTest,
+      })
       base = buildNavOriginBreadcrumb({
         leaf,
-        isInEditMode,
+        isInEditMode: hasEditIntent || editingTestId !== null,
         suiteId,
         regressionId,
         suiteName,
@@ -451,22 +472,17 @@ export function useBreadcrumbContext(): BreadcrumbContext {
 
     if (drillPath.length === 0) return base
 
-    // When drilled in, the previously-leaf segment (Test / History) becomes
-    // intermediate and must pop ALL drill levels when clicked. Give it the
-    // synthetic href `#drill-0` so the breadcrumb-bar click handler
-    // dispatches popDrillTo(0). The build* helpers always produce at least
-    // one segment (the leaf), so `previousLeaf` is non-null here.
+    // The build* helpers always give at least one segment, so previousLeaf is set.
     const baseSegments = base.segments.slice(0, -1)
-    /* v8 ignore next - COV-V8-003: build helpers always emit a leaf, so at(-1) is never undefined here */
     const previousLeaf = base.segments.at(-1)!
     const adjustedBase: BreadcrumbSegment[] = [
       ...baseSegments,
-      { ...previousLeaf, href: previousLeaf.href ?? '#drill-0' },
+      { ...previousLeaf, href: hrefAt(0) },
     ]
 
     return {
       ...base,
-      segments: [...adjustedBase, ...buildFunctionSegments(drillPath)],
+      segments: [...adjustedBase, ...buildFunctionSegments(drillPath, hrefAt)],
     }
   }, [
     historyOverride,
@@ -481,6 +497,9 @@ export function useBreadcrumbContext(): BreadcrumbContext {
     searchParams,
     editingTestId,
     editingTestName,
+    openingTestId,
+    failedTestId,
+    recoveryOpensTest,
     suiteName,
     regressionName,
     pendingCount,

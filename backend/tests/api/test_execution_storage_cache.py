@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests import cache_support
 from wavecore.api.exceptions import ConflictException
 from wavecore.api.services.executions import _storage as exec_storage
 from wavecore.api.services.executions import service as execution_service
@@ -111,6 +112,7 @@ class TestReadEvictsAMissingExecution:
 
     def test_list_drops_the_execution_once_a_read_has_evicted_it(self) -> None:
         kept = _start_execution()
+        exec_storage._update_execution_status(kept["id"], "passed")
         gone = _start_execution()
         _remove_execution_dir(gone["id"])
 
@@ -218,7 +220,7 @@ def _warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
 
 def _reload_from_disk() -> dict[str, Any]:
     """Drop the cache so the next list rebuilds it from the storage directory."""
-    exec_storage._clear_in_memory_cache()
+    cache_support.clear_execution_cache()
     return execution_service.list_executions()
 
 

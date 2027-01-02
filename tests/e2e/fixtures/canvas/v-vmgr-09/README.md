@@ -1,7 +1,7 @@
 # V-VMGR-09: Variable Manager Rows - Null Look
 
 Verify Variable Manager rows draw a null value in the one null look (VMGR-93) beside the empty value of
-the same type, and that a local Function's parameter and local rows stored null do too. Spec: `tests/e2e/visual/canvas/v-vmgr-09.spec.ts`.
+the same type, and that a local Function's parameter and local rows stored null do too. Spec: `tests/e2e/visual/variables/v-vmgr-09.spec.ts`.
 
 ## Prerequisites
 

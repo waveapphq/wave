@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse
 from wavecore.api.exceptions import ValidationException
 from wavecore.api.services.storage_paths import path_under
 from wavecore.plugins._content_types import CONTENT_TYPES, content_type_for
+from wavecore.plugins._file_ops import shown
 
 _VALID_DISPOSITIONS = ("attachment", "inline")
 _FALLBACK_DOWNLOAD_NAME = "download"
@@ -106,24 +107,27 @@ def walk_entries(root: Path) -> list[Entry]:
 
 
 def _collect(root: Path, folder: Path, entries: list[Entry]) -> None:
-    with os.scandir(folder) as scan:
-        for item in scan:
-            if item.is_symlink():
-                continue
-            is_dir = item.is_dir(follow_symlinks=False)
-            if is_dir and item.name.startswith("."):
-                continue
-            stat_result = item.stat(follow_symlinks=False)
-            entries.append(
-                Entry(
-                    path=Path(item.path).relative_to(root).as_posix(),
-                    kind="dir" if is_dir else "file",
-                    size_bytes=0 if is_dir else stat_result.st_size,
-                    modified_at=datetime.fromtimestamp(stat_result.st_mtime, tz=UTC).isoformat(),
-                )
-            )
-            if is_dir:
-                _collect(root, Path(item.path), entries)
+    waiting = [folder]
+    while waiting:
+        with os.scandir(waiting.pop()) as scan:
+            for item in scan:
+                is_dir = item.is_dir(follow_symlinks=False)
+                if item.is_symlink() or (is_dir and item.name.startswith(".")):
+                    continue
+                entries.append(_entry(root, item, is_dir))
+                if is_dir:
+                    waiting.append(Path(item.path))
+
+
+def _entry(root: Path, item: os.DirEntry[str], is_dir: bool) -> Entry:
+    stat_result = item.stat(follow_symlinks=False)
+    modified = datetime.fromtimestamp(stat_result.st_mtime, tz=UTC)
+    return Entry(
+        path=Path(item.path).relative_to(root).as_posix(),
+        kind="dir" if is_dir else "file",
+        size_bytes=0 if is_dir else stat_result.st_size,
+        modified_at=modified.isoformat(),
+    )
 
 
 def content_type(file_name: str) -> str:
@@ -168,6 +172,8 @@ def isolation_headers(media_type: str) -> dict[str, str]:
 
 def content_disposition(disposition: str, name: str) -> str:
     """A download's header value; a name that is not plain goes whole in the RFC 5987 form."""
+    # A name byte that is not UTF-8 is saved as \\xNN, the name the listing shows (REQ-4.6.9).
+    name = shown(name)
     plain = _NOT_PLAIN.sub("", name)
     if plain == name:
         return f'{disposition}; filename="{name}"'

@@ -16,6 +16,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from tests.api.raw_test_support import store_raw_test
 from wavecore.api.services.tests import service as test_service
 
 CODE = "DUPLICATE_EDGE_ID"
@@ -161,8 +162,10 @@ class TestTheValidationNamesARepeatedEdgeId:
 
 class TestTheSaveRefusesARepeatedEdgeId:
     def test_create_refuses_it_and_stores_nothing(self) -> None:
+        test_data = _test(_chain("e-1", "e-1"))
+
         with pytest.raises(test_service.SaveValidationError) as refused:
-            test_service.create_test(_test(_chain("e-1", "e-1")))
+            test_service.create_test(test_data)
 
         assert [(e["code"], e["message"]) for e in refused.value.errors] == [
             (CODE, _message("e-1"))
@@ -171,9 +174,10 @@ class TestTheSaveRefusesARepeatedEdgeId:
 
     def test_update_refuses_it_and_keeps_the_stored_workflow(self) -> None:
         created = test_service.create_test(_test(_chain("e-1", "e-2")))
+        update = {"workflow": _chain("e-1", "e-1")}
 
         with pytest.raises(test_service.SaveValidationError) as refused:
-            test_service.update_test(created["id"], {"workflow": _chain("e-1", "e-1")})
+            test_service.update_test(created["id"], update)
 
         assert [(e["code"], e["message"]) for e in refused.value.errors] == [
             (CODE, _message("e-1"))
@@ -185,9 +189,10 @@ class TestTheSaveRefusesARepeatedEdgeId:
     def test_nothing_is_repaired_before_the_refusal(self) -> None:
         workflow = _chain("e-1")
         workflow["edges"].append(_edge("e-1", "log-1", "gone"))
+        test_data = _test(workflow)
 
         with pytest.raises(test_service.SaveValidationError) as refused:
-            test_service.create_test(_test(workflow))
+            test_service.create_test(test_data)
 
         assert [e["code"] for e in refused.value.errors] == ["DANGLING_EDGE", CODE]
         assert test_service._list_all_tests() == []
@@ -211,9 +216,10 @@ class TestTheSaveRefusesARepeatedEdgeId:
             "nodes": [_local_function(_chain("b-1", "b-1"))],
             "edges": [_edge("e-1", "start-node", "fn-1")],
         }
+        test_data = _test(workflow)
 
         with pytest.raises(test_service.SaveValidationError) as refused:
-            test_service.create_test(_test(workflow))
+            test_service.create_test(test_data)
 
         (finding,) = _findings(refused.value.errors)
         assert finding["message"] == _message("b-1")
@@ -245,8 +251,10 @@ class TestTheImportRefusesARepeatedEdgeId:
         assert (result["importable"], result["blocked"]) == (0, 1)
 
     def test_the_import_refuses_it_and_stores_nothing(self) -> None:
+        document = _document(_chain("e-1", "e-1"))
+
         with pytest.raises(test_service.RepeatedEdgeIdImportError) as refused:
-            test_service.import_tests(_document(_chain("e-1", "e-1")), "t.yaml")
+            test_service.import_tests(document, "t.yaml")
 
         assert refused.value.message == (
             "Cannot import test 'Imported Edge Ids'. " + _message("e-1")
@@ -306,7 +314,7 @@ def _cross_scope_shares_an_id() -> dict[str, Any]:
 def _stored_raw(workflow: dict[str, Any]) -> str:
     """A Test stored as given: the save would refuse it."""
     created = test_service.create_test(_test(_chain("e-1")))
-    test_service._update_raw_test(created["id"], {"workflow": workflow})
+    store_raw_test(created["id"], {"workflow": workflow})
     return str(created["id"])
 
 
@@ -391,3 +399,61 @@ class TestTheFixRefusesARepeatedEdgeId:
             "e-catch",
             "e-then",
         ]
+
+
+class TestALibrarySaveRefusesARepeatedEdgeId:
+    def test_post_functions_refuses_it_and_stores_nothing(self, client: TestClient) -> None:
+        payload = {
+            "name": "edge_ids_lib",
+            "inputs": [],
+            "outputs": [],
+            "dependencies": {"functions": [], "plugins": []},
+            "workflow": _chain("e-1", "e-1"),
+            "version": "1.0.0",
+        }
+
+        response = client.post("/functions", json=payload)
+
+        assert response.status_code == 422, response.text
+        details = response.json()["error"]["details"]
+        assert [(d["code"], d["message"]) for d in details] == [(CODE, _message("e-1"))]
+        listed = client.get("/functions").json()["data"]
+        assert [row["name"] for row in listed if row["name"] == "edge_ids_lib"] == []
+
+
+class TestTheBackupRestoreRefusesARepeatedEdgeId:
+    def _archive(self, test_id: str) -> bytes:
+        from tests.api.backup_support import archive
+
+        document = {**_test(_chain("e-1", "e-1"), "Edge Ids Backup"), "id": test_id}
+        return archive({"tests": [document]})
+
+    def test_the_preview_names_the_test_as_not_restorable(self, client: TestClient) -> None:
+        content = self._archive("0e0e0e0e-0000-4000-8000-000000000001")
+
+        response = client.post(
+            "/api/backup/validate", files={"file": ("backup.zip", content, "application/zip")}
+        )
+
+        assert response.status_code == 200, response.text
+        tests = response.json()["data"]["entity_summary"]["tests"]
+        assert (tests["total"], tests["ok"], tests["fatal"]) == (1, 0, 1)
+        assert tests["items"] == [
+            {"name": "Edge Ids Backup", "status": "fatal", "reason": _message("e-1")}
+        ]
+
+    def test_the_restore_lists_it_fatal_and_writes_nothing(self, client: TestClient) -> None:
+        test_id = "0e0e0e0e-0000-4000-8000-000000000002"
+
+        response = client.post(
+            "/api/backup/restore",
+            files={"file": ("backup.zip", self._archive(test_id), "application/zip")},
+        )
+
+        assert response.status_code == 200, response.text
+        tests = response.json()["data"]["tests"]
+        assert (tests["imported"], tests["fatal"]) == (0, 1)
+        assert tests["items"] == [
+            {"name": "Edge Ids Backup", "status": "fatal", "reason": _message("e-1")}
+        ]
+        assert client.get(f"/tests/{test_id}").status_code == 404

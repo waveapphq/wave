@@ -457,14 +457,14 @@ describe('createOpenSearchCompletionSource - {{ }} regions', () => {
   })
 
   it('offers the WAVE variables inside {{ in a Query DSL string in Template kind', async () => {
-    const doc = '{"term": {"service.name": "{{ '
+    const doc = '{"term": {"service.name": "{{ sv'
     answer(characters(doc), characters(doc), [])
 
     expect(labelsOf(await complete(doc, { language: 'query_dsl', template: true }))).toContain('svc')
   })
 
   it('offers no Get fields row inside {{ while nothing is loaded', async () => {
-    const doc = 'service.name: {{ '
+    const doc = 'service.name: {{ sv'
     answer(characters(doc), characters(doc), [])
 
     const result = await complete(doc, { template: true, fieldsJobId: null })

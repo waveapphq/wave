@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * The one number rule every numeric field shares (REQ-3.1.3.14): an integer is
  * `-?[0-9]+` with at most 19 digits, a float is `-?[0-9]+(.[0-9]+)?` with at most

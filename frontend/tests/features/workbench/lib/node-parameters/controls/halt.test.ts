@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Halt Control Parameter Schema Tests
  *

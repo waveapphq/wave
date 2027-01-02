@@ -7,7 +7,7 @@
  * (min/max width, min height) override the shared defaults.
  */
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 
 /** Default starting width matches Tailwind's `max-w-2xl` (672px). */
 const DEFAULT_WIDTH = 672
@@ -57,46 +57,30 @@ export function useDialogResize(config: DialogResizeConfig = {}): UseDialogResiz
   } = config
   const [dialogWidth, setDialogWidth] = useState(initialWidth)
   const [dialogHeight, setDialogHeight] = useState<number | undefined>(initialHeight)
-  const resizeRef = useRef<{
-    startX: number
-    startY: number
-    startWidth: number
-    startHeight: number
-    corner: boolean
-  } | null>(null)
 
   const beginDrag = useCallback(
     (event: React.MouseEvent, startHeight: number, corner: boolean) => {
       event.preventDefault()
-      resizeRef.current = {
-        startX: event.clientX,
-        startY: event.clientY,
-        startWidth: dialogWidth,
-        startHeight,
-        corner,
-      }
+      const startX = event.clientX
+      const startY = event.clientY
 
       const handleMouseMove = (moveEvent: MouseEvent) => {
-        /* v8 ignore next - COV-BRANCH-100 */
-        if (!resizeRef.current) return
-        const state = resizeRef.current
-        const dx = moveEvent.clientX - state.startX
+        const dx = moveEvent.clientX - startX
         setDialogWidth(
           Math.max(
             minWidth,
-            Math.min(maxWidth, state.startWidth + dx * DRAG_GAIN),
+            Math.min(maxWidth, dialogWidth + dx * DRAG_GAIN),
           ),
         )
-        if (state.corner) {
-          const dy = moveEvent.clientY - state.startY
+        if (corner) {
+          const dy = moveEvent.clientY - startY
           // Height has no fixed max: the sheet's viewport offset clamp keeps
           // the header reachable for over-tall surfaces.
-          setDialogHeight(Math.max(minHeight, state.startHeight + dy * DRAG_GAIN))
+          setDialogHeight(Math.max(minHeight, startHeight + dy * DRAG_GAIN))
         }
       }
 
       const handleMouseUp = () => {
-        resizeRef.current = null
         document.removeEventListener('mousemove', handleMouseMove)
         document.removeEventListener('mouseup', handleMouseUp)
       }

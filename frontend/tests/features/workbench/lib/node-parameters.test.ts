@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Node Parameters Tests
  *
@@ -147,10 +148,10 @@ describe('Node Parameters', () => {
       expect(statusOutput!.type).toBe('integer')
     })
 
-    it('does not have output named status (old name)', () => {
+    it('has no output named status', () => {
       const outputs = PLUGIN_OUTPUTS['http-client']
-      const oldStatus = outputs.find((o) => o.name === 'status')
-      expect(oldStatus).toBeUndefined()
+      const bareStatus = outputs.find((o) => o.name === 'status')
+      expect(bareStatus).toBeUndefined()
     })
 
     it('has output headers with map type', () => {
@@ -440,12 +441,16 @@ describe('Node Parameters', () => {
       expect(inputs).toHaveLength(4)
     })
 
-    it('has xml_content as a required string', () => {
+    it.each([
+      ['has xml_content as a required string', 'xml_content', 'string', true],
+      ['has queries as required map', 'queries', 'map', true],
+      ['has query_output_types as optional map', 'query_output_types', 'map', false],
+    ])('%s', (_name, paramName, type, required) => {
       const inputs = PLUGIN_INPUTS['xml-parser']
-      const param = inputs.find((p) => p.name === 'xml_content')
+      const param = inputs.find((p) => p.name === paramName)
       expect(param).toBeDefined()
-      expect(param!.type).toBe('string')
-      expect(param!.required).toBe(true)
+      expect(param!.type).toBe(type)
+      expect(param!.required).toBe(required)
     })
 
     it('has xml_content with allowedFormats locked to xml', () => {
@@ -482,22 +487,6 @@ describe('Node Parameters', () => {
       expect(param!.defaultValue).toBe('combined')
     })
 
-    it('has queries as required map', () => {
-      const inputs = PLUGIN_INPUTS['xml-parser']
-      const param = inputs.find((p) => p.name === 'queries')
-      expect(param).toBeDefined()
-      expect(param!.type).toBe('map')
-      expect(param!.required).toBe(true)
-    })
-
-    it('has query_output_types as optional map', () => {
-      const inputs = PLUGIN_INPUTS['xml-parser']
-      const param = inputs.find((p) => p.name === 'query_output_types')
-      expect(param).toBeDefined()
-      expect(param!.type).toBe('map')
-      expect(param!.required).toBe(false)
-    })
-
     it('has 3 outputs (success, errors, results)', () => {
       const outputs = PLUGIN_OUTPUTS['xml-parser']
       expect(outputs).toHaveLength(3)
@@ -526,12 +515,16 @@ describe('Node Parameters', () => {
       expect(inputs).toHaveLength(4)
     })
 
-    it('has json_content as a required string', () => {
+    it.each([
+      ['has json_content as a required string', 'json_content', 'string', true],
+      ['has queries as required map', 'queries', 'map', true],
+      ['has query_output_types as optional map', 'query_output_types', 'map', false],
+    ])('%s', (_name, paramName, type, required) => {
       const inputs = PLUGIN_INPUTS['json-parser']
-      const param = inputs.find((p) => p.name === 'json_content')
+      const param = inputs.find((p) => p.name === paramName)
       expect(param).toBeDefined()
-      expect(param!.type).toBe('string')
-      expect(param!.required).toBe(true)
+      expect(param!.type).toBe(type)
+      expect(param!.required).toBe(required)
     })
 
     it('has json_content with allowedFormats', () => {
@@ -560,22 +553,6 @@ describe('Node Parameters', () => {
       expect(param!.required).toBe(false)
       expect(param!.enumValues).toEqual(['combined', 'individual'])
       expect(param!.defaultValue).toBe('combined')
-    })
-
-    it('has queries as required map', () => {
-      const inputs = PLUGIN_INPUTS['json-parser']
-      const param = inputs.find((p) => p.name === 'queries')
-      expect(param).toBeDefined()
-      expect(param!.type).toBe('map')
-      expect(param!.required).toBe(true)
-    })
-
-    it('has query_output_types as optional map', () => {
-      const inputs = PLUGIN_INPUTS['json-parser']
-      const param = inputs.find((p) => p.name === 'query_output_types')
-      expect(param).toBeDefined()
-      expect(param!.type).toBe('map')
-      expect(param!.required).toBe(false)
     })
 
     it('has 3 outputs (success, errors, results)', () => {
@@ -1158,7 +1135,7 @@ describe('Node Parameters', () => {
       expect(PARAM_TYPE_TO_VAR_TYPE['table']).toBe('table')
     })
 
-    it('does not contain legacy type keys', () => {
+    it('has no number, duration, enum, expression or object type keys', () => {
       expect(PARAM_TYPE_TO_VAR_TYPE['number']).toBeUndefined()
       expect(PARAM_TYPE_TO_VAR_TYPE['duration']).toBeUndefined()
       expect(PARAM_TYPE_TO_VAR_TYPE['enum']).toBeUndefined()
@@ -1388,9 +1365,9 @@ describe('Node Parameters', () => {
       expect(waitInput('timeout')).toMatchObject({ type: 'integer', required: true })
     })
 
-    it('labels the timeout fields the way the config sheet shows them', () => {
-      expect(waitInput('timeout')?.label).toBe('Timeout')
-      expect(waitInput('check_interval')?.label).toBe('Check Interval')
+    it('labels the timeout fields the way the config sheet shows them, with their unit', () => {
+      expect(waitInput('timeout')?.label).toBe('Timeout (ms)')
+      expect(waitInput('check_interval')?.label).toBe('Check Interval (ms)')
       expect(waitInput('message')?.label).toBe('Timeout Message')
     })
 
@@ -1408,11 +1385,11 @@ describe('Node Parameters', () => {
       })
     })
 
-    it('offers fail current scope as an optional boolean defaulting off', () => {
+    it('offers fail current scope as an optional boolean defaulting on', () => {
       expect(waitInput('fail_current_scope')).toMatchObject({
         type: 'boolean',
         required: false,
-        defaultValue: false,
+        defaultValue: true,
         description: 'Fail the block and stop the flow when the wait gives up',
       })
     })
@@ -1422,7 +1399,7 @@ describe('Node Parameters', () => {
       expect(CONTROL_OUTPUTS['wait-until'].map((o) => o.type)).toEqual(['boolean', 'integer'])
     })
 
-    it('drops the parameters and output the control no longer has', () => {
+    it('has no condition or poll_interval input and no timedOut output', () => {
       const names = waitInputs().map((p) => p.name)
       expect(names).not.toContain('condition')
       expect(names).not.toContain('poll_interval')

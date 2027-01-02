@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Helm Status plugin parameter schema tests (HELM-1, HELM-6, HELM-9).
  *
@@ -34,6 +35,8 @@ import {
   visibleInGroup,
   visibleNames,
   visibleOutputs,
+  expectDescriptions,
+  expectStatusOutput,
 } from './_helm-cases'
 
 const ID = 'helm-status'
@@ -148,7 +151,16 @@ describe('rows', () => {
   })
 })
 
+const STATUS_HELP: Record<string, string> = {
+  release:
+    'The release to read.',
+}
+
 describe('help copy', () => {
+  it('carries the exact (i) wording of the Status rows', () => {
+    expectDescriptions(ID, STATUS_HELP)
+  })
+
   it('says a relative Helm Path starts at the home folder of the account the block runs as (REQ-3.4.3.12)', () => {
     expect(inputsByName(ID).helm_path.description).toBe(HELM_PATH_HELP)
   })
@@ -201,7 +213,7 @@ describe('groups', () => {
 
 describe('connection and tail', () => {
   it('opens with the session and a 30 second read bound', () => {
-    expectConnectionRows(ID, 30)
+    expectConnectionRows(ID, 30, REQUEST_TIMEOUT_DESCRIPTION)
   })
 
   it('closes with the family Advanced tail and Failure Handling enum', () => {
@@ -225,6 +237,10 @@ describe('visibility', () => {
 })
 
 describe('outputs', () => {
+  it('describes Status for the (i) tooltip', () => {
+    expectStatusOutput(ID)
+  })
+
   it('declares Result, Status and the output core', () => {
     expect(outputNames(ID)).toEqual(OUTPUT_ORDER)
   })

@@ -58,12 +58,6 @@ class TestDebugActionsServiceDoesNotExist:
 class TestCacheLifecycleWorksWithoutBreakpointHooks:
     """Cache reload helpers work without breakpoint hooks."""
 
-    def test_clear_in_memory_cache_is_callable(self) -> None:
-        """``_clear_in_memory_cache`` still exists and runs without error."""
-        from wavecore.api.services.executions import _storage
-
-        _storage._clear_in_memory_cache()  # Must not raise NameError on a missing cache
-
     def test_clear_storage_is_callable(self) -> None:
         """``_clear_storage`` still exists and runs without error."""
         from wavecore.api.services.executions import _storage

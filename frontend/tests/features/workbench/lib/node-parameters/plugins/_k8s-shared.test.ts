@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Shared K8s builder tests.
  *

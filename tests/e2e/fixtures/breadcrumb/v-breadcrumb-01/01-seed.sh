@@ -39,7 +39,7 @@ R_SHORT="d1100001-0001-0001-0001-000000000001"
 R_LONG="d1100002-0002-0002-0002-000000000002"
 EXEC_TEST_STANDALONE="e1100001-0001-0001-0001-000000000001"
 EXEC_SUITE_RUN="e1100002-0002-0002-0002-000000000002"
-ENV_LOCAL="f1100001-0001-0001-0001-000000000001"
+ENV_LOCAL="00000000-0000-0000-0000-000000000001"  # the built-in Local
 
 LONG_NAME="$(printf 'q%.0s' {1..200})"
 TS="2026-05-15T12:00:00+00:00"
@@ -109,9 +109,6 @@ curl -sf -X PUT "${BACKEND_URL}/regressions/${R_LONG}" \
   -H "Content-Type: application/json" \
   -d "{\"description\":\"\",\"tags\":[],\"suites\":[\"${S_LONG}\"],\"variables\":{}}" > /dev/null
 
-# Environment for the terminal test execution
-_add_environment "$ENV_LOCAL" "Local"
-
 # Standalone test-type execution for the history-canvas breadcrumb mode.
 # run_id == id so _locate_run() finds the row, and workflow_snapshot gives
 # the canvas a node to render so the breadcrumb shows up alongside content.
@@ -128,7 +125,7 @@ _bulk executions "[{\"op\":\"add\",\"entity\":{
   \"triggered_by\":\"e2e\",
   \"started_at\":\"${TS}\",
   \"updated_at\":\"${END_TS}\",
-  \"completed_at\":\"${END_TS}\",
+  \"ended_at\":\"${END_TS}\",
   \"duration\":5,
   \"tests_total\":1,
   \"tests_selected\":1,

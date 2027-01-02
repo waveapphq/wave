@@ -1,0 +1,8 @@
+#!/bin/sh
+# Every command runs with python3 resolving to an interpreter whose ssl import fails.
+PATH="/usr/local/lib/wave-nossl/bin:$PATH"
+export PATH
+if [ -z "${SSH_ORIGINAL_COMMAND:-}" ]; then
+  exec /bin/bash
+fi
+exec /bin/sh -c "$SSH_ORIGINAL_COMMAND"

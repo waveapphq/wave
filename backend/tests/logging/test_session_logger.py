@@ -366,3 +366,19 @@ class TestTerminalTwinScrubbing:
             logger._log("INFO", "Bearer s3cr3t-t0ken-99")
 
         assert "Bearer s3cr3t-t0ken-99" in caplog.text
+
+
+def test_an_info_line_below_the_threshold_is_not_logged() -> None:
+    from unittest.mock import MagicMock
+
+    from wavecore.logging import session_logger
+
+    class Quiet(session_logger.SessionLogger):
+        def __init__(self) -> None:
+            self._log = MagicMock()
+            self._should_log = MagicMock(return_value=False)
+
+    quiet = Quiet()
+    quiet.info("text")
+
+    quiet._log.assert_not_called()

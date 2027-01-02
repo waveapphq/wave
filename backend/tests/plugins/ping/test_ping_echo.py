@@ -480,7 +480,7 @@ class TestConsole:
     ) -> None:
         await ping(monkeypatch, clock, log, answered_in(FOUR_TIMES), stream_output=stream_output)
         assert log.at("INFO")[-3] == STATS_HEADER
-        transmitted_line(log, sent=4, received=4, loss=r"0\.0")
+        transmitted_line(log, sent=4, received=4, loss="0")
         assert log.at("INFO")[-1] == "rtt min/avg/max/mdev = 10.0/25.0/40.0/11.18 ms"
 
     async def test_the_round_trip_line_is_left_out_when_nothing_answered(
@@ -488,5 +488,80 @@ class TestConsole:
     ) -> None:
         await ping(monkeypatch, clock, log, {}, on_error="record")
         assert log.at("INFO")[-2] == STATS_HEADER
-        transmitted_line(log, sent=4, received=0, loss=r"100\.0")
+        transmitted_line(log, sent=4, received=0, loss="100")
         assert [line for line in log.at("INFO") if line.startswith("rtt ")] == []
+
+
+class TestSummaryLine:
+    """The packets-transmitted line reads as ping prints it: %g loss, then +N errors (PING-16)."""
+
+    @pytest.mark.parametrize(
+        ("count", "answered", "loss"),
+        [
+            pytest.param(4, [1, 2, 3, 4], "0", id="all-answered"),
+            pytest.param(3, [1], "66.6667", id="one-of-three"),
+            pytest.param(3, [1, 2], "33.3333", id="two-of-three"),
+            pytest.param(4, [2], "75", id="one-of-four"),
+            pytest.param(7, [1, 2, 3, 4, 5, 6], "14.2857", id="six-of-seven"),
+        ],
+    )
+    async def test_the_loss_prints_as_ping_does(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        clock: FakeClock,
+        log: LogRecorder,
+        count: int,
+        answered: list[int],
+        loss: str,
+    ) -> None:
+        answers = {seq: reply(seq) for seq in answered}
+        await ping(monkeypatch, clock, log, answers, count=count, on_error="record")
+        assert log.at("INFO")[-3] == STATS_HEADER
+
+        line = log.at("INFO")[-2]
+        pattern = rf"{count} packets transmitted, {len(answered)} received, {loss}% packet loss, "
+        assert re.fullmatch(pattern + r"time \d+ms", line)
+
+    async def test_nothing_answered_and_no_error_is_a_whole_hundred(
+        self, monkeypatch: pytest.MonkeyPatch, clock: FakeClock, log: LogRecorder
+    ) -> None:
+        await ping(monkeypatch, clock, log, {}, count=2, on_error="record")
+        assert log.at("INFO")[-2] == STATS_HEADER
+
+        line = log.at("INFO")[-1]
+        assert re.fullmatch(
+            r"2 packets transmitted, 0 received, 100% packet loss, time \d+ms", line
+        )
+
+    async def test_every_request_answered_by_an_icmp_error_counts_each_one(
+        self, monkeypatch: pytest.MonkeyPatch, clock: FakeClock, log: LogRecorder
+    ) -> None:
+        answers = {seq: icmp_error(seq) for seq in (1, 2, 3)}
+        _, out = await ping(monkeypatch, clock, log, answers, count=3, on_error="record")
+        assert [row_map(out["replies"], index)["status"] for index in range(3)] == [
+            f"{TTL_EXCEEDED} from {ROUTER}"
+        ] * 3
+
+        line = log.at("INFO")[-1]
+        expected = r"3 packets transmitted, 0 received, \+3 errors, 100% packet loss, time \d+ms"
+        assert re.fullmatch(expected, line)
+
+    async def test_one_icmp_error_among_replies_reads_plus_one_errors(
+        self, monkeypatch: pytest.MonkeyPatch, clock: FakeClock, log: LogRecorder
+    ) -> None:
+        answers = {1: icmp_error(1), 2: reply(2), 3: reply(3)}
+        await ping(monkeypatch, clock, log, answers, count=3, on_error="record")
+        assert log.at("INFO")[-3] == STATS_HEADER
+
+        line = log.at("INFO")[-2]
+        expected = (
+            r"3 packets transmitted, 2 received, \+1 errors, 33\.3333% packet loss, time \d+ms"
+        )
+        assert re.fullmatch(expected, line)
+
+    async def test_the_summary_table_keeps_its_rounded_loss(
+        self, monkeypatch: pytest.MonkeyPatch, clock: FakeClock, log: LogRecorder
+    ) -> None:
+        _, out = await ping(monkeypatch, clock, log, {1: reply(1)}, count=3, on_error="record")
+
+        assert row_map(out["summary"])["loss_percent"] == 66.667

@@ -49,7 +49,6 @@ function transformRegressionSuite(
     description: api.description,
     status: api.status,
     lastRun: api.last_run ?? null,
-    /* v8 ignore next - COV-V8-003: V8 tracks defensive nullish coalescing for a typed non-null field as branch */
     tags: api.tags ?? [],
     testsCount: api.tests_count,
     avgDuration: api.avg_duration ?? null,
@@ -144,8 +143,10 @@ export async function fetchRegressions(params?: {
   if (params?.search) queryParams.set('search', params.search)
   if (params?.status && params.status.length > 0) queryParams.set('status', params.status.join(','))
   if (params?.tags && params.tags.length > 0) queryParams.set('tags', params.tags.join(','))
-  if (params?.sort_by) queryParams.set('sort_by', toSnakeCase(params.sort_by))
-  if (params?.sort_order) queryParams.set('sort_order', params.sort_order)
+  if (params?.sort_by) {
+    const field = toSnakeCase(params.sort_by)
+    queryParams.set('sort', params.sort_order ? `${field}:${params.sort_order}` : field)
+  }
 
   const path = `/regressions${queryParams.toString() ? '?' + queryParams.toString() : ''}`
   const response = await apiClient.get<RegressionApiResponse[], RegressionsApiPagination>(path)
@@ -212,9 +213,7 @@ export function transformApiRegression(apiRegression: RegressionApiResponse): Re
     suitesCount: apiRegression.suites_count,
     testsCount: apiRegression.tests_count,
     status: apiRegression.status,
-    /* v8 ignore next - COV-V8-003: V8 tracks nullish coalescing as branch */
     lastRun: apiRegression.last_run ?? null,
-    /* v8 ignore next - COV-V8-003: V8 tracks nullish coalescing as branch */
     tags: apiRegression.tags ?? [],
     createdAt: apiRegression.created_at,
     updatedAt: apiRegression.updated_at,

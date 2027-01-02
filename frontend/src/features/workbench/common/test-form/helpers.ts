@@ -37,9 +37,6 @@ export function getDialogTitle(mode: TestFormDialogProps['mode']): string {
   }
 }
 
-export function getSubmitLabel(mode: TestFormDialogProps['mode'], isSaving: boolean): string {
-  if (mode === 'create') {
-    return isSaving ? 'Creating…' : 'Create Test'
-  }
-  return isSaving ? 'Saving…' : 'Save'
+export function getSubmitLabel(mode: TestFormDialogProps['mode']): string {
+  return mode === 'create' ? 'Create Test' : 'Save'
 }

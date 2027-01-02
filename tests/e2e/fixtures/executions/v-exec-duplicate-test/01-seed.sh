@@ -20,7 +20,7 @@ T_EXCLUDED="b0000062-0002-0002-0002-000000000002"
 S_AUTH="c0000061-0001-0001-0001-000000000001"
 S_ADMIN="c0000062-0002-0002-0002-000000000002"
 R1="a0000061-0000-0000-0000-000000000001"
-ENV1="e0000001-0000-0000-0000-000000000001"
+ENV1="00000000-0000-0000-0000-000000000001"  # the built-in Local
 EXEC1="d0000061-0000-0000-0000-000000000061"
 
 RUN_AUTH="d0000061-0001-0001-0001-aa00000000aa"
@@ -39,8 +39,6 @@ curl -sf -X PUT "${BACKEND_URL}/regressions/${R1}" \
   -H "Content-Type: application/json" \
   -d "{\"description\": \"Same test in two suites; one test excluded.\", \"tags\": [\"regression\"], \"suites\": [\"${S_AUTH}\",\"${S_ADMIN}\"], \"variables\": {}}" > /dev/null
 
-_add_environment "$ENV1" "Local"
-
 # Execution record. entity_type=regression, selected_tests references the
 # (suite_id, test_id) pairs; the Admin-only test is absent so it renders
 # as excluded (no run_id). duplicate_tests tells the detail view that
@@ -55,7 +53,6 @@ _bulk executions "[{\"op\":\"add\",\"entity\":{
   \"progress\":100,
   \"started_at\":\"${TS}\",
   \"updated_at\":\"${END_TS}\",
-  \"completed_at\":\"${END_TS}\",
   \"ended_at\":\"${END_TS}\",
   \"duration\":20,
   \"triggered_by\":\"dev\",

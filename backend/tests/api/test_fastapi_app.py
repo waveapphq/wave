@@ -98,21 +98,20 @@ class TestASGICompatibility:
             return {"type": "lifespan.shutdown"}
 
         messages: list[dict[str, Any]] = []
+        answered = asyncio.Event()
 
         async def send(message: dict[str, Any]) -> None:
             messages.append(message)
+            answered.set()
 
         # Run lifespan in background
         lifespan_task = asyncio.create_task(app(scope, receive, send))
 
         # Wait for startup
-        await asyncio.sleep(0.1)
+        await asyncio.wait_for(answered.wait(), timeout=10)
         assert any(
             msg.get("type") == "lifespan.startup.complete" for msg in messages
         ), "app must send lifespan.startup.complete"
-
-        # Trigger shutdown
-        await asyncio.sleep(0.1)
 
         # Cancel the task to cleanup
         lifespan_task.cancel()

@@ -57,6 +57,7 @@ from wavecore.core.remote_exec.runner import (
     open_worker,
     push_wheels,
     run_on_worker,
+    select_tls_wheels,
     select_wheels,
 )
 from wavecore.core.remote_exec.worker_registry import RemoteWorkerRegistry
@@ -75,8 +76,12 @@ from wavecore.plugins._local_process_common import (
     start_line,
 )
 from wavecore.plugins._netcat_core import NetcatFailure
+from wavecore.plugins._pattern_process import pattern_process
 from wavecore.plugins._sql_core import database_type_of
-from wavecore.plugins._ssh_session import require_session
+from wavecore.plugins._ssh_session import require_handle, require_session
+from wavecore.plugins._verb_bridge import evaluate_off_loop
+from wavecore.plugins.http_client import mask_remote_trace
+from wavecore.plugins.http_client import remote_request as http_remote_request
 from wavecore.plugins.netcat import read_wave_payload
 from wavecore.plugins.python import NOUN as PYTHON_NOUN
 from wavecore.plugins.python import TYPE_KEY, _encode, remote_exports
@@ -85,6 +90,8 @@ from wavecore.plugins.sql_client import needs_wheels, remote_request
 _PYTHON_ELEMENT = "python"
 _NETCAT_ELEMENT = "netcat"
 _SQL_ELEMENT = "sql-client"
+_HTTP_ELEMENT = "http-client"
+_K8S_PREFIX = "k8s-"
 
 
 @dataclass
@@ -120,8 +127,11 @@ class _AdhocBodyWorker:
         """Open the worker once, on first use, and keep it until the ad-hoc run ends."""
         async with self._lock:
             if self._opened is None:
-                record, session_ref = _require_adhoc_session(
-                    self._container, self._variables, self._session, self._session_id
+                record, session_ref = await evaluate_off_loop(
+                    self._variables,
+                    lambda seen: _require_adhoc_session(
+                        self._container, seen, self._session, self._session_id
+                    ),
                 )
                 _remote_session_id, opened = await self._held.enter_async_context(
                     _registered_worker(self._session, record, session_ref)
@@ -221,6 +231,23 @@ def find_enclosing_remote_container(
     return None
 
 
+def live_body_session(
+    container: dict[str, Any],
+    variables: dict[str, Any],
+    session: dict[str, Any],
+    session_id: str,
+) -> tuple[dict[str, Any], Any] | None:
+    """The live Execution Host session of a Remote Execution body and its handle, else None."""
+    nf = _extract_node_fields(container)
+    try:
+        session_ref = _resolve_session_id(nf, variables, session_id)
+    except (InvalidExpressionError, NullValueError):
+        return None
+    registry = session.get("ssh_session_registry")
+    record = registry.get(session_ref) if (registry and session_ref) else None
+    return None if record is None else (record, session_ref)
+
+
 def _require_adhoc_session(
     container: dict[str, Any],
     variables: dict[str, Any],
@@ -228,21 +255,16 @@ def _require_adhoc_session(
     session_id: str,
 ) -> tuple[dict[str, Any], Any]:
     """The live Execution Host session of the body an ad-hoc run starts in, and its handle."""
-    nf = _extract_node_fields(container)
-    try:
-        session_ref = _resolve_session_id(nf, variables, session_id)
-    except (InvalidExpressionError, NullValueError):
-        session_ref = None
-    registry = session.get("ssh_session_registry")
-    record = registry.get(session_ref) if (registry and session_ref) else None
-    if record is None:
+    live = live_body_session(container, variables, session, session_id)
+    if live is None:
+        nf = _extract_node_fields(container)
         raw_session = nf["config_values"].get("session_id") or "(unset)"
         raise RuntimeError(
             f"This block runs on a remote host, but its SSH session '{raw_session}' is "
             f"closed or not connected. Open it first (Run Current on the SSH Session "
             f"Open block), then run this block."
         )
-    return record, session_ref
+    return live
 
 
 @asynccontextmanager
@@ -396,6 +418,14 @@ def _netcat_request(resolved: dict[str, Any], session_id: str) -> dict[str, Any]
     return params
 
 
+def _http_request(resolved: dict[str, Any], session_id: str) -> dict[str, Any]:
+    """WAVE-side File body and multipart file parts read here and shipped (HTTP-11)."""
+    session = _get_session(session_id) or {}
+    return http_remote_request(
+        resolved, session.get("artifacts_dir"), list(session.get("testdata_dirs") or [])
+    )
+
+
 async def _sql_request(worker: Any, resolved: dict[str, Any], session_id: str) -> dict[str, Any]:
     """WAVE-side files read here, decimals as text, the driver's wheels pushed first (SQL-15)."""
     session = _get_session(session_id) or {}
@@ -465,11 +495,33 @@ def _register_map_response_credentials(
             )
 
 
-def _remote_register_secret(registry: Any) -> Any:
-    """The one-argument hook envelope secrets register through; never marks a reveal."""
+def _remote_register_secret(registry: Any, block_id: str) -> Any:
+    """The hook a remote result's secrets register through; a reveal exempts only this block."""
     if registry is None:
         return None
-    return lambda value: registry.register_value(value, "remote:envelope")
+    return lambda value, revealed=False: registry.register_value(
+        value, "remote:envelope", exempt_block=block_id if revealed else None
+    )
+
+
+def _mask_http_trace(
+    surfaced: Any,
+    resolved: dict[str, Any],
+    nf: dict[str, Any],
+    plugin_metadata: dict[str, Any],
+    register_secret: Any,
+) -> None:
+    """Mask the credential headers of an HTTP block's trace before anything binds or logs it."""
+    if not isinstance(surfaced, dict) or "trace" not in surfaced:
+        return
+    secret_outputs = _effective_secret_output_names(plugin_metadata, nf["output_secret_fields"])
+    mask_remote_trace(
+        surfaced["trace"],
+        resolved,
+        nf["unmasked_secret_fields"] or [],
+        register_secret,
+        register_all=not secret_outputs.isdisjoint({"headers", "trace"}),
+    )
 
 
 def _register_remote_response_credentials(
@@ -506,7 +558,9 @@ async def _run_remote_plugin(
     from wavecore.core.plugin_registry import get_plugin
 
     element_type = nf["element_type"]
-    resolved = _resolve_remote_params(nf, variables, session_id)
+    resolved = await evaluate_off_loop(
+        variables, lambda seen: _resolve_remote_params(nf, seen, session_id)
+    )
 
     plugin = get_plugin(element_type, nf["version"])
     # The body was validated remotable, so its plugin is registered.
@@ -551,6 +605,11 @@ async def _run_remote_plugin(
         request_params = _netcat_request(resolved, session_id)
     elif element_type == _SQL_ELEMENT:
         request_params = await _sql_request(worker, resolved, session_id)
+    elif element_type == _HTTP_ELEMENT:
+        request_params = _http_request(resolved, session_id)
+    if element_type == _HTTP_ELEMENT or element_type.startswith(_K8S_PREFIX):
+        # The TLS engine's bulk ciphers run on these builds where one fits the host.
+        await push_wheels(worker, select_tls_wheels(worker.probe))
     result = await run_on_worker(
         worker,
         element_type,
@@ -558,11 +617,14 @@ async def _run_remote_plugin(
         _json_safe_variables(variables),
         certificates.current_trust_spec().to_wire(),
     )
-    surfaced = materialize(result.get("return_value"), _remote_register_secret(registry))
+    register_secret = _remote_register_secret(registry, block_id)
+    surfaced = materialize(result.get("return_value"), register_secret)
     export_failure = None
     if element_type == _PYTHON_ELEMENT and result.get("status") == "passed":
         context = _export_context(nf["output_bindings"])
         surfaced, export_failure = remote_exports(resolved, surfaced, context)
+    if element_type == _HTTP_ELEMENT:
+        _mask_http_trace(surfaced, resolved, nf, plugin_metadata, register_secret)
     # Register secret values before the log replay so replayed lines scrub them.
     _register_secret_output_values(surfaced, plugin_metadata, nf["output_secret_fields"], registry)
     _register_remote_response_credentials(
@@ -626,16 +688,17 @@ def _resolve_session_id(nf: dict[str, Any], variables: dict[str, Any], run_sessi
     """
     from wavecore.core.execution.plugin_executor import resolve_parameters
 
-    resolved = resolve_parameters(
-        nf["config_values"],
-        nf["expression_fields"],
-        variables,
-        {"session_id": "string"},
-        template_fields=nf["template_fields"],
-        map_expression_keys=build_map_expression_keys(nf["expression_fields"]),
-        registry=_get_session_registry(run_session_id),
-        null_policies={"session_id": NullPolicy()},
-    )
+    with pattern_process():
+        resolved = resolve_parameters(
+            nf["config_values"],
+            nf["expression_fields"],
+            variables,
+            {"session_id": "string"},
+            template_fields=nf["template_fields"],
+            map_expression_keys=build_map_expression_keys(nf["expression_fields"]),
+            registry=_get_session_registry(run_session_id),
+            null_policies={"session_id": NullPolicy()},
+        )
     return resolved.get("session_id")
 
 
@@ -690,9 +753,10 @@ async def _walk_remote_body(
     """Resolve the Execution Host session, then walk the body once on its worker."""
     node = node_map[node_id]
     nf = _extract_node_fields(node)
-    session_ref = _resolve_session_id(nf, variables, session_id)
-    if not session_ref:
-        raise ValueError("Missing required parameter: session_id")
+    session_ref = await evaluate_off_loop(
+        variables, lambda seen: _resolve_session_id(nf, seen, session_id)
+    )
+    require_handle(session_ref)
 
     record = require_session(session.get("ssh_session_registry"), session_ref)
 

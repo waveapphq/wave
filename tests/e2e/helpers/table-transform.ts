@@ -3,7 +3,7 @@
 import { expect, type Locator, type Page } from './playwright-fixtures'
 import { getActiveSessionId, getSessionVariables, type SessionVariables } from './fixture-import'
 import { startRun } from './k8s-run'
-import { getLogEntries, type LogEntry } from './log-reader'
+import { runEntries, type LogEntry } from './log-reader'
 import { chainEdges, pluginNode, stackNodes, type WorkflowEdge, type WorkflowNode } from './k8s-nodes'
 import { buildZip } from './zip-writer'
 
@@ -573,7 +573,7 @@ export async function runAndReadSession(page: Page): Promise<SettledRun> {
   const status = await startRun(page)
   await expect(status).not.toHaveAttribute('data-status', 'running', { timeout: 120_000 })
   const verdict = (await status.getAttribute('data-status')) ?? ''
-  const entries = await getLogEntries(page)
+  const entries = await runEntries(page)
   const variables = await getSessionVariables(page, await getActiveSessionId(page))
   return { verdict, entries, variables }
 }

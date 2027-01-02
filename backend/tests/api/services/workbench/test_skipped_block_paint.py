@@ -722,3 +722,22 @@ class TestTheTailACutOffLeaves:
         session = await _run(case_.graph)
 
         _assert_painted(case_, session, status_events)
+
+
+async def test_a_disabled_block_with_no_run_record_is_still_painted() -> None:
+    from wavecore.api.services.workbench import _common, signals
+
+    class Walker(_common.NodeStep):
+        async def run(self, attempt: Any) -> str:
+            raise AssertionError("a disabled Block never runs")
+
+    walker = object.__new__(Walker)
+    walker.nf = {"node_data": {"disabled": True}}
+    walker.session, walker.session_id = {}, "s-1"
+    walker.node_id, walker.node = "n-1", {}
+    walker.adj, walker.node_map, walker.executed = None, {}, None
+
+    with patch.object(signals, "skip_disabled_block", AsyncMock()) as painted:
+        assert await walker.skip() is True
+
+    painted.assert_awaited_once()

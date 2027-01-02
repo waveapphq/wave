@@ -97,9 +97,10 @@ def _make_wait_node(
     check_interval: int = 10,
     message: str | None = None,
     mode: str = "retry",
-    fail_current_scope: bool | None = None,
+    fail_current_scope: bool | None = False,
     output_bindings: dict[str, str] | None = None,
 ) -> dict[str, Any]:
+    """A Wait Until node; ``fail_current_scope=None`` leaves the setting out."""
     values: dict[str, Any] = {
         "conditions": conditions if conditions is not None else [],
         "timeout": timeout,
@@ -839,18 +840,19 @@ class TestWaitUntilTimeoutOutcome(_WaitEngineBase):
         assert not [entry for entry in entries if entry["level"] == "ERROR"]
 
     @pytest.mark.asyncio
-    async def test_an_omitted_fail_current_scope_is_informational(self) -> None:
-        session_id = "wu-informational-default"
+    async def test_an_omitted_fail_current_scope_fails_the_block(self) -> None:
+        session_id = "wu-fail-scope-default"
         self._session(session_id)
         nodes, edges = self._timeout_graph(None)
+        assert "fail_current_scope" not in nodes[0]["data"]["config"]["values"]
 
         await workbench_service._execute_workflow(
             session_id, nodes, edges, {"ok": None, "waited": None}
         )
 
         session = _wb_common._workbench_sessions[session_id]
-        assert session["block_states"]["wait-1"] == "warning"
-        assert session["status"] == "passed"
+        assert session["block_states"]["wait-1"] == "failed"
+        assert session["status"] == "failed"
 
     @pytest.mark.asyncio
     async def test_a_timeout_without_a_message_still_reports_the_give_up(self) -> None:
@@ -1279,3 +1281,32 @@ class TestWaitConditionIsReadOnly:
 
         conditions = [{"type": "expression", "expression": "len(rows) == 2"}]
         assert _evaluate_wait_condition(conditions, {"rows": [1, 2]}) is True
+
+
+class TestWaitUntilRoundLines(_WaitEngineBase):
+    """Each round that finds the condition not met is said at INFO (REQ-3.5.4.4)."""
+
+    @pytest.mark.asyncio
+    async def test_a_round_line_logs_at_info(self) -> None:
+        session_id = "wu-round-info"
+        self._session(session_id)
+        nodes = [
+            _make_wait_node(conditions=CONDITION_ALWAYS_FALSE, timeout=80, check_interval=10),
+            _make_log_node("after-log", "After Log", "'done'"),
+        ]
+
+        await workbench_service._execute_workflow(
+            session_id,
+            nodes,
+            _retry_edges("wait-1", None, "after-log"),
+            {"ok": None, "waited": None},
+        )
+
+        assert _wb_common._workbench_sessions[session_id]["block_states"]["wait-1"] == "warning"
+        rounds = [
+            (entry["level"], entry["message"])
+            for entry in _entries_for(session_id, "wait-1")
+            if str(entry["message"]).startswith("[WAIT] Round ")
+        ]
+        assert rounds[0] == ("INFO", "[WAIT] Round 1 - condition not met")
+        assert {level for level, _message in rounds} == {"INFO"}

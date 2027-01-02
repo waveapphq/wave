@@ -13,8 +13,8 @@
  *   - width resize via the shared DialogResizeHandle (520-1200 clamp)
  */
 
-import { createRef, useEffect, useRef, type ReactNode } from 'react'
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { createRef, useEffect, useRef, useState, type ReactNode } from 'react'
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
@@ -29,6 +29,9 @@ import {
   hasOpenModalDialog,
   type SheetHandle,
 } from '@/components/shared/draggable-sheet'
+import { ConditionalTooltip } from '@/components/ui/tooltip'
+import { useLayoutSessionStore } from '@/stores/layout-session-store'
+import { layOutSheets } from '../../utils/sheet-layout'
 
 function renderSheet(
   props: Partial<React.ComponentProps<typeof DraggableSheet>> = {},
@@ -1393,6 +1396,81 @@ describe('DraggableSheet - geometry memory (sheetId)', () => {
     )
   })
 
+  function dragBy(x: number, y: number) {
+    const handle = screen.getByTestId('geometry-sheet-drag-handle')
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 100 + x, clientY: 100 + y })
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 100 + x, clientY: 100 + y })
+  }
+
+  function widenBy(pixels: number) {
+    fireEvent.mouseDown(screen.getByTestId('dialog-resize-handle'), { clientX: 100 })
+    fireEvent.mouseMove(document, { clientX: 100 + pixels / 2 })
+    fireEvent.mouseUp(document)
+  }
+
+  /** The tab's stored choices, as they stand now. */
+  const storedChoices = () => sessionStorage.getItem('wave-layout-session')
+
+  /** A page load: the page starts again with what the tab stored, or with nothing in a new tab. */
+  async function loadPage(stored: string | null) {
+    useLayoutSessionStore.setState({ values: {} })
+    sessionStorage.clear()
+    if (stored !== null) sessionStorage.setItem('wave-layout-session', stored)
+    await act(async () => {
+      await useLayoutSessionStore.persist.rehydrate()
+    })
+  }
+
+  it('reopens a sheet where the user left it after a page load, and at its default in a new tab (REQ-5.2.1.50)', async () => {
+    const first = renderNamed('geom-reload')
+    dragBy(40, 60)
+    widenBy(100)
+    expect(getNamedRoot().style.width).toBe('772px')
+    first.unmount()
+    const stored = storedChoices()
+    expect(stored).not.toBeNull()
+
+    await loadPage(stored)
+    const second = renderNamed('geom-reload')
+    expect(getNamedRoot().style.transform).toBe(
+      'translate(calc(-50% + 40px), calc(-50% + 60px))',
+    )
+    expect(getNamedRoot().style.width).toBe('772px')
+    second.unmount()
+
+    const other = renderNamed('geom-reload-other')
+    expect(getNamedRoot().style.width).toBe('672px')
+    other.unmount()
+
+    await loadPage(null)
+    renderNamed('geom-reload')
+    expect(getNamedRoot().style.transform).toBe(
+      'translate(calc(-50% + 0px), calc(-50% + 0px))',
+    )
+    expect(getNamedRoot().style.width).toBe('672px')
+  })
+
+  it('moves a kept place into view when the window is smaller after the page load', async () => {
+    const first = renderNamed('geom-smaller')
+    dragBy(300, 0)
+    expect(getNamedRoot().style.transform).toBe(
+      'translate(calc(-50% + 300px), calc(-50% + 0px))',
+    )
+    first.unmount()
+    const stored = storedChoices()
+    expect(stored).not.toBeNull()
+
+    await loadPage(stored)
+    window.innerWidth = 700
+    withElementSize(672, 300, () => {
+      renderNamed('geom-smaller')
+      const [, x] = /calc\(-50% \+ (-?\d+)px\)/.exec(getNamedRoot().style.transform)!
+      // Half of the 28 px the 700 px window is wider than the sheet.
+      expect(Number(x)).toBe(14)
+    })
+  })
+
   it('keeps the default placement for sheets the user never adjusted', () => {
     const first = renderNamed('geom-untouched', { x: 28, y: 28 })
     first.unmount()
@@ -1547,6 +1625,133 @@ describe('DraggableSheet - height geometry memory (sheetId)', () => {
   })
 })
 
+describe('DraggableSheet - the height it was left at, while its content loads (REQ-5.2.1.50)', () => {
+  const PLACE = 'translate(calc(-50% + 40px), calc(-50% + 60px))'
+  const CENTERED = 'translate(calc(-50% + 0px), calc(-50% + 0px))'
+
+  function sheetTree(sheetId: string, open: boolean, contentLoading: boolean) {
+    return (
+      <DraggableSheet
+        open={open}
+        onClose={() => {}}
+        sheetId={sheetId}
+        contentLoading={contentLoading}
+        header={<SheetTitle>Test Sheet</SheetTitle>}
+        data-testid="test-sheet"
+        minHeight={360}
+      >
+        <p>body</p>
+      </DraggableSheet>
+    )
+  }
+
+  function move() {
+    fireEvent.pointerDown(getHandle(), { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(getHandle(), { pointerId: 1, clientX: 140, clientY: 160 })
+    fireEvent.pointerUp(getHandle(), { pointerId: 1, clientX: 140, clientY: 160 })
+  }
+
+  function drag(grip: string) {
+    fireEvent.mouseDown(screen.getByTestId(grip), { clientX: 0, clientY: 0 })
+    fireEvent.mouseMove(document, { clientX: 50, clientY: 100 })
+    fireEvent.mouseUp(document)
+  }
+
+  /** Opens the sheet with its content of 226 px, adjusts it, closes it and opens it again with taller placeholders. */
+  function reopenLoading(sheetId: string, adjust: () => void, pageLoad: boolean) {
+    const layout = layOutSheets(226)
+    let view = render(sheetTree(sheetId, true, false))
+    adjust()
+    layout.settle()
+    const left = { transform: getRoot().style.transform, width: getRoot().style.width, height: getRoot().offsetHeight }
+
+    const close = () => {
+      if (pageLoad) view.unmount()
+      else view.rerender(sheetTree(sheetId, false, false))
+      expect(screen.queryByTestId('test-sheet')).not.toBeInTheDocument()
+    }
+    const open = () => {
+      layout.contentHeight(761)
+      if (pageLoad) view = render(sheetTree(sheetId, true, true))
+      else view.rerender(sheetTree(sheetId, true, true))
+      layout.settle()
+    }
+    const endLoading = (height: number) => {
+      layout.contentHeight(height)
+      view.rerender(sheetTree(sheetId, true, false))
+      layout.settle()
+    }
+    close()
+    open()
+    return { left, close, open, endLoading }
+  }
+
+  it.each([
+    ['moved', 'closed', move, PLACE, '672px', false],
+    ['moved', 'mounted again', move, PLACE, '672px', true],
+    ['widened', 'closed', () => drag('dialog-resize-handle'), CENTERED, '772px', false],
+    ['widened', 'mounted again', () => drag('dialog-resize-handle'), CENTERED, '772px', true],
+  ])('a %s sheet, %s, keeps its left height until its content is there', (change, way, adjust, place, width, pageLoad) => {
+    const { left, endLoading } = reopenLoading(`left-height-${change}-${way}`, adjust, pageLoad)
+    expect(left).toEqual({ transform: place, width, height: 226 })
+
+    expect(getRoot().style.height).toBe('226px')
+    expect(getRoot().style.width).toBe(width)
+    expect(getRoot().style.transform).toBe(place)
+
+    endLoading(440)
+    expect(getRoot().style.height).toBe('')
+    expect(getRoot().offsetHeight).toBe(440)
+    expect(getRoot().style.transform).toBe(place)
+  })
+
+  it.each([
+    ['closed', false],
+    ['mounted again', true],
+  ])('a moved sheet, %s, reopens at its last height, not at the one it was moved at', (way, pageLoad) => {
+    const { left, close, open, endLoading } = reopenLoading(`left-height-last-${way}`, move, pageLoad)
+    expect(left.height).toBe(226)
+    endLoading(440)
+    expect(getRoot().offsetHeight).toBe(440)
+    close()
+    open()
+    expect(getRoot().style.height).toBe('440px')
+    expect(getRoot().style.transform).toBe(PLACE)
+  })
+
+  it.each([
+    ['closed', false],
+    ['mounted again', true],
+  ])('a sheet resized by its corner, %s, has its own height while loading and after', (way, pageLoad) => {
+    const { left, endLoading } = reopenLoading(
+      `left-height-corner-${way}`,
+      () => drag('dialog-resize-corner'),
+      pageLoad,
+    )
+    // 226 + 100 * 2.
+    expect(left).toEqual({ transform: CENTERED, width: '772px', height: 426 })
+    expect(getRoot().style.height).toBe('426px')
+
+    endLoading(440)
+    expect(getRoot().style.height).toBe('426px')
+    expect(getRoot().style.width).toBe('772px')
+  })
+
+  it.each([
+    ['closed', false],
+    ['mounted again', true],
+  ])('a sheet never moved, %s, fits its content while loading and after', (way, pageLoad) => {
+    const { left, endLoading } = reopenLoading(`left-height-untouched-${way}`, () => {}, pageLoad)
+    expect(left).toEqual({ transform: CENTERED, width: '672px', height: 226 })
+    expect(getRoot().style.height).toBe('')
+    expect(getRoot().style.transform).toBe(CENTERED)
+
+    endLoading(440)
+    expect(getRoot().style.height).toBe('')
+    expect(getRoot().style.transform).toBe(CENTERED)
+  })
+})
+
 // ===========================================================================
 // localStorage geometry tier (persistGeometry - watcher reload persistence)
 // ===========================================================================
@@ -1616,7 +1821,7 @@ describe('DraggableSheet - persisted geometry (persistGeometry)', () => {
     expect(store['persist-write']).toMatchObject({ width: 772 })
   })
 
-  it('does not write to localStorage without persistGeometry', () => {
+  it('writes to the session store, never to localStorage, without persistGeometry (REQ-5.2.1.50)', () => {
     renderSheet({ sheetId: 'persist-no-write' })
     const handle = screen.getByTestId('dialog-resize-handle')
     fireEvent.mouseDown(handle, { clientX: 100 })
@@ -1624,6 +1829,7 @@ describe('DraggableSheet - persisted geometry (persistGeometry)', () => {
     fireEvent.mouseUp(document)
 
     expect(localStorage.getItem(GEOMETRY_KEY)).toBeNull()
+    expect(sessionStorage.getItem('wave-layout-session')).not.toBeNull()
   })
 
   it('tolerates corrupt store content and recovers on the next write', () => {
@@ -1845,6 +2051,111 @@ describe('DraggableSheet - handing focus back on close', () => {
       ),
     ).not.toThrow()
     unmount()
+  })
+})
+
+describe('DraggableSheet - no hint on the focus it hands back (SHELL-7b)', () => {
+  const nativeMatches = Element.prototype.matches
+  let matchesSpy: MockInstance<Element['matches']> | undefined
+
+  /** Answer `:focus-visible` as the browser does: true once a key was pressed, false after a mouse action. */
+  function focusVisible(visible: boolean): void {
+    matchesSpy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? visible : nativeMatches.call(this, selector)
+    })
+  }
+
+  afterEach(() => {
+    matchesSpy?.mockRestore()
+    matchesSpy = undefined
+  })
+
+  function hint(): HTMLElement | null {
+    return document.querySelector('[data-slot="tooltip-content"]')
+  }
+
+  /** Block settings with a row button that opens the Edit value window on top of it. */
+  function BlockSettings({ onClose }: Readonly<{ onClose: () => void }>) {
+    const [editing, setEditing] = useState(false)
+    return (
+      <DraggableSheet open onClose={onClose} header={<SheetTitle>Block Settings</SheetTitle>} data-testid="settings-sheet">
+        <ConditionalTooltip content="Edit value">
+          <button type="button" data-testid="row-expand" onClick={() => setEditing(true)}>
+            Expand
+          </button>
+        </ConditionalTooltip>
+        {editing && (
+          <DraggableSheet open onClose={() => setEditing(false)} header={<SheetTitle>Edit value</SheetTitle>} data-testid="edit-sheet">
+            <textarea data-testid="edit-field" />
+            <button type="button" data-testid="edit-close" onClick={() => setEditing(false)}>
+              Close
+            </button>
+          </DraggableSheet>
+        )}
+      </DraggableSheet>
+    )
+  }
+
+  /** Opens Edit value from the row button and moves the cursor into its field. */
+  function openEditValue(onCloseSettings = vi.fn()) {
+    render(<BlockSettings onClose={onCloseSettings} />)
+    const opener = screen.getByTestId('row-expand')
+    act(() => opener.focus())
+    fireEvent.click(opener)
+    act(() => screen.getByTestId('edit-field').focus())
+    expect(screen.getByRole('dialog', { name: 'Edit value' })).toBeInTheDocument()
+    return { opener, onCloseSettings }
+  }
+
+  function pressEscape(): void {
+    act(() => {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    })
+  }
+
+  it('shows no hint when Escape closes the window and focus returns to its opener', () => {
+    focusVisible(true)
+    const { opener } = openEditValue()
+
+    pressEscape()
+    expect(screen.queryByRole('dialog', { name: 'Edit value' })).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+
+    expect(hint()).toBeNull()
+  })
+
+  it('closes Block settings with the next Escape after Escape closed Edit value', () => {
+    focusVisible(true)
+    const { onCloseSettings } = openEditValue()
+    pressEscape()
+    expect(onCloseSettings).not.toHaveBeenCalled()
+
+    pressEscape()
+
+    expect(onCloseSettings).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows no hint when a mouse action closes the window and focus returns to its opener', () => {
+    focusVisible(false)
+    const { opener } = openEditValue()
+
+    fireEvent.click(screen.getByTestId('edit-close'))
+    expect(screen.queryByRole('dialog', { name: 'Edit value' })).not.toBeInTheDocument()
+    expect(opener).toHaveFocus()
+
+    expect(hint()).toBeNull()
+  })
+
+  it('still shows the hint when the user tabs back onto the opener later', () => {
+    focusVisible(true)
+    const { opener } = openEditValue()
+    pressEscape()
+    expect(opener).toHaveFocus()
+
+    act(() => opener.blur())
+    act(() => opener.focus())
+
+    expect(hint()).toHaveTextContent('Edit value')
   })
 })
 

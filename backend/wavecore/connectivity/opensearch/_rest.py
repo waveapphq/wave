@@ -18,9 +18,16 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
 from wavecore.connectivity import proxy
-from wavecore.connectivity.tls_context import build_context
+from wavecore.connectivity.tls_context import build_context, read_files
 
-from ._errors import connect_timeout, failure_for, no_answer, unreachable
+from ._errors import (
+    VALIDATION,
+    OpenSearchFailure,
+    connect_timeout,
+    failure_for,
+    no_answer,
+    unreachable,
+)
 from ._json_text import dumps
 from ._url import ClusterUrl
 
@@ -37,6 +44,16 @@ class Answer:
     reason: str
     headers: dict[str, str]
     body: bytes
+
+
+def _require_pem_files(tls_rows: dict[str, Any]) -> None:
+    """Every TLS file the dial reads must be PEM text; a missing file fails at the dial."""
+    try:
+        read_files(tls_rows)
+    except ValueError as error:
+        raise OpenSearchFailure(str(error), VALIDATION) from None
+    except OSError:
+        return
 
 
 def _unlogged(_line: str) -> None:
@@ -62,8 +79,11 @@ class Client:
         authorization: str | None,
         server_name: str | None = None,
         host_header: str | None = None,
+        dial: tuple[str, int] | None = None,
         debug: Callable[[str], None] = _unlogged,
     ) -> None:
+        if url.tls:
+            _require_pem_files(tls_rows)
         self.url = url
         self._debug = debug
         self._tls_rows = tls_rows
@@ -71,6 +91,8 @@ class Client:
         self._live = live
         self._deadline = time.monotonic() + live.seconds
         self._server_name = server_name or url.host
+        # Where the socket goes when it is not the URL's own address: a forward's loopback port.
+        self._dial_to = dial or (url.host, url.port)
         headers = {
             "Host": host_header or url.authority,
             "Accept": "application/json",
@@ -117,7 +139,7 @@ class Client:
         try:
             context = build_context(self._tls_rows, self._server_name) if self.url.tls else None
             scheme = "https" if self.url.tls else "http"
-            sock = proxy.connect(self.url.host, self.url.port, self._connect_timeout, scheme)
+            sock = proxy.connect(*self._dial_to, self._connect_timeout, scheme)
             return sock if context is None else context.wrap_socket(sock)
         except TimeoutError as error:
             self._live.check()

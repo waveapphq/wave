@@ -19,7 +19,9 @@ import { formatShortcut } from '@/lib/platform'
 import { controlDefault } from '@/features/workbench/lib/node-parameters'
 import { useIngressCount } from '@/features/workbench/common/canvas/workflow-node/use-node-actions'
 import { InputHandles } from '@/features/workbench/common/canvas/workflow-node/input-handles'
+import { NOTE_MIN_WIDTH } from '@/features/workbench/common/canvas/workflow-node/node-width'
 import { getNoteColorPreset } from './note-color-presets'
+import { useResizeStep } from '../use-resize-step'
 import {
   NoteColorPicker,
   NoteContextMenuContent,
@@ -52,6 +54,7 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
   const cutNodes = useWorkflowStore((s) => s.cut)
   const unlinkNode = useWorkflowStore((s) => s.unlinkNode)
   const edges = useWorkflowStore((s) => s.edges)
+  const resizeStep = useResizeStep(id)
   const isExecuting = (rawData.isExecuting as boolean) ?? false
 
   const updateNodeInternals = useUpdateNodeInternals()
@@ -67,11 +70,9 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
   }, [id, isEditing, ingressCount, showAddHandle, proximityCycleDetected, updateNodeInternals])
 
   const autoResize = useCallback(() => {
-    const ta = textareaRef.current
-    if (ta) {
-      ta.style.height = 'auto'
-      ta.style.height = `${ta.scrollHeight}px`
-    }
+    const ta = textareaRef.current!
+    ta.style.height = 'auto'
+    ta.style.height = `${ta.scrollHeight}px`
   }, [])
 
   useEffect(() => {
@@ -149,7 +150,7 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
           cutNodes()
           break
         case 'unlink':
-          if (unlinkNode) unlinkNode(id)
+          unlinkNode(id)
           break
         case 'delete':
           selectNode(id)
@@ -161,20 +162,16 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
   )
 
   useEffect(() => {
-    const el = noteRef.current
-    /* v8 ignore next - COV-DEF-110 */
-    if (!el) return
+    const el = noteRef.current as HTMLDivElement
     el.tabIndex = 0
     el.setAttribute('role', 'button')
     el.setAttribute('aria-pressed', String(selected))
     const onClickHandler = (e: MouseEvent) => {
-      if (e.target === el || el.contains(e.target as Node)) {
-        const addToSelection = e.ctrlKey || e.metaKey
-        if (addToSelection) {
-          selectNode(id, { addToSelection: true })
-        } else {
-          selectNode(id)
-        }
+      const addToSelection = e.ctrlKey || e.metaKey
+      if (addToSelection) {
+        selectNode(id, { addToSelection: true })
+      } else {
+        selectNode(id)
       }
     }
     const onKeyDownHandler = (e: KeyboardEvent) => {
@@ -297,7 +294,8 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
                 : cn('border border-t-0 border-dashed rounded-b-lg bg-card', preset.border, preset.darkBorder),
             )}
           >
-            <div data-testid="node-status-bar-left" className="flex items-center gap-1 min-w-0">
+            {/* Above the resizer's corner handles, which grow as the zoom drops. */}
+            <div data-testid="node-status-bar-left" className="relative z-30 flex items-center gap-1 min-w-0">
               {isEditing && (
                 <NoteColorPicker
                   preset={preset}
@@ -307,13 +305,13 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
                 />
               )}
             </div>
-            <div data-testid="node-status-bar-right" className="flex items-center gap-0.5">
+            <div data-testid="node-status-bar-right" className="relative z-30 flex items-center gap-0.5">
               {isEditing ? (
                 <>
                   <Button
                     variant="ghost"
-                    size="sm"
-                    className="h-6 w-6 p-0 text-green-500 hover:text-green-600"
+                    size="icon-2xs"
+                    className="text-green-500 hover:text-green-600"
                     onClick={commitEdit}
                     aria-label="Accept"
                     data-testid="note-edit-accept"
@@ -322,8 +320,8 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
                   </Button>
                   <Button
                     variant="ghost"
-                    size="sm"
-                    className="h-6 w-6 p-0 text-destructive hover:text-destructive/80"
+                    size="icon-2xs"
+                    className="text-destructive hover:text-destructive/80"
                     onClick={cancelEdit}
                     aria-label="Cancel"
                     data-testid="note-edit-cancel"
@@ -395,9 +393,11 @@ function NoteNodeComponent({ id, data, selected }: Readonly<NodeProps>) {
           </div>
 
           <NodeResizer
-            minWidth={120}
+            minWidth={NOTE_MIN_WIDTH}
             minHeight={60}
             isVisible={!!selected || isEditing}
+            onResizeStart={resizeStep.onResizeStart}
+            onResizeEnd={resizeStep.onResizeEnd}
             lineClassName="!border-[3px] !border-transparent !z-20"
             handleClassName="!w-5 !h-5 !opacity-0 !z-20"
           />

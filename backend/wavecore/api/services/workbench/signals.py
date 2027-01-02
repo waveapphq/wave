@@ -246,8 +246,12 @@ def _apply_halt_status(signals: dict[str, Any], session: dict[str, Any]) -> str:
     block_status, session_status = _HALT_MAP.get(
         signals["halt_status"], ("failed", WorkbenchStatus.FAILED.value)
     )
-    session["status"] = session_status
-    session["halt_scope"] = signals.get("halt_scope") or "test"
+    halt_scope = signals.get("halt_scope") or "test"
+    # A Function-scope Halt inside a Function ends only that Function; the run goes on.
+    if halt_scope != "function" or _function_scope_mark.get() is None:
+        session["status"] = session_status
+    session["halt_status"] = session_status
+    session["halt_scope"] = halt_scope
     session["halt_message"] = signals.get("halt_message")
     return block_status
 

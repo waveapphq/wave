@@ -4,13 +4,14 @@
  * REQ-5.2.1.42: Settings and preferences screen - Section navigation
  *
  * Vertical navigation for settings sections:
- * - SETTINGS-2: Sections: General, Environments, Variables, Network (SSH Hosts, Certificates, Proxy Setup, Proxy Blocks), MCP Server, WAVE Server, Backup, About
- * - SETTINGS-3: Selected: $blue10 bg, white text
- * - NET-1: Network is a collapsible parent; clicking it only expands or collapses its pages, and it stays as the user left it for the browser session (SHELL-9)
+ * - SETTINGS-2: Sections: General (Logging, Workbench, Time Zone, Secret Masking), Environments, Variables, Network (SSH Hosts, Certificates, Proxy Setup, Proxy Blocks), MCP Server, WAVE Server, Backup, About
+ * - SETTINGS-3: Selected: --color-primary bg, white text
+ * - NET-1 (Network), SETTINGS-25 (General): collapsible parents; clicking one only expands or collapses its pages, and it stays as the user left it for the browser session (SHELL-9)
  * - NET-10: Proxy is a parent inside Network with the Setup and Blocks pages, drawn and remembered by the same rule
  */
 
 import { useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Settings,
   Globe,
@@ -35,8 +36,14 @@ export type ProxySection = 'network-proxy-setup' | 'network-proxy-blocks'
 
 export type NetworkSection = 'network-ssh-hosts' | 'network-certificates' | ProxySection
 
+export type GeneralSection =
+  | 'general-logging'
+  | 'general-workbench'
+  | 'general-time-zone'
+  | 'general-secret-masking'
+
 export type SettingsSection =
-  | 'general'
+  | GeneralSection
   | 'environments'
   | 'variables'
   | NetworkSection
@@ -47,7 +54,8 @@ export type SettingsSection =
 
 export interface SettingsNavProps {
   activeSection: SettingsSection
-  onSectionChange: (section: SettingsSection) => void
+  /** The address of a page; the group headers have none. */
+  hrefFor: (section: SettingsSection) => string
   className?: string
 }
 
@@ -56,14 +64,13 @@ export interface SettingsNavProps {
 // ============================================================================
 
 interface SectionConfig {
-  id: Exclude<SettingsSection, NetworkSection>
+  id: Exclude<SettingsSection, GeneralSection | NetworkSection>
   label: string
   icon: React.FC<{ className?: string; 'data-testid'?: string }>
   iconTestId: string
 }
 
 const sectionsBeforeNetwork: SectionConfig[] = [
-  { id: 'general', label: 'General', icon: Settings, iconTestId: 'icon-settings' },
   { id: 'environments', label: 'Environments', icon: Globe, iconTestId: 'icon-globe' },
   { id: 'variables', label: 'Variables', icon: Braces, iconTestId: 'icon-braces' },
 ]
@@ -76,9 +83,16 @@ const sectionsAfterNetwork: SectionConfig[] = [
 ]
 
 interface PageConfig {
-  id: NetworkSection
+  id: GeneralSection | NetworkSection
   label: string
 }
+
+const generalPages: PageConfig[] = [
+  { id: 'general-logging', label: 'Logging' },
+  { id: 'general-workbench', label: 'Workbench' },
+  { id: 'general-time-zone', label: 'Time Zone' },
+  { id: 'general-secret-masking', label: 'Secret Masking' },
+]
 
 const networkPages: PageConfig[] = [
   { id: 'network-ssh-hosts', label: 'SSH Hosts' },
@@ -96,6 +110,10 @@ const ITEM_CLASS =
 const IDLE_CLASS = 'text-muted-foreground hover:bg-muted hover:text-foreground'
 const ACTIVE_STYLE = { backgroundColor: 'rgb(37, 99, 235)', color: 'white' }
 
+export function isGeneralSection(section: SettingsSection): section is GeneralSection {
+  return section.startsWith('general-')
+}
+
 export function isProxySection(section: SettingsSection): section is ProxySection {
   return section.startsWith('network-proxy-')
 }
@@ -112,23 +130,22 @@ interface NavItemProps {
   id: SettingsSection
   label: string
   active: boolean
-  onSelect: (section: SettingsSection) => void
+  href: string
   children?: React.ReactNode
 }
 
-function NavItem({ id, label, active, onSelect, children }: Readonly<NavItemProps>) {
+function NavItem({ id, label, active, href, children }: Readonly<NavItemProps>) {
   return (
-    <button
-      type="button"
+    <Link
+      to={href}
       data-testid={`settings-nav-${id}`}
-      onClick={() => onSelect(id)}
       className={cn(ITEM_CLASS, !active && IDLE_CLASS)}
       style={active ? ACTIVE_STYLE : undefined}
       aria-current={active ? 'page' : undefined}
     >
       {children}
       {label}
-    </button>
+    </Link>
   )
 }
 
@@ -172,7 +189,7 @@ function NavGroup({ label, icon, active, choice, onToggle, children }: Readonly<
 function renderPages(
   pages: PageConfig[],
   activeSection: SettingsSection,
-  onSectionChange: (section: SettingsSection) => void,
+  hrefFor: (section: SettingsSection) => string,
 ) {
   return pages.map(({ id, label }) => (
     <NavItem
@@ -180,17 +197,34 @@ function renderPages(
       id={id}
       label={label}
       active={activeSection === id}
-      onSelect={onSectionChange}
+      href={hrefFor(id)}
     />
   ))
 }
 
 interface PageGroupProps {
   activeSection: SettingsSection
-  onSectionChange: (section: SettingsSection) => void
+  hrefFor: (section: SettingsSection) => string
 }
 
-function ProxyGroup({ activeSection, onSectionChange }: Readonly<PageGroupProps>) {
+function GeneralGroup({ activeSection, hrefFor }: Readonly<PageGroupProps>) {
+  const choice = useSettingsNavStore((state) => state.generalExpanded)
+  const setExpanded = useSettingsNavStore((state) => state.setGeneralExpanded)
+
+  return (
+    <NavGroup
+      label="General"
+      icon={<Settings className="h-4 w-4" data-testid="icon-settings" aria-hidden="true" />}
+      active={isGeneralSection(activeSection)}
+      choice={choice}
+      onToggle={setExpanded}
+    >
+      {renderPages(generalPages, activeSection, hrefFor)}
+    </NavGroup>
+  )
+}
+
+function ProxyGroup({ activeSection, hrefFor }: Readonly<PageGroupProps>) {
   const choice = useSettingsNavStore((state) => state.proxyExpanded)
   const setExpanded = useSettingsNavStore((state) => state.setProxyExpanded)
 
@@ -201,12 +235,12 @@ function ProxyGroup({ activeSection, onSectionChange }: Readonly<PageGroupProps>
       choice={choice}
       onToggle={setExpanded}
     >
-      {renderPages(proxyPages, activeSection, onSectionChange)}
+      {renderPages(proxyPages, activeSection, hrefFor)}
     </NavGroup>
   )
 }
 
-function NetworkGroup({ activeSection, onSectionChange }: Readonly<PageGroupProps>) {
+function NetworkGroup({ activeSection, hrefFor }: Readonly<PageGroupProps>) {
   const choice = useSettingsNavStore((state) => state.networkExpanded)
   const setExpanded = useSettingsNavStore((state) => state.setNetworkExpanded)
 
@@ -218,8 +252,8 @@ function NetworkGroup({ activeSection, onSectionChange }: Readonly<PageGroupProp
       choice={choice}
       onToggle={setExpanded}
     >
-      {renderPages(networkPages, activeSection, onSectionChange)}
-      <ProxyGroup activeSection={activeSection} onSectionChange={onSectionChange} />
+      {renderPages(networkPages, activeSection, hrefFor)}
+      <ProxyGroup activeSection={activeSection} hrefFor={hrefFor} />
     </NavGroup>
   )
 }
@@ -227,7 +261,7 @@ function NetworkGroup({ activeSection, onSectionChange }: Readonly<PageGroupProp
 function renderSections(
   sections: SectionConfig[],
   activeSection: SettingsSection,
-  onSectionChange: (section: SettingsSection) => void,
+  hrefFor: (section: SettingsSection) => string,
 ) {
   return sections.map(({ id, label, icon: Icon, iconTestId }) => (
     <NavItem
@@ -235,22 +269,23 @@ function renderSections(
       id={id}
       label={label}
       active={activeSection === id}
-      onSelect={onSectionChange}
+      href={hrefFor(id)}
     >
       <Icon className="h-4 w-4" data-testid={iconTestId} />
     </NavItem>
   ))
 }
 
-export function SettingsNav({ activeSection, onSectionChange, className }: Readonly<SettingsNavProps>) {
+export function SettingsNav({ activeSection, hrefFor, className }: Readonly<SettingsNavProps>) {
   return (
     <div
       data-testid="settings-sections"
       className={cn('flex flex-col gap-1', className)}
     >
-      {renderSections(sectionsBeforeNetwork, activeSection, onSectionChange)}
-      <NetworkGroup activeSection={activeSection} onSectionChange={onSectionChange} />
-      {renderSections(sectionsAfterNetwork, activeSection, onSectionChange)}
+      <GeneralGroup activeSection={activeSection} hrefFor={hrefFor} />
+      {renderSections(sectionsBeforeNetwork, activeSection, hrefFor)}
+      <NetworkGroup activeSection={activeSection} hrefFor={hrefFor} />
+      {renderSections(sectionsAfterNetwork, activeSection, hrefFor)}
     </div>
   )
 }

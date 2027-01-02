@@ -1,3 +1,4 @@
+// @vitest-environment node
 /** OpenSearch Stats entries (OS-7, REQ-3.3.3.2). */
 
 import { describe, it, expect } from 'vitest'

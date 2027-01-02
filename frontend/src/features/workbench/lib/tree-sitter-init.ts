@@ -69,7 +69,6 @@ export async function initializeTreeSitter(): Promise<TreeSitterParser> {
 
   try {
     return await initializationPromise
-  /* v8 ignore next 5 - COV-ERR-002: Error recovery path when WASM initialization fails */
   } catch (error) {
     // Reset promise on failure so retry is possible
     initializationPromise = null
@@ -112,16 +111,11 @@ export function resetParser(): void {
 // ============================================
 
 /**
- * Detect if we're running in a test environment (vitest/jsdom).
+ * Detect if we're running in a test environment (vitest).
  */
 function isTestEnvironment(): boolean {
   // Check for vitest environment variable
   if (typeof process !== 'undefined' && process.env?.VITEST) {
-    return true
-  /* v8 ignore next - COV-ENV-004: Closing brace branch of environment check */
-  }
-  /* v8 ignore next 5 - COV-ENV-001: jsdom check only runs when VITEST env var is not set */
-  if (typeof navigator !== 'undefined' && navigator.userAgent?.includes('jsdom')) {
     return true
   }
   return false
@@ -147,7 +141,6 @@ async function doInitialize(): Promise<TreeSitterParser> {
     // Configure locateFile to find WASM files in the correct location
     await Parser.init({
       locateFile(scriptName: string) {
-        /* v8 ignore next 4 - COV-ENV-002: Browser path only runs in real browser, not jsdom */
         if (isBrowser()) {
           return `/wasm/${scriptName}`
         }
@@ -160,7 +153,6 @@ async function doInitialize(): Promise<TreeSitterParser> {
     parser = new Parser()
 
     // Load Python language grammar
-    /* v8 ignore next 3 - COV-ENV-003: Browser path only runs in real browser */
     const pythonWasmPath = isBrowser()
       ? '/wasm/tree-sitter-python.wasm'
       : './public/wasm/tree-sitter-python.wasm'
@@ -170,7 +162,6 @@ async function doInitialize(): Promise<TreeSitterParser> {
 
     cachedWrapper = createParserWrapper(parser)
     return cachedWrapper
-  /* v8 ignore start - COV-ERR-001: WASM load failure path cannot be triggered in tests */
   } catch (error) {
     // Clean up on failure
     if (parser) {
@@ -182,7 +173,6 @@ async function doInitialize(): Promise<TreeSitterParser> {
     const message = error instanceof Error ? error.message : String(error)
     throw new TreeSitterError(`Tree-sitter failed to load: ${message}`)
   }
-  /* v8 ignore stop */
 }
 
 /**

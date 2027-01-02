@@ -1,7 +1,7 @@
 /**
  * WorkflowNode Execution State Tests
  *
- * TDD tests for REQ-3.2.2.15 (Live flow visualization) and REQ-3.2.2.16 (Highlight currently executing blocks)
+ * Tests for REQ-3.2.2.15 (Live flow visualization) and REQ-3.2.2.16 (Highlight currently executing blocks)
  * V-CANVAS-04: Running state with status in breadcrumb, current block highlighted with pulse animation,
  * completed blocks show pass/fail icons.
  *
@@ -90,7 +90,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
   describe('executionStatus Prop Contract', () => {
     it('exposes executionStatus via data attribute for Playwright selectors', async () => {
       mockBlockExecutionStatus = 'running'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -103,7 +103,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
     })
 
     it('omits data-execution-status when not provided (idle state)', async () => {
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -125,7 +125,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
       'stopped',
     ] as const)('accepts executionStatus="%s"', async (status) => {
       mockBlockExecutionStatus = status
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -141,7 +141,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
   describe('Status Icon Rendering (V-CANVAS-04: pass/fail icons)', () => {
     it('renders the run-state badge as pass for successful execution', async () => {
       mockBlockExecutionStatus = 'success'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -155,7 +155,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
 
     it('renders the run-state badge as fail for failed execution', async () => {
       mockBlockExecutionStatus = 'failed'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -168,7 +168,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
 
     it('renders the WARN badge for the warning execution status', async () => {
       mockBlockExecutionStatus = 'warning'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -184,7 +184,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
 
     it('carries the amber chip classes on the WARN badge', async () => {
       mockBlockExecutionStatus = 'warning'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -197,7 +197,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
 
     it('renders only the DISABLED badge when a warning block is also disabled', async () => {
       mockBlockExecutionStatus = 'warning'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -212,7 +212,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
 
     it('warning state is also reflected on the outer card data-execution-status', async () => {
       mockBlockExecutionStatus = 'warning'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -226,7 +226,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
 
     it('applies amber border for warning state', async () => {
       mockBlockExecutionStatus = 'warning'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -238,9 +238,9 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
       expect(node).toHaveAttribute('data-execution-status', 'warning')
     })
 
-    it('applies border-2 and execution border color class when execution state is active', async () => {
+    it('draws a 2 px ring in the execution color outside the card when execution state is active', async () => {
       mockBlockExecutionStatus = 'success'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -248,14 +248,14 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
         />
       )
 
-      const node = screen.getByTestId('workflow-node-node-1')
-      expect(node.className).toContain('border-2')
-      expect(node.className).toContain('border-solid')
-      expect(node.className).toContain('border-[#22C55E]')
+      const ring = screen.getByTestId('node-run-ring-node-1')
+      expect(ring.className).toContain('border-2')
+      expect(ring.className).toContain('border-[#22C55E]')
+      expect(screen.getByTestId('workflow-node-node-1').className).not.toContain('border-[#22C55E]')
     })
 
-    it('applies border-0 when no execution state (no spurious border)', async () => {
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+    it('applies border-0 and draws no ring when no execution state (no spurious border)', async () => {
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -266,11 +266,12 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
       const node = screen.getByTestId('workflow-node-node-1')
       expect(node.className).toContain('border-0')
       expect(node.className).not.toContain('border-2')
+      expect(screen.queryByTestId('node-run-ring-node-1')).not.toBeInTheDocument()
     })
 
-    it('renders the run-state badge as run for running state, paired with the border pulse', async () => {
+    it('renders the run-state badge as run for running state, paired with the ring pulse', async () => {
       mockBlockExecutionStatus = 'running'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -279,12 +280,12 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
       )
 
       expect(screen.getByTestId('node-run-state-badge')).toHaveAttribute('data-state', 'run')
-      expect(screen.getByTestId('workflow-node-node-1').className).toContain('animate-execution-pulse')
+      expect(screen.getByTestId('node-run-ring-node-1').className).toContain('animate-execution-pulse')
     })
 
     it('does not render the chip for pending state', async () => {
       mockBlockExecutionStatus = 'pending'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -296,7 +297,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
     })
 
     it('does not render the chip when no executionStatus', async () => {
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -311,7 +312,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
   describe('Execution State with Selection', () => {
     it('preserves execution status when node is selected', async () => {
       mockBlockExecutionStatus = 'running'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -329,7 +330,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
   describe('State Transitions', () => {
     it('updates the chip when execution completes (running -> success)', async () => {
       mockBlockExecutionStatus = 'running'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
 
       const { rerender } = renderWithReactFlow(
         <WorkflowNode
@@ -358,7 +359,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
 
     it('updates the chip when execution fails (running -> failed)', async () => {
       mockBlockExecutionStatus = 'running'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
 
       const { rerender } = renderWithReactFlow(
         <WorkflowNode
@@ -385,7 +386,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
 
     it('clears status icon on reset (success -> undefined)', async () => {
       mockBlockExecutionStatus = 'success'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
 
       const { rerender } = renderWithReactFlow(
         <WorkflowNode
@@ -416,7 +417,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
   describe('Preserves Existing Node Functionality', () => {
     it('preserves label and elementType icon when executionStatus added', async () => {
       mockBlockExecutionStatus = 'success'
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"
@@ -441,7 +442,7 @@ describe('WorkflowNode Execution State - REQ-3.2.2.15, REQ-3.2.2.16, V-CANVAS-04
     it('renders action row with execution state when single-selected', async () => {
       mockBlockExecutionStatus = 'running'
       mockWorkflowStore.selectedNodeIds = ['node-1']
-      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
+      const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node/node')
       renderWithReactFlow(
         <WorkflowNode
           id="node-1"

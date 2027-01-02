@@ -12,7 +12,7 @@
  * REQ-3.1.3.11: Variable watching UI panel
  */
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { Extension } from '@codemirror/state'
 
 import { FillCodeMirror } from '@/components/shared/variable-bodies/fill-code-mirror'
@@ -35,6 +35,17 @@ const BASIC_SETUP = {
   foldGutter: false,
   highlightActiveLine: false,
   highlightActiveLineGutter: false,
+}
+
+// The script editors with Run offer no multi-cursor editing (REQ-4.2.5); their body binds its own search keys.
+const SCRIPT_FORMATS: ReadonlySet<ResolvedFormat | undefined> = new Set<ResolvedFormat>(['python', 'sql', 'dql', 'query-dsl'])
+
+const SCRIPT_BASIC_SETUP = {
+  ...BASIC_SETUP,
+  searchKeymap: false,
+  allowMultipleSelections: false,
+  rectangularSelection: false,
+  crosshairCursor: false,
 }
 
 export interface StringCodeMirrorProps {
@@ -70,17 +81,20 @@ export function StringCodeMirror({
     [format, extraExtensions, isDark],
   )
 
-  const handleChange = (next: string) => {
+  // One handler for the editor's life: a new one would make the editor library rebuild its whole setup.
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
+  const handleChange = useCallback((next: string) => {
     setDraft(next)
-    onChange?.(next)
-  }
+    onChangeRef.current?.(next)
+  }, [])
 
   return (
     <FillCodeMirror
       value={readOnly ? valueToText(value ?? '') : draft}
       onChange={readOnly ? undefined : handleChange}
       extensions={extensions}
-      basicSetup={BASIC_SETUP}
+      basicSetup={SCRIPT_FORMATS.has(format) ? SCRIPT_BASIC_SETUP : BASIC_SETUP}
       readOnly={readOnly}
       autoFocus={autoFocus}
     />

@@ -6,7 +6,13 @@
  * that state.
  */
 
-import { apiPathMatcher, failApiRoute, type ApiFailureSource, type ApiUrlMatcher } from './api-route'
+import {
+  apiPathMatcher,
+  failApiRoute,
+  type ApiFailureSource,
+  type ApiUrlMatcher,
+  type ReleaseHold,
+} from './api-route'
 import { expect, type Locator, type Page } from './playwright-fixtures'
 
 /** Typed into a recovered page's filter bar to prove it takes input again. */
@@ -90,7 +96,7 @@ export function functionRoute(functionId: string): ApiUrlMatcher {
 }
 
 /** Force the Profiles page's environment read to fail. */
-export function failEnvironmentNames(page: Page, source: ApiFailureSource): Promise<void> {
+export function failEnvironmentNames(page: Page, source: ApiFailureSource): Promise<ReleaseHold> {
   return failApiRoute(page, ENVIRONMENT_NAMES_ROUTE, source)
 }
 

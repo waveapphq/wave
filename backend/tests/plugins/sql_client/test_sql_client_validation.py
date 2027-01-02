@@ -666,3 +666,77 @@ class TestValidConfigurations:
     )
     async def test_none_settings_take_their_defaults(self, params: dict[str, Any]) -> None:
         await passes(params)
+
+
+def required_rows(params: dict[str, Any]) -> list[tuple[str, str]]:
+    """The run's field check of the Block's declared rows: each required row it finds missing."""
+    from wavecore.core.execution.field_checks import check_block_fields
+
+    findings = check_block_fields(
+        SQLClientPlugin().metadata["parameters"],
+        params,
+        block_id="sql-client",
+        expression_fields=set(),
+        template_fields=set(),
+        check_required=True,
+    )
+    return [(finding.code, str(finding.field)) for finding in findings]
+
+
+def block_validator_errors(params: dict[str, Any]) -> list[tuple[str, str]]:
+    """The Block validator's errors for a composite Block over the SQL plugin."""
+    from tests.conftest import create_test_block
+    from wavecore.core.blocks.validator import BlockValidator
+    from wavecore.models.plugins import BlockPlugin
+
+    validator = BlockValidator()
+    validator.register_plugin(SQLClientPlugin().get_plugin_model())
+    block = create_test_block(
+        id="sql-block",
+        name="SQL Block",
+        version="1.0.0",
+        type="data",
+        plugins=[
+            BlockPlugin(plugin_id="sql-client", plugin_version="1.0.0", order=1, parameters=params)
+        ],
+    )
+    return [(issue.component, issue.message) for issue in validator.validate(block).errors]
+
+
+class TestTheRequiredRuleWithAnOracleDsn:
+    """Every check that reads the required rule lets a dsn stand in for Host, Port and Database
+    on Oracle (REQ-3.4.1.6, REQ-3.4.1.19)."""
+
+    def test_the_field_check_finds_nothing_missing(self) -> None:
+        params = oracle_dsn(host=ABSENT, port=ABSENT, database=ABSENT)
+
+        assert required_rows(params) == []
+
+    def test_the_field_check_still_names_host_and_database_without_a_dsn(self) -> None:
+        params = oracle_dsn(host=ABSENT, database=ABSENT, driver_options={"dsn": "  "})
+
+        assert required_rows(params) == [
+            ("REQUIRED_PARAM_MISSING", "host"),
+            ("REQUIRED_PARAM_MISSING", "database"),
+        ]
+
+    def test_the_field_check_keeps_host_and_database_on_another_type(self) -> None:
+        params = run_sql("postgresql", host=ABSENT, database=ABSENT, driver_options=dict(DSN))
+
+        assert required_rows(params) == [
+            ("REQUIRED_PARAM_MISSING", "host"),
+            ("REQUIRED_PARAM_MISSING", "database"),
+        ]
+
+    def test_the_block_validator_reports_nothing_missing(self) -> None:
+        params = oracle_dsn(host=ABSENT, port=ABSENT, database=ABSENT)
+
+        assert block_validator_errors(params) == []
+
+    def test_the_block_validator_still_names_host_and_database_without_a_dsn(self) -> None:
+        params = oracle_dsn(host=ABSENT, database=ABSENT, driver_options={})
+
+        assert block_validator_errors(params) == [
+            ("plugin:sql-client:parameter:host", "Required parameter 'host' is missing"),
+            ("plugin:sql-client:parameter:database", "Required parameter 'database' is missing"),
+        ]

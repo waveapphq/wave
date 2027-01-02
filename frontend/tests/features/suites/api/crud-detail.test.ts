@@ -1,8 +1,6 @@
-/**
- * Suite Detail API Tests
- *
- * Tests for createSuite, fetchSuiteDetail, updateSuite, and transformSuiteDetail.
- */
+// @vitest-environment node
+
+// createSuite, fetchSuiteDetail, updateSuite, transformSuiteDetail and transformSuiteTest.
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
 
@@ -24,6 +22,7 @@ import {
   fetchSuiteDetail,
   updateSuite,
   transformSuiteDetail,
+  transformSuiteTest,
 } from '@/features/suites/api/crud'
 import type { SuiteDetailApiResponse } from '@/features/suites/api/types'
 
@@ -211,6 +210,22 @@ describe('Suite Detail API', () => {
       mockPut.mockRejectedValue(new Error('Conflict'))
 
       await expect(updateSuite('suite-1', { name: 'x' })).rejects.toThrow('Conflict')
+    })
+  })
+})
+
+describe('transformSuiteTest', () => {
+  it('gives a test whose answer names only its id and name the values of a new one', () => {
+    const api = { id: 't1', name: 'Login' } as Parameters<typeof transformSuiteTest>[0]
+
+    expect(transformSuiteTest(api)).toEqual({
+      id: 't1',
+      name: 'Login',
+      status: 'never_run',
+      lastRun: null,
+      tags: [],
+      createdAt: null,
+      updatedAt: null,
     })
   })
 })

@@ -1,5 +1,6 @@
 /** A Shared Function Block in edit mode, opened in the shared Block window with its lifecycle chrome (CANVAS-207). */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

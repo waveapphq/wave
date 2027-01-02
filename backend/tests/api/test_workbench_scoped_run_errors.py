@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
+from tests.conftest import TEST_ENVIRONMENT_ID
 from wavecore.api.exceptions import ConflictException, NotFoundException
 from wavecore.api.services.workbench import _common as _wb_common
 from wavecore.api.services.workbench import service as workbench_service
@@ -30,6 +31,7 @@ def _clean_state() -> Generator[None, None, None]:
 
 
 _FN_SCOPE = workbench_service.ScopedRunOptions(mode="function", function_node_id="fn-1")
+ANOTHER_RUN = r"^Another run is in progress\.$"
 
 
 def _function_run(function_node: dict[str, Any]) -> Any:
@@ -52,22 +54,26 @@ def _make_running_session_for_user(user_id: str = _wb_common.DEFAULT_USER_ID) ->
     return session_id
 
 
+def _stored_test_id() -> str:
+    """A Test that exists: what is gone is told before another run."""
+    return str(workbench_service.test_service.create_test({"name": "Refused Start"})["id"])
+
+
 class TestStartScopedFunctionRunErrors:
     def test_conflicting_active_session_raises(self) -> None:
         _make_running_session_for_user()
-        with pytest.raises(ConflictException, match=r"active workbench session"):
+        test_id = _stored_test_id()
+        with pytest.raises(ConflictException, match=ANOTHER_RUN):
             workbench_service._start_scoped_function_run(
-                test_id="test-1",
-                environment_id="env-1",
+                test_id=test_id,
+                environment_id=TEST_ENVIRONMENT_ID,
                 user_id=_wb_common.DEFAULT_USER_ID,
                 scope=_FN_SCOPE,
                 session_id=None,
             )
 
     def test_conflicting_tracked_execution_session_raises(self) -> None:
-        # When the active session carries an ``execution_id`` it is a tracked
-        # execution (suite / regression child), not a free workbench run; the
-        # exception message reflects that distinction.
+        # A tracked run (suite / regression child) refuses with the same sentence (REQ-5.2.7.10).
         sid = "tracked-session"
         _wb_common._workbench_sessions[sid] = {
             "session_id": sid,
@@ -77,10 +83,32 @@ class TestStartScopedFunctionRunErrors:
             "execution_id": "exec-1",
         }
         workbench_service._user_active_session[_wb_common.DEFAULT_USER_ID] = sid
-        with pytest.raises(ConflictException, match=r"active tracked execution session"):
+        test_id = _stored_test_id()
+        with pytest.raises(ConflictException, match=ANOTHER_RUN):
             workbench_service._start_scoped_function_run(
-                test_id="test-1",
-                environment_id="env-1",
+                test_id=test_id,
+                environment_id=TEST_ENVIRONMENT_ID,
+                user_id=_wb_common.DEFAULT_USER_ID,
+                scope=_FN_SCOPE,
+                session_id=None,
+            )
+
+    @pytest.mark.parametrize("execution_id", [None, "exec-1"])
+    def test_a_paused_run_refuses_the_start(self, execution_id: str | None) -> None:
+        sid = "paused-session"
+        _wb_common._workbench_sessions[sid] = {
+            "session_id": sid,
+            "test_id": "test-x",
+            "status": _wb_common.WorkbenchStatus.PAUSED.value,
+            "user_id": _wb_common.DEFAULT_USER_ID,
+            "execution_id": execution_id,
+        }
+        workbench_service._user_active_session[_wb_common.DEFAULT_USER_ID] = sid
+        test_id = _stored_test_id()
+        with pytest.raises(ConflictException, match=ANOTHER_RUN):
+            workbench_service._start_scoped_function_run(
+                test_id=test_id,
+                environment_id=TEST_ENVIRONMENT_ID,
                 user_id=_wb_common.DEFAULT_USER_ID,
                 scope=_FN_SCOPE,
                 session_id=None,

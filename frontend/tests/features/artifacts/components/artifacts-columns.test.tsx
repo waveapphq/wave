@@ -7,13 +7,13 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+import { screen } from '@testing-library/react'
 import {
   getArtifactsColumns,
   type ArtifactsColumnCallbacks,
 } from '@/features/artifacts/components/artifacts-columns'
 import type { ExecutionArtifactSummary } from '@/features/artifacts/api/types'
+import { renderInRouter as render } from '../../../utils/render-in-router'
 
 function makeRow(overrides: Partial<ExecutionArtifactSummary> = {}): ExecutionArtifactSummary {
   return {
@@ -29,7 +29,7 @@ function makeRow(overrides: Partial<ExecutionArtifactSummary> = {}): ExecutionAr
 }
 
 function createCallbacks(): ArtifactsColumnCallbacks {
-  return { onOpen: vi.fn(), onDownloadZip: vi.fn(), onDelete: vi.fn() }
+  return { onDownloadZip: vi.fn(), onDelete: vi.fn() }
 }
 
 interface ColumnShape {
@@ -74,14 +74,10 @@ describe('getArtifactsColumns - accessors', () => {
 })
 
 describe('getArtifactsColumns - cells', () => {
-  it('execution cell shows the name and opens the drill on click', async () => {
-    const user = userEvent.setup()
-    const callbacks = createCallbacks()
-    renderCell('execution', makeRow(), callbacks)
+  it('execution cell shows the name as a link to its artifacts (REQ-5.2.1.5)', () => {
+    renderCell('execution', makeRow())
 
-    expect(screen.getByText('Nightly API Suite')).toBeInTheDocument()
-    await user.click(screen.getByText('Nightly API Suite'))
-    expect(callbacks.onOpen).toHaveBeenCalled()
+    expect(screen.getByRole('link', { name: 'Nightly API Suite' })).toHaveAttribute('href', '/artifacts/exec-1')
   })
 
   it('execution cell tolerates a missing name', () => {
@@ -126,6 +122,6 @@ describe('getArtifactsColumns - cells', () => {
 
   it('actions cell renders the row actions', () => {
     renderCell('actions', makeRow())
-    expect(screen.getByRole('button', { name: /open/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /open/i })).toHaveAttribute('href', '/artifacts/exec-1')
   })
 })

@@ -14,7 +14,7 @@ import { tlsTrustInputs } from './_tls-shared'
 
 const TLS_GROUP = 'TLS / Certificates'
 const ADVANCED = 'Advanced'
-const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or /abs/path'
+const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 
 const NETWORK = { field: 'database_type', values: ['postgresql', 'mysql', 'oracle', 'mssql'] }
 const SQLITE = { field: 'database_type', values: ['sqlite'] }
@@ -28,6 +28,8 @@ const FILE = { field: 'script_type', values: ['file'] }
 const REPLACE = { field: 'mode', values: ['add_or_replace'] }
 const COMMIT = { field: 'commit_each_batch', values: ['true'] }
 const TLS_ON = { field: 'tls', values: ['true'] }
+// On Oracle a dsn Driver option names the server and service, so it stands in for Host, Port and Database.
+const DSN_WAIVER = { field: 'driver_options', key: 'dsn', when: { field: 'database_type', values: ['oracle'] } }
 
 const OPERATION_LABELS = { run_sql: 'Run SQL', call_procedure: 'Call procedure', load_table: 'Load table' }
 const OPERATION_DESCRIPTION = 'What the block does: run a SQL script, call a stored procedure, or load rows into a table.'
@@ -41,6 +43,7 @@ function portInput(databaseType: string, placeholder: string): InputParam {
     placeholder,
     minimum: 1,
     maximum: 65535,
+    waivedWhen: DSN_WAIVER,
   })
 }
 
@@ -92,6 +95,7 @@ export const inputs: InputParam[] = [
     showWhen: NETWORK,
     requiredWhen: NETWORK,
     retainOnHide: true,
+    waivedWhen: DSN_WAIVER,
   }),
   portInput('postgresql', '5432'),
   portInput('mysql', '3306'),
@@ -101,6 +105,7 @@ export const inputs: InputParam[] = [
     showWhen: NETWORK,
     requiredWhen: NETWORK,
     retainOnHide: true,
+    waivedWhen: DSN_WAIVER,
   }),
   param('username', 'Username', 'string', false, 'Login name.', {
     showWhen: NETWORK,
@@ -118,6 +123,7 @@ export const inputs: InputParam[] = [
     requiredWhen: SQLITE,
     fileReference: 'file',
     placeholder: FILE_PLACEHOLDER,
+    allowedFormats: ['plain'],
     retainOnHide: true,
   }),
   param('script_type', 'Script Type', 'string', false, 'Type the SQL here or read it from a .sql file.', {
@@ -138,6 +144,7 @@ export const inputs: InputParam[] = [
     requiredWhenAll: [RUN, FILE],
     fileReference: 'file',
     placeholder: FILE_PLACEHOLDER,
+    allowedFormats: ['plain'],
     retainOnHide: true,
   }),
   param('parameters', 'Parameters', 'map', false, 'Values for the :name placeholders. Bound by name, never pasted into the text. Empty text binds as empty text; null binds NULL.', {

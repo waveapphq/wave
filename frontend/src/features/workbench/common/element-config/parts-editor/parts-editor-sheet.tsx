@@ -25,12 +25,13 @@ import { openEditorAfterRemoval } from '@/lib/child-editors'
 import { describeJsonError } from '@/lib/codemirror/json-data-editor'
 import { maskBareExpressionsForLint } from '@/lib/variable-validation'
 import { cn } from '@/lib/utils'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { ViewDropdown, type InspectView } from '@/features/workbench/common/variables/variable-inspect-modal/view-dropdown'
 import { ValidationStrip } from '@/features/workbench/common/variables/variable-inspect-modal/validation-strip'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
 import { FileReferencePickerSheet } from '../parameters/file-reference-picker-sheet'
-import { parsePartsCode, serializePartsForCode } from './parts-code'
-import { PartRow, PARTS_GRID, type PartDraft } from './part-row'
+import { missingFieldsMessage, missingPartFields, parsePartsCode, serializePartsForCode } from './parts-code'
+import { PartRow, PARTS_GRID, type MissingFields, type PartDraft } from './part-row'
 
 const CodeBody = lazy(() =>
   import('@/components/shared/variable-bodies/code-body').then((module) => ({
@@ -75,17 +76,34 @@ function isDraftEmpty(draft: PartDraft): boolean {
   return draft.name.trim() === '' && draft.value.trim() === '' && draft.source.trim() === ''
 }
 
+function toPart(draft: PartDraft): Part {
+  return draft.kind === 'text'
+    ? { kind: 'text', name: draft.name, value: draft.value }
+    : { kind: 'file', name: draft.name, source: draft.source }
+}
+
 function buildParts(drafts: PartDraft[]): Part[] {
-  const parts: Part[] = []
-  for (const draft of drafts) {
-    if (isDraftEmpty(draft)) continue
-    if (draft.kind === 'text') {
-      parts.push({ kind: 'text', name: draft.name, value: draft.value })
-    } else {
-      parts.push({ kind: 'file', name: draft.name, source: draft.source })
+  return drafts.filter((draft) => !isDraftEmpty(draft)).map(toPart)
+}
+
+interface PartProblem extends MissingFields {
+  row: number
+  message: string
+}
+
+/** Kept rows with an empty Name or file Source, numbered by their place among the kept rows (REQ-5.2.7.3). */
+function partProblems(drafts: PartDraft[]): PartProblem[] {
+  const problems: PartProblem[] = []
+  let kept = 0
+  drafts.forEach((draft, row) => {
+    if (isDraftEmpty(draft)) return
+    const missing = missingPartFields(toPart(draft))
+    if (missing.name || missing.source) {
+      problems.push({ row, message: missingFieldsMessage(draft.kind, kept), ...missing })
     }
-  }
-  return parts
+    kept++
+  })
+  return problems
 }
 
 /** The expression indices in the FINAL emitted parts array (empty drafts are
@@ -121,7 +139,8 @@ export function PartsEditorSheet({
     seedDrafts(value, expressionIndices ?? EMPTY_INDICES),
   )
   const [openedWith] = useState(() => savedForm(drafts))
-  const [view, setView] = useState<'visual' | 'code'>('visual')
+  const [keptView, keepView] = useSessionLayoutState<'visual' | 'code'>('parts-editor.view', 'visual')
+  const [view, setView] = useState(keptView)
   const [syntaxError, setSyntaxError] = useState<string | null>(null)
   const [structureErrors, setStructureErrors] = useState<string[]>([])
   const [codeValid, setCodeValid] = useState(true)
@@ -160,9 +179,13 @@ export function PartsEditorSheet({
   }
 
   const inCode = view === 'code'
-  const stripMessage = inCode ? (syntaxError ?? structureErrors[0] ?? null) : null
+  const problems = partProblems(drafts)
+  const firstProblem = problems[0]?.message ?? null
+  const stripMessage = inCode ? (syntaxError ?? structureErrors[0] ?? firstProblem) : firstProblem
   const stripMessages = inCode && syntaxError === null ? structureErrors : null
   const codeBroken = inCode && (syntaxError !== null || !codeValid || structureErrors.length > 0)
+  const cannotBeSaved = codeBroken || problems.length > 0
+  const problemByRow = new Map(problems.map((problem) => [problem.row, problem]))
   const partCount = drafts.length
 
   const commit = () => onSave(buildParts(drafts), buildExprIndices(drafts))
@@ -171,7 +194,7 @@ export function PartsEditorSheet({
   useChildEditor({
     label,
     hasChanges: codeBroken || savedForm(drafts) !== openedWith,
-    cannotBeSaved: codeBroken,
+    cannotBeSaved,
     apply: commit,
   })
 
@@ -204,11 +227,10 @@ export function PartsEditorSheet({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-xs"
             aria-label="Close parts editor"
             onClick={onClose}
             onPointerDown={(event) => event.stopPropagation()}
-            className="h-7 w-7"
           >
             <X className="h-4 w-4" />
           </Button>
@@ -245,6 +267,7 @@ export function PartsEditorSheet({
                 key={rowKeys[index]}
                 part={draft}
                 index={index}
+                missing={problemByRow.get(index)}
                 expressionEditor={expressionEditor}
                 onKindChange={handleKindChange}
                 onNameChange={(i, name) => patch(i, { name })}
@@ -303,6 +326,7 @@ export function PartsEditorSheet({
             setStructureErrors([])
             setCodeValid(true)
             setView(nextView)
+            keepView(nextView)
           }}
           options={VISUAL_CODE_VIEWS}
           disabledOptions={codeBroken ? VISUAL_DISABLED : undefined}
@@ -325,7 +349,7 @@ export function PartsEditorSheet({
           type="button"
           size="sm"
           data-testid="parts-editor-save-button"
-          disabled={codeBroken}
+          disabled={cannotBeSaved}
           onClick={() => {
             commit()
             onClose()

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Suites Tags and Names API Client Tests
  *

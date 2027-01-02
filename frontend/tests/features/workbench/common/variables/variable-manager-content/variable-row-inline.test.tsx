@@ -157,17 +157,22 @@ describe('InlineVariableRow - idle expression display', () => {
   })
 })
 
-describe('InlineVariableRow - recently changed highlight', () => {
-  it('applies the highlight class when recentlyChanged is true', () => {
+// REQ-3.1.3.12: outside watch mode a changed row is not highlighted
+describe('InlineVariableRow - no changed-row highlight outside watch mode', () => {
+  it('gives a recently changed row no highlight class outside watch mode', () => {
     renderRow({ variable: { id: 'v1' }, recentlyChanged: true })
     const row = screen.getByTestId('variable-row-v1')
-    expect(row.className).toMatch(/variable-highlight/)
+    expect(row.className).not.toMatch(/violet|animate-variable-mirror-pulse/)
+    expect(row.className).not.toMatch(/variable-highlight/)
   })
 
-  it('omits the highlight class when recentlyChanged is false', () => {
-    renderRow({ variable: { id: 'v1' }, recentlyChanged: false })
-    const row = screen.getByTestId('variable-row-v1')
-    expect(row.className).not.toMatch(/variable-highlight/)
+  it('styles a recently changed row like an unchanged row outside watch mode', () => {
+    const { unmount } = renderRow({ variable: { id: 'v1' }, recentlyChanged: false })
+    const unchanged = screen.getByTestId('variable-row-v1').className
+    expect(unchanged).not.toMatch(/violet|indigo/)
+    unmount()
+    renderRow({ variable: { id: 'v1' }, recentlyChanged: true })
+    expect(screen.getByTestId('variable-row-v1').className).toBe(unchanged)
   })
 })
 
@@ -192,10 +197,11 @@ describe('InlineVariableRow - mirror change cue', () => {
     expect(row.className).not.toMatch(/violet/)
   })
 
-  it('keeps the yellow highlight for a modified row when not mirroring', () => {
+  it('gives a modified row no highlight when not mirroring', () => {
     renderRow({ variable: { id: 'v1' }, isMirroring: false, recentlyChanged: true })
     const row = screen.getByTestId('variable-row-v1')
-    expect(row.className).toMatch(/variable-highlight/)
+    expect(row.className).not.toMatch(/violet/)
+    expect(row.className).not.toMatch(/variable-highlight/)
   })
 
   it('shows the inspected (watcher) indigo bar even while mirroring', () => {
@@ -399,6 +405,17 @@ describe('InlineVariableRow - eye toggle', () => {
     await user.click(screen.getByTestId('view-toggle-button-v1'))
 
     expect(onToggleViewMode).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['runtime', 'true'],
+    ['definition', 'false'],
+  ] as const)('the eye names what it shows, with its pressed state for %s (REQ-5.2.1.6)', (viewMode, pressed) => {
+    renderRow({ variable: { id: 'v1', name: 'host' }, runtimeValue: 'db-1', hasRuntimeValue: true, viewMode })
+    const eye = screen.getByTestId('view-toggle-button-v1')
+
+    expect(eye).toHaveAccessibleName('Show runtime value of host')
+    expect(eye).toHaveAttribute('aria-pressed', pressed)
   })
 
   it('shows runtime value when viewMode is runtime and a runtime value exists', () => {
@@ -1148,7 +1165,7 @@ describe('InlineVariableRow - pencil and delete tooltips per lock (VMGR-107)', (
 // ===========================================================================
 
 describe('InlineVariableRow - row body interactivity', () => {
-  it('clicking the row body does not call onEdit (no-op per redesign)', async () => {
+  it('clicking the row body does not call onEdit', async () => {
     const user = userEvent.setup()
     const onEdit = vi.fn()
     const onExpand = vi.fn()

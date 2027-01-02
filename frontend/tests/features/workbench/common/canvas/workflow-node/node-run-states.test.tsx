@@ -3,7 +3,7 @@
  *
  * Contract:
  * - Each run state renders the correct badge (PASS / FAIL / SKIP / RUN / PAUSED / DISABLED).
- * - RUN applies an animated border-pulse class to the outer card.
+ * - RUN pulses the run-state ring outside the card, not the card.
  * - DISABLED applies grayscale + opacity 0.55 to the outer card.
  * - Run-state badges are mutually exclusive (one at a time).
  *
@@ -90,32 +90,27 @@ describe('Node run state - status bar badges', () => {
     expect(badge).toHaveAttribute('data-state', 'pass')
   })
 
-  it('renders the FAIL badge when execution status is failed', async () => {
-    mockBlockExecutionStatus = 'failed'
+  it.each([
+    ['renders the FAIL badge when execution status is failed', 'failed', 'fail'],
+    ['renders the RUN badge when execution status is running', 'running', 'run'],
+    ['renders the STOPPED badge when execution status is stopped', 'stopped', 'stopped'],
+  ])('%s', async (_title, status, state) => {
+    mockBlockExecutionStatus = status
     const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
     renderWithReactFlow(
       <WorkflowNode id="n1" data={{ label: 'HTTP_Client', elementType: 'http-client' }} />,
     )
-    expect(screen.getByTestId('node-run-state-badge')).toHaveAttribute('data-state', 'fail')
+    expect(screen.getByTestId('node-run-state-badge')).toHaveAttribute('data-state', state)
   })
 
-  it('renders the RUN badge when execution status is running', async () => {
+  it('RUN applies the animate-execution-pulse class to the run-state ring, not the card', async () => {
     mockBlockExecutionStatus = 'running'
     const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
     renderWithReactFlow(
       <WorkflowNode id="n1" data={{ label: 'HTTP_Client', elementType: 'http-client' }} />,
     )
-    expect(screen.getByTestId('node-run-state-badge')).toHaveAttribute('data-state', 'run')
-  })
-
-  it('RUN applies the animate-execution-pulse class to the outer card wrapper', async () => {
-    mockBlockExecutionStatus = 'running'
-    const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
-    renderWithReactFlow(
-      <WorkflowNode id="n1" data={{ label: 'HTTP_Client', elementType: 'http-client' }} />,
-    )
-    const card = screen.getByTestId('workflow-node-n1')
-    expect(card.className).toContain('animate-execution-pulse')
+    expect(screen.getByTestId('node-run-ring-n1').className).toContain('animate-execution-pulse')
+    expect(screen.getByTestId('workflow-node-n1').className).not.toContain('animate-execution-pulse')
   })
 
   it('renders the SKIP badge when the node is in skippedNodeIds', async () => {
@@ -173,15 +168,6 @@ describe('Node run state - status bar badges', () => {
     const badge = screen.getByTestId('node-run-state-badge')
     expect(badge).toHaveAttribute('data-state', 'warn')
     expect(badge).toHaveTextContent('WARN')
-  })
-
-  it('renders the STOPPED badge when execution status is stopped', async () => {
-    mockBlockExecutionStatus = 'stopped'
-    const { WorkflowNode } = await import('@/features/workbench/common/canvas/workflow-node')
-    renderWithReactFlow(
-      <WorkflowNode id="n1" data={{ label: 'HTTP_Client', elementType: 'http-client' }} />,
-    )
-    expect(screen.getByTestId('node-run-state-badge')).toHaveAttribute('data-state', 'stopped')
   })
 
   it('renders the DISABLED badge when data.disabled is true', async () => {

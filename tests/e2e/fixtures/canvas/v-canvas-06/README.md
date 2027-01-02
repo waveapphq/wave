@@ -1,6 +1,6 @@
 # V-CANVAS-06: Console Expanded with Filtering
 
-Verify console panel filtering, settings popover, and log level controls work correctly.
+Verify the console panel's Show filter, Display Options menu and header controls work correctly.
 
 ## Prerequisites
 
@@ -12,44 +12,37 @@ Verify console panel filtering, settings popover, and log level controls work co
 ## Steps
 
 1. Open http://localhost:3000/workbench
-2. Verify level dropdown functionality
-3. Open settings popover and verify toggles
-4. Test font size controls
+2. Verify the Show dropdown
+3. Open Display Options and verify its switches
+4. Test the Text Size buttons
 5. Verify error badge behavior (requires execution with errors)
 
 ## Validation
 
-### Level Dropdown
-- Shows all 5 levels: DEBUG, INFO, WARN, ERROR, FATAL
-- Default level is INFO
+### Show Dropdown
+- Has the label "Show:"
+- Lists only the levels being written: INFO, WARN, ERROR, FATAL at the default Run Log Level
+- Starts at INFO
 - Selecting a level changes the displayed value
-- Level filter shows selected level and above
 
-### Settings Popover
+### Display Options
 - Opens on gear button click
-- Shows "Display Options" heading
-- Has Show Timestamps toggle (default: ON)
-- Has Show Level toggle (default: ON)
-- Has Show Source toggle (default: ON)
-- Has Show System Logs toggle (default: ON)
-- Has Text Size controls with +/- buttons
+- Has the groups Columns and Lines
+- Has the switches Timestamps, Level, Source and System Logs, each on by default
+- A switch can be set off and on again
+- Has the Manage Defaults row
+- Shows Restore Defaults only when an option differs from its default
 
-### Font Size Controls
-- Default font size is 12px
-- Decrease button reduces size (-1)
-- Increase button increases size (+1)
-- Minimum size is 10px (decrease disabled at min)
-- Maximum size is 18px (increase disabled at max)
-
-### Toggle Functionality
-- All toggles default to checked state
-- Toggles can be toggled off and back on
-- Toggle changes persist during session
+### Text Size
+- Default size is 12
+- "Decrease text size" and "Increase text size" step the size by 1
+- Minimum size is 10 (decrease disabled at min)
+- Maximum size is 18 (increase disabled at max)
 
 ### Header Layout
 - Header has role="toolbar" for accessibility
 - Console content has role="log" for accessibility
-- Buttons in correct order: Level -> Copy -> Settings -> Clear
+- Buttons in correct order: Show -> Copy -> Download -> Settings -> Clear
 - Console icon has emerald-400 color styling
 
 ### Error Badge (when errors exist)

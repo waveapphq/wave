@@ -142,7 +142,7 @@ class DirectoryCache:
         self._unreadable.discard(entity_id)
 
     def clear(self) -> None:
-        """Forget everything, for a fresh load or a test reset."""
+        """Forget everything, for a fresh load."""
         self._cache().clear()
         self._unreadable.clear()
         self._loaded = False

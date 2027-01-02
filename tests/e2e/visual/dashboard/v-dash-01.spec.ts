@@ -12,7 +12,6 @@
  */
 
 import { test, expect } from '../../helpers/playwright-fixtures'
-import { exec } from '../../helpers/exec'
 import { waitForDashboardLoad } from '../../helpers/dashboard'
 import { BACKEND_PORT } from '../../helpers/config'
 

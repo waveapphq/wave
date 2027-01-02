@@ -1,0 +1,81 @@
+{
+  "name": "V-OPENSEARCH-LIST-CHECK __TOKEN__",
+  "version": "1.0.0",
+  "description": "One OpenSearch Search on the run's app-logs index whose DQL editor offers the index fields while the server check answers.",
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  },
+  "variables": {},
+  "workflow": {
+    "nodes": [
+      {
+        "id": "f5a8c3e4-6d70-4192-8cb3-d4e5f6071829",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 100
+        },
+        "data": {
+          "label": "App logs",
+          "elementType": "opensearch",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "App logs",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "url": "https://127.0.0.1:9477",
+              "index": "wave-e2e-__TOKEN__-app-logs",
+              "from": "2026-09-25T10:00:00Z",
+              "to": "2026-09-25T10:04:59Z",
+              "query_language": "dql",
+              "query": "log.level: \"ERROR\"",
+              "mode": "search",
+              "fields": [
+                {
+                  "value": "@timestamp"
+                },
+                {
+                  "value": "log.level"
+                },
+                {
+                  "value": "message"
+                }
+              ],
+              "max_results": 10000,
+              "timeout": 60,
+              "username": "wave",
+              "password": "",
+              "api_key": "",
+              "bearer_token": "",
+              "verify_ssl": true,
+              "ca_cert": "",
+              "client_cert": "",
+              "client_key": "",
+              "on_error": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 150,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "a6b9d4f5-7e81-42a3-9dc4-e5f60718293a",
+        "source": "start-node",
+        "target": "f5a8c3e4-6d70-4192-8cb3-d4e5f6071829",
+        "type": "default"
+      }
+    ]
+  }
+}

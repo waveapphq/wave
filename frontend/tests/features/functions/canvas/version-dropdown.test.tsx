@@ -206,7 +206,7 @@ describe('VersionDropdown - custom version length cap', () => {
   }
 
   it('validateCustomVersion rejects an over-length version with the cap message', () => {
-    expect(OVER_LENGTH.length).toBe(33)
+    expect(OVER_LENGTH).toHaveLength(33)
     const result = validateCustomVersion('1.0.0', OVER_LENGTH, allowAll, [], '1.0.0')
     expect(result.valid).toBe(false)
     expect(result.error).toMatch(/exceeds the maximum length of 32 characters/)
@@ -229,7 +229,7 @@ describe('VersionDropdown - custom version length cap', () => {
     const input = screen.getByTestId('version-dropdown-custom-input') as HTMLInputElement
     expect(input.maxLength).toBe(32)
     await user.type(input, OVER_LENGTH)
-    expect(input.value.length).toBe(32)
+    expect(input.value).toHaveLength(32)
   })
 })
 
@@ -349,7 +349,7 @@ describe('VersionDropdown - mode="bump" blocked bumps', () => {
     await user.click(screen.getByTestId('version-dropdown-trigger'))
     const patchOpt = screen.getByRole('menuitemradio', { name: /patch/i })
     expect(within(patchOpt).getByTestId('blocked-info-icon')).toBeInTheDocument()
-    // The hand-rolled `title` is gone (it suppressed the help cursor + was slow).
+    // No native title: it suppresses the help cursor and is slow.
     expect(patchOpt).not.toHaveAttribute('title')
   })
 

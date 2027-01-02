@@ -1,8 +1,7 @@
 /**
  * V-CRED-FIELD-01: declared credential input field - status icon + write-only masking
  *
- * Phase: no-data (parallel) - self-seeds a Test via POST /tests, opens its SSH
- * Session Open config sheet; no execution. Runs under dark + light projects.
+ * Phase: fixture (parallel) - self-seeds a Test via POST /tests, opens its SSH Session Open config sheet; no execution.
  * Design Decisions: SECFLD-1..4
  * REQ: REQ-3.1.3.16 / REQ-3.1.3.18
  *
@@ -79,7 +78,7 @@ let testId = ''
 test.describe('V-CRED-FIELD-01: credential field status + masking', () => {
   test.beforeEach(async ({ page }) => {
     // Masked baseline (credential_inputs off) so a sealed literal renders write-only.
-    await page.request.put(`${BACKEND_URL}/admin/secret-masking`, { data: MASKING_ALL_OFF })
+    await page.request.put(`${BACKEND_URL}/settings/secret-masking`, { data: MASKING_ALL_OFF })
     testId = await importValidateAndNavigate(page, loadFixture())
     const node = page.locator('[data-testid="workflow-node-ssh-open"]')
     await node.locator('button').first().dblclick()

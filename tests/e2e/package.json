@@ -6,12 +6,17 @@
   "private": true,
   "scripts": {
     "test:list": "playwright test --list",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "check:specs": "node check-specs.mjs",
+    "lint": "eslint ."
   },
   "devDependencies": {
     "@playwright/test": "^1.57.0",
     "@types/node": "^22.0.0",
+    "eslint": "10.16.0",
+    "eslint-plugin-playwright": "2.12.2",
     "tsx": "^4.19.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "typescript-eslint": "8.74.0"
   }
 }

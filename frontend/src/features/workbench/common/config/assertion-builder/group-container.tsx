@@ -7,12 +7,14 @@
 import { useMemo } from 'react'
 import { ChevronDown, ChevronUp, Group, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useShownError } from '@/components/shared/fields/field-reveal'
 
 import type {
   AssertionGroup,
   AssertionNodeProps,
   OperatorItem,
 } from './types'
+import { EMPTY_LIST_MESSAGE } from './types'
 import { AddAssertionButton } from './add-assertion-button'
 import { AssertionItemRow } from './assertion-item-row'
 
@@ -57,19 +59,21 @@ export function GroupContainer({
   }, [group.items])
 
   const childAssertionCount = childEntries.filter((e) => e.assertionIndex >= 0).length
+  // An empty group has no field to leave: its message shows after Save (FIELDERR-3).
+  const { shown: emptyMessage } = useShownError(childAssertionCount === 0 ? EMPTY_LIST_MESSAGE : null, true)
 
   return (
     <div
       className="border border-dashed rounded-lg p-3"
       data-testid={`assert-group-${group.id}`}
     >
-      {childAssertionCount === 0 && (
+      {emptyMessage !== null && (
         <div
           role="alert"
           data-testid={`assert-group-empty-${group.id}`}
           className="text-sm text-destructive py-2 text-center"
         >
-          At least one assertion is required
+          {emptyMessage}
         </div>
       )}
 
@@ -95,7 +99,6 @@ export function GroupContainer({
               )
             }
             return (
-              /* v8 ignore next 2 - COV-BRANCH-104 */
               <div key={'id' in entry.child ? entry.child.id : `item-${entry.rawIndex}`}>
                 <AssertionItemRow
                   item={entry.child}
@@ -127,8 +130,7 @@ export function GroupContainer({
         />
         <Button
           variant="outline"
-          size="sm"
-          className="h-8 w-8 p-0"
+          size="icon-sm"
           data-testid={`assert-group-add-group-${group.id}`}
           aria-label="Add nested group"
           onClick={() => onAddGroup(group.id)}
@@ -140,8 +142,8 @@ export function GroupContainer({
 
         <Button
           variant="ghost"
-          size="sm"
-          className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+          size="icon-sm"
+          className="text-muted-foreground hover:text-destructive"
           data-testid={`assert-group-delete-${group.id}`}
           aria-label="Delete group"
           onClick={() => onDeleteGroup(group.id)}
@@ -150,8 +152,7 @@ export function GroupContainer({
         </Button>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-8 w-8 p-0"
+          size="icon-sm"
           data-testid={`assert-group-move-up-${group.id}`}
           aria-label="Move group up"
           onClick={() => onMove(path, 'up')}
@@ -161,8 +162,7 @@ export function GroupContainer({
         </Button>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-8 w-8 p-0"
+          size="icon-sm"
           data-testid={`assert-group-move-down-${group.id}`}
           aria-label="Move group down"
           onClick={() => onMove(path, 'down')}

@@ -9,7 +9,7 @@ from pathlib import Path
 from wavecore.api.config import get_config
 from wavecore.api.exceptions import ValidationException
 
-# The data folder in use: set_base_path() or the config's folder, fixed until reset_path_cache().
+# The data folder in use: set_base_path() or the config's folder, fixed for the process.
 _base_path_cache: Path | None = None
 
 # Cache for the artifact root (env override or {base_path}/artifacts)
@@ -99,7 +99,7 @@ def get_artifacts_storage_path() -> Path:
 
     Returns:
         Path from the WAVE_STORAGE_ARTIFACTS_DIR environment override,
-        otherwise base_path/artifacts. Cached until reset_path_cache().
+        otherwise base_path/artifacts. Cached for the process.
     """
     global _artifacts_path_cache
     if _artifacts_path_cache is None:
@@ -176,13 +176,6 @@ def get_ssh_hosts_file_path() -> Path:
 def get_certificates_file_path() -> Path:
     """The Additional Certificates (base_path/network/certificates.yaml)."""
     return get_network_storage_path() / "certificates.yaml"
-
-
-def reset_path_cache() -> None:
-    """Reset the path caches to pick up environment changes."""
-    global _base_path_cache, _artifacts_path_cache
-    _base_path_cache = None
-    _artifacts_path_cache = None
 
 
 def set_base_path(path: str | Path) -> None:

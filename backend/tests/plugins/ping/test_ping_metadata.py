@@ -50,7 +50,7 @@ RECORD_GATE = {"field": "on_error", "values": ["record"]}
 PASS_WHEN_VALUES = ["any", "all", "min_replies", "min_rate"]
 IP_VERSION_VALUES = ["auto", "v4", "v6"]
 
-# Every key beyond name, type and description, per parameter (PING-12, PING-17).
+# Every key beyond name, type and description, per parameter (PING-12, PING-17, REQ-3.4.2.2).
 PARAM_KEYS: dict[str, dict[str, Any]] = {
     "host": {"required": True, "trim": True},
     "count": {"default": 4, "minimum": 1, "maximum": 1000},
@@ -61,6 +61,7 @@ PARAM_KEYS: dict[str, dict[str, Any]] = {
     "min_replies": {
         "default": 1,
         "minimum": 1,
+        "maximum_field": "count",
         "required_when": MIN_REPLIES_GATE,
         "show_when": MIN_REPLIES_GATE,
     },
@@ -130,7 +131,8 @@ class TestPingIdentity:
         }
         assert meta["remotable"] is True
         description = meta["description"]
-        assert isinstance(description, str) and description.strip()
+        assert isinstance(description, str)
+        assert description.strip()
         assert description.endswith(".")
         assert ". " not in description
 
@@ -165,7 +167,8 @@ class TestPingParameters:
     def test_every_parameter_has_a_description(self, name: str) -> None:
         description = _parameters()[name]["description"]
 
-        assert isinstance(description, str) and description.strip()
+        assert isinstance(description, str)
+        assert description.strip()
 
     @pytest.mark.parametrize(
         ("name", "shared"),
@@ -207,4 +210,5 @@ class TestPingOutputs:
     def test_every_output_has_a_description(self, name: str) -> None:
         description = _outputs()[name]["description"]
 
-        assert isinstance(description, str) and description.strip()
+        assert isinstance(description, str)
+        assert description.strip()

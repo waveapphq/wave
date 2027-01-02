@@ -24,7 +24,13 @@ import {
   buildHistoricalBlockStates,
 } from '@/features/workbench/common/canvas/historical-block-states-context'
 import { HistoricalBreadcrumbProvider } from '@/features/workbench/hooks/use-breadcrumb-context'
-import { getHistoricalTestRun } from '@/features/executions/api/executions'
+import { fetchTest } from '@/features/tests/api/crud'
+import { OpenInWorkbenchDialogs } from '@/features/tests/components/open-in-workbench-dialogs'
+import { useOpenInWorkbench } from '@/features/tests/hooks/use-open-in-workbench'
+import { deletedLine, GoneEntityDialog } from '@/components/shared/dialogs/no-longer-available-dialog'
+import { useToast } from '@/components/ui/toast'
+import { toFailureDetail } from '@/lib/failure-detail'
+import { fetchExecution, getHistoricalTestRun } from '@/features/executions/api/executions'
 import { canvasLocalFunctionBodies } from '@/features/workbench/lib/canonical-workflow'
 import type { HistoricalTestCanvasResponse } from '@/features/executions/api/types'
 import type { WorkflowStatus } from '@/features/workbench/common/canvas/canvas-action-bar/types'
@@ -37,6 +43,7 @@ import {
   buildRuntimeValuesMap,
   buildVariablesFromDefinitions,
 } from './variable-manager'
+import { CANVAS_FIT_PADDING } from '@/features/workbench/common/canvas/workflow-canvas/use-canvas-fitview'
 
 const TERMINAL_STATUSES: ReadonlySet<WorkflowStatus> = new Set([
   'passed',
@@ -54,6 +61,17 @@ function normalizeStatus(raw: string | null | undefined): WorkflowStatus {
     lower === 'idle'
     ? lower
     : 'idle'
+}
+
+/** The name of the Test that ran, or of its execution once the Test is deleted. */
+async function readRunName({ execution_id, test_id }: HistoricalTestCanvasResponse): Promise<string | null> {
+  const [execution, test] = await Promise.allSettled([
+    fetchExecution(execution_id),
+    test_id ? fetchTest(test_id) : Promise.reject(new Error('No test')),
+  ])
+  if (execution.status === 'fulfilled' && execution.value.data.entity_type === 'test') return execution.value.data.name
+  if (test.status === 'fulfilled') return test.value.name
+  return execution.status === 'fulfilled' ? execution.value.data.name : null
 }
 
 export function HistoryWorkbench(): ReactNode {
@@ -100,23 +118,51 @@ export function HistoryWorkbench(): ReactNode {
     )
   }
 
-  return (
-    <HistoryCanvasContent
-      data={data}
-      status={normalizeStatus(data.status)}
-    />
-  )
+  return <PastRun data={data} />
 }
 
-// Back-compat alias for the existing router + test imports.
-export { HistoryWorkbench as ExecutionTestCanvasPage }
+/** The painted run and what opens its Test, which stands outside the painted canvas to read the live one. */
+function PastRun({ data }: Readonly<{ data: HistoricalTestCanvasResponse }>) {
+  const { error: toastError } = useToast()
+  const { openTest, dialogs } = useOpenInWorkbench()
+  const [deletedTest, setDeletedTest] = useState<string | null>(null)
+
+  const handleOpen = () => {
+    const { test_id: testId, test_name: testName } = data
+    if (testId === null) {
+      setDeletedTest(testName)
+      return
+    }
+    fetchTest(testId)
+      .then(() => openTest(testId))
+      .catch((err: unknown) => {
+        const failure = toFailureDetail(err)
+        if (failure.status === 404) setDeletedTest(testName)
+        else toastError(failure.message, 'Test Not Opened')
+      })
+  }
+
+  return (
+    <>
+      <HistoryCanvasContent data={data} status={normalizeStatus(data.status)} onOpenInWorkbench={handleOpen} />
+      <OpenInWorkbenchDialogs {...dialogs} />
+      <GoneEntityDialog
+        line={deletedTest === null ? null : deletedLine('Test', deletedTest)}
+        buttonLabel="OK"
+        onClose={() => setDeletedTest(null)}
+      />
+    </>
+  )
+}
 
 function HistoryCanvasContent({
   data,
   status,
+  onOpenInWorkbench,
 }: Readonly<{
   data: HistoricalTestCanvasResponse
   status: WorkflowStatus
+  onOpenInWorkbench: () => void
 }>) {
   const navigate = useNavigate()
   const store = useMemo(() => {
@@ -131,7 +177,7 @@ function HistoryCanvasContent({
     // let `useCanvasFitView` flip `isCanvasReady` to true only AFTER
     // React Flow has fit the snapshot. That way the user never sees
     // an unfitted frame.
-    s.getState().requestFitView({ padding: 0.2, duration: 0 })
+    s.getState().requestFitView({ padding: CANVAS_FIT_PADDING, duration: 0 })
     return s
   }, [data])
 
@@ -165,11 +211,12 @@ function HistoryCanvasContent({
     [data.logs],
   )
 
+  const reportHref = `/reports/${data.execution_id}`
+
   return (
     <WorkflowStoreProvider store={store}>
       <HistoricalBlockStatesProvider blockStates={blockStates} lanes={data.lanes_taken}>
         <HistoricalBreadcrumbProvider
-          /* v8 ignore next 2 - COV-V8-003: nullish fallbacks on backend response shape; integration tests cover both populated and missing-id cases */
           executionId={data.execution_id ?? null}
           runId={data.run_id ?? null}
           testName={null}
@@ -180,7 +227,9 @@ function HistoryCanvasContent({
             actionBar={
               <HistoryActionBar
                 environmentName={data.environment_name}
-                onOpenReport={() => { void navigate(`/reports/${data.execution_id}`) }}
+                reportHref={reportHref}
+                onOpenReport={() => { void navigate(reportHref) }}
+                onOpenInWorkbench={onOpenInWorkbench}
               />
             }
             breadcrumbBar={<HistoryBreadcrumbBar status={status} />}
@@ -191,7 +240,7 @@ function HistoryCanvasContent({
                 <CanvasLoadingOverlay isReady={isCanvasReady} message="Loading test canvas…" />
               </>
             }
-            renderConsole={(slot) => <HistoryConsole entries={logEntries} {...slot} />}
+            renderConsole={(slot) => <HistoryConsole entries={logEntries} name={() => readRunName(data)} {...slot} />}
             renderVariableManager={(slot) => (
               <HistoryVariableManager
                 variables={variables}

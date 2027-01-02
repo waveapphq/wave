@@ -156,50 +156,57 @@ done
 _flush_tests  # Single HTTP request for all 64 tests
 
 # ============================================================================
-# Batch all profile-test links - Single HTTP request
+# Batch all profile-test bindings (a Block bound to the profile) - Single HTTP request
 # ============================================================================
+
+_BINDINGS=()
+
+# _bind_profile <profile_id> <test_id>
+_bind_profile() {
+    _BINDINGS+=("{\"op\":\"modify\",\"entity\":{\"id\":\"$2\",\"workflow\":{\"nodes\":[{\"id\":\"log\",\"type\":\"workflowNode\",\"position\":{\"x\":400,\"y\":160},\"data\":{\"label\":\"Log\",\"elementType\":\"log\",\"nodeType\":\"plugin\",\"category\":\"system\",\"version\":\"1.0.0\",\"description\":\"Log\",\"hasNewerVersion\":false,\"expressionFields\":[],\"templateFields\":[],\"config\":{\"values\":{\"message\":\"bound\",\"level\":\"INFO\"},\"outputBindings\":{},\"profileBindings\":[{\"profileId\":\"$1\",\"alias\":\"p\"}]}},\"measured\":{\"width\":120,\"height\":62}}],\"edges\":[{\"id\":\"e1\",\"source\":\"start-node\",\"target\":\"log\",\"type\":\"default\"}]}}}")
+}
 
 # Link tests to Production Database (12 tests)
 for i in $(seq 1 12); do
-    _batch_link "aaaa1111-1111-1111-1111-111111111111" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
+    _bind_profile "aaaa1111-1111-1111-1111-111111111111" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
 done
 
 # Link tests to Staging Database (8 tests)
 for i in $(seq 13 20); do
-    _batch_link "aaaa2222-2222-2222-2222-222222222222" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
+    _bind_profile "aaaa2222-2222-2222-2222-222222222222" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
 done
 
 # Link tests to API Keys (15 tests)
 for i in $(seq 21 35); do
-    _batch_link "bbbb2222-2222-2222-2222-222222222222" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
+    _bind_profile "bbbb2222-2222-2222-2222-222222222222" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
 done
 
 # Link tests to SSH Bastion (6 tests)
 for i in $(seq 36 41); do
-    _batch_link "bbbb1111-1111-1111-1111-111111111111" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
+    _bind_profile "bbbb1111-1111-1111-1111-111111111111" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
 done
 
 # Link tests to Dev Database (4 tests)
 for i in $(seq 42 45); do
-    _batch_link "aaaa3333-3333-3333-3333-333333333333" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
+    _bind_profile "aaaa3333-3333-3333-3333-333333333333" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
 done
 
 # Link tests to LDAP (9 tests)
 for i in $(seq 46 54); do
-    _batch_link "dddd1111-1111-1111-1111-111111111111" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
+    _bind_profile "dddd1111-1111-1111-1111-111111111111" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
 done
 
 # Link tests to HTTP Gateway (7 tests)
 for i in $(seq 55 61); do
-    _batch_link "cccc1111-1111-1111-1111-111111111111" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
+    _bind_profile "cccc1111-1111-1111-1111-111111111111" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
 done
 
 # Link tests to OpenSearch (3 tests)
 for i in $(seq 62 64); do
-    _batch_link "ffff1111-1111-1111-1111-111111111111" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
+    _bind_profile "ffff1111-1111-1111-1111-111111111111" "$(printf '10010%03d-%04d-%04d-%04d-%012d' $i $i $i $i $i)"
 done
 
-_flush_links  # Single HTTP request for all 64 links
+_bulk tests "[$(IFS=,; echo "${_BINDINGS[*]}")]"  # Single HTTP request for all 64 bindings
 
 echo "V-PROF-01 seeded: 4 environments, 12 profiles (6 types), 64 tests [4 HTTP requests]"
 echo ""

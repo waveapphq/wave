@@ -14,7 +14,11 @@ import {
 } from '@/components/ui/select'
 import { EntryChangeQuestions, useEntryChange } from '@/components/shared/variable-bodies/entry-change-questions'
 import type { AvailableVariable } from '@/features/workbench/lib/codemirror/type-inference'
-import { compareValueFits, conditionRowProblem } from '@/features/workbench/lib/validation/condition-checks'
+import {
+  compareValueFits,
+  conditionRowProblem,
+  problemWaitsForLeave,
+} from '@/features/workbench/lib/validation/condition-checks'
 import {
   newLiteralRow,
   nextId,
@@ -75,8 +79,8 @@ function ConditionDeleteButton({
   return (
     <Button
       variant="ghost"
-      size="sm"
-      className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive shrink-0"
+      size="icon-sm"
+      className="text-muted-foreground hover:text-destructive shrink-0"
       data-testid={testId}
       aria-label={label}
       onClick={onDelete}
@@ -205,7 +209,6 @@ export function FilterBlockBuilder({
                       availableVariables={cellVariables}
                       testIdStem={`filter-condition-expr-${cond.id}`}
                       message={problem?.message}
-                      grows={problem !== null}
                       actions={deleteButton}
                     />
                   )
@@ -220,6 +223,7 @@ export function FilterBlockBuilder({
                     operatorTestId={`filter-condition-operator-${cond.id}`}
                     toggleTestId={`filter-condition-expr-toggle-${cond.id}`}
                     valueMessage={problem?.message}
+                    valueMessageWaits={problemWaitsForLeave(problem)}
                     grows={false}
                     actions={deleteButton}
                   />

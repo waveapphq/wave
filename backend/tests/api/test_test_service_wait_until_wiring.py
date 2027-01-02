@@ -29,6 +29,7 @@ from typing import Any
 
 import pytest
 
+from tests.api.raw_test_support import store_raw_test
 from wavecore.api.services.tests import service as test_service
 
 FIX_ALL_OUTGOING = "Remove all outgoing edges from block"
@@ -496,7 +497,7 @@ class TestWaitUntilSaveKeepsTheNextWire:
         created = _save([_wait(), *nodes], edges)
         nodes, edges = _fan_out("wait-1", ["retry", "then"])
         workflow = {"nodes": [_wait(_wait_values(mode="watch")), *nodes], "edges": edges}
-        test_service._update_raw_test(created["id"], {"workflow": workflow})
+        store_raw_test(created["id"], {"workflow": workflow})
 
         fixed = test_service.fix_test(created["id"])
 
@@ -663,7 +664,6 @@ class TestWaitUntilLanesInAFunctionBodyOfATest:
     def test_a_shared_function_draft_body_stores_the_lanes(self) -> None:
         from wavecore.api.services.functions import service as function_service
 
-        function_service._clear_in_memory_cache()
         library, _etag = function_service.create_function(
             _function_definition({"nodes": [], "edges": []}, name="drafted")
         )
@@ -696,7 +696,7 @@ class TestWaitUntilLanesInAFunctionBodyOfATest:
         created = _save(*_holding(_local_block("fn-1", {"nodes": [], "edges": []})))
         nodes, edges = _holding(_local_block("fn-1", _body_wires("then")))
         edges.append(_edge("e-dangling", "fn-1", "gone"))
-        test_service._update_raw_test(created["id"], {"workflow": _workflow(nodes, edges)})
+        store_raw_test(created["id"], {"workflow": _workflow(nodes, edges)})
 
         fixed = test_service.fix_test(created["id"])
 
@@ -712,10 +712,7 @@ class TestWaitUntilLanesInALibraryFunction:
     """A library Function save puts its Wait Until wires on their lanes as the Test save does."""
 
     def setup_method(self) -> None:
-        from wavecore.api.services.functions import service as function_service
-
         _reset()
-        function_service._clear_in_memory_cache()
 
     @pytest.mark.parametrize("next_handle", ["then", None])
     def test_post_functions_stores_the_lanes(self, next_handle: str | None) -> None:
@@ -793,10 +790,7 @@ class TestALibrarySaveReportsTheRemovedRetryWire:
     body otherwise (REQ-5.2.4.3, REQ-3.5.4.3)."""
 
     def setup_method(self) -> None:
-        from wavecore.api.services.functions import service as function_service
-
         _reset()
-        function_service._clear_in_memory_cache()
 
     @staticmethod
     def _client() -> Any:
@@ -894,7 +888,7 @@ class TestALibrarySaveReportsTheRemovedRetryWire:
     def test_a_local_publish_lists_the_retry_wire_removed_from_the_published_flow(self) -> None:
         created = _save(*_holding(_local_block("fn-1", {"nodes": [], "edges": []})))
         nodes, edges = _holding(_local_block("fn-1", _body_wires("then")))
-        test_service._update_raw_test(created["id"], {"workflow": _workflow(nodes, edges)})
+        store_raw_test(created["id"], {"workflow": _workflow(nodes, edges)})
 
         resp = self._client().post(
             f"/tests/{created['id']}/functions/publish",
@@ -951,10 +945,7 @@ class TestWaitUntilRetryWireThatStrandsABlockInAFunctionBody:
     refusal names the removed wire (REQ-3.5.4.3, REQ-3.1.2.4)."""
 
     def setup_method(self) -> None:
-        from wavecore.api.services.functions import service as function_service
-
         _reset()
-        function_service._clear_in_memory_cache()
 
     def test_post_functions_names_the_removed_retry_wire(self) -> None:
         from fastapi.testclient import TestClient
@@ -977,12 +968,13 @@ class TestWaitUntilRetryWireThatStrandsABlockInAFunctionBody:
             _function_definition({"nodes": [], "edges": []}, name="versioned_stranded")
         )
 
+        draft_definition = _function_definition(_stranding_body(), "versioned_stranded")
         with pytest.raises(function_service.SaveValidationError) as refused:
             function_service.add_function_version(
                 source["id"],
                 source_version="1.0.0",
                 target_version="1.0.1",
-                draft_definition=_function_definition(_stranding_body(), "versioned_stranded"),
+                draft_definition=draft_definition,
                 changelog="Wait for the service",
                 description="",
                 tags=[],
@@ -1022,12 +1014,13 @@ class TestWaitUntilRetryWireThatStrandsABlockInAFunctionBody:
         )
         workflow = _workflow(*_holding(_local_block("fn-1", _stranding_body())))
 
+        draft_definition = _function_definition(workflow, "versioned_nested")
         with pytest.raises(function_service.SaveValidationError) as refused:
             function_service.add_function_version(
                 source["id"],
                 source_version="1.0.0",
                 target_version="1.0.1",
-                draft_definition=_function_definition(workflow, "versioned_nested"),
+                draft_definition=draft_definition,
                 changelog="Wait for the service",
                 description="",
                 tags=[],
@@ -1050,10 +1043,9 @@ class TestWaitUntilRetryWireThatStrandsABlockInAFunctionBody:
             label="Outer",
         )
 
+        payload = _function_definition(_workflow(*_holding(outer)), name="deep_stranded")
         with pytest.raises(function_service.SaveValidationError) as refused:
-            function_service.create_function(
-                _function_definition(_workflow(*_holding(outer)), name="deep_stranded")
-            )
+            function_service.create_function(payload)
 
         unreached = [e for e in refused.value.errors if e["code"] == "NODE_UNREACHABLE"]
         assert [(e["node_id"], e["message"]) for e in unreached] == [("stranded", STRANDED_MESSAGE)]
@@ -1069,12 +1061,11 @@ class TestWaitUntilRetryWireThatStrandsABlockInAFunctionBody:
 
         body = _stranding_body(_log("orphan"))
 
+        payload = _function_definition(
+            _workflow(*_holding(_local_block("fn-1", body))), name="orphan_nested"
+        )
         with pytest.raises(function_service.SaveValidationError) as refused:
-            function_service.create_function(
-                _function_definition(
-                    _workflow(*_holding(_local_block("fn-1", body))), name="orphan_nested"
-                )
-            )
+            function_service.create_function(payload)
 
         assert _unreached(refused.value.errors) == [
             ("stranded", STRANDED_MESSAGE),

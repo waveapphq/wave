@@ -7,7 +7,6 @@
  * and a suite picker modal for adding suites.
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
@@ -41,16 +40,22 @@ import { DetailHeader } from '@/components/shared/detail-header'
 import { RegressionRunDialogView } from '@/features/regressions/components/regression-run-dialog-view'
 import { useRegressionRunDialog } from '@/features/regressions/hooks/use-regression-run-dialog'
 import { useEnvironments } from '@/hooks/use-environments'
-import type { PrimaryState } from '@/hooks/use-blocking-reads'
+import { useBlockingReads, type BlockingRead, type PrimaryState } from '@/hooks/use-blocking-reads'
 import { useToast } from '@/components/ui/toast'
 import { toFailureDetail } from '@/lib/failure-detail'
 import { handleDeleteConflict } from '@/lib/delete-conflict-toast'
+import { useColumnToggle } from '@/hooks/use-column-toggle'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
 import { CollapsedSidebarStrip } from '@/components/shared/collapsed-sidebar-strip'
 import { EntityPickerModal, type PickerItem } from '@/components/shared/dialogs/entity-picker-modal'
 import { ExportDialog } from '@/components/shared/dialogs/export-dialog'
 import { EditDetailsDialog } from '@/components/shared/dialogs/edit-details-dialog'
 import { EditVariablesDialog } from '@/components/shared/dialogs/edit-variables-dialog'
 import { DataTable } from '@/components/shared/data-table/data-table'
+import { LAST_STATUS_OPTIONS, buildStatusField } from '@/components/shared/filters/filter-field-builders'
+import { UnsavedChangesNavigationGuard } from '@/components/shared/unsaved-changes-navigation-guard'
+import { useAddressPaging } from '@/hooks/use-data-table'
+import { useUrlListFilters, type FilterKinds } from '@/hooks/use-url-list-filters'
 import { EntityFilterWrapper } from '@/components/shared/filters/entity-filter-wrapper'
 import { COMMON_LIST_COLUMNS } from '@/components/shared/tables/table-utils'
 import type { Column, FilterField } from '@/components/shared/filters/entity-filters'
@@ -58,10 +63,11 @@ import { BulkActionsDropdown } from '@/components/shared/actions/bulk-actions-dr
 import { DropdownItem } from '@/components/ui/dropdown'
 import { Icon } from '@/components/ui/icon'
 import { extractCollisions } from '@/lib/collision-utils'
-import { recordToRows, rowsToRecord, duplicateRows, deleteRows, variableRowsDiffer, type VariableRow } from '@/lib/variable-types'
+import { rowsToRecord } from '@/lib/variable-types'
 import { EntityVariableValueCell } from '@/features/workbench/common/variables/entity-variable-value-cell'
 import { useMaskingSettingsStore } from '@/stores/masking-settings-store'
 import { useTableEditState } from '@/hooks/use-table-edit-state'
+import { useVariablesDialog } from '@/hooks/use-variables-dialog'
 import { RegressionMetadataSidebar } from '@/features/regressions/components/regression-metadata-sidebar'
 import { fetchSuitesList, fetchSuitesTags } from '@/features/suites/api/crud'
 import type { SuiteListApiResponse } from '@/features/suites/api/types'
@@ -83,6 +89,8 @@ const REGRESSION_SUITES_COLUMNS: Column[] = [
   ...COMMON_LIST_COLUMNS,
 ]
 
+const DEFAULT_COLUMN_IDS = REGRESSION_SUITES_COLUMNS.filter(c => c.visible).map(c => c.id)
+
 interface RegressionSuitesFilters {
   search: string
   status: string[]
@@ -91,13 +99,8 @@ interface RegressionSuitesFilters {
 
 const DEFAULT_FILTERS: RegressionSuitesFilters = { search: '', status: [], tags: [] }
 
-const STATUS_OPTIONS = [
-  { value: 'passed', label: 'Passed' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'never_run', label: 'Never Run' },
-]
+const FILTER_KINDS: FilterKinds<RegressionSuitesFilters> = { search: 'text', status: 'list', tags: 'list' }
 
-/* v8 ignore start - COV-V8-003: V8 tracks function definition, closing braces, and filter branches as separate branches */
 /** Client-side filter: returns suites matching the current filter state. */
 function filterSuites(suites: RegressionSuiteEntry[], filters: RegressionSuitesFilters): RegressionSuiteEntry[] {
   let result = suites
@@ -109,19 +112,16 @@ function filterSuites(suites: RegressionSuiteEntry[], filters: RegressionSuitesF
     result = result.filter(s => filters.status.includes(s.status || 'never_run'))
   }
   if (filters.tags.length > 0) {
-    result = result.filter(s => filters.tags.every(tag => s.tags.includes(tag)))
+    result = result.filter(s => filters.tags.some(tag => s.tags.includes(tag)))
   }
   return result
 }
-/* v8 ignore stop */
 
-/* v8 ignore start - COV-V8-003: V8 tracks function definitions and optional chaining as branches */
 function formatCollisionError(err: unknown): ReactNode {
   const collisions = extractCollisions<CollisionEntry>(err)
   if (collisions) return <CollisionErrorMessage collisions={collisions} />
   return err instanceof Error ? err.message : 'Failed to save'
 }
-/* v8 ignore stop */
 
 interface DecodedCollision {
   kind: CollisionKind
@@ -147,13 +147,6 @@ function decodeCollision(err: unknown): DecodedCollision | null {
   }
 }
 
-function primaryStateOf(error: string | null, loading: boolean): PrimaryState {
-  if (error !== null) return 'failed'
-  if (loading) return 'pending'
-  return 'loaded'
-}
-
-/* v8 ignore next 3 - COV-V8-003: V8 tracks function definition and hook calls as branches */
 export function RegressionDetailPage(): ReactNode {
   const { regressionId } = useParams<{ regressionId: string }>()
   const navigate = useNavigate()
@@ -167,12 +160,13 @@ export function RegressionDetailPage(): ReactNode {
   const [error, setError] = useState<string | null>(null)
 
   // Run dialog - same hook the list container uses
-  const primary = primaryStateOf(error, loading)
-  const { environments } = useEnvironments(primary)
-  const runDialog = useRegressionRunDialog({ setError, environments })
+  const [primary, setPrimary] = useState<PrimaryState>('pending')
+  const blocking = useBlockingReads(primary)
+  const { environments, readLatest } = useEnvironments(primary)
+  const runDialog = useRegressionRunDialog({ environments, readLatest })
 
   // Sidebar state
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [sidebarOpen, setSidebarOpen] = useSessionLayoutState('regressions.detail.sidebar.open', true)
 
   // Details edit dialog state
   const [detailsDialogOpen, setDetailsDialogOpen] = useState(false)
@@ -181,9 +175,12 @@ export function RegressionDetailPage(): ReactNode {
   const [editTags, setEditTags] = useState<string[]>([])
 
   // Variables edit dialog state
-  const [variablesDialogOpen, setVariablesDialogOpen] = useState(false)
-  const [editVariables, setEditVariables] = useState<VariableRow[]>([])
-  const [varSelectedIds, setVarSelectedIds] = useState<Set<string>>(new Set())
+  const {
+    variablesDialogOpen, setVariablesDialogOpen,
+    editVariables, setEditVariables,
+    varSelectedIds, setVarSelectedIds, variablesAreDirty,
+    handleOpenVariablesDialog, handleVarBulkDelete, handleVarBulkDuplicate,
+  } = useVariablesDialog(regression)
 
   // Suite edit mode state
   const [isSuiteEditMode, setIsSuiteEditMode] = useState(false)
@@ -212,39 +209,18 @@ export function RegressionDetailPage(): ReactNode {
   // DataTable view mode state + edit mode selection state
   const { sorting, onSortingChange, editRowSelection, setEditRowSelection, onEditRowSelectionChange } = useTableEditState()
 
-  // Client-side filter state for the suites table
-  const [suiteFilters, setSuiteFilters] = useState<RegressionSuitesFilters>(DEFAULT_FILTERS)
+  // Filters and page of the suites table stand in the address (REQ-5.2.1.50)
+  const paging = useAddressPaging({ defaultPageSize: 25, sizeKey: 'page-size.regressions.detail' })
+  const { filters: suiteFilters, handleFilterChange } = useUrlListFilters<RegressionSuitesFilters>({
+    kinds: FILTER_KINDS,
+    pageSize: paging.pageSize,
+  })
   const [selectionModeActive, setSelectionModeActive] = useState(false)
 
-  // Column visibility toggle state
-  const [visibleColumnIds, setVisibleColumnIds] = useState<string[]>(
-    () => REGRESSION_SUITES_COLUMNS.filter(c => c.visible).map(c => c.id),
-  )
-
-  const handleColumnToggle = useCallback((columnId: string, visible: boolean) => {
-    setVisibleColumnIds(prev =>
-      visible ? [...prev, columnId] : prev.filter(id => id !== columnId),
-    )
-  }, [])
-
-  // Build column visibility state for DataTable from toggle state
-  /* v8 ignore start - COV-V8-003: V8 tracks useMemo factory and for-loop as branches */
-  const hiddenVisibility = useMemo(() => {
-    const vis: Record<string, boolean> = {}
-    for (const col of REGRESSION_SUITES_COLUMNS) {
-      vis[col.id] = visibleColumnIds.includes(col.id)
-    }
-    return vis
-  }, [visibleColumnIds])
-  /* v8 ignore stop */
-
-  // Columns with current visibility for the filter bar
-  const columnsWithVisibility: Column[] = useMemo(
-    () => REGRESSION_SUITES_COLUMNS.map(col => ({
-      ...col,
-      visible: visibleColumnIds.includes(col.id),
-    })),
-    [visibleColumnIds],
+  const { columnDefs, handleColumnToggle, columnVisibility } = useColumnToggle(
+    'regressions.detail',
+    REGRESSION_SUITES_COLUMNS,
+    DEFAULT_COLUMN_IDS,
   )
 
   // All tags from the suites in this regression (for tag filter options)
@@ -254,22 +230,10 @@ export function RegressionDetailPage(): ReactNode {
   )
 
   // Filter fields for the EntityFilterWrapper
-  const filterFields = useMemo((): FilterField[] => [
-    {
-      key: 'status',
-      placeholder: 'Status',
-      countLabel: 'statuses',
-      countLabelSingular: 'status',
-      testId: 'filter-status',
-      ariaLabel: 'Filter by status',
-      buttonWidth: 'w-[140px]',
-      searchPlaceholder: 'Search status…',
-      emptyMessage: 'No status found.',
-      options: STATUS_OPTIONS,
-      mode: 'multi',
-      selectedValues: suiteFilters.status,
-    },
-  ], [suiteFilters.status])
+  const filterFields = useMemo(
+    (): FilterField[] => [buildStatusField(LAST_STATUS_OPTIONS, suiteFilters.status)],
+    [suiteFilters.status],
+  )
 
   // Apply client-side filtering
   const filteredSuites = useMemo(
@@ -281,31 +245,40 @@ export function RegressionDetailPage(): ReactNode {
   const getRowId = useCallback((row: RegressionSuiteEntry) => row.id, [])
   const getRowLabel = useCallback((row: RegressionSuiteEntry) => row.name, [])
 
+  const tagReads = useMemo<BlockingRead[]>(
+    () => [{ label: 'tags', run: async () => setAllTags(await fetchRegressionsTags()) }],
+    [],
+  )
+
   const reportLoadFailure = useCallback((err: unknown) => {
     setError(err instanceof Error ? err.message : 'Failed to load regression')
+    setPrimary('failed')
   }, [])
 
-  /* v8 ignore start - COV-V8-003: V8 tracks Promise.all, try/catch/finally, and useCallback as branches */
   const loadData = useCallback(async () => {
     if (!regressionId) return
     setLoading(true)
     setError(null)
+    setPrimary('pending')
 
     try {
-      const [detail, tags] = await Promise.all([
-        fetchRegressionDetail(regressionId),
-        fetchRegressionsTags(),
-      ])
-      setRegression(detail.regression)
-      setSuites(detail.suites)
-      setAllTags(tags)
-    } catch (err) {
-      reportLoadFailure(err)
+      // Started before the primary read is awaited so both reads stay concurrent.
+      const reads = blocking.load(tagReads)
+
+      try {
+        const detail = await fetchRegressionDetail(regressionId)
+        setRegression(detail.regression)
+        setSuites(detail.suites)
+        setPrimary('loaded')
+        // Awaited last, so a failed primary read shows its error at once.
+        await reads
+      } catch (err) {
+        reportLoadFailure(err)
+      }
     } finally {
       setLoading(false)
     }
-  }, [regressionId, reportLoadFailure])
-  /* v8 ignore stop */
+  }, [regressionId, blocking, tagReads, reportLoadFailure])
 
   // The mount effect and Try Again cannot await, so a load failure reports
   // through the page's own error state either way.
@@ -320,18 +293,14 @@ export function RegressionDetailPage(): ReactNode {
     startLoad()
   }, [startLoad, sharedVariablesReveal])
 
-  /* v8 ignore start - COV-V8-003: V8 tracks useCallback definitions and deps as branches */
 
-  const handleOpenDetailsDialog = useCallback(() => {
-    if (!regression) return
-    setEditName(regression.name)
-    setEditDescription(regression.description ?? '')
-    setEditTags([...regression.tags])
+  const handleOpenDetailsDialog = useCallback((loadedRegression: RegressionDetail) => {
+    setEditName(loadedRegression.name)
+    setEditDescription(loadedRegression.description ?? '')
+    setEditTags([...loadedRegression.tags])
     setDetailsDialogOpen(true)
-  }, [regression])
-  /* v8 ignore stop */
+  }, [])
 
-  /* v8 ignore start - COV-V8-003: V8 tracks useMemo/useCallback definition and OR branches */
   const detailsAreDirty = useMemo(() => {
     if (!regression) return false
     return (
@@ -340,9 +309,7 @@ export function RegressionDetailPage(): ReactNode {
       JSON.stringify(editTags) !== JSON.stringify(regression.tags)
     )
   }, [regression, editName, editDescription, editTags])
-  /* v8 ignore stop */
 
-  /* v8 ignore start - COV-V8-003: V8 tracks useCallback/useMemo definitions and deps as branches */
   const handleSaveDetails = useCallback(async () => {
     if (!regressionId) return
     try {
@@ -361,29 +328,6 @@ export function RegressionDetailPage(): ReactNode {
       throw err
     }
   }, [regressionId, editName, editDescription, editTags, loadData])
-
-  const handleOpenVariablesDialog = useCallback(() => {
-    if (!regression) return
-    setEditVariables(recordToRows(regression.variables))
-    setVarSelectedIds(new Set())
-    setVariablesDialogOpen(true)
-  }, [regression])
-
-  const handleVarBulkDelete = useCallback(() => {
-    setEditVariables((prev) => deleteRows(prev, varSelectedIds))
-    setVarSelectedIds(new Set())
-  }, [varSelectedIds])
-
-  const handleVarBulkDuplicate = useCallback(() => {
-    const newRows = duplicateRows(editVariables, varSelectedIds)
-    setEditVariables((prev) => [...prev, ...newRows])
-    setVarSelectedIds(new Set())
-  }, [varSelectedIds, editVariables])
-
-  const variablesAreDirty = useMemo(
-    () => (regression ? variableRowsDiffer(regression.variables, editVariables) : false),
-    [regression, editVariables],
-  )
 
   const handleSaveVariables = useCallback(async () => {
     if (!regressionId) return
@@ -416,13 +360,12 @@ export function RegressionDetailPage(): ReactNode {
     )
   }, [regressionId, editVariables, loadData, regression])
 
-  const handleEditSuite = useCallback(
+  const suiteHref = useCallback(
     (suiteId: string) => {
-      /* v8 ignore next - COV-V8-003: regressionId always defined when this page mounts */
-      const query = regressionId ? `?regressionId=${regressionId}` : ''
-      void navigate(`/suites/${suiteId}${query}`)
+      const origin = regressionId ? `?regressionId=${regressionId}` : ''
+      return `/suites/${suiteId}${origin}`
     },
-    [navigate, regressionId],
+    [regressionId],
   )
 
   const handleConfirmDelete = useCallback((): void => {
@@ -439,7 +382,6 @@ export function RegressionDetailPage(): ReactNode {
           error: err,
           entityType: 'regression',
           toast: toastCtx,
-          navigate,
         })
         if (handled) {
           setDeleteDialogOpen(false)
@@ -481,13 +423,13 @@ export function RegressionDetailPage(): ReactNode {
         if (decoded) {
           setCollisionData({ ...decoded, source: 'suites' })
         } else {
-          setError(err instanceof Error ? err.message : 'Failed to save suites')
+          toastCtx.error(toFailureDetail(err).message, 'Save Failed')
         }
       })
       .finally(() => {
         setIsSavingSuites(false)
       })
-  }, [regressionId, editSuites, loadData])
+  }, [regressionId, editSuites, loadData, toastCtx])
 
   /**
    * Remove conflicting suites from the edit buffer. Invoked from the
@@ -616,8 +558,8 @@ export function RegressionDetailPage(): ReactNode {
 
   // Memoize column definitions
   const viewColumns = useMemo(
-    () => getRegressionSuitesViewColumns({ onEditSuite: handleEditSuite }),
-    [handleEditSuite],
+    () => getRegressionSuitesViewColumns({ suiteHref }),
+    [suiteHref],
   )
 
   const editColumns = useMemo(
@@ -626,385 +568,397 @@ export function RegressionDetailPage(): ReactNode {
   )
 
   const editSelectedCount = Object.keys(editRowSelection).filter(id => editRowSelection[id]).length
-  /* v8 ignore stop */
+
+  // A changed list asks before the page is left; edit mode alone does not (REQ-5.2.1.37).
+  const listChanged =
+    isSuiteEditMode && editSuites.map((entry) => entry.id).join() !== suites.map((entry) => entry.id).join()
+
+  // Drawn in every state of the page, so a question that waits for a save survives its reload.
+  const leaveGuard = (
+    <UnsavedChangesNavigationGuard
+      dirty={listChanged}
+      saving={isSavingSuites}
+      onSave={handleSaveSuiteEdits}
+      onDiscard={handleCancelSuiteEditMode}
+      confirming={collisionData !== null}
+    />
+  )
 
   // Loading state
   if (loading) {
     return (
-      /* v8 ignore next - COV-V8-003: V8 tracks JSX as branch */
-      <div data-testid="regression-detail-loading" className="flex h-full items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">Loading regression…</p>
+      <>
+        {leaveGuard}
+        <div data-testid="regression-detail-loading" className="flex h-full items-center justify-center">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Loading regression…</p>
+          </div>
         </div>
-      </div>
+      </>
     )
   }
 
   // Error state
-  if (error && !regression) {
+  if (!regression) {
     return (
-      <div data-testid="regression-detail-error" className="flex h-full flex-col items-center justify-center gap-4">
-        <Layers className="h-10 w-10 text-muted-foreground/40" />
-        <div className="text-center">
-          <p className="text-sm font-medium mb-1">Failed to load regression</p>
-          <p className="text-sm text-muted-foreground">{error}</p>
+      <>
+        {leaveGuard}
+        <div data-testid="regression-detail-error" className="flex h-full flex-col items-center justify-center gap-4">
+          <Layers className="h-10 w-10 text-muted-foreground/40" />
+          <div className="text-center">
+            <p className="text-sm font-medium mb-1">Failed to load regression</p>
+            <p className="text-sm text-muted-foreground">{error}</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={startLoad}>
+            Try Again
+          </Button>
         </div>
-        <Button variant="outline" size="sm" onClick={startLoad}>
-          Try Again
-        </Button>
-      </div>
+      </>
     )
   }
-
-  /* v8 ignore next - COV-BRANCH-020 */
-  if (!regression) return null
 
   const displaySuites = isSuiteEditMode ? editSuites : suites
 
   return (
-    /* v8 ignore next - COV-V8-003: V8 tracks JSX return as branch */
-    <div data-testid="regression-detail-page" className="flex h-full flex-col">
-      {/* Header */}
-      {/* v8 ignore next - COV-V8-003: V8 tracks JSX as branch */}
-      <DetailHeader
-        name={regression.name}
-        entityType="regression"
-        onBack={() => { void navigate('/regressions') }}
-        onRun={() => runDialog.openForRegression(regression.id, regression.name)}
-        onExport={() => setExportDialogOpen(true)}
-        onDelete={() => setDeleteDialogOpen(true)}
-        runTestId="regression-run-btn"
-        exportTestId="regression-export-btn"
-        deleteTestId="delete-regression-btn"
-      />
+    <>
+      {leaveGuard}
+      <div data-testid="regression-detail-page" className="flex h-full flex-col">
+        {/* Header */}
+        <DetailHeader
+          name={regression.name}
+          entityType="regression"
+          backHref="/regressions"
+          onRun={() => runDialog.openForRegression(regression.id, regression.name)}
+          onExport={() => setExportDialogOpen(true)}
+          onDelete={() => setDeleteDialogOpen(true)}
+          runTestId="regression-run-btn"
+          exportTestId="regression-export-btn"
+          deleteTestId="delete-regression-btn"
+        />
 
-      {/* Error banner */}
-      {error && (
-        <div className="mx-4 mt-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
-        </div>
-      )}
+        {/* The change landed and only the reload after it failed */}
+        {error && (
+          <div
+            role="alert"
+            className="mx-4 mt-2 rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            {error}
+          </div>
+        )}
 
-      {/* 2-panel layout */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Sidebar - always rendered, switches between expanded and collapsed */}
-        <aside
-          data-testid="regression-sidebar"
-          className={cn(
-            'flex h-full flex-col border-r bg-muted/30 shrink-0 overflow-hidden',
-            sidebarOpen ? 'w-[380px]' : 'w-[64px]'
-          )}
-        >
-          {sidebarOpen ? (
-            <RegressionMetadataSidebar
-              regression={regression}
-              onEditDetails={handleOpenDetailsDialog}
-              onEditVariables={handleOpenVariablesDialog}
-              onCollapse={() => setSidebarOpen(false)}
-            />
-          ) : (
-            <CollapsedSidebarStrip icon={Layers} label="Details" onExpand={() => setSidebarOpen(true)} />
-          )}
-        </aside>
-
-        {/* Main content */}
-        <div className="flex-1 overflow-y-auto p-6">
-          <div className="flex h-full flex-col gap-4">
-            {/* Section header */}
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">Regression Suites</h2>
-              <div className="flex items-center gap-2">
-                {isSuiteEditMode ? (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      data-testid="add-suites-btn"
-                      onClick={() => setSuitePickerOpen(true)}
-                      className="gap-1"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add Suites
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      data-testid="cancel-suites-btn"
-                      onClick={handleCancelSuiteEditMode}
-                      disabled={isSavingSuites}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      variant="default"
-                      size="sm"
-                      data-testid="save-suites-btn"
-                      onClick={handleSaveSuiteEdits}
-                      disabled={isSavingSuites}
-                    >
-                      {isSavingSuites && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-                      Save
-                    </Button>
-                  </>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    data-testid="edit-suites-btn"
-                    onClick={handleEnterSuiteEditMode}
-                  >
-                    <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                    Edit Suites
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {/* Filter bar */}
-            <EntityFilterWrapper
-              entityName="regression suites"
-              filters={suiteFilters}
-              defaultFilters={DEFAULT_FILTERS}
-              allTags={regressionSuiteTags}
-              columns={columnsWithVisibility}
-              fields={filterFields}
-              onFilterChange={setSuiteFilters}
-              onColumnToggle={handleColumnToggle}
-              actions={
-                isSuiteEditMode && (
-                  <BulkActionsDropdown
-                    selectedCount={editSelectedCount}
-                    selectionModeActive={selectionModeActive}
-                    selectionLabel={`${editSelectedCount} selected`}
-                    onEnterSelectionMode={() => setSelectionModeActive(true)}
-                    onExitSelectionMode={() => {
-                      setSelectionModeActive(false)
-                      setEditRowSelection({})
-                    }}
-                  >
-                    <DropdownItem
-                      disabled={editSelectedCount === 0}
-                      onSelect={() => { if (editSelectedCount > 0) handleBulkExclude() }}
-                      data-testid="bulk-action-exclude"
-                      /* v8 ignore next - COV-V8-003: V8 tracks JSX className ternary as branch */
-                      className={editSelectedCount === 0 ? 'text-muted' : 'text-destructive'}
-                    >
-                      {/* v8 ignore next - COV-V8-003: V8 tracks JSX child as branch */}
-                      <Icon icon={XCircle} size="sm" className="mr-2" />
-                      Exclude from regression
-                    </DropdownItem>
-                  </BulkActionsDropdown>
-                )
-              }
-            />
-
-            {/* DataTable */}
-            {isSuiteEditMode ? (
-              <DataTable
-                key="edit"
-                data-testid="regression-suites-table"
-                columns={editColumns}
-                data={filteredSuites}
-                getRowId={getRowId}
-                getRowLabel={getRowLabel}
-                enableSorting={false}
-                enableDnD
-                onReorder={handleReorderSuites}
-                enableSelection={selectionModeActive}
-                rowSelection={editRowSelection}
-                onRowSelectionChange={onEditRowSelectionChange}
-                defaultPageSize={0}
-                entityName="suites"
-                emptyIcon={<Layers className="h-10 w-10 text-muted-foreground/40" />}
-                emptyMessage="No suites yet. Use Add Suites to include suites in this regression."
-                columnVisibility={hiddenVisibility}
+        {/* 2-panel layout */}
+        <div className="flex flex-1 overflow-hidden">
+          {/* Sidebar - always rendered, switches between expanded and collapsed */}
+          <aside
+            data-testid="regression-sidebar"
+            className={cn(
+              'flex h-full flex-col border-r bg-muted/30 shrink-0 overflow-hidden',
+              sidebarOpen ? 'w-[380px]' : 'w-[64px]'
+            )}
+          >
+            {sidebarOpen ? (
+              <RegressionMetadataSidebar
+                regression={regression}
+                onEditDetails={() => handleOpenDetailsDialog(regression)}
+                onEditVariables={() => handleOpenVariablesDialog(regression)}
+                onCollapse={() => setSidebarOpen(false)}
               />
             ) : (
-              <DataTable
-                key="view"
-                data-testid="regression-suites-table"
-                columns={viewColumns}
-                data={filteredSuites}
-                getRowId={getRowId}
-                getRowLabel={getRowLabel}
-                sorting={sorting}
-                onSortingChange={onSortingChange}
-                defaultPageSize={25}
-                entityName="suites"
-                emptyIcon={<Layers className="h-10 w-10 text-muted-foreground/40" />}
-                emptyMessage="No suites in this regression"
-                columnVisibility={hiddenVisibility}
-                emptyAction={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleEnterSuiteEditMode}
-                    className="mt-2"
-                  >
-                    Edit Suites
-                  </Button>
+              <CollapsedSidebarStrip icon={Layers} label="Details" onExpand={() => setSidebarOpen(true)} />
+            )}
+          </aside>
+
+          {/* Main content */}
+          <div className="flex-1 overflow-y-auto p-6">
+            <div className="flex h-full flex-col gap-4">
+              {/* Section header */}
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-semibold">Regression Suites</h2>
+                <div className="flex items-center gap-2">
+                  {isSuiteEditMode ? (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid="add-suites-btn"
+                        onClick={() => setSuitePickerOpen(true)}
+                        className="gap-1"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add Suites
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        data-testid="cancel-suites-btn"
+                        onClick={handleCancelSuiteEditMode}
+                        disabled={isSavingSuites}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        variant="default"
+                        size="sm"
+                        data-testid="save-suites-btn"
+                        onClick={handleSaveSuiteEdits}
+                        loading={isSavingSuites}
+                      >
+                        Save
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-testid="edit-suites-btn"
+                      onClick={handleEnterSuiteEditMode}
+                    >
+                      <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                      Edit Suites
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {/* Filter bar */}
+              <EntityFilterWrapper
+                entityName="regression suites"
+                filters={suiteFilters}
+                defaultFilters={DEFAULT_FILTERS}
+                allTags={regressionSuiteTags}
+                columns={columnDefs}
+                fields={filterFields}
+                onFilterChange={handleFilterChange}
+                onColumnToggle={handleColumnToggle}
+                actions={
+                  isSuiteEditMode && (
+                    <BulkActionsDropdown
+                      selectedCount={editSelectedCount}
+                      selectionModeActive={selectionModeActive}
+                      selectionLabel={`${editSelectedCount} selected`}
+                      onEnterSelectionMode={() => setSelectionModeActive(true)}
+                      onExitSelectionMode={() => {
+                        setSelectionModeActive(false)
+                        setEditRowSelection({})
+                      }}
+                    >
+                      <DropdownItem
+                        disabled={editSelectedCount === 0}
+                        onSelect={handleBulkExclude}
+                        data-testid="bulk-action-exclude"
+                        className={editSelectedCount === 0 ? 'text-muted' : 'text-destructive'}
+                      >
+                        <Icon icon={XCircle} size="sm" className="mr-2" />
+                        Exclude from regression
+                      </DropdownItem>
+                    </BulkActionsDropdown>
+                  )
                 }
               />
-            )}
+
+              {/* DataTable */}
+              {isSuiteEditMode ? (
+                <DataTable
+                  key="edit"
+                  data-testid="regression-suites-table"
+                  columns={editColumns}
+                  data={filteredSuites}
+                  getRowId={getRowId}
+                  getRowLabel={getRowLabel}
+                  enableSorting={false}
+                  enableDnD
+                  onReorder={handleReorderSuites}
+                  enableSelection={selectionModeActive}
+                  rowSelection={editRowSelection}
+                  onRowSelectionChange={onEditRowSelectionChange}
+                  entityName="suites"
+                  emptyIcon={<Layers className="h-10 w-10 text-muted-foreground/40" />}
+                  emptyMessage="No suites yet. Use Add Suites to include suites in this regression."
+                  columnVisibility={columnVisibility}
+                />
+              ) : (
+                <DataTable
+                  key="view"
+                  data-testid="regression-suites-table"
+                  columns={viewColumns}
+                  data={filteredSuites}
+                  getRowId={getRowId}
+                  getRowLabel={getRowLabel}
+                  sorting={sorting}
+                  onSortingChange={onSortingChange}
+                  paging={paging}
+                  entityName="suites"
+                  emptyIcon={<Layers className="h-10 w-10 text-muted-foreground/40" />}
+                  emptyMessage="No suites in this regression"
+                  columnVisibility={columnVisibility}
+                  emptyAction={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleEnterSuiteEditMode}
+                      className="mt-2"
+                    >
+                      Edit Suites
+                    </Button>
+                  }
+                />
+              )}
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Suite Picker Modal */}
-      <EntityPickerModal
-        open={suitePickerOpen}
-        onClose={() => setSuitePickerOpen(false)}
-        onSelect={handleAddSuites}
-        excludeIds={displaySuites.map((s) => s.id)}
-        title="Add Suites to Regression"
-        description="Search and select suites to add."
-        searchPlaceholder="Search suites…"
-        excludedLabel="(in regression)"
-        emptyIcon={<Layers className="h-8 w-8" />}
-        testId="suite-picker"
-        itemKind="suite"
-        entityNamePlural="suites"
-        fetchItems={fetchPickerSuites}
-        fetchTags={fetchPickerTags}
-      />
-
-      {/* Edit Details Dialog */}
-      <EditDetailsDialog
-        open={detailsDialogOpen}
-        onOpenChange={setDetailsDialogOpen}
-        title="Edit Regression Details"
-        description="Update the regression name, description, and tags."
-        isDirty={detailsAreDirty}
-        onSave={handleSaveDetails}
-        onDiscard={() => setDetailsDialogOpen(false)}
-        editName={editName}
-        onEditNameChange={setEditName}
-        editDescription={editDescription}
-        onEditDescriptionChange={setEditDescription}
-        editTags={editTags}
-        allTags={allTags}
-        onEditTagsChange={setEditTags}
-      />
-
-      {/* Edit Variables Dialog */}
-      <EditVariablesDialog
-        open={variablesDialogOpen}
-        onOpenChange={setVariablesDialogOpen}
-        title="Edit Regression Variables"
-        description="Add, remove, or modify regression variables."
-        isDirty={variablesAreDirty}
-        onSave={handleSaveVariables}
-        onDiscard={() => setVariablesDialogOpen(false)}
-        formatError={formatCollisionError}
-        editVariables={editVariables}
-        onChange={setEditVariables}
-        selectedIds={varSelectedIds}
-        onSelectionChange={setVarSelectedIds}
-        onBulkDuplicate={handleVarBulkDuplicate}
-        onBulkDelete={handleVarBulkDelete}
-        renderValueCell={(row) => (
-          <EntityVariableValueCell row={row} rows={editVariables} onRowsChange={setEditVariables} />
-        )}
-      />
-
-      {/* Delete Confirmation Dialog */}
-      <Dialog
-        open={deleteDialogOpen}
-        onOpenChange={(open) => {
-          setDeleteDialogOpen(open)
-          if (!open) setDeleteError(null)
-        }}
-      >
-        <DialogContent data-testid="delete-confirmation-dialog">
-          <DialogHeader>
-            <DialogTitle>Delete Regression</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete this regression? Suites will not be
-              deleted - they will continue to exist independently.
-            </DialogDescription>
-          </DialogHeader>
-          {deleteError && (
-            <div
-              data-testid="delete-regression-error"
-              className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
-            >
-              {deleteError}
-            </div>
-          )}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setDeleteDialogOpen(false)
-                setDeleteError(null)
-              }}
-              disabled={isDeleting}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              data-testid="confirm-delete-regression-btn"
-              onClick={handleConfirmDelete}
-              disabled={isDeleting}
-            >
-              {isDeleting && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Run dialog */}
-      <RegressionRunDialogView hook={runDialog} />
-
-      {/* Export Dialog */}
-      <ExportDialog
-        open={exportDialogOpen}
-        onOpenChange={setExportDialogOpen}
-        entityIds={[regression.id]}
-        entityNames={[regression.name]}
-        entityLabel="Regression"
-        onExport={handleExport}
-      />
-
-      {/* Collision resolution modal for cross-regression/suite variable conflicts */}
-      {collisionData && (
-        <CollisionResolutionModal
-          open
-          onClose={() => setCollisionData(null)}
-          description={collisionModalDescription(collisionData.kind)}
-          entityLabel={entityLabelForKind(collisionData.kind)}
-          conflicts={groupCollisions(collisionData.collisions).map((g) => ({
-            variable: g.variable,
-            thisType: g.thisType,
-            otherType: g.otherType,
-            entities: g.regressions,
-          }))}
-          fixAction={
-            // "Remove conflicting suites" is only actionable when the
-            // collision is suite-side (pair or reg-vs-suite) AND we are in
-            // suite edit mode, so removing rows from ``editSuites`` is
-            // meaningful. Cross-regression conflicts require the user to
-            // edit the variable, not remove entities.
-            collisionData.kind !== 'regression' &&
-            collisionData.source === 'suites' &&
-            collisionData.conflictingSuiteIds.length > 0
-              ? {
-                  buttonLabel: 'Remove conflicting suites',
-                  items: collisionData.conflictingSuiteIds.map((id) => ({
-                    id,
-                    name: editSuiteNameMap.get(id) ?? id,
-                  })),
-                  onFix: handleCollisionFix,
-                }
-              : undefined
-          }
+        {/* Suite Picker Modal */}
+        <EntityPickerModal
+          open={suitePickerOpen}
+          onClose={() => setSuitePickerOpen(false)}
+          onSelect={handleAddSuites}
+          excludeIds={displaySuites.map((s) => s.id)}
+          title="Add Suites to Regression"
+          description="Search and select suites to add."
+          searchPlaceholder="Search suites…"
+          excludedLabel="(in regression)"
+          emptyIcon={<Layers className="h-8 w-8" />}
+          testId="suite-picker"
+          itemKind="suite"
+          entityNamePlural="suites"
+          fetchItems={fetchPickerSuites}
+          fetchTags={fetchPickerTags}
         />
-      )}
-    </div>
+
+        {/* Edit Details Dialog */}
+        <EditDetailsDialog
+          open={detailsDialogOpen}
+          onOpenChange={setDetailsDialogOpen}
+          title="Edit Regression Details"
+          description="Update the regression name, description, and tags."
+          isDirty={detailsAreDirty}
+          onSave={handleSaveDetails}
+          onDiscard={() => setDetailsDialogOpen(false)}
+          editName={editName}
+          onEditNameChange={setEditName}
+          editDescription={editDescription}
+          onEditDescriptionChange={setEditDescription}
+          editTags={editTags}
+          allTags={allTags}
+          onEditTagsChange={setEditTags}
+        />
+
+        {/* Edit Variables Dialog */}
+        <EditVariablesDialog
+          open={variablesDialogOpen}
+          onOpenChange={setVariablesDialogOpen}
+          title="Edit Regression Variables"
+          description="Add, remove, or modify regression variables."
+          isDirty={variablesAreDirty}
+          onSave={handleSaveVariables}
+          onDiscard={() => setVariablesDialogOpen(false)}
+          formatError={formatCollisionError}
+          editVariables={editVariables}
+          onChange={setEditVariables}
+          selectedIds={varSelectedIds}
+          onSelectionChange={setVarSelectedIds}
+          onBulkDuplicate={handleVarBulkDuplicate}
+          onBulkDelete={handleVarBulkDelete}
+          renderValueCell={(row) => (
+            <EntityVariableValueCell row={row} rows={editVariables} onRowsChange={setEditVariables} />
+          )}
+        />
+
+        {/* Delete Confirmation Dialog */}
+        <Dialog
+          open={deleteDialogOpen}
+          onOpenChange={() => {
+            setDeleteDialogOpen(false)
+            setDeleteError(null)
+          }}
+        >
+          <DialogContent data-testid="delete-confirmation-dialog">
+            <DialogHeader>
+              <DialogTitle>Delete Regression</DialogTitle>
+              <DialogDescription>
+                Are you sure you want to delete this regression? Suites will not be
+                deleted - they will continue to exist independently.
+              </DialogDescription>
+            </DialogHeader>
+            {deleteError && (
+              <div
+                role="alert"
+                data-testid="delete-regression-error"
+                className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+              >
+                {deleteError}
+              </div>
+            )}
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setDeleteDialogOpen(false)
+                  setDeleteError(null)
+                }}
+                disabled={isDeleting}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                data-testid="confirm-delete-regression-btn"
+                onClick={handleConfirmDelete}
+                loading={isDeleting}
+              >
+                Delete
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Run dialog */}
+        <RegressionRunDialogView hook={runDialog} />
+
+        {/* Export Dialog */}
+        <ExportDialog
+          open={exportDialogOpen}
+          onOpenChange={setExportDialogOpen}
+          entityIds={[regression.id]}
+          entityNames={[regression.name]}
+          entityLabel="Regression"
+          onExport={handleExport}
+        />
+
+        {/* Collision resolution modal for cross-regression/suite variable conflicts */}
+        {collisionData && (
+          <CollisionResolutionModal
+            open
+            onClose={() => setCollisionData(null)}
+            description={collisionModalDescription(collisionData.kind)}
+            entityLabel={entityLabelForKind(collisionData.kind)}
+            conflicts={groupCollisions(collisionData.collisions).map((g) => ({
+              variable: g.variable,
+              thisType: g.thisType,
+              otherType: g.otherType,
+              entities: g.regressions,
+            }))}
+            fixAction={
+              // Only a collision between Suites in edit mode is fixed by removing rows.
+              collisionData.kind !== 'regression' &&
+              collisionData.source === 'suites' &&
+              collisionData.conflictingSuiteIds.length > 0
+                ? {
+                    buttonLabel: 'Remove conflicting suites',
+                    items: collisionData.conflictingSuiteIds.map((id) => ({
+                      id,
+                      name: editSuiteNameMap.get(id) ?? id,
+                    })),
+                    onFix: handleCollisionFix,
+                  }
+                : undefined
+            }
+          />
+        )}
+      </div>
+    </>
   )
 }
 

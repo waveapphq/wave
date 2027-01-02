@@ -11,17 +11,14 @@ from unittest.mock import patch
 
 import pytest
 
-from tests.mcp.conftest import create_test_entity
+from tests.mcp.entity_support import create_test_entity
 from wavecore.api.exceptions import ConflictException
 from wavecore.api.services.workbench import _common as wb_common
 from wavecore.api.services.workbench import ownership
 
 TEST_ENVIRONMENT_ID = "env-test-00000000-0000-0000-0000-000000000001"
 
-ACTIVE_SESSION_MESSAGE = (
-    r"^User already has an active (workbench|tracked execution) session: .+\. "
-    r"Stop the current workbench or tracked execution before starting a new one\.$"
-)
+ACTIVE_SESSION_MESSAGE = r"^Another run is in progress\.$"
 
 RUN_STATE: dict[str, Any] = {
     "session_id": "sess-1",
@@ -122,7 +119,7 @@ class TestTestRunBorrowsTheSession:
             session_id=_register_client(),
         )
 
-        assert {"execution_id", "status", "mirrored"} == set(result.keys())
+        assert set(result.keys()) == {"execution_id", "status", "mirrored"}
         assert result["status"] == "running"
 
     def test_without_a_session_id_holds_under_the_default_id(self) -> None:
@@ -215,6 +212,55 @@ class TestClaimConflictStillRuns:
         )
 
         assert ownership.get_holder() == {"id": "h1", "label": "Holder One", "kind": "person"}
+
+
+class TestARunDuringTheAssistantsOwnWatchedChange:
+    """The change goes on: the run starts beside it, unmirrored, and never ends its holding."""
+
+    def _start_while_holding(self) -> tuple[str, dict[str, Any]]:
+        from wavecore.mcp.tools import run as run_tools
+
+        session_id = _register_client()
+        test = create_test_entity("Run Beside A Change")
+        ownership.claim(session_id, "claude-code (MCP)", "mcp")
+        started = run_tools.start_execution(
+            "test",
+            test["id"],
+            TEST_ENVIRONMENT_ID,
+            client_name="claude-code",
+            session_id=session_id,
+        )
+        return session_id, started
+
+    def test_the_run_starts_unmirrored(self) -> None:
+        session_id, started = self._start_while_holding()
+
+        assert started["mirrored"] is False
+        assert started["status"] == "running"
+        assert started["execution_id"] in _stored_executions()
+        assert ownership.get_holder()["id"] == session_id
+
+    def test_the_end_of_the_run_leaves_the_change_its_holding(self) -> None:
+        session_id, started = self._start_while_holding()
+
+        wb_common._notify_terminal(started["execution_id"], "passed")
+
+        assert ownership.get_holder() == {
+            "id": session_id,
+            "label": "claude-code (MCP)",
+            "kind": "mcp",
+        }
+
+    def test_a_run_that_fails_to_launch_leaves_the_change_its_holding(self) -> None:
+        from wavecore.api.services.executions import service as execution_service
+
+        with (
+            patch.object(execution_service, "start_execution", side_effect=RuntimeError("boom")),
+            pytest.raises(RuntimeError, match=r"^boom$"),
+        ):
+            self._start_while_holding()
+
+        assert ownership.get_holder() is not None
 
 
 class TestSuiteAndRegressionNeverMirror:
@@ -324,10 +370,10 @@ class TestActiveSessionGuard:
                 "test", test["id"], TEST_ENVIRONMENT_ID, client_name="claude-code"
             )
 
-    def test_tracked_session_wording_is_preserved(self) -> None:
+    def test_tracked_session_gets_the_same_sentence(self) -> None:
         from wavecore.mcp.tools import run as run_tools
 
-        session_id = _seed_active_workbench_session(tracked=True)
+        _seed_active_workbench_session(tracked=True)
         test = create_test_entity("Guarded Tracked Run")
 
         with pytest.raises(ConflictException) as exc_info:
@@ -335,10 +381,7 @@ class TestActiveSessionGuard:
                 "test", test["id"], TEST_ENVIRONMENT_ID, client_name="claude-code"
             )
 
-        assert exc_info.value.message == (
-            f"User already has an active tracked execution session: {session_id}. "
-            "Stop the current workbench or tracked execution before starting a new one."
-        )
+        assert exc_info.value.message == "Another run is in progress."
 
     def test_guard_persists_no_execution_record(self) -> None:
         from wavecore.mcp.tools import run as run_tools
@@ -499,3 +542,24 @@ class TestTakeoverAgainstARunHolder:
         ownership.request_takeover("r1", "Requester One")
 
         assert _stored_executions()[started["execution_id"]]["status"] == "running"
+
+
+async def test_a_frame_that_a_newer_frame_overtook_leaves_the_newer_one_waited_for() -> None:
+    import asyncio
+    from unittest.mock import patch
+
+    from wavecore.api.services.workbench import ownership
+
+    newer = asyncio.Event()
+
+    async def overtaken(_payload: object) -> None:
+        ownership._frame_sent = newer
+
+    with (
+        patch.object(ownership, "keep_draft_secrets"),
+        patch.object(ownership, "apply_draft", return_value={}),
+        patch.object(ownership, "broadcast_draft", overtaken),
+        patch.object(ownership, "_frame_sent", None),
+    ):
+        await ownership.send_stream_frame("holder", {}, {})
+        assert ownership._frame_sent is newer

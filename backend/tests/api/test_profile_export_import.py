@@ -1185,3 +1185,114 @@ class TestExportKeepsTheWholeFileName:
         response = client.post("/profiles/export", json={"profile_ids": [profile_id]})
 
         assert_whole_name(response, f"{EXPORT_STEM}.yaml")
+
+
+class TestExportAndValidateThroughTheStore:
+    """The export and the import check of stored profiles, end to end (REQ-5.2.4.9)."""
+
+    @pytest.fixture
+    def client(self) -> TestClient:
+        from wavecore.api.app import app
+
+        return TestClient(app)
+
+    def _profile(self, client: TestClient, name: str, **fields: Any) -> str:
+        response = client.post(
+            "/profiles",
+            json={
+                "name": name,
+                "type": fields.get("type", "custom"),
+                "description": f"Test profile: {name}",
+                "tags": [],
+                "config": {},
+                "environment_values": fields.get("environment_values", {}),
+            },
+        )
+        assert response.status_code == 201, response.text
+        return str(response.json()["data"]["id"])
+
+    def _with_environment(self, client: TestClient) -> tuple[str, str, str]:
+        env_name = f"Export Prof Env {uuid.uuid4().hex[:6]}"
+        env = client.post("/environments", json={"name": env_name, "tags": []})
+        assert env.status_code == 201, env.text
+        env_id = str(env.json()["data"]["id"])
+        values = {env_id: {"host": "db.example.com", "port": 5432}}
+        profile_id = self._profile(
+            client, "Export Test Profile", type="database", environment_values=values
+        )
+        return profile_id, env_id, env_name
+
+    def test_a_yaml_export_names_the_environment_not_its_id(self, client: TestClient) -> None:
+        profile_id, env_id, env_name = self._with_environment(client)
+
+        response = client.get(f"/profiles/{profile_id}/export?format=yaml&secrets=encrypted")
+
+        assert response.status_code == 200
+        assert "yaml" in response.headers["content-type"]
+        assert "Export Test Profile" in response.text
+        assert env_name in response.text
+        assert env_id not in response.text
+
+    def test_a_json_export_keys_its_values_by_environment_name(self, client: TestClient) -> None:
+        profile_id, env_id, env_name = self._with_environment(client)
+
+        response = client.get(f"/profiles/{profile_id}/export?format=json&secrets=encrypted")
+
+        assert response.status_code == 200
+        parsed = json.loads(response.text)
+        assert parsed["name"] == "Export Test Profile"
+        assert env_name in parsed["environment_values"]
+        assert env_id not in parsed["environment_values"]
+
+    def test_a_masked_export_is_a_readable_document(self, client: TestClient) -> None:
+        profile_id, _env_id, _env_name = self._with_environment(client)
+
+        response = client.get(f"/profiles/{profile_id}/export?format=json&secrets=mask")
+
+        assert response.status_code == 200
+        assert json.loads(response.text)["name"] == "Export Test Profile"
+
+    def test_a_plaintext_export_shows_clear_text(self, client: TestClient) -> None:
+        profile_id, _env_id, env_name = self._with_environment(client)
+
+        response = client.get(f"/profiles/{profile_id}/export?format=json&secrets=plaintext")
+
+        assert response.status_code == 200
+        parsed = json.loads(response.text)
+        assert parsed["environment_values"][env_name]["host"] == "db.example.com"
+
+    def test_a_bulk_export_of_two_is_a_zip(self, client: TestClient) -> None:
+        ids = [self._profile(client, "Bulk Profile A"), self._profile(client, "Bulk Profile B")]
+
+        response = client.post(
+            "/profiles/export", json={"profile_ids": ids, "format": "yaml", "secrets": "encrypted"}
+        )
+
+        assert response.status_code == 200
+        assert "zip" in response.headers["content-type"]
+        assert "profiles-export.zip" in response.headers["content-disposition"]
+        assert response.content[:2] == b"PK"
+
+    @pytest.mark.parametrize(
+        ("name", "extra"),
+        [
+            pytest.param("Type Fix Profile", 'type: "nonexistent_type"\n', id="an unknown type"),
+            pytest.param(
+                "Env Fix Profile",
+                'type: "custom"\nenvironment_values:\n  "NonexistentEnv":\n    key: "value"\n',
+                id="an environment that is not here",
+            ),
+        ],
+    )
+    def test_the_check_reads_it_as_fixable(self, client: TestClient, name: str, extra: str) -> None:
+        content = (
+            f'name: "{name}"\ndescription: "Imported profile"\ntags: []\nconfig: {{}}\n{extra}'
+        )
+
+        response = client.post(
+            "/profiles/import/validate",
+            files={"file": ("fix.yaml", content.encode(), "application/x-yaml")},
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json()["data"]["profiles"][0]["status"] == "fixable"

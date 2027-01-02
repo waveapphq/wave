@@ -278,7 +278,7 @@ def _helm_executable(helm_path: str) -> str:
     value = helm_path.strip()
     if "/" not in value:
         return value or "helm"
-    return from_home(os.path.expanduser(value))
+    return from_home(value)
 
 
 def _stream(value: Any) -> str:

@@ -1,12 +1,12 @@
 # V-FIELD-BLOCK-STATES: The One Value Field on a Function Block Window
 
 Verify every state of the one value field on the Function Block window `deploy_check` (FIELD-1, FIELD-2, FIELD-3, FIELD-4, FIELD-5, FIELD-6, FIELD-8,
-CANVAS-207). Spec: `tests/e2e/visual/canvas/v-field-block-states.spec.ts`.
+CANVAS-207). Spec: `tests/e2e/visual/block-settings/v-field-block-states.spec.ts`.
 
 ## Prerequisites
 
 None - each test creates a `zz-11541-s1-block-states-` Test through `POST /tests` (seed in
-`tests/e2e/visual/canvas/deploy-check-seed.ts`), checks it validates with zero errors, opens it and deletes it
+`tests/e2e/visual/block-settings/deploy-check-seed.ts`), checks it validates with zero errors, opens it and deletes it
 afterwards. The Test holds the Test variable `backup_host` and the Local Function Block `deploy_check` with these
 optional inputs unless noted:
 

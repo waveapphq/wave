@@ -8,8 +8,9 @@
  */
 
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { ExportDialog, type ExportDialogProps } from '@/components/shared/dialogs/export-dialog'
+import { expectBusyButton } from '../../../utils/busy-button'
 
 function renderExportDialog(props: Partial<ExportDialogProps> = {}) {
   const defaultProps: ExportDialogProps = {
@@ -241,10 +242,14 @@ describe('ExportDialog (Shared)', () => {
       expect(handleOpenChange).toHaveBeenCalledWith(false)
     })
 
-    it('shows loading state during export', () => {
+    it('keeps its word beside a spinner during export', () => {
+      renderExportDialog()
+      const word = screen.getByTestId('export-button').textContent!
+      expect(word).not.toBe('')
+      cleanup()
+
       renderExportDialog({ loading: true })
-      expect(screen.getByTestId('export-button')).toHaveTextContent('Exporting…')
-      expect(screen.getByTestId('export-button')).toBeDisabled()
+      expectBusyButton(screen.getByTestId('export-button'), word)
     })
   })
 })

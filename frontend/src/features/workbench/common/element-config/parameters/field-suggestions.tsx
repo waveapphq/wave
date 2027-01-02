@@ -59,13 +59,13 @@ interface SourceWords {
 const SOURCE_WORDS: Record<FieldSuggestPolicy['source'], SourceWords> = {
   fields: {
     idle: 'Get fields',
-    busy: 'Getting fields...',
+    busy: 'Getting fields…',
     failed: 'Could not get fields. Try again',
     noMatch: 'No matching fields',
   },
   indexes: {
     idle: 'Get indexes',
-    busy: 'Getting indexes...',
+    busy: 'Getting indexes…',
     failed: 'Could not get indexes. Try again',
     noMatch: 'No matching indexes',
   },

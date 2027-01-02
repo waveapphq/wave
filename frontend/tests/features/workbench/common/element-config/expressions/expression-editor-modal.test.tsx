@@ -6,6 +6,7 @@
  * multi-line expression keeps its line breaks after an edit.
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -52,6 +53,7 @@ vi.mock(
 
 import { ExpressionEditorModal } from '@/features/workbench/common/element-config/expressions/expression-editor-modal'
 import type { AvailableVariable } from '@/features/workbench/common/element-config/expressions/expression-input'
+import { CanvasReadOnlyProvider } from '@/features/workbench/common/canvas/read-only-context'
 
 // ============================================================================
 // Helper Functions
@@ -193,6 +195,24 @@ describe('ExpressionEditorModal', () => {
       })
     })
 
+    it.each([
+      ['an unknown name', 'unknown_var', 'amber'],
+      ['an operator type mark on a Map', 'config + 1', 'amber'],
+      ['a blocked function', "eval('code')", 'red'],
+      ['a blocked builtin in a method argument', 'endpoint.strip(hash(count))', 'red'],
+      ['a mutable data builder', 'len(dict(config))', 'red'],
+      ['an unknown function', 'frobnicate(count)', 'red'],
+    ] as const)('underlines %s (%s) %s', async (_what, value, color) => {
+      const [underline, other] =
+        color === 'amber' ? ['cm-unknown-variable', 'cm-invalid-function'] : ['cm-invalid-function', 'cm-unknown-variable']
+      render(<ExpressionEditorModal {...defaultProps} value={value} />)
+
+      await waitFor(() => {
+        expect(document.querySelector(`.cm-editor .${underline}`)).not.toBeNull()
+      })
+      expect(document.querySelector(`.cm-editor .${other}`)).toBeNull()
+    })
+
     it('shows no warnings for valid expressions', async () => {
       render(<ExpressionEditorModal {...defaultProps} value="endpoint" />)
 
@@ -226,6 +246,16 @@ describe('ExpressionEditorModal', () => {
       await waitFor(() => {
         expect(screen.getByText(/Did you mean 'endpoint'/)).toBeInTheDocument()
       })
+    })
+
+    it('shows an unknown name with its Did you mean hint exactly once', async () => {
+      render(<ExpressionEditorModal {...defaultProps} value="endpoinnt" />)
+
+      const region = await screen.findByTestId('expression-editor-issues')
+      await waitFor(() => {
+        expect(region).toHaveTextContent(/is not defined/)
+      })
+      expect(region.textContent).toBe("Variable 'endpoinnt' is not defined. Did you mean 'endpoint'?")
     })
 
     it('disables Apply button when errors exist', async () => {
@@ -352,6 +382,21 @@ describe('ExpressionEditorModal', () => {
       })
 
       expect(onApply).toHaveBeenCalled()
+    })
+
+    it('Cancel with nothing changed calls onApply once, after the delay', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      const onApply = vi.fn()
+      render(<ExpressionEditorModal {...defaultProps} value="endpoint" onApply={onApply} />)
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(onApply).not.toHaveBeenCalled()
+
+      await act(async () => {
+        vi.advanceTimersByTime(300)
+      })
+      expect(onApply).toHaveBeenCalledExactlyOnceWith()
     })
 
     it('calls onOpenChange when Cancel clicked without changes', async () => {
@@ -666,44 +711,14 @@ describe('ExpressionEditorModal', () => {
       act(() => { dispatchKeyOnEditor('Enter') })
     })
 
-    it('ArrowDown without autocomplete is a no-op', async () => {
+    it.each(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'])('%s without autocomplete is a no-op', async (key) => {
       render(<ExpressionEditorModal {...defaultProps} value="endpoint" />)
 
       await waitFor(() => {
         expect(getEditorView()).not.toBeNull()
       })
 
-      act(() => { dispatchKeyOnEditor('ArrowDown') })
-    })
-
-    it('ArrowUp without autocomplete is a no-op', async () => {
-      render(<ExpressionEditorModal {...defaultProps} value="endpoint" />)
-
-      await waitFor(() => {
-        expect(getEditorView()).not.toBeNull()
-      })
-
-      act(() => { dispatchKeyOnEditor('ArrowUp') })
-    })
-
-    it('PageDown without autocomplete is a no-op', async () => {
-      render(<ExpressionEditorModal {...defaultProps} value="endpoint" />)
-
-      await waitFor(() => {
-        expect(getEditorView()).not.toBeNull()
-      })
-
-      act(() => { dispatchKeyOnEditor('PageDown') })
-    })
-
-    it('PageUp without autocomplete is a no-op', async () => {
-      render(<ExpressionEditorModal {...defaultProps} value="endpoint" />)
-
-      await waitFor(() => {
-        expect(getEditorView()).not.toBeNull()
-      })
-
-      act(() => { dispatchKeyOnEditor('PageUp') })
+      act(() => { dispatchKeyOnEditor(key) })
     })
 
     it('Ctrl+Space dispatches on editor', async () => {
@@ -878,6 +893,68 @@ describe('ExpressionEditorModal', () => {
       await waitFor(() => {
         expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
       })
+    })
+
+    it('Escape on Cancel with changed text shows Unsaved changes', async () => {
+      const user = userEvent.setup()
+      const onOpenChange = vi.fn()
+      render(<ExpressionEditorModal {...defaultProps} value="original" onOpenChange={onOpenChange} />)
+      act(() => {
+        setEditorContent('modified')
+      })
+      expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument()
+
+      act(() => screen.getByRole('button', { name: 'Cancel' }).focus())
+      await user.keyboard('{Escape}')
+
+      expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+      expect(onOpenChange).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('Read-only canvas', () => {
+    it('the editor is read-only, and is not without the provider', () => {
+      const { unmount } = render(<ExpressionEditorModal {...defaultProps} value="endpoint" />)
+      expect(getEditorView()!.state.readOnly).toBe(false)
+      unmount()
+
+      render(
+        <CanvasReadOnlyProvider value>
+          <ExpressionEditorModal {...defaultProps} value="endpoint" />
+        </CanvasReadOnlyProvider>
+      )
+      expect(getEditorView()!.state.readOnly).toBe(true)
+    })
+
+    it('Close stands for Cancel and Apply and never calls onChange', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      const onChange = vi.fn()
+      const onOpenChange = vi.fn()
+      const onApply = vi.fn()
+      render(
+        <CanvasReadOnlyProvider value>
+          <ExpressionEditorModal
+            {...defaultProps}
+            value="endpoint"
+            onChange={onChange}
+            onOpenChange={onOpenChange}
+            onApply={onApply}
+          />
+        </CanvasReadOnlyProvider>
+      )
+      expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument()
+
+      // The footer's button; the window's own X carries the same name.
+      await user.click(screen.getByText('Close', { selector: '[data-loading-text]' }))
+      expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+
+      await act(async () => {
+        vi.advanceTimersByTime(300)
+      })
+      expect(onApply).toHaveBeenCalledExactlyOnceWith()
+      expect(onChange).not.toHaveBeenCalled()
     })
   })
 

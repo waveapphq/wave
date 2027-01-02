@@ -138,8 +138,24 @@ def _local_chart(chart: str) -> str:
     return str(local) if chart.startswith(".") or local.exists() else chart
 
 
+def _with_helm_path(params: dict[str, Any]) -> dict[str, Any]:
+    """A Helm Path with a folder resolved as a Block path on WAVE; a bare name stays for PATH."""
+    helm_path = str(params.get("helm_path") or "").strip()
+    if "/" not in helm_path:
+        return params
+    return {**params, "helm_path": str(plain_path(helm_path))}
+
+
+def prepare_helm_path(
+    params: dict[str, Any], _context: dict[str, Any]
+) -> tuple[dict[str, Any], list[str]]:
+    """Resolve a WAVE-side Helm Path before helm runs (REQ-3.4.3.12); nothing to mask."""
+    return _with_helm_path(params), []
+
+
 def prepare(params: dict[str, Any], context: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    """Resolve a WAVE-side chart (file or folder) to an absolute path; nothing to mask."""
+    """Resolve a WAVE-side chart (file or folder) and Helm Path to absolute paths."""
+    params = _with_helm_path(params)
     chart = str(params.get("chart") or "").strip()
     if not has_plugin_scheme(chart):
         return {**params, "chart": _local_chart(chart)}, []

@@ -67,10 +67,13 @@ test.describe('V-DASH-ACTIVITY-DISPLAY-ONLY-01: Recent Activity is display-only'
     }
 
     const urlBefore = page.url()
+    // The row is no link, and a router push would run inside the click handler.
+    await expect(items.first()).not.toHaveAttribute('href')
+    await expect(items.first()).not.toHaveRole('link')
     await items.first().click()
-    // The page must not navigate. Give it a moment to settle so a delayed
-    // navigation would have time to fire if one were wired.
-    await page.waitForTimeout(300)
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
     expect(
       page.url(),
       'Clicking a Recent Activity row must not change the URL',

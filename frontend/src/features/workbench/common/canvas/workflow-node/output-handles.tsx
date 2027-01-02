@@ -159,8 +159,7 @@ export function OutputHandles({
       const branchTypeLabels: Record<string, string> = { if: 'if', else_if: 'else if', else: 'else' }
       return ifElseBranches.map((branch) => ({
         id: branch.id,
-        /* v8 ignore next - COV-BRANCH-109 */
-        label: branch.label || branchTypeLabels[branch.type] || 'else',
+        label: branch.label || branchTypeLabels[branch.type],
       }))
     }
     return null

@@ -27,6 +27,7 @@
  * Design Reference: REQ-3.1.3.18; SECFLD-1..4.
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { useState } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -692,8 +693,7 @@ describe('Credential field - the unsaved-secret line (REQ-3.1.3.18)', () => {
   })
 })
 
-// Static import: the global afterEach resets modules, so a per-test dynamic
-// import would get a fresh, uninitialized tree-sitter instance.
+// Static import: the same module graph as the parser that tree-sitter-setup starts.
 describe('resolveCredentialStatus - protected / alert classification', () => {
   const VARS = [
     { name: 'secret_ref', type: 'string', isSecret: true },

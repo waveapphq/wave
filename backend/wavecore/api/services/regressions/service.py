@@ -10,7 +10,6 @@ from typing import Any
 from wavecore.api.exceptions import ConflictException
 from wavecore.api.services.regressions import _storage
 from wavecore.api.services.regressions._storage import (
-    _batch_regression_counts,
     _batch_regression_execution_info,
     _delete_regression_files,
     _enrich_regression_with_aggregates,
@@ -71,9 +70,8 @@ def list_regressions(
     """List regressions with filtering and pagination."""
     all_regressions = _list_all_regressions()
     exec_info = _batch_regression_execution_info()
-    aggregate_counts = _batch_regression_counts()
     enriched_regressions = [
-        _enrich_regression_with_aggregates(r, exec_info, aggregate_counts) for r in all_regressions
+        _enrich_regression_with_aggregates(r, exec_info) for r in all_regressions
     ]
 
     enriched_regressions = _filter_regressions(enriched_regressions, search, status, tags)
@@ -171,8 +169,7 @@ def get_regression(regression_id: str) -> dict[str, Any] | None:
     if regression is None:
         return None
     exec_info = _batch_regression_execution_info()
-    aggregate_counts = _batch_regression_counts()
-    enriched = _enrich_regression_with_aggregates(regression, exec_info, aggregate_counts)
+    enriched = _enrich_regression_with_aggregates(regression, exec_info)
     enriched["duplicate_tests"] = _compute_duplicate_tests(regression.get("suites") or [])
     return _mask_regression_variables(enriched)
 
@@ -538,6 +535,12 @@ def _build_suite_with_tests(suite: dict[str, Any], test_service: Any) -> dict[st
     return {
         "id": suite["id"],
         "name": suite.get("name", ""),
+        "description": suite.get("description", ""),
+        "tags": list(suite.get("tags") or []),
+        "status": suite.get("status", "never_run"),
+        "last_run": suite.get("last_run"),
+        "created_at": suite.get("created_at", ""),
+        "updated_at": suite.get("updated_at", ""),
         "tests": _get_suite_tests(suite, test_service),
     }
 
@@ -554,20 +557,6 @@ def _find_suites_by_ids(
     return result
 
 
-def _find_suites_by_parent_regression(
-    regression_name: str, suite_service: Any, test_service: Any
-) -> list[dict[str, Any]]:
-    """Find suites whose parent_regression metadata matches the given name."""
-    if not regression_name:
-        return []
-    result = []
-    for suite in suite_service._list_all_suites():
-        parent_reg = suite.get("metadata", {}).get("parent_regression", "")
-        if parent_reg == regression_name:
-            result.append(_build_suite_with_tests(suite, test_service))
-    return result
-
-
 def get_regression_suites_with_tests(regression_id: str) -> list[dict[str, Any]] | None:
     """Get suites belonging to a regression with their tests."""
     from wavecore.api.services.suites import service as suite_service
@@ -577,13 +566,7 @@ def get_regression_suites_with_tests(regression_id: str) -> list[dict[str, Any]]
     if regression is None:
         return None
 
-    suite_ids = regression.get("suites", [])
-    if suite_ids:
-        return _find_suites_by_ids(suite_ids, suite_service, test_service)
-
-    return _find_suites_by_parent_regression(
-        regression.get("name", ""), suite_service, test_service
-    )
+    return _find_suites_by_ids(regression.get("suites") or [], suite_service, test_service)
 
 
 def _get_suite_tests(suite: dict[str, Any], test_service: Any) -> list[dict[str, Any]]:

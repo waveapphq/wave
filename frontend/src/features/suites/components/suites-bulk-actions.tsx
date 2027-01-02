@@ -14,7 +14,6 @@ export interface SuitesBulkActionsProps {
   selectedCount: number
   totalCount: number
   selectionModeActive: boolean
-  onRun: () => void
   onExport: () => void
   onDuplicate: () => void
   onDelete: () => void
@@ -26,7 +25,6 @@ export function SuitesBulkActions({
   selectedCount,
   totalCount,
   selectionModeActive,
-  onRun,
   onExport,
   onDuplicate,
   onDelete,
@@ -50,7 +48,6 @@ export function SuitesBulkActions({
     >
       <BulkActionMenuItems
         isDisabled={isDisabled}
-        onRun={onRun}
         onExport={onExport}
         onDuplicate={onDuplicate}
         onDelete={onDelete}

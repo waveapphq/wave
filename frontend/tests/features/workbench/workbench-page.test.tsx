@@ -5,13 +5,15 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, screen, waitFor, fireEvent, act, within, cleanup } from '@testing-library/react'
+import { render, renderHook, screen, waitFor, fireEvent, act, within, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { WorkbenchContainer as WorkbenchPage } from '@/features/workbench/live'
 import { ThemeProvider } from '@/design-system/theme-provider'
 import { ToastProvider, ToastContainer } from '@/components/ui/toast'
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
+import { RECENT_ENVIRONMENTS_KEY, useEnvironmentSelect } from '@/hooks/use-environment-select'
+import { environmentRow, environmentSearch, keepChosenEnvironment, queryEnvironmentWindow, shownLines } from '../../utils/environment-window'
 
 // Mock @/lib/api to provide a lightweight apiClient that works with global.fetch mocks
 // (the real apiClient requires full Response objects with headers, which vi.stubGlobal mocks don't provide)
@@ -41,34 +43,34 @@ vi.mock('@/lib/api', () => {
 
 // Mock the tests API
 vi.mock('@/features/tests/api/crud', () => ({
-  updateTestMetadata: vi.fn().mockResolvedValue({ id: 'test-123', name: 'Updated Test' }),
-  updateTest: vi.fn().mockResolvedValue({ id: 'test-123', name: 'Updated Test' }),
-  createTest: vi.fn().mockResolvedValue({ id: 'new-test-123', name: 'New Test' }),
-  fetchTest: vi.fn().mockResolvedValue({
+  updateTestMetadata: vi.fn(async () => ({ id: 'test-123', name: 'Updated Test' })),
+  updateTest: vi.fn(async () => ({ id: 'test-123', name: 'Updated Test' })),
+  createTest: vi.fn(async () => ({ id: 'new-test-123', name: 'New Test' })),
+  fetchTest: vi.fn(async () => ({
     id: 'test-123',
     name: 'My Existing Test',
     description: 'Test description',
-    tags: ['tag1'],
+    metadata: { tags: ['tag1'] },
     suite: null,
     workflow: { nodes: [], edges: [] },
-  }),
-  fetchTestWorkflow: vi.fn().mockResolvedValue({
+  })),
+  fetchTestWorkflow: vi.fn(async () => ({
     nodes: [],
     edges: [],
-  }),
-  fetchTestsTags: vi.fn().mockResolvedValue([]),
+  })),
+  fetchTestsTags: vi.fn(async () => []),
 }))
 vi.mock('@/features/tests/api/validation', () => ({
-  validateTest: vi.fn().mockResolvedValue({
+  validateTest: vi.fn(async () => ({
     fatal: false,
     errors: [],
     warnings: [],
-  }),
+  })),
 }))
 
 // Mock the suites API
 vi.mock('@/features/suites/api/crud', () => ({
-  fetchSuites: vi.fn().mockResolvedValue({ success: true, data: [] }),
+  fetchSuites: vi.fn(async () => ({ success: true, data: [] })),
 }))
 
 // Valid UUIDs for test environments
@@ -81,7 +83,7 @@ const TEST_ENV_IDS = {
 // Mock the environments API to provide environments for the workbench page
 // The useEnvironments hook uses fetchEnvironmentNames which returns EnvironmentName[] directly
 vi.mock('@/features/settings/api/environments/crud', () => ({
-  fetchEnvironmentNames: vi.fn().mockResolvedValue([
+  fetchEnvironmentNames: vi.fn(async () => [
     { id: 'a1b2c3d4-e5f6-4a5b-8c7d-9e0f1a2b3c4d', name: 'Development', tags: [] },
     { id: 'b2c3d4e5-f6a7-4b5c-9d8e-0f1a2b3c4d5e', name: 'Staging', tags: [] },
     { id: 'c3d4e5f6-a7b8-4c5d-0e9f-1a2b3c4d5e6f', name: 'Production', tags: [] },
@@ -91,29 +93,37 @@ vi.mock('@/features/settings/api/environments/crud', () => ({
 // Mock the workbench API (used by useWorkbenchRun hook for session recovery)
 vi.mock('@/features/workbench/api/workbench', () => ({
   workbenchApi: {
-    getCurrentSession: vi.fn().mockResolvedValue(null), // No session to recover
-    startRun: vi.fn().mockResolvedValue({
+    getCurrentSession: vi.fn(async () => null), // No session to recover
+    startRun: vi.fn(async () => ({
       session_id: 'mock-session-id',
       status: 'running',
       websocket_topic: 'workbench:mock-session-id',
       warnings: [],
-    }),
-    stopRun: vi.fn().mockResolvedValue({ session_id: 'mock-session-id', status: 'stopped' }),
-    clearSession: vi.fn().mockResolvedValue({ cleared: true }),
+    })),
+    startDebugRun: vi.fn(async () => ({
+      session_id: 'mock-session-id',
+      status: 'running',
+      websocket_topic: 'workbench:mock-session-id',
+      warnings: [],
+    })),
+    stopRun: vi.fn(async () => ({ session_id: 'mock-session-id', status: 'stopped' })),
+    clearSession: vi.fn(async () => ({ cleared: true })),
+    updateLogLevel: vi.fn(async () => undefined),
+    getSessionLogs: vi.fn(async () => ({ lines: [], lowest_level: 'INFO', all: 0, visible: 0, errors: 0 })),
   },
 }))
 
 // Mock the system variables API (loaded during test canvas open)
 vi.mock('@/features/settings/api/global-variables/crud', () => ({
-  fetchSystemVariables: vi.fn().mockResolvedValue({}),
+  fetchSystemVariables: vi.fn(async () => ({})),
 }))
 
 // Mock WebSocket store (used by useWorkbenchRun hook)
 vi.mock('@/features/workbench/stores/websocket-store', () => ({
   useWebSocketStore: vi.fn(() => ({
-    subscribe: vi.fn().mockReturnValue({ topic: 'mock', unsubscribe: vi.fn() }),
-    subscribeAsync: vi.fn().mockResolvedValue({ topic: 'mock', unsubscribe: vi.fn() }),
-    connect: vi.fn().mockResolvedValue(undefined),
+    subscribe: vi.fn(() => ({ topic: 'mock', unsubscribe: vi.fn() })),
+    subscribeAsync: vi.fn(async () => ({ topic: 'mock', unsubscribe: vi.fn() })),
+    connect: vi.fn(async () => undefined),
     isConnected: true,
   })),
 }))
@@ -152,13 +162,6 @@ vi.mock('@/components/ui/resizable', () => ({
   ResizablePanel: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
   ResizableHandle: () => <div data-testid="resize-handle" />,
 }))
-
-const STORAGE_KEYS = {
-  SELECTED_ENV: 'wave_selected_environment',
-  REMEMBER_SELECTION: 'wave_remember_env_selection',
-  DEBUG_OPTIONS: 'wave_debug_options',
-  RECENT_ENVS: 'wave_recent_environments',
-}
 
 // Helper to render WorkbenchPage in a router context
 function renderWorkbenchPage() {
@@ -255,9 +258,8 @@ describe('WorkbenchPage', () => {
                 id: 'test-123',
                 name: 'My Existing Test',
                 description: 'Test description',
-                tags: ['tag1'],
                 suite: null,
-                metadata: { parent_suite: null },
+                metadata: { parent_suite: null, tags: ['tag1'] },
                 workflow: { nodes: [], edges: [] },
               },
             }),
@@ -320,29 +322,28 @@ describe('WorkbenchPage', () => {
   })
 
   describe('Canvas state persistence', () => {
-    it('persists environment selection to localStorage', async function testEnvPersistence() {
+    it('keeps the chosen environment for the browser session', async function testEnvPersistence() {
       const user = userEvent.setup()
-      localStorage.setItem(STORAGE_KEYS.REMEMBER_SELECTION, 'true')
+      const first = renderWorkbenchPage()
+      await screen.findByTestId('workbench-page')
+      await waitFor(() => expect(screen.getByTestId('environment-selector')).toBeEnabled())
+      await user.click(screen.getByTestId('environment-selector'))
+      await waitFor(() => expect(environmentRow('Staging')).toBeInTheDocument())
+      await user.click(environmentRow('Staging'))
+      expect(screen.getByTestId('environment-selector')).toHaveTextContent('Staging')
+      first.unmount()
 
+      // Back in the same tab
+      const second = renderWorkbenchPage()
+      await screen.findByTestId('workbench-page')
+      await waitFor(() => expect(screen.getByTestId('environment-selector')).toHaveTextContent('Staging'))
+      second.unmount()
+
+      // A new tab starts with none chosen
+      sessionStorage.clear()
       renderWorkbenchPage()
-
-      await waitFor(function waitForPage() {
-        expect(screen.getByTestId('workbench-page')).toBeInTheDocument()
-      })
-
-      // Open environment selector
-      const envSelector = screen.getByTestId('environment-selector')
-      await user.click(envSelector)
-
-      // Select an environment
-      await waitFor(function waitForDropdown() {
-        expect(screen.getByTestId(`env-${TEST_ENV_IDS.staging}`)).toBeInTheDocument()
-      })
-      const envOption = screen.getByTestId(`env-${TEST_ENV_IDS.staging}`)
-      await user.click(envOption)
-
-      // Verify environment was persisted
-      expect(localStorage.getItem(STORAGE_KEYS.SELECTED_ENV)).toBe(TEST_ENV_IDS.staging)
+      await screen.findByTestId('workbench-page')
+      expect(screen.getByTestId('environment-selector')).toHaveTextContent('Select Environment')
     })
 
     it('clears invalid recents from localStorage when environments change', async function testInvalidRecentsCleared() {
@@ -350,7 +351,7 @@ describe('WorkbenchPage', () => {
       const invalidRecent = { id: 'invalid-env-id', name: 'Deleted Environment' }
       const validRecent = { id: TEST_ENV_IDS.development, name: 'Development' }
       localStorage.setItem(
-        STORAGE_KEYS.RECENT_ENVS,
+        RECENT_ENVIRONMENTS_KEY,
         JSON.stringify([invalidRecent, validRecent])
       )
 
@@ -366,28 +367,21 @@ describe('WorkbenchPage', () => {
       })
 
       // Verify invalid recent was removed from localStorage
-      const storedRecents = JSON.parse(localStorage.getItem(STORAGE_KEYS.RECENT_ENVS) || '[]')
+      const storedRecents = JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) || '[]')
       expect(storedRecents).not.toContainEqual(expect.objectContaining({ id: 'invalid-env-id' }))
     })
 
     it('clears selected environment when it no longer exists', async function testInvalidSelectedCleared() {
-      // Pre-set a selected environment that doesn't exist in available list
-      localStorage.setItem(STORAGE_KEYS.REMEMBER_SELECTION, 'true')
-      localStorage.setItem(STORAGE_KEYS.SELECTED_ENV, 'non-existent-env-id')
+      keepChosenEnvironment({ id: 'non-existent-env-id', name: 'Retired' })
+      expect(Object.values({ ...sessionStorage }).join()).toContain('non-existent-env-id')
 
-      renderWorkbenchPage()
+      const first = renderWorkbenchPage()
+      await screen.findByTestId('workbench-page')
+      await waitFor(() => expect(screen.getByTestId('environment-selector')).toHaveTextContent('Select Environment'))
+      first.unmount()
 
-      await waitFor(function waitForPage() {
-        expect(screen.getByTestId('workbench-page')).toBeInTheDocument()
-      })
-
-      // Wait for environment validation effect to run
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 100))
-      })
-
-      // Verify selected environment was cleared from localStorage
-      expect(localStorage.getItem(STORAGE_KEYS.SELECTED_ENV)).toBeNull()
+      expect(Object.values({ ...sessionStorage }).join()).not.toContain('non-existent-env-id')
+      expect(Object.values({ ...localStorage }).join()).not.toContain('non-existent-env-id')
     })
 
     it('clears all recents when no environments exist', async function testRecentsCleared() {
@@ -400,7 +394,7 @@ describe('WorkbenchPage', () => {
         { id: TEST_ENV_IDS.development, name: 'Development' },
         { id: TEST_ENV_IDS.staging, name: 'Staging' },
       ]
-      localStorage.setItem(STORAGE_KEYS.RECENT_ENVS, JSON.stringify(oldRecents))
+      localStorage.setItem(RECENT_ENVIRONMENTS_KEY, JSON.stringify(oldRecents))
 
       renderWorkbenchPage()
 
@@ -414,8 +408,176 @@ describe('WorkbenchPage', () => {
       })
 
       // Verify all recents were cleared since no environments exist
-      const storedRecents = JSON.parse(localStorage.getItem(STORAGE_KEYS.RECENT_ENVS) || '[]')
+      const storedRecents = JSON.parse(localStorage.getItem(RECENT_ENVIRONMENTS_KEY) || '[]')
       expect(storedRecents).toEqual([])
+    })
+  })
+
+  describe('Environment window (REQ-5.2.1.28)', () => {
+    const NAMES = ['Development', 'Staging', 'Production']
+    const ENVIRONMENTS = [
+      { id: TEST_ENV_IDS.development, name: 'Development' },
+      { id: TEST_ENV_IDS.staging, name: 'Staging' },
+      { id: TEST_ENV_IDS.production, name: 'Production' },
+    ]
+    const toolbarButton = () => screen.getByTestId('environment-selector')
+
+    /** The names every window shows under Recent in this browser. */
+    function recentNames(): string[] {
+      const { result, unmount } = renderHook(() => useEnvironmentSelect(ENVIRONMENTS))
+      const names = result.current.recentEnvironments.map((env) => env.name)
+      unmount()
+      return names
+    }
+
+    async function openTest(name: string | null = 'Checkout flow') {
+      if (name !== null) act(() => useWorkflowStore.getState().setEditingTest('test-123', name))
+      const view = renderWorkbenchPage()
+      await screen.findByTestId('workbench-page')
+      await waitFor(() => expect(toolbarButton()).toBeEnabled())
+      return view
+    }
+
+    it('choosing an Environment starts nothing and leaves Recent empty; the next opening has it on top', async () => {
+      const user = userEvent.setup()
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      vi.mocked(workbenchApi.startRun).mockClear()
+      await openTest()
+
+      await user.click(toolbarButton())
+      await user.click(environmentRow('Staging'))
+
+      expect(queryEnvironmentWindow()).not.toBeInTheDocument()
+      expect(toolbarButton()).toHaveTextContent('Staging')
+      expect(workbenchApi.startRun).not.toHaveBeenCalled()
+      expect(recentNames()).toEqual([])
+
+      await user.click(toolbarButton())
+      expect(shownLines(NAMES)).toEqual(['Staging', 'Development', 'Production', 'Manage Environments'])
+    })
+
+    it.each([
+      ['Run', 'run-button', 'startRun'],
+      ['Debug', 'debug-button', 'startDebugRun'],
+    ] as const)('%s with no Environment chosen asks for one, chooses it, starts with it and puts it in Recent', async (word, button, call) => {
+      const user = userEvent.setup()
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      vi.mocked(workbenchApi[call]).mockClear()
+      await openTest()
+      expect(toolbarButton()).toHaveTextContent('Select Environment')
+
+      await user.click(screen.getByTestId(button))
+      expect(screen.getByRole('dialog', { name: `${word} Test` })).toBe(queryEnvironmentWindow())
+      const start = screen.getByTestId('run-dialog-run')
+      expect(start).toHaveTextContent(new RegExp(`^${word}$`))
+      expect(start).toBeDisabled()
+      await user.click(environmentRow('Production'))
+      expect(workbenchApi[call]).not.toHaveBeenCalled()
+      expect(recentNames()).toEqual([])
+      await user.click(start)
+
+      await waitFor(() =>
+        expect(workbenchApi[call]).toHaveBeenCalledWith(
+          expect.objectContaining({ test_id: 'test-123', environment_id: TEST_ENV_IDS.production }),
+        ),
+      )
+      await waitFor(() => expect(recentNames()).toEqual(['Production']))
+      expect(queryEnvironmentWindow()).not.toBeInTheDocument()
+    })
+
+    it('a start the server refuses puts nothing in Recent', async () => {
+      const user = userEvent.setup()
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      vi.mocked(workbenchApi.startRun).mockRejectedValueOnce(
+        Object.assign(new Error('Another run is in progress.'), {
+          status: 409,
+        }),
+      )
+      await openTest()
+      await user.click(screen.getByTestId('run-button'))
+      await user.click(environmentRow('Production'))
+
+      await user.click(screen.getByTestId('run-dialog-run'))
+
+      expect(await screen.findByText('Run not started')).toBeInTheDocument()
+      expect(recentNames()).toEqual([])
+      expect(toolbarButton()).toHaveTextContent('Production')
+    })
+
+    it('Run in the Python editor asks for an Environment under the name of the Test, then starts with it', async () => {
+      const user = userEvent.setup()
+      const { workbenchApi } = await import('@/features/workbench/api/workbench')
+      vi.mocked(workbenchApi.startDebugRun).mockClear()
+      act(() => {
+        useWorkflowStore.setState({
+          nodes: [
+            {
+              id: 'py-1',
+              type: 'plugin',
+              position: { x: 0, y: 0 },
+              data: {
+                label: 'Transform',
+                elementType: 'python',
+                nodeType: 'plugin',
+                config: { values: { script_type: 'source', script: 'print(1)' } },
+              },
+            },
+          ] as never,
+        })
+        useWorkflowStore.getState().openConfigModal('py-1')
+      })
+      await openTest('Checkout flow')
+      await user.click(await screen.findByTestId('param-expand-script'))
+      await user.click(await screen.findByTestId('value-editor-run-button'))
+
+      expect(screen.getByRole('dialog', { name: 'Run Test' })).toBe(queryEnvironmentWindow())
+      expect(screen.getByTestId('run-dialog-subtitle')).toHaveTextContent(/^Checkout flow$/)
+      expect(environmentSearch()).toHaveFocus()
+      await user.click(environmentRow('Staging'))
+      await user.click(screen.getByTestId('run-dialog-run'))
+
+      await waitFor(() =>
+        expect(workbenchApi.startDebugRun).toHaveBeenCalledWith(
+          expect.objectContaining({ test_id: 'test-123', environment_id: TEST_ENV_IDS.staging }),
+        ),
+      )
+      await waitFor(() => expect(recentNames()).toEqual(['Staging']))
+    })
+
+    it('names the open Test under its title', async () => {
+      const user = userEvent.setup()
+      const { fetchTest } = await import('@/features/tests/api/crud')
+      const served = await fetchTest('test-123')
+      vi.mocked(fetchTest).mockResolvedValueOnce({ ...served, name: 'Checkout flow' })
+      await openTest('Checkout flow')
+
+      await user.click(toolbarButton())
+
+      expect(screen.getByTestId('run-dialog-subtitle')).toHaveTextContent(/^Checkout flow$/)
+    })
+
+    it('names the Function in Function view', async () => {
+      const user = userEvent.setup()
+      act(() =>
+        useWorkflowStore
+          .getState()
+          .enterFunctionView({ functionId: 'fn-1', version: '1.0.0', editable: false, name: 'send_email' }),
+      )
+      await openTest(null)
+
+      await user.click(toolbarButton())
+
+      expect(screen.getByTestId('run-dialog-subtitle')).toHaveTextContent(/^send_email$/)
+    })
+
+    it('has no subtitle line for a Test never saved', async () => {
+      const user = userEvent.setup()
+      await openTest(null)
+
+      await user.click(toolbarButton())
+
+      expect(queryEnvironmentWindow()).toBeInTheDocument()
+      expect(screen.queryByTestId('run-dialog-subtitle')).not.toBeInTheDocument()
     })
   })
 
@@ -468,7 +630,7 @@ describe('WorkbenchPage', () => {
 
       // Node count should decrease
       await waitFor(function waitForUndo() {
-        expect(useWorkflowStore.getState().nodes.length).toBe(1)
+        expect(useWorkflowStore.getState().nodes).toHaveLength(1)
       })
     })
 
@@ -890,12 +1052,7 @@ describe('WorkbenchPage', () => {
       // This scenario: user is editing test A (dirty), tries to switch to test B
       // -> switch dialog appears -> clicks "Save & Open New" -> direct save + load test B
       //
-      // NOTE: The similar code path in handleSaveAndClose (lines 929-931) is unreachable because:
-      // 1. pendingEditTestId is only set when switch test dialog opens
-      // 2. The switch dialog has a full-viewport backdrop that intercepts ALL clicks
-      // 3. Clicking the toolbar Close button triggers the backdrop's onViewPendingWorkflow
-      // 4. onViewPendingWorkflow clears pendingEditTestId before close confirm can open
-      // This is why handleSaveAndClose's pendingEditTestId branch needs a coverage exclusion.
+      // Save and Close reaches the same pendingEditTestId branch through the shared direct save.
       const user = userEvent.setup()
 
       // Set up as editing an existing test
@@ -1275,7 +1432,7 @@ describe('WorkbenchPage', () => {
           id: 'test-123',
           name: 'Loaded Test',
           description: '',
-          tags: [],
+          metadata: { tags: [] },
           suite: null,
           workflow: { nodes: [], edges: [] },
         })
@@ -1285,6 +1442,50 @@ describe('WorkbenchPage', () => {
       await waitFor(function waitForLoaded() {
         expect(screen.getByTestId('workbench-page')).toBeInTheDocument()
       })
+    })
+  })
+
+  describe('Validation window of an opened Test', () => {
+    it.each([
+      [
+        'a fixable issue',
+        {
+          fatal: false,
+          errors: [
+            {
+              path: 'variables.host',
+              code: 'UNDECLARED_VARIABLE',
+              message: "Variable 'host' is used in 1 block(s) but not declared in variable manager",
+              severity: 'error' as const,
+              fix_action: 'Add variable to manager (type: string)',
+            },
+          ],
+          warnings: [],
+        },
+        'validation-fix-all-btn',
+        'validation-delete-test-btn',
+      ],
+      [
+        'a fatal issue',
+        {
+          fatal: true,
+          errors: [
+            { path: 'workflow', code: 'INVALID_WORKFLOW', message: 'Workflow is broken', severity: 'error' as const },
+          ],
+          warnings: [],
+        },
+        'validation-delete-test-btn',
+        'validation-fix-all-btn',
+      ],
+    ])('offers Fix All for a Test with a fixable issue and Delete Test for a broken one: %s', async (_name, validation, offered, absent) => {
+      const { validateTest } = await import('@/features/tests/api/validation')
+      vi.mocked(validateTest).mockResolvedValueOnce(validation)
+
+      renderWorkbenchPageWithParams('?editTest=test-123')
+
+      expect(await screen.findByTestId('validation-error-dialog')).toBeInTheDocument()
+      expect(screen.getByTestId(offered)).toBeInTheDocument()
+      expect(screen.queryByTestId(absent)).not.toBeInTheDocument()
     })
   })
 
@@ -1345,8 +1546,7 @@ describe('WorkbenchPage', () => {
       const user = userEvent.setup()
 
       // Pre-select environment (but no test ID - draft mode)
-      localStorage.setItem(STORAGE_KEYS.REMEMBER_SELECTION, 'true')
-      localStorage.setItem(STORAGE_KEYS.SELECTED_ENV, TEST_ENV_IDS.development)
+      keepChosenEnvironment({ id: TEST_ENV_IDS.development, name: 'Development' })
 
       renderWorkbenchPage()
 
@@ -1389,8 +1589,7 @@ describe('WorkbenchPage', () => {
       const { workbenchApi } = await import('@/features/workbench/api/workbench')
 
       // Pre-select environment
-      localStorage.setItem(STORAGE_KEYS.REMEMBER_SELECTION, 'true')
-      localStorage.setItem(STORAGE_KEYS.SELECTED_ENV, TEST_ENV_IDS.development)
+      keepChosenEnvironment({ id: TEST_ENV_IDS.development, name: 'Development' })
 
       // Set up as editing an existing test (provides test ID)
       act(() => {
@@ -1418,6 +1617,7 @@ describe('WorkbenchPage', () => {
           test_id: 'test-123',
           environment_id: TEST_ENV_IDS.development,
           session_id: expect.any(String),
+          holder_id: expect.any(String),
         })
       })
     })
@@ -1698,7 +1898,7 @@ describe('WorkbenchPage', () => {
       expect(useWorkflowStore.getState().nodes.map((n) => n.id)).toEqual(['unsaved-node'])
       expect(useWorkflowStore.getState().editingTestId).toBe('dirty-test-id')
       await waitFor(function verifyRequestUsedUp() {
-        expect(router.state.location.search).toBe('')
+        expect(router.state.location.search).not.toContain('newTest')
       })
 
       await userEvent.click(within(dialog).getByRole('button', { name: 'Discard & Open New' }))
@@ -1879,7 +2079,7 @@ describe('WorkbenchPage', () => {
           id: 'test-123',
           name: 'My Existing Test',
           description: '',
-          tags: [],
+          metadata: { tags: [] },
           suite: null,
           workflow: { nodes: [], edges: [] },
         } as unknown as Awaited<ReturnType<typeof fetchTest>>)
@@ -1949,7 +2149,7 @@ describe('WorkbenchPage', () => {
         id: 'test-a',
         name: 'Test A',
         description: '',
-        tags: [],
+        metadata: { tags: [] },
         suite: null,
         workflow: { nodes: [], edges: [] },
       }))

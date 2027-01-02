@@ -92,6 +92,8 @@ export interface OpenSearchFieldsRequest {
   profile_bindings: { profileId: string; alias: string; profileName: string; profileType: string }[]
   environment_id: string | null
   test_id: string | null
+  /** The Block pulled, so the server can route through the workbench's live SSH sessions. */
+  block_id?: string
 }
 
 export interface OpenSearchFieldsStartRequest extends OpenSearchFieldsRequest {

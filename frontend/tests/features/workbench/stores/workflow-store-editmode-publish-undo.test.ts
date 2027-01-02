@@ -25,6 +25,7 @@
  *                              outputs: { name: string }[] } }
  */
 
+import '../../../utils/tree-sitter-setup'
 import { describe, it, expect, beforeEach } from 'vitest'
 
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'

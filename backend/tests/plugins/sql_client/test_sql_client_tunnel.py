@@ -173,3 +173,76 @@ class TestPrepare:
         assert values == []
         assert core.get("server_name", "127.0.0.1") == "127.0.0.1"
         assert (core["host"], core["port"]) == ("127.0.0.1", LOCAL)
+
+
+ORACLE_FAR = "db.internal:2484"
+
+
+def oracle_dsn_params(dsn: str) -> dict[str, Any]:
+    """An Oracle block over TLS that names only a dsn: no Host, no Database."""
+    return sql_params(
+        database_type="oracle", host="", database="", tls=True, driver_options={"dsn": dsn}
+    )
+
+
+class TestAnOracleDsnOnATunnel:
+    """A dsn naming 127.0.0.1 or localhost on an open tunnel's Local Port checks the far host."""
+
+    @pytest.mark.parametrize(
+        "dsn",
+        [
+            pytest.param(f"tcps://127.0.0.1:{LOCAL}/FREEPDB1", id="easy-connect-address"),
+            pytest.param(f"tcps://localhost:{LOCAL}/FREEPDB1", id="easy-connect-name"),
+            pytest.param(
+                f"(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=127.0.0.1)(PORT={LOCAL}))"
+                "(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))",
+                id="descriptor",
+            ),
+        ],
+    )
+    def test_the_server_name_is_the_far_host(self, dsn: str) -> None:
+        params = oracle_dsn_params(dsn)
+        registry = tunnel_registry({LOCAL: ORACLE_FAR}, MagicMock())
+
+        core, values = prepare(params, sql_context(params, ssh_session_registry=registry))
+
+        assert values == []
+        assert core.get("server_name") == "db.internal"
+
+    @pytest.mark.parametrize(
+        "dsn",
+        [
+            pytest.param(f"tcps://127.0.0.1:{LOCAL + 1}/FREEPDB1", id="other-port"),
+            pytest.param(f"tcps://db.example:{LOCAL}/FREEPDB1", id="other-host"),
+        ],
+    )
+    def test_a_dsn_on_no_open_tunnel_keeps_no_server_name_of_its_own(self, dsn: str) -> None:
+        params = oracle_dsn_params(dsn)
+        registry = tunnel_registry({LOCAL: ORACLE_FAR}, MagicMock())
+
+        core, _values = prepare(params, sql_context(params, ssh_session_registry=registry))
+
+        assert core.get("server_name", "") == ""
+
+    @pytest.mark.parametrize(
+        "dsn",
+        [
+            pytest.param("PRODDB", id="tns-alias"),
+            pytest.param("config-file:///srv/ora/app.json", id="config-provider"),
+            pytest.param("ldap://dir.example/cn=orcl", id="directory-address"),
+            pytest.param("tcps://127.0.0.1:port/FREEPDB1", id="taken-for-an-alias"),
+            pytest.param(
+                "(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=127.0.0.1)(PORT=abc))"
+                "(CONNECT_DATA=(SERVICE_NAME=FREEPDB1)))",
+                id="unparsable-descriptor",
+            ),
+        ],
+    )
+    def test_a_dsn_wave_does_not_read_maps_to_no_tunnel(self, dsn: str) -> None:
+        params = oracle_dsn_params(dsn)
+        registry = tunnel_registry({LOCAL: ORACLE_FAR}, MagicMock())
+
+        core, values = prepare(params, sql_context(params, ssh_session_registry=registry))
+
+        assert values == []
+        assert core.get("server_name", "") == ""

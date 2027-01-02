@@ -7,7 +7,7 @@
 
 import { useCallback, useMemo } from 'react'
 import type { ColumnDef, OnChangeFn, RowSelectionState, SortingState, VisibilityState } from '@tanstack/react-table'
-import { AlertCircle, Globe, Plus, Upload } from 'lucide-react'
+import { Globe, Plus, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DataTable } from '@/components/shared/data-table/data-table'
 import { getEnvironmentsColumns, type EnvironmentListItem } from '@/features/settings/components/environments-columns'
@@ -15,9 +15,21 @@ import { SimpleBulkActions } from '@/components/shared/actions/simple-bulk-actio
 import { EnvironmentsFilters, type EnvironmentsFilters as EnvironmentsFiltersType } from '@/features/settings/components/environments-filters'
 import type { PageInfo } from '@/components/shared/tables/table-utils'
 import { listVisibility } from '@/lib/list-visibility'
+import { SectionError } from '@/features/settings/components/section-error'
+import { SettingsSectionHeader } from '@/features/settings/components/settings-section-header'
+import { LOCAL_DELETE_REASON, LOCAL_ENVIRONMENT_ID } from '@/features/settings/api/environments/types'
 
 export type { EnvironmentListItem as Environment } from '@/features/settings/components/environments-columns'
 export type { PageInfo } from '@/components/shared/tables/table-utils'
+
+// REQ-4.7.10: Local cannot be picked for a Mass Action delete.
+function canSelectEnvironment(env: EnvironmentListItem): boolean {
+  return env.id !== LOCAL_ENVIRONMENT_ID
+}
+
+function selectDisabledReason(env: EnvironmentListItem): string | undefined {
+  return canSelectEnvironment(env) ? undefined : LOCAL_DELETE_REASON
+}
 
 export interface EnvironmentsTabProps {
   environments: EnvironmentListItem[]
@@ -31,7 +43,7 @@ export interface EnvironmentsTabProps {
   columnVisibility?: VisibilityState
   onColumnVisibilityChange?: OnChangeFn<VisibilityState>
   visibleColumns?: string[]
-  onColumnToggle?: (columnId: string, visible: boolean) => void
+  onColumnToggle: (columnId: string, visible: boolean) => void
   searchQuery?: string
   tagsFilter?: string[]
   allTags?: string[]
@@ -126,7 +138,6 @@ export function EnvironmentsTab({
     return state
   }, [selectedIds])
 
-  /* v8 ignore start - COV-V8-003: TanStack always calls with function updater; direct-value branch unreachable */
   const handleRowSelectionChange: OnChangeFn<RowSelectionState> = useCallback(
     (updaterOrValue) => {
       if (!onSelectionChange) return
@@ -137,90 +148,67 @@ export function EnvironmentsTab({
     },
     [onSelectionChange, rowSelection],
   )
-  /* v8 ignore stop */
 
   // Check if any filters are active
   const hasActiveFilters = (searchQuery || '') !== '' || tagsFilter.length > 0
 
   // Content state - mirrors suites/regressions/profiles/tests so the column-shaped
   // DataTableSkeleton renders during initial load instead of a bespoke set of bars.
-  const showError = !!error
   const { busy, showEmpty, showTable } = listVisibility(settled, loading, error, environments.length)
 
   return (
-    <div data-testid="environments-tab" className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-semibold">Environments</h2>
-          <p data-testid="environments-subtitle" className="text-muted-foreground">
-            Manage environment names used across profiles
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {onImport && (
-            <Button variant="outline" onClick={onImport} data-testid="import-button">
-              <Upload className="h-4 w-4 mr-2" />
-              Import
-            </Button>
-          )}
-          <Button onClick={onCreate}>
-            <Plus className="h-4 w-4 mr-2" />
-            New Environment
-          </Button>
-        </div>
-      </div>
-
-      {/* Filters */}
-      <EnvironmentsFilters
-        filters={filters}
-        allTags={allTags}
-        columns={columnsConfig}
-        onFilterChange={handleFilterChange}
-        onColumnToggle={onColumnToggle ?? (() => {})}
+    <div data-testid="environments-tab" className="space-y-6">
+      <SettingsSectionHeader
+        title="Environments"
+        subtitle="Manage environment names used across profiles"
+        subtitleTestId="environments-subtitle"
         actions={
-          onEnterSelectionMode && onExitSelectionMode && onBulkExport && onBulkDuplicate && onBulkDelete && showTable && !busy && (
-            <SimpleBulkActions
-              selectedCount={selectedIds.length}
-              totalCount={environments.length}
-              selectionModeActive={selectionModeActive}
-              onExport={onBulkExport}
-              onDuplicate={onBulkDuplicate}
-              onDelete={onBulkDelete}
-              onEnterSelectionMode={onEnterSelectionMode}
-              onExitSelectionMode={onExitSelectionMode}
-            />
-          )
+          <>
+            {onImport && (
+              <Button variant="outline" size="sm" onClick={onImport} data-testid="import-button">
+                <Upload className="h-4 w-4 mr-2" />
+                Import
+              </Button>
+            )}
+            <Button size="sm" onClick={onCreate}>
+              <Plus className="h-4 w-4 mr-2" />
+              New Environment
+            </Button>
+          </>
         }
       />
 
-      {/* Error State */}
-      {showError && (
-        <div
-          data-testid="environments-error"
-          role="alert"
-          className="flex flex-col items-center justify-center py-12 text-center"
-        >
-          <AlertCircle className="h-12 w-12 text-error mb-4" />
-          <p className="text-muted-foreground mb-4">{error}</p>
-          <Button variant="outline" onClick={onRetry}>
-            Try Again
-          </Button>
-        </div>
+      {error && <SectionError message={error} onRetry={onRetry} data-testid="environments-error" />}
+
+      {!error && (
+        <EnvironmentsFilters
+          filters={filters}
+          allTags={allTags}
+          columns={columnsConfig}
+          onFilterChange={handleFilterChange}
+          onColumnToggle={onColumnToggle}
+          actions={
+            onEnterSelectionMode && onExitSelectionMode && onBulkExport && onBulkDuplicate && onBulkDelete && showTable && !busy && (
+              <SimpleBulkActions
+                selectedCount={selectedIds.length}
+                totalCount={environments.length}
+                selectionModeActive={selectionModeActive}
+                onExport={onBulkExport}
+                onDuplicate={onBulkDuplicate}
+                onDelete={onBulkDelete}
+                onEnterSelectionMode={onEnterSelectionMode}
+                onExitSelectionMode={onExitSelectionMode}
+              />
+            )
+          }
+        />
       )}
 
-      {/* Empty State */}
-      {showEmpty && (
+      {/* Empty State: Local always exists, so only a filter empties the list (REQ-4.7.10) */}
+      {showEmpty && hasActiveFilters && (
         <div data-testid="environments-empty" className="flex flex-col items-center justify-center py-12 text-center">
           <Globe className="h-12 w-12 text-muted-foreground/50 mb-4" />
-          <p className="text-muted-foreground mb-4">
-            {hasActiveFilters ? 'No environments match your filters' : 'No environments yet'}
-          </p>
-          {!hasActiveFilters && (
-            <Button onClick={onCreate}>
-              Create your first environment
-            </Button>
-          )}
+          <p className="text-muted-foreground mb-4">No environments match your filters</p>
         </div>
       )}
 
@@ -247,6 +235,8 @@ export function EnvironmentsTab({
           entityName="environments"
           // Selection
           enableSelection={selectionModeActive}
+          canSelectRow={canSelectEnvironment}
+          getSelectDisabledReason={selectDisabledReason}
           rowSelection={rowSelection}
           onRowSelectionChange={handleRowSelectionChange}
         />

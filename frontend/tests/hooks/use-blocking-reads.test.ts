@@ -231,6 +231,46 @@ describe('useBlockingReads', () => {
     expect(currentBlock().detail.message).toContain('tags down')
   })
 
+  it('names failed reads in the order the page lists them, whichever fails first (REQ-5.2.1.22)', async () => {
+    const answers: Record<string, (reason: Error) => void> = {}
+    const read = (label: string): BlockingRead => ({
+      label,
+      run: () => new Promise((_resolve, reject) => { answers[label] = reject }),
+    })
+    const { result } = renderHook(() => useBlockingReads('loaded'))
+    const done = result.current.load(['profile types', 'tags', 'environments'].map(read))
+    for (const label of ['environments', 'profile types', 'tags']) {
+      await act(async () => answers[label](readFailure(`${label} are down`, `/${label}`)))
+    }
+    await act(() => done)
+
+    expect(currentBlock().title).toBe('Could not load profile types, tags and environments')
+    const reasons = currentBlock().detail.message
+    expect(reasons.indexOf('profile types are down')).toBeLessThan(reasons.indexOf('tags are down'))
+    expect(reasons.indexOf('tags are down')).toBeLessThan(reasons.indexOf('environments are down'))
+  })
+
+  it('keeps that order when a Try Again fails in another order', async () => {
+    let failFirst = 'tags'
+    const read = (label: string): BlockingRead => ({
+      label,
+      run: async () => {
+        if (label !== failFirst) await Promise.resolve().then(() => Promise.resolve())
+        throw readFailure(`${label} are down`, `/${label}`)
+      },
+    })
+    const { result } = renderHook(() => useBlockingReads('loaded'))
+    await act(() => result.current.load(['profile types', 'tags'].map(read)))
+    expect(currentBlock().reads).toHaveLength(2)
+    expect(currentBlock().title).toBe('Could not load profile types and tags')
+
+    failFirst = 'profile types'
+    await act(async () => {
+      await currentBlock().retry().catch(() => {})
+    })
+    expect(currentBlock().title).toBe('Could not load profile types and tags')
+  })
+
   it('reports a single failure with its full detail', async () => {
     const reason = readFailure('tags down', '/tags')
     const { result } = renderHook(() => useBlockingReads('loaded'))

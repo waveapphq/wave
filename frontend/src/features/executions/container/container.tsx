@@ -4,7 +4,6 @@
  * Executions page with data fetching and state management.
  */
 
-/* v8 ignore next - COV-V8-001 */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ExecutionsPage as ExecutionsPageComponent } from '@/features/executions/page'
@@ -14,21 +13,39 @@ import {
   fetchExecutions,
   fetchExecutionUsers,
   transformApiExecution,
+  checkExecution,
   startExecution,
   stopExecution as stopExecutionApi,
   deleteExecution as deleteExecutionApi,
 } from '@/features/executions/api/executions'
 import { resolveDateRange } from '@/lib/date-range'
-import { RunDialog } from '@/components/shared/dialogs/run-dialog'
+import { toFailureDetail } from '@/lib/failure-detail'
+import { useReplaceFilesGuard } from '@/features/workbench/hooks/use-replace-files-guard'
+import { ReplaceFilesDialog } from '@/features/workbench/common/canvas/dialogs/replace-files-dialog'
+import { useToast } from '@/components/ui/toast'
+import { refusedItems, refusedItemsMessage } from '@/lib/bulk-failure'
+import { RunDialog, type StartFailure } from '@/components/shared/dialogs/run-dialog'
+import { RunWindowGoneDialog, useRunWindowGone } from '@/components/shared/dialogs/no-longer-available-dialog'
 import { useSuiteRunDialog } from '@/features/suites/hooks/use-suite-run-dialog'
 import { SuiteRunDialogView } from '@/features/suites/components/suite-run-dialog-view'
 import { useRegressionRunDialog } from '@/features/regressions/hooks/use-regression-run-dialog'
 import { RegressionRunDialogView } from '@/features/regressions/components/regression-run-dialog-view'
 import { useEnvironments } from '@/hooks/use-environments'
+import { keepIfUnchanged, useVisiblePoll } from '@/hooks/use-visible-poll'
+import { useEnvironmentSelect } from '@/hooks/use-environment-select'
+import { useFailureToast } from '@/hooks/use-failure-toast'
 import { useBlockingReads, type BlockingRead, type PrimaryState } from '@/hooks/use-blocking-reads'
-import { useDataTable } from '@/hooks/use-data-table'
+import { useDataTable, useSeenNames } from '@/hooks/use-data-table'
 import { useDebouncedLoading } from '@/hooks/use-debounced-loading'
 import { useUrlListFilters } from '@/hooks/use-url-list-filters'
+import { alreadyReported } from '@/lib/already-reported'
+
+interface TestRerun {
+  entityType: string
+  entityId: string
+  name: string
+  envId: string
+}
 
 /**
  * Executions page with data fetching and state management
@@ -90,8 +107,36 @@ export function ExecutionsListContainer(): ReactNode {
     []
   )
 
-  /* v8 ignore start - COV-ROUTER-001 */
   // Load data
+  const fetchPage = useCallback(() => {
+    const resolved = resolveDateRange(filters.dateRange)
+    return fetchExecutions({
+      page: pageInfo.currentPage,
+      per_page: pageInfo.pageSize,
+      search: filters.search || undefined,
+      status: filters.status.length > 0 ? filters.status : undefined,
+      type: filters.type.length > 0 ? filters.type : undefined,
+      triggered_by: filters.user.length > 0 ? filters.user : undefined,
+      from_date: resolved.from_date,
+      to_date: resolved.to_date,
+      sort_by: sortColumn || undefined,
+      sort_order: sortDirection || undefined,
+    })
+  }, [pageInfo.currentPage, pageInfo.pageSize, filters, sortColumn, sortDirection])
+
+  const applyPage = useCallback(
+    (result: Awaited<ReturnType<typeof fetchExecutions>>) => {
+      const next = result.data.map(transformApiExecution)
+      setExecutions((prev) => keepIfUnchanged(prev, next))
+      setPageInfo((prev) =>
+        prev.totalItems === result.pagination.total && prev.totalPages === result.pagination.total_pages
+          ? prev
+          : { ...prev, totalItems: result.pagination.total, totalPages: result.pagination.total_pages }
+      )
+    },
+    [setPageInfo]
+  )
+
   const readExecutions = useCallback(async () => {
     startLoading()
     setError(null)
@@ -101,27 +146,7 @@ export function ExecutionsListContainer(): ReactNode {
     const reads = blocking.load(userReads)
 
     try {
-      const resolved = resolveDateRange(filters.dateRange ?? { kind: 'all-time' })
-      const result = await fetchExecutions({
-        page: pageInfo.currentPage,
-        per_page: pageInfo.pageSize,
-        search: filters.search || undefined,
-        status: filters.status.length > 0 ? filters.status : undefined,
-        type: filters.type.length > 0 ? filters.type : undefined,
-        triggered_by: filters.user.length > 0 ? filters.user : undefined,
-        from_date: resolved.from_date,
-        to_date: resolved.to_date,
-        sort_by: sortColumn || undefined,
-        sort_order: sortDirection || undefined,
-      })
-
-      const transformedExecutions = result.data.map(transformApiExecution)
-      setExecutions(transformedExecutions)
-      setPageInfo((prev) => ({
-        ...prev,
-        totalItems: result.pagination.total,
-        totalPages: result.pagination.total_pages,
-      }))
+      applyPage(await fetchPage())
       setPrimary('loaded')
       await reads
     } catch (err) {
@@ -130,22 +155,24 @@ export function ExecutionsListContainer(): ReactNode {
     } finally {
       stopLoading()
     }
-  }, [
-    pageInfo.currentPage,
-    pageInfo.pageSize,
-    filters,
-    sortColumn,
-    sortDirection,
-    setPageInfo,
-    blocking,
-    userReads,
-  ])
+  }, [fetchPage, applyPage, startLoading, stopLoading, blocking, userReads])
+
+  // REQ-5.2.1.35: a re-read every 5 s with no loading state; a failed one keeps the last good rows.
+  const refresh = useCallback(
+    async (signal: AbortSignal) => {
+      if (primary !== 'loaded') return
+      const result = await fetchPage()
+      if (!signal.aborted) applyPage(result)
+    },
+    [primary, fetchPage, applyPage]
+  )
+  useVisiblePoll(refresh)
 
   // Nothing that starts the read can await it, so the page's own error state
   // is where a failure is reported.
   const loadData = useCallback((): void => {
     readExecutions().catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Failed to load executions')
+      setError(toFailureDetail(err).message)
     })
   }, [readExecutions])
 
@@ -154,48 +181,47 @@ export function ExecutionsListContainer(): ReactNode {
   }, [loadData])
 
   // Run dialog hooks for re-run from the list (same flow as execution-toolbar)
-  const { environments: fetchedEnvs } = useEnvironments(primary)
-  const environments = useMemo(
-    () => fetchedEnvs.map((e) => ({ id: e.id, name: e.name })),
-    [fetchedEnvs]
-  )
-  const suiteRunDialog = useSuiteRunDialog({ setError, environments })
-  const regressionRunDialog = useRegressionRunDialog({ setError, environments })
+  const { environments, readLatest } = useEnvironments(primary)
+  const suiteRunDialog = useSuiteRunDialog({ environments, readLatest })
+  const regressionRunDialog = useRegressionRunDialog({ environments, readLatest })
   const [testRerunOpen, setTestRerunOpen] = useState(false)
-  const [testRerunExec, setTestRerunExec] = useState<{
-    entityType: string; entityId: string; name: string; envId: string
-  } | null>(null)
-  const [selectedEnvId, setSelectedEnvId] = useState<string>('')
+  const [testRerunExec, setTestRerunExec] = useState<TestRerun | null>(null)
+  const testRerunEnv = useEnvironmentSelect(environments)
+  const [testRerunStarting, setTestRerunStarting] = useState(false)
+  const closeTestRerun = useCallback(() => {
+    setTestRerunOpen(false)
+    setTestRerunExec(null)
+  }, [])
+  const testRerunGone = useRunWindowGone({
+    entityType: 'test',
+    ...testRerunEnv,
+    readLatest,
+    closeRunWindow: closeTestRerun,
+  })
+  // A failed action keeps the list and reports in a toast (REQ-5.2.1.19).
+  const rerunFailure = useFailureToast('Re-run Failed')
+  const stopFailure = useFailureToast('Stop Failed')
+  const deleteFailure = useFailureToast('Delete Failed')
+  const { error: toastError } = useToast()
+  const nameOf = useSeenNames(executions)
 
   // Handlers
-  const handleViewExecution = useCallback(
-    (executionId: string) => {
-      const exec = executions.find((e) => e.id === executionId)
-      if (exec?.type === 'test') {
-        void navigate(`/executions/history/${executionId}`)
-      } else {
-        void navigate(`/executions/${executionId}`)
-      }
-    },
-    [navigate, executions]
-  )
-
   const handleRerunExecution = useCallback(
     (executionId: string): void => {
       const rerun = async (): Promise<void> => {
         const response = await fetchExecution(executionId)
         const exec = response.data
-        const entityType = exec.entity_type ?? exec.type ?? 'test'
+        const entityType = exec.entity_type
         const entityId = exec.entity_id
-        const envId = exec.environment_id ?? ''
-        const name = exec.name ?? ''
+        const envId = exec.environment_id
+        const name = exec.name
 
         if (entityType === 'suite') {
           const seedIds = Array.isArray(exec.selected_tests)
             ? (exec.selected_tests as string[])
             : null
           suiteRunDialog.openForSuite(entityId, name, seedIds)
-          suiteRunDialog.selectEnvironment(envId)
+          suiteRunDialog.presetEnvironment(envId)
         } else if (entityType === 'regression') {
           const seedPairs = Array.isArray(exec.selected_tests)
             ? (exec.selected_tests as Array<{ suite_id: string; test_id: string }>).map((p) => ({
@@ -204,69 +230,62 @@ export function ExecutionsListContainer(): ReactNode {
               }))
             : null
           regressionRunDialog.openForRegression(entityId, name, seedPairs)
-          regressionRunDialog.selectEnvironment(envId)
+          regressionRunDialog.presetEnvironment(envId)
         } else {
           setTestRerunExec({ entityType, entityId, name, envId })
-          setSelectedEnvId(envId)
+          testRerunEnv.presetEnvironment(envId)
           setTestRerunOpen(true)
         }
       }
-      rerun().catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to load execution for re-run')
-      })
+      rerun().catch(rerunFailure.report)
     },
-    [suiteRunDialog, regressionRunDialog]
+    [suiteRunDialog, regressionRunDialog, testRerunEnv, rerunFailure.report]
   )
 
-  const handleTestRerun = useCallback((): void => {
-    if (!testRerunExec) return
-    startExecution({
-      type: testRerunExec.entityType,
-      id: testRerunExec.entityId,
-      environmentId: selectedEnvId,
-    })
-      .then(() => {
-        setTestRerunOpen(false)
-        setTestRerunExec(null)
-        // Test runs stream live on the Workbench canvas.
-        void navigate('/workbench')
-      })
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : 'Failed to start execution')
-      })
-  }, [testRerunExec, selectedEnvId, navigate])
+  const selectedEnvId = testRerunEnv.selectedEnvironmentId
+  const { requestStart, dialog: filesDialog } = useReplaceFilesGuard()
+  const handleTestRerun = ({ entityType, entityId, name }: TestRerun): Promise<StartFailure> => {
+    // Run stays disabled until an Environment is picked.
+    const environmentId = selectedEnvId!
+    const request = { type: entityType, id: entityId, environmentId }
+    // REQ-5.2.7.10: a refused start keeps the window open as the user left it, and the window says why.
+    const refused = (err: unknown): StartFailure => testRerunGone.onRefused(err, name)
+    const start = (): Promise<StartFailure> => {
+      setTestRerunStarting(true)
+      return startExecution(request)
+        .then((started) => {
+          // REQ-5.2.1.28: the started run's Environment goes to the top of Recent.
+          testRerunEnv.recordRecent(environmentId)
+          closeTestRerun()
+          // Test runs stream live on the Workbench canvas.
+          void navigate('/workbench', { state: { followRun: started.id } })
+          return undefined
+        })
+        .catch(refused)
+        .finally(() => setTestRerunStarting(false))
+    }
+    return requestStart(start, () => checkExecution(request), refused)
+  }
 
   const handleStopExecution = useCallback(
     (executionId: string): void => {
-      stopExecutionApi(executionId)
-        .then(loadData)
-        .catch((err: unknown) => {
-          console.error('Failed to stop execution:', err)
-          setError(err instanceof Error ? err.message : 'Failed to stop execution')
-        })
+      stopExecutionApi(executionId).then(loadData).catch(stopFailure.report)
     },
-    [loadData]
+    [loadData, stopFailure.report]
   )
 
   const handleDeleteExecution = useCallback(
     (executionId: string): void => {
-      deleteExecutionApi(executionId)
-        .then(loadData)
-        .catch((err: unknown) => {
-          console.error('Failed to delete execution:', err)
-          setError(err instanceof Error ? err.message : 'Failed to delete execution')
-        })
+      deleteExecutionApi(executionId).then(loadData).catch(deleteFailure.report)
     },
-    [loadData]
+    [loadData, deleteFailure.report]
   )
 
   const handleRetry = useCallback(() => {
     loadData()
   }, [loadData])
-  /* v8 ignore stop */
 
   // Selection mode handlers
-  /* v8 ignore start - COV-V8-003: V8 tracks callback bodies; exercised via router integration */
   const handleEnterSelectionMode = useCallback(() => {
     setSelectionModeActive(true)
   }, [])
@@ -275,27 +294,20 @@ export function ExecutionsListContainer(): ReactNode {
     setSelectionModeActive(false)
     clearSelection()
   }, [clearSelection])
-  /* v8 ignore stop */
 
   // Bulk action handlers
-  /* v8 ignore start - COV-ROUTER-001 */
-  const handleBulkDelete = useCallback((): void => {
-    if (selectedIds.length === 0) return
-    Promise.all(selectedIds.map((id) => deleteExecutionApi(id)))
-      .then(() => {
-        clearSelection()
-        setSelectionModeActive(false)
-        loadData()
-      })
-      .catch((err: unknown) => {
-        console.error('Failed to delete executions:', err)
-        setError(err instanceof Error ? err.message : 'Failed to delete executions')
-      })
-  }, [selectedIds, loadData, clearSelection])
+  const handleBulkDelete = useCallback(async (): Promise<void> => {
+    const results = await Promise.allSettled(selectedIds.map((id) => deleteExecutionApi(id)))
+    const refused = refusedItems(selectedIds, results, nameOf)
+    if (refused.length > 0) {
+      const message = refusedItemsMessage(refused, selectedIds.length, { nouns: 'executions', done: 'deleted' })
+      toastError(message, 'Delete Failed')
+    }
+    clearSelection()
+    setSelectionModeActive(false)
+    loadData()
+  }, [selectedIds, nameOf, loadData, clearSelection, toastError])
 
-  /* v8 ignore stop */
-
-  /* v8 ignore start - COV-DEF-047: Container return statement and error fallback */
   return (
     <>
       <ExecutionsPageComponent
@@ -305,7 +317,6 @@ export function ExecutionsListContainer(): ReactNode {
         filters={filters}
         loading={loading}
         error={error ?? undefined}
-        /* v8 ignore stop */
         sorting={sorting}
         onSortingChange={onSortingChange}
         columnVisibility={columnVisibility}
@@ -315,11 +326,10 @@ export function ExecutionsListContainer(): ReactNode {
         selectedIds={selectedIds}
         rowSelection={rowSelection}
         onRowSelectionChange={onRowSelectionChange}
-        onViewExecution={handleViewExecution}
         onRerunExecution={handleRerunExecution}
         onStopExecution={handleStopExecution}
         onDeleteExecution={handleDeleteExecution}
-        onBulkDelete={handleBulkDelete}
+        onBulkDelete={() => { handleBulkDelete().catch(alreadyReported) }}
         onEnterSelectionMode={handleEnterSelectionMode}
         onExitSelectionMode={handleExitSelectionMode}
         onFilterChange={handleFilterChange}
@@ -330,23 +340,26 @@ export function ExecutionsListContainer(): ReactNode {
       />
 
       {/* Re-run dialogs (same hooks as execution-toolbar) */}
-      {/* v8 ignore start - COV-CONTAINER-004: Conditional dialog render; exercised via router integration */}
       {testRerunOpen && testRerunExec && (
         <RunDialog
           open={testRerunOpen}
           onOpenChange={setTestRerunOpen}
+          onOpened={readLatest}
           entityType="test"
           entityName={testRerunExec.name}
           entityId={testRerunExec.entityId}
           environments={environments}
-          recentEnvironments={[]}
+          recentEnvironments={testRerunEnv.recentEnvironments}
           selectedEnvironmentId={selectedEnvId}
-          onEnvironmentSelect={(id) => setSelectedEnvId(id)}
-          onRun={handleTestRerun}
-          onCancel={() => { setTestRerunOpen(false); setTestRerunExec(null) }}
+          onEnvironmentSelect={testRerunEnv.selectEnvironment}
+          onRun={() => handleTestRerun(testRerunExec)}
+          onCancel={closeTestRerun}
+          isRunning={testRerunStarting}
         />
       )}
-      {/* v8 ignore stop */}
+
+      <ReplaceFilesDialog {...filesDialog} />
+      <RunWindowGoneDialog {...testRerunGone.dialog} />
 
       <SuiteRunDialogView hook={suiteRunDialog} />
       <RegressionRunDialogView hook={regressionRunDialog} />

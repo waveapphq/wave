@@ -24,6 +24,12 @@ def emit(topic: str, event: dict[str, Any]) -> None:
     task.add_done_callback(_emit_tasks.discard)
 
 
+async def settle() -> None:
+    """Wait until every broadcast this loop has scheduled so far has gone out."""
+    loop = asyncio.get_running_loop()
+    await asyncio.gather(*[task for task in _emit_tasks if task.get_loop() is loop])
+
+
 async def broadcast(topic: str, event: dict[str, Any]) -> None:
     """Send one event envelope to a topic's subscribers; a failed send is logged, not raised."""
     try:
@@ -39,4 +45,5 @@ async def broadcast(topic: str, event: dict[str, Any]) -> None:
             }
             await ws_manager.broadcast_to_topic(topic, envelope)
     except Exception as e:
+        # CodeQL exclusion: CQL-LOG-001
         logger.warning("Failed to broadcast %s event: %s", log_safe(topic), e)

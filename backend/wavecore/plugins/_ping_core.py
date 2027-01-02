@@ -331,9 +331,7 @@ def _open(opener: Opener, family: int) -> EchoSocket:
     try:
         return opener(family)
     except OSError as exc:
-        machine = (
-            "The WAVE server" if REMOTE_HOST is None else f"The execution host '{REMOTE_HOST}'"
-        )
+        machine = "The WAVE host" if REMOTE_HOST is None else f"The execution host '{REMOTE_HOST}'"
         raise PingFailure(
             f"{machine} may not send ICMP echo requests: the operating system refused an "
             "unprivileged ICMP socket. Add this machine's group to net.ipv4.ping_group_range.",
@@ -563,12 +561,16 @@ def _log_summary(
         for reply in replies:
             if reply.status == TIMED_OUT:
                 log("WARN", f"No reply to icmp_seq={reply.seq} from {settings.host}")
-    sent, received, loss, minimum, average, maximum, deviation = _figures(replies)
+    sent, received, _loss, minimum, average, maximum, deviation = _figures(replies)
+    errors = sum(reply.status not in (ANSWERED, TIMED_OUT) for reply in replies)
+    noted = f"+{errors} errors, " if errors else ""
+    # ping prints the exact ratio with %g, unlike the rounded Summary column.
+    loss = f"{(sent - received) / max(sent, 1) * 100:g}"
     elapsed = int((clock() - started) * 1000)
     log("INFO", f"--- {settings.host} ping statistics ---")
     log(
         "INFO",
-        f"{sent} packets transmitted, {received} received, {loss}% packet loss, "
+        f"{sent} packets transmitted, {received} received, {noted}{loss}% packet loss, "
         f"time {elapsed}ms",
     )
     if received:

@@ -466,7 +466,8 @@ class TestRestoreKeepsIdentity:
         for part in FIVE:
             _assert_part(result[part], imported=1)
             ((new_id, written),) = stored(part).items()
-            assert isinstance(new_id, str) and new_id, part
+            assert isinstance(new_id, str), part
+            assert new_id, part
             assert written["name"] == "From the backup", part
 
     def test_a_suite_whose_variable_type_clashes_with_another_suite_is_restored(self) -> None:
@@ -551,7 +552,8 @@ class TestRestoreChoices:
         if incoming_id == "backup-1":
             assert new_id == "backup-1"
         else:
-            assert isinstance(new_id, str) and new_id
+            assert isinstance(new_id, str)
+            assert new_id
 
     def test_a_second_rename_takes_3(self) -> None:
         for part in FIVE:
@@ -574,7 +576,7 @@ class TestRestoreChoices:
         incoming = make_profile("Bound", "p-1", config={"port": typed(5432, "integer")})
         with pytest.raises(
             ConflictException,
-            match=r"^Cannot add, remove, or rename parameters of a profile in use by 1 test\(s\)$",
+            match=r"^Cannot remove or rename parameters of a profile in use by 1 test\(s\)$",
         ):
             profile_service.update_profile("p-1", config=incoming["config"])
 
@@ -616,7 +618,8 @@ class TestRestoreLinks:
 
         if became is None:
             (became,) = set(stored("tests")) - {"t-backup"}
-            assert isinstance(became, str) and became
+            assert isinstance(became, str)
+            assert became
         assert became in stored("tests")
         assert stored("suites")["s-1"]["tests"] == [became]
 
@@ -710,7 +713,7 @@ class TestRestoreNeverStops:
     ) -> None:
         finding = {
             "code": "MISSING_FUNCTION_ID",
-            "message": "References unknown Function 'fn-gone'",
+            "message": "This Function is no longer in the library.",
             "node_id": "call",
             "node_label": "Call it",
             "function_id": "fn-gone",
@@ -741,7 +744,7 @@ class TestRestoreNeverStops:
     ) -> None:
         finding = {
             "code": "MISSING_FUNCTION_ID",
-            "message": "References unknown Function 'fn-gone'",
+            "message": "This Function is no longer in the library.",
             "node_id": "call",
             "node_label": "call",
             "function_id": "fn-gone",
@@ -941,8 +944,11 @@ class TestRestoreNeverStops:
             ],
         )
         assert list(stored("tests")) == [round_trip.test_plain]
-        for part in ("environments", "profiles", "suites", "regressions"):
+        for part in ("profiles", "suites", "regressions"):
             _assert_part(result[part], imported=1)
+        # The built-in Local is already in this WAVE (REQ-4.7.10)
+        local_skipped = [("Local", "skipped", ALREADY_HERE)]
+        _assert_part(result["environments"], imported=1, skipped=1, items=local_skipped)
         assert stored("suites")[round_trip.suite]["tests"] == [
             round_trip.test_fn_b,
             round_trip.test_nested,
@@ -1190,6 +1196,63 @@ class TestRestoreResult:
         assert stored("profiles") == {}
         assert stored("tests") == {}
 
+    def test_a_selective_json_backup_restores_only_its_parts_under_their_ids(
+        self, temp_storage_path: Path
+    ) -> None:
+        from fastapi.testclient import TestClient
+
+        from wavecore.api.app import app
+
+        client = TestClient(app)
+        tests = [test_service.create_test({"name": f"Selective {n}"})["id"] for n in range(3)]
+        environments = [
+            environment_service.create_environment(f"selective-env-{n}")["id"] for n in range(2)
+        ]
+        suite = suite_service.create_suite({"name": "selective-suite", "tests": tests})["id"]
+        regression = regression_service.create_regression(
+            {"name": "selective-regression", "suites": [suite]}
+        )["id"]
+        environments_before = set(stored("environments"))
+        created = client.post(
+            "/api/backup/create",
+            json={
+                "entity_types": ["tests", "environments"],
+                "format": "json",
+                "compression_method": "deflate",
+                "compression_level": 3,
+                "secrets": "mask",
+            },
+        )
+        assert created.status_code == 200, created.text
+        wipe_store(temp_storage_path)
+
+        response = client.post(
+            "/api/backup/restore",
+            files={"file": ("selective.zip", created.content, "application/zip")},
+            data={
+                "entity_types": "tests,environments",
+                "conflict_resolution": "skip",
+                "auto_repair": "false",
+            },
+        )
+
+        assert response.status_code == 200, response.text
+        part = {"skipped": 0, "fatal": 0, "items": []}
+        local_skipped = {"name": "Local", "status": "skipped", "reason": "Already in this WAVE"}
+        assert response.json()["data"] == {
+            "tests": {"imported": 3, **part},
+            "environments": {
+                "imported": len(environments_before),
+                "skipped": 1,
+                "fatal": 0,
+                "items": [local_skipped],
+            },
+        }
+        assert set(stored("tests")) == set(tests)
+        assert set(environments) <= set(stored("environments"))
+        assert client.get(f"/suites/{suite}").status_code == 404
+        assert client.get(f"/regressions/{regression}").status_code == 404
+
     def test_a_ticked_part_the_archive_does_not_hold_has_no_result(self) -> None:
         entities = {"environments": [make_environment("An environment", "env-1")]}
 
@@ -1365,12 +1428,18 @@ class TestRestoreNetworkParts:
 # ---------------------------------------------------------------------------
 
 
+def _listed_without_local() -> list[Document]:
+    """The Environments listing without the built-in Local every WAVE holds (REQ-4.7.10)."""
+    listed = environment_service.list_environments()["environments"]
+    return [env for env in listed if env["id"] != environment_service.LOCAL_ENVIRONMENT_ID]
+
+
 class TestRestoreCaches:
     """What a restore wrote shows at once, with no restart (REQ-5.2.4.9.5)."""
 
     def test_an_overwritten_environment_shows_its_new_content_at_once(self) -> None:
         seed("environments", make_environment("Old name", "env-1"))
-        listed = environment_service.list_environments()["environments"]
+        listed = _listed_without_local()
         assert [environment["name"] for environment in listed] == ["Old name"]
 
         _restore(
@@ -1379,7 +1448,7 @@ class TestRestoreCaches:
         )
 
         assert environment_service.get_environment("env-1")["name"] == "New name"
-        listed = environment_service.list_environments()["environments"]
+        listed = _listed_without_local()
         assert [environment["name"] for environment in listed] == ["New name"]
 
     def test_an_overwritten_profile_shows_its_new_content_at_once(self) -> None:
@@ -1632,22 +1701,36 @@ class TestRoundTripOnAnEmptyStore:
         "functions": 2,
     }
 
-    def test_the_preview_says_every_item_is_ok(self, backed_up: BackedUp) -> None:
+    def test_the_preview_says_every_item_is_ok_but_the_built_in_local(
+        self, backed_up: BackedUp
+    ) -> None:
         summary = validate_backup(backed_up.content, "backup.zip")["entity_summary"]
 
         assert {part: row["ok"] for part, row in summary.items() if row["total"]} == self.COUNTS
         for part, row in summary.items():
+            if part == "environments":
+                continue
             counts = (row["total"] - row["ok"], row["conflicts"], row["fixable"], row["fatal"])
             assert counts == (0, 0, 0, 0), part
             assert row["items"] == [], part
+        environments = summary["environments"]
+        counts = (environments["total"] - environments["ok"], environments["conflicts"])
+        assert counts == (1, 1)
+        assert environments["items"] == [
+            {"name": "Local", "status": "conflict", "reason": "Already in this WAVE"}
+        ]
 
-    def test_the_restore_answers_every_part_with_nothing_skipped_or_fatal(
+    def test_the_restore_answers_every_part_with_only_local_skipped(
         self, restored: Document
     ) -> None:
         imported = {part: row["imported"] for part, row in restored.items() if row["imported"]}
         assert imported == self.COUNTS
-        for row in restored.values():
-            _assert_part(row, imported=row["imported"])
+        for part, row in restored.items():
+            if part == "environments":
+                items = [("Local", "skipped", ALREADY_HERE)]
+                _assert_part(row, imported=row["imported"], skipped=1, items=items)
+            else:
+                _assert_part(row, imported=row["imported"])
 
     def test_every_item_has_the_id_it_had(self, backed_up: BackedUp, restored: Document) -> None:
         ids = backed_up.ids
@@ -1751,7 +1834,14 @@ class TestRoundTripOnAnEmptyStore:
         self, backed_up: BackedUp, restored: Document
     ) -> None:
         first = _members(backed_up.content)
+        again = _members(backup())
 
-        assert _members(backup()) == first
+        # The built-in Local is made anew by each wipe; it is the same Environment by its id
+        local = [name for name in first if name.startswith("environments/Local.")]
+        assert [again.pop(name)["id"] for name in local] == [
+            first.pop(name)["id"] for name in local
+        ]
+        assert local
+        assert again == first
         assert sum(name.startswith("functions/") for name in first) == 2
         assert any(name.startswith("tests/testdata/") for name in first)

@@ -290,15 +290,6 @@ class TestConfigServiceFindSimilarKeys:
 class TestConfigServiceCacheOperations:
     """Test suite for configuration cache operations."""
 
-    def test_invalidate_config_cache_clears_cache(self) -> None:
-        """Test that invalidate_config_cache clears the cached tree."""
-        from wavecore.api.services.config_service import invalidate_config_cache
-
-        with patch("wavecore.api.services.config_service._clear_config_cache") as mock_clear:
-            invalidate_config_cache()
-
-            mock_clear.assert_called_once()
-
     def test_cache_populated_on_first_access(self) -> None:
         """Test that cache is populated on first configuration access."""
         from wavecore.api.services.config_service import get_full_config
@@ -358,3 +349,14 @@ class TestConfigServiceValidation:
             ValidationException, match=r"^Invalid key path format: invalid characters in key$"
         ):
             _validate_key_path("server.port\n")
+
+
+def test_a_cached_config_is_not_read_again() -> None:
+    from wavecore.api.services import config_service
+
+    config_service._set_config_cache({"a": {"b": 1}})
+
+    with patch.object(config_service, "_load_config_tree") as load:
+        assert config_service._get_value_by_path("a.b") == 1
+
+    load.assert_not_called()

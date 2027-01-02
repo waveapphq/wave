@@ -39,7 +39,7 @@ from wavecore.api.services.regressions import _storage as _reg_storage
 from wavecore.api.services.suites import _storage as _suite_storage
 from wavecore.api.services.tests import service as test_service
 
-router = APIRouter(prefix="/admin", tags=["Admin"])
+router = APIRouter(prefix="/admin", tags=["Admin"], route_class=_routes_mod.GatedRoute)
 
 _TZ_UTC_SUFFIX = "+00:00"
 
@@ -516,7 +516,7 @@ def _materialize_bulk_execution(execution: dict[str, Any]) -> None:
     entity_id = execution.get("entity_id") or ""
     exec_status = execution.get("status") or "running"
     started_at = execution.get("started_at") or datetime.now(UTC).isoformat()
-    ended_at = execution.get("ended_at") or execution.get("completed_at")
+    ended_at = execution.get("ended_at")
     duration = execution.get("duration")
 
     composition, runs_seed = _compose_from_bulk_payload(execution, entity_type, entity_id)
@@ -702,9 +702,24 @@ def _compose_from_entity(
     return composition, runs_seed
 
 
+def _refuse_local_changes(operations: list[BulkOperation]) -> None:
+    """Refuse a delete or rename of the built-in Local before any operation runs (REQ-4.7.10)."""
+    for idx, op in enumerate(operations):
+        entity = op.entity or {}
+        entity_id = str(entity.get("id"))
+        try:
+            if op.op == "delete":
+                environment_service.refuse_local_delete(entity_id)
+            elif op.op in ("modify", "replace"):
+                environment_service.refuse_local_rename(entity_id, entity.get("name"))
+        except ConflictException as refusal:
+            raise _operation_refusal(ConflictException, idx, refusal.message) from None
+
+
 def process_environment_operations(
     operations: list[BulkOperation], required_fields: list[str]
 ) -> list[BulkResultItem]:
+    _refuse_local_changes(operations)
     return _process_bulk_operations(
         _DictStoreAdapter(
             "Environment",
@@ -737,12 +752,6 @@ def process_profile_operations(
 # =============================================================================
 
 
-def _admin_guard(endpoint: str) -> None:
-    """Check admin allowed and enabled."""
-    _routes_mod.check_admin_allowed_or_404(endpoint)
-    _routes_mod.require_admin_active(endpoint)
-
-
 def _bulk_endpoint(
     body: BulkRequest,
     endpoint_name: str,
@@ -753,10 +762,9 @@ def _bulk_endpoint(
     from wavecore.api.routes.admin.routes import (
         _admin_reason,
         invalidate_dashboard_cache,
-        invalidate_entity_caches,
     )
 
-    _admin_guard(endpoint_name)
+    _routes_mod.require_admin_active(endpoint_name)
     operations = validate_bulk_request(body)
 
     if len(operations) == 0:
@@ -772,7 +780,6 @@ def _bulk_endpoint(
     results = processor(operations, required_fields)
 
     invalidate_dashboard_cache()
-    invalidate_entity_caches()
 
     timestamp = datetime.now(UTC).isoformat().replace(_TZ_UTC_SUFFIX, "Z")
     _routes_mod.logger.info(

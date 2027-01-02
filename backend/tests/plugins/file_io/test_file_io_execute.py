@@ -14,6 +14,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from tests.plugins.home_support import (
+    NO_HOME_KINDS,
+    home_is,
+    no_home_message,
+    own_user_name,
+    take_home_away,
+)
 from wavecore.plugins import _file_paths, _verb_bridge, file_io
 from wavecore.plugins.file_io import FileIOPlugin
 
@@ -233,14 +240,13 @@ class TestTheArtifactsFolderItself:
     ) -> None:
         (artifacts / "sub").mkdir()
         (artifacts / "sub" / "kept.txt").write_text("x", encoding="utf-8")
+        ctx = context(
+            {"operation": "delete", "path": root, "missing_ok": True},
+            artifacts_dir=artifacts,
+        )
 
         with pytest.raises(ValueError, match=exact(ARTIFACTS_FOLDER_MESSAGE)):
-            await FileIOPlugin().execute(
-                context(
-                    {"operation": "delete", "path": root, "missing_ok": True},
-                    artifacts_dir=artifacts,
-                )
-            )
+            await FileIOPlugin().execute(ctx)
 
         assert (artifacts / "sub" / "kept.txt").read_text(encoding="utf-8") == "x"
 
@@ -249,14 +255,13 @@ class TestTheArtifactsFolderItself:
     ) -> None:
         (artifacts / "kept.txt").write_text("x", encoding="utf-8")
         destination = tmp_path / "moved"
+        ctx = context(
+            {"operation": "move", "source": "artifact://", "destination": str(destination)},
+            artifacts_dir=artifacts,
+        )
 
         with pytest.raises(ValueError, match=exact(ARTIFACTS_FOLDER_MESSAGE)):
-            await FileIOPlugin().execute(
-                context(
-                    {"operation": "move", "source": "artifact://", "destination": str(destination)},
-                    artifacts_dir=artifacts,
-                )
-            )
+            await FileIOPlugin().execute(ctx)
 
         assert (artifacts / "kept.txt").read_text(encoding="utf-8") == "x"
         assert not destination.exists()
@@ -282,19 +287,19 @@ class TestTheArtifactsFolderItself:
         assert (artifacts / "top.txt").is_file()
 
     async def test_read_fails_as_on_any_folder(self, artifacts: Path) -> None:
+        ctx = context({"operation": "read", "path": "artifact://"}, artifacts_dir=artifacts)
+
         with pytest.raises(OSError, match=exact(f"File not found: {artifacts.resolve()}")):
-            await FileIOPlugin().execute(
-                context({"operation": "read", "path": "artifact://"}, artifacts_dir=artifacts)
-            )
+            await FileIOPlugin().execute(ctx)
 
     async def test_write_fails_as_over_any_existing_folder(self, artifacts: Path) -> None:
+        ctx = context(
+            {"operation": "write", "path": "artifact://", "content": "text"},
+            artifacts_dir=artifacts,
+        )
+
         with pytest.raises(OSError, match=exact(f"Destination is a folder: {artifacts.resolve()}")):
-            await FileIOPlugin().execute(
-                context(
-                    {"operation": "write", "path": "artifact://", "content": "text"},
-                    artifacts_dir=artifacts,
-                )
-            )
+            await FileIOPlugin().execute(ctx)
 
         assert artifacts.is_dir()
 
@@ -385,10 +390,10 @@ class TestTheTestDataRoot:
         assert resolver.call_for("testdata://")["read_only_ok"] is True
 
     async def test_read_fails_as_on_any_folder(self, testdata: Path) -> None:
+        ctx = context({"operation": "read", "path": "testdata://"}, testdata_dirs=[testdata])
+
         with pytest.raises(OSError, match=exact(f"File not found: {testdata.resolve()}")):
-            await FileIOPlugin().execute(
-                context({"operation": "read", "path": "testdata://"}, testdata_dirs=[testdata])
-            )
+            await FileIOPlugin().execute(ctx)
 
     @pytest.mark.parametrize(
         "rows",
@@ -403,11 +408,10 @@ class TestTheTestDataRoot:
         self, artifacts: Path, testdata: Path, rows: dict[str, Any]
     ) -> None:
         (artifacts / "a.txt").write_text("x", encoding="utf-8")
+        ctx = context(rows, artifacts_dir=artifacts, testdata_dirs=[testdata])
 
         with pytest.raises(ValueError, match=exact(READ_ONLY_MESSAGE)):
-            await FileIOPlugin().execute(
-                context(rows, artifacts_dir=artifacts, testdata_dirs=[testdata])
-            )
+            await FileIOPlugin().execute(ctx)
 
         assert sorted(entry.name for entry in testdata.iterdir()) == ["input.csv"]
         assert (artifacts / "a.txt").is_file()
@@ -422,10 +426,10 @@ class TestTheTestDataRoot:
     async def test_delete_and_the_move_source_keep_the_read_only_refusal(
         self, artifacts: Path, testdata: Path, rows: dict[str, Any]
     ) -> None:
+        ctx = context(rows, artifacts_dir=artifacts, testdata_dirs=[testdata])
+
         with pytest.raises(ValueError, match=exact(READ_ONLY_MESSAGE)):
-            await FileIOPlugin().execute(
-                context(rows, artifacts_dir=artifacts, testdata_dirs=[testdata])
-            )
+            await FileIOPlugin().execute(ctx)
 
         assert (testdata / "input.csv").is_file()
 
@@ -509,78 +513,76 @@ class TestTestdataIsReadOnly:
     """The write flavor refuses the test's own files however the block addresses them."""
 
     async def test_write(self, artifacts: Path, testdata: Path) -> None:
+        ctx = context(
+            {"operation": "write", "path": "testdata://out.txt", "content": "text"},
+            artifacts_dir=artifacts,
+            testdata_dirs=[testdata],
+        )
+
         with pytest.raises(ValueError, match=exact(READ_ONLY_MESSAGE)):
-            await FileIOPlugin().execute(
-                context(
-                    {"operation": "write", "path": "testdata://out.txt", "content": "text"},
-                    artifacts_dir=artifacts,
-                    testdata_dirs=[testdata],
-                )
-            )
+            await FileIOPlugin().execute(ctx)
 
     async def test_delete(self, testdata: Path) -> None:
+        ctx = context(
+            {"operation": "delete", "path": "testdata://input.csv"},
+            testdata_dirs=[testdata],
+        )
+
         with pytest.raises(ValueError, match=exact(READ_ONLY_MESSAGE)):
-            await FileIOPlugin().execute(
-                context(
-                    {"operation": "delete", "path": "testdata://input.csv"},
-                    testdata_dirs=[testdata],
-                )
-            )
+            await FileIOPlugin().execute(ctx)
 
     async def test_move_source(self, artifacts: Path, testdata: Path) -> None:
+        ctx = context(
+            {
+                "operation": "move",
+                "source": "testdata://input.csv",
+                "destination": "artifact://input.csv",
+            },
+            artifacts_dir=artifacts,
+            testdata_dirs=[testdata],
+        )
+
         with pytest.raises(ValueError, match=exact(READ_ONLY_MESSAGE)):
-            await FileIOPlugin().execute(
-                context(
-                    {
-                        "operation": "move",
-                        "source": "testdata://input.csv",
-                        "destination": "artifact://input.csv",
-                    },
-                    artifacts_dir=artifacts,
-                    testdata_dirs=[testdata],
-                )
-            )
+            await FileIOPlugin().execute(ctx)
 
     async def test_move_destination(self, artifacts: Path, testdata: Path) -> None:
         (artifacts / "a.txt").write_text("x", encoding="utf-8")
+        ctx = context(
+            {
+                "operation": "move",
+                "source": "artifact://a.txt",
+                "destination": "testdata://a.txt",
+            },
+            artifacts_dir=artifacts,
+            testdata_dirs=[testdata],
+        )
 
         with pytest.raises(ValueError, match=exact(READ_ONLY_MESSAGE)):
-            await FileIOPlugin().execute(
-                context(
-                    {
-                        "operation": "move",
-                        "source": "artifact://a.txt",
-                        "destination": "testdata://a.txt",
-                    },
-                    artifacts_dir=artifacts,
-                    testdata_dirs=[testdata],
-                )
-            )
+            await FileIOPlugin().execute(ctx)
 
     async def test_copy_destination(self, artifacts: Path, testdata: Path) -> None:
         (artifacts / "a.txt").write_text("x", encoding="utf-8")
+        ctx = context(
+            {
+                "operation": "copy",
+                "source": "artifact://a.txt",
+                "destination": "testdata://a.txt",
+            },
+            artifacts_dir=artifacts,
+            testdata_dirs=[testdata],
+        )
 
         with pytest.raises(ValueError, match=exact(READ_ONLY_MESSAGE)):
-            await FileIOPlugin().execute(
-                context(
-                    {
-                        "operation": "copy",
-                        "source": "artifact://a.txt",
-                        "destination": "testdata://a.txt",
-                    },
-                    artifacts_dir=artifacts,
-                    testdata_dirs=[testdata],
-                )
-            )
+            await FileIOPlugin().execute(ctx)
 
     async def test_create_folder(self, testdata: Path) -> None:
+        ctx = context(
+            {"operation": "create_folder", "path": "testdata://cases"},
+            testdata_dirs=[testdata],
+        )
+
         with pytest.raises(ValueError, match=exact(READ_ONLY_MESSAGE)):
-            await FileIOPlugin().execute(
-                context(
-                    {"operation": "create_folder", "path": "testdata://cases"},
-                    testdata_dirs=[testdata],
-                )
-            )
+            await FileIOPlugin().execute(ctx)
 
 
 class TestTheTestDataAreaIsReadOnly:
@@ -599,43 +601,41 @@ class TestTheTestDataAreaIsReadOnly:
 
     async def test_a_write_into_another_tests_folder_by_absolute_path(self, zone: Path) -> None:
         target = zone / "other-test" / "out.txt"
+        ctx = context(
+            {"operation": "write", "path": str(target), "content": "text"},
+            testdata_dirs=[zone / "running-test"],
+        )
 
         with pytest.raises(ValueError, match=exact(READ_ONLY_MESSAGE)):
-            await FileIOPlugin().execute(
-                context(
-                    {"operation": "write", "path": str(target), "content": "text"},
-                    testdata_dirs=[zone / "running-test"],
-                )
-            )
+            await FileIOPlugin().execute(ctx)
 
         assert not target.exists()
 
     async def test_a_write_into_the_running_tests_folder_by_absolute_path(self, zone: Path) -> None:
         target = zone / "running-test" / "out.txt"
+        ctx = context(
+            {"operation": "write", "path": str(target), "content": "text"},
+            testdata_dirs=[zone / "running-test"],
+        )
 
         with pytest.raises(ValueError, match=exact(READ_ONLY_MESSAGE)):
-            await FileIOPlugin().execute(
-                context(
-                    {"operation": "write", "path": str(target), "content": "text"},
-                    testdata_dirs=[zone / "running-test"],
-                )
-            )
+            await FileIOPlugin().execute(ctx)
 
         assert not target.exists()
 
     async def test_a_delete_in_another_tests_folder_through_a_parent_segment(
         self, zone: Path
     ) -> None:
+        ctx = context(
+            {
+                "operation": "delete",
+                "path": f"{zone}/running-test/../other-test/shared.csv",
+            },
+            testdata_dirs=[zone / "running-test"],
+        )
+
         with pytest.raises(ValueError, match=exact(READ_ONLY_MESSAGE)):
-            await FileIOPlugin().execute(
-                context(
-                    {
-                        "operation": "delete",
-                        "path": f"{zone}/running-test/../other-test/shared.csv",
-                    },
-                    testdata_dirs=[zone / "running-test"],
-                )
-            )
+            await FileIOPlugin().execute(ctx)
 
         assert (zone / "other-test" / "shared.csv").exists()
 
@@ -760,6 +760,93 @@ class TestRelativeAndParentPathsOnWave:
         )
 
         assert result == {"content": "payload"}
+
+
+class TestTheHomeShorthandOnWave:
+    """REQ-3.4.3.12: `~` and `~/x` name the WAVE account's home folder, never a folder named ~."""
+
+    @pytest.fixture(autouse=True)
+    def wave_home(self, server_home: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        return home_is(monkeypatch, server_home)
+
+    async def test_a_write_lands_in_the_home_folder(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, server_home: Path
+    ) -> None:
+        monkeypatch.chdir(tmp_path)
+
+        await FileIOPlugin().execute(
+            context({"operation": "write", "path": "~/probe.txt", "content": "text"})
+        )
+
+        assert (server_home / "probe.txt").read_text(encoding="utf-8") == "text"
+        assert not (server_home / "~").exists()
+        assert not (tmp_path / "~").exists()
+
+    async def test_a_tilde_write_and_a_relative_read_name_the_same_file(
+        self, server_home: Path
+    ) -> None:
+        (server_home / "same.txt").write_text("before the write", encoding="utf-8")
+        plugin = FileIOPlugin()
+
+        await plugin.execute(
+            context({"operation": "write", "path": "~/same.txt", "content": "one file"})
+        )
+        result = await plugin.execute(context({"operation": "read", "path": "same.txt"}))
+
+        assert result == {"content": "one file"}
+
+    async def test_a_bare_tilde_lists_the_home_folder(self, server_home: Path) -> None:
+        (server_home / "listed.txt").write_text("x", encoding="utf-8")
+
+        result = await FileIOPlugin().execute(context({"operation": "list", "path": "~"}))
+
+        assert result["count"] == 1
+
+    async def test_a_tilde_with_a_name_is_a_literal_folder_under_home(
+        self, server_home: Path
+    ) -> None:
+        name = own_user_name()
+
+        await FileIOPlugin().execute(
+            context({"operation": "write", "path": f"~{name}/probe.txt", "content": "literal"})
+        )
+
+        assert (server_home / f"~{name}" / "probe.txt").read_text(encoding="utf-8") == "literal"
+
+
+class TestNoHomeFolderOnWave:
+    """REQ-3.4.3.12: with no home folder, a path that needs one fails before anything is written."""
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    @pytest.mark.parametrize("path", ["reports/out.txt", "~/reports/out.txt"])
+    async def test_a_write_fails_by_name_and_writes_nothing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, path: str
+    ) -> None:
+        start = tmp_path / "server-process"
+        start.mkdir()
+        monkeypatch.chdir(start)
+        missing = take_home_away(monkeypatch, tmp_path, kind)
+        plugin = FileIOPlugin()
+        ctx = context({"operation": "write", "path": path, "content": "text"})
+
+        with pytest.raises(Exception, match=exact(no_home_message(path))):
+            await plugin.execute(ctx)
+
+        assert list(start.iterdir()) == []
+        assert missing is None or not missing.exists()
+
+    @pytest.mark.parametrize("kind", NO_HOME_KINDS)
+    async def test_an_absolute_write_still_works(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+    ) -> None:
+        take_home_away(monkeypatch, tmp_path, kind)
+        target = tmp_path / "out.txt"
+
+        await FileIOPlugin().execute(
+            context({"operation": "write", "path": str(target), "content": "text"})
+        )
+
+        assert target.read_text(encoding="utf-8") == "text"
 
 
 class TestVerbBridgeWiring:

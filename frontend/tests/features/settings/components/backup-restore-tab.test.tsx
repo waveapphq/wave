@@ -39,6 +39,7 @@ import { PeriodicBackupSection } from '@/features/settings/components/backup-res
 import * as backupApi from '@/features/settings/api/backup'
 import { downloadBlob } from '@/lib/download-blob'
 import { useTimezoneStore } from '@/stores/timezone-store'
+import { expectBusyButton } from '../../../utils/busy-button'
 
 // ============================================================================
 // Mock Data
@@ -225,7 +226,7 @@ function expectFieldsHidden() {
   }
 }
 
-/** Every state of section 7.3 the section can be in, by name. */
+/** Every state the periodic backup section can be in, by name. */
 const SECTION_STATES: Array<[string, Partial<PeriodicBackup>]> = [
   ['first read pending', { status: 'pending', saved: undefined }],
   ['first read failed', { status: 'failed', error: SCHEDULE_READ_FAILURE, saved: undefined }],
@@ -481,24 +482,14 @@ beforeEach(() => {
 
 describe('BackupRestoreTab', () => {
   describe('Layout', () => {
-    it('renders main container', () => {
+    it.each([
+      ['renders main container', 'backup-restore-tab'],
+      ['renders Create Backup section', 'create-backup-section'],
+      ['renders Restore from Backup section', 'restore-backup-section'],
+      ['renders Periodic Backup section', 'periodic-backup-section'],
+    ])('%s', (_title, testId) => {
       renderTab()
-      expect(screen.getByTestId('backup-restore-tab')).toBeInTheDocument()
-    })
-
-    it('renders Create Backup section', () => {
-      renderTab()
-      expect(screen.getByTestId('create-backup-section')).toBeInTheDocument()
-    })
-
-    it('renders Restore from Backup section', () => {
-      renderTab()
-      expect(screen.getByTestId('restore-backup-section')).toBeInTheDocument()
-    })
-
-    it('renders Periodic Backup section', () => {
-      renderTab()
-      expect(screen.getByTestId('periodic-backup-section')).toBeInTheDocument()
+      expect(screen.getByTestId(testId)).toBeInTheDocument()
     })
 
     it('renders section headings', () => {
@@ -517,22 +508,16 @@ describe('BackupRestoreTab', () => {
   })
 
   describe('Create Backup Section', () => {
-    it('renders entity selector', () => {
+    it.each([
+      ['renders entity selector', 'entity-selector'],
+      ['renders format dropdown', 'format-select'],
+      ['renders compression method dropdown', 'compression-method-select'],
+      ['renders compression level slider', 'compression-level-slider'],
+      ['renders the secrets mode picker after the compression controls', 'secrets-mode-picker'],
+    ])('%s', (_title, testId) => {
       renderTab()
       const section = screen.getByTestId('create-backup-section')
-      expect(within(section).getByTestId('entity-selector')).toBeInTheDocument()
-    })
-
-    it('renders format dropdown', () => {
-      renderTab()
-      const section = screen.getByTestId('create-backup-section')
-      expect(within(section).getByTestId('format-select')).toBeInTheDocument()
-    })
-
-    it('renders compression method dropdown', () => {
-      renderTab()
-      const section = screen.getByTestId('create-backup-section')
-      expect(within(section).getByTestId('compression-method-select')).toBeInTheDocument()
+      expect(within(section).getByTestId(testId)).toBeInTheDocument()
     })
 
     it('names the Format and Compression selects by their labels', () => {
@@ -546,19 +531,7 @@ describe('BackupRestoreTab', () => {
       )
     })
 
-    it('renders compression level slider', () => {
-      renderTab()
-      const section = screen.getByTestId('create-backup-section')
-      expect(within(section).getByTestId('compression-level-slider')).toBeInTheDocument()
-    })
-
-    it('renders the secrets mode picker after the compression controls', () => {
-      renderTab()
-      const section = screen.getByTestId('create-backup-section')
-      expect(within(section).getByTestId('secrets-mode-picker')).toBeInTheDocument()
-    })
-
-    it('no longer renders the include-credentials toggle', () => {
+    it('renders no include-credentials toggle', () => {
       renderTab()
       expect(screen.queryByTestId('include-credentials-toggle')).not.toBeInTheDocument()
     })
@@ -596,6 +569,22 @@ describe('BackupRestoreTab', () => {
       await user.click(createBtn)
 
       expect(backupApi.createBackup).toHaveBeenCalled()
+    })
+
+    it('moves the compression level with the keyboard and sends that level on Create & Download', async () => {
+      const user = userEvent.setup()
+      vi.mocked(backupApi.createBackup).mockResolvedValue(new Blob(['zipdata'], { type: 'application/zip' }))
+      renderTab()
+      const section = within(screen.getByTestId('create-backup-section'))
+      expect(section.getByText('Compression Level: 6')).toBeInTheDocument()
+
+      section.getByRole('slider').focus()
+      await user.keyboard('{ArrowRight}')
+
+      expect(section.getByText('Compression Level: 7')).toBeInTheDocument()
+      await user.click(screen.getByTestId('entity-checkbox-tests'))
+      await user.click(section.getByRole('button', { name: /create.*download/i }))
+      expect(backupApi.createBackup).toHaveBeenLastCalledWith(expect.objectContaining({ compression_level: 7 }))
     })
 
     it('downloads the created archive through the shared downloadBlob helper', async () => {
@@ -731,6 +720,16 @@ describe('BackupRestoreTab', () => {
       renderTab()
       expect(screen.getByTestId('upload-zone')).toBeInTheDocument()
       expect(screen.getByText(/click or drag.*drop/i)).toBeInTheDocument()
+    })
+
+    it('opens the file picker when the upload zone is clicked', async () => {
+      const user = userEvent.setup()
+      renderTab()
+      const picker = vi.spyOn(screen.getByTestId('upload-input') as HTMLInputElement, 'click').mockImplementation(() => {})
+
+      await user.click(screen.getByTestId('upload-zone'))
+
+      expect(picker).toHaveBeenCalledTimes(1)
     })
 
     it('shows entity summary table after file upload', async () => {
@@ -1114,10 +1113,13 @@ describe('BackupRestoreTab', () => {
       await userEvent.upload(input, file)
 
       const restoreBtn = await screen.findByTestId('restore-button')
+      const restoreWord = restoreBtn.textContent!
+      expect(restoreWord).toMatch(/^Restore \d+ (entity|entities)$/)
       await userEvent.click(restoreBtn)
 
       // Progress bar should appear
       expect(screen.getByTestId('restore-progress')).toBeInTheDocument()
+      expectBusyButton(screen.getByTestId('restore-button'), restoreWord)
 
       // Advance timer to trigger interval callback (200ms step)
       await act(async () => {
@@ -1178,6 +1180,7 @@ describe('BackupRestoreTab', () => {
 
       // Progress bar should appear at 0
       expect(screen.getByTestId('create-progress')).toBeInTheDocument()
+      expectBusyButton(createBtn, 'Create & Download')
 
       // Advance timer to trigger the interval callback (200ms intervals)
       await act(async () => {
@@ -1397,7 +1400,7 @@ describe('BackupRestoreTab', () => {
       const fiberKey = Object.keys(input).find((k) => k.startsWith('__reactFiber'))
       let refObject: { current: HTMLInputElement | null } | null = null
       if (fiberKey) {
-        let fiber = (input as unknown as Record<string, unknown>)[fiberKey] as {
+        const fiber = (input as unknown as Record<string, unknown>)[fiberKey] as {
           ref?: { current: HTMLInputElement | null }
           return?: unknown
         }
@@ -3486,14 +3489,26 @@ describe('BackupRestoreTab', () => {
         expect(screen.queryByTestId('periodic-include-credentials-toggle')).not.toBeInTheDocument()
       })
 
-      it('shows the next run in UTC and in local time', () => {
+      it('says Next Run once, then the UTC time and under it the browser-zone time', () => {
         renderTab(loadedWith(NIGHTLY_SCHEDULE))
 
-        expect(periodicField('next-run-info')).toBeInTheDocument()
-        expect(periodicField('next-run-utc')).toHaveTextContent(
-          'Next Run (UTC): 2026-10-05 02:00 UTC',
-        )
-        expect(periodicField('next-run-local')).toHaveTextContent(/^Next Run \(.+\): 2026-10-0[45] /)
+        const info = periodicField('next-run-info')
+        expect(info.textContent?.split('Next Run')).toHaveLength(2)
+        expect(periodicField('next-run-utc')).toHaveTextContent('2026-10-05 02:00 (UTC)')
+        expect(periodicField('next-run-local')).toHaveTextContent('2026-10-04 19:00 (America/Los_Angeles)')
+        expect(periodicField('next-run-local')).not.toHaveTextContent('Next Run')
+      })
+
+      it.each([
+        ['+00:00', '2027-01-01T04:15:00+00:00'],
+        ['Z', '2027-01-01T04:15:00Z'],
+      ])('reads a next run the server sends with %s', (_form, nextRun) => {
+        renderTab(loadedWith({ ...NIGHTLY_SCHEDULE, next_run: nextRun }))
+
+        expect(periodicField('next-run-utc')).toHaveTextContent('2027-01-01 04:15 (UTC)')
+        expect(periodicField('next-run-utc')).not.toHaveTextContent('+00:00')
+        expect(periodicField('next-run-local')).toHaveTextContent('2026-12-31 20:15 (America/Los_Angeles)')
+        expect(periodicField('next-run-info').textContent?.split('Next Run')).toHaveLength(2)
       })
 
       it.each(['success', 'failed'] as const)('shows the last run line for a %s run', (status) => {
@@ -3579,9 +3594,7 @@ describe('BackupRestoreTab', () => {
         renderTab(loadedWith(NIGHTLY_SCHEDULE, { cron: '30 4 * * 1' }))
 
         expect(periodicField('cron-input')).toHaveValue('30 4 * * 1')
-        expect(periodicField('next-run-utc')).toHaveTextContent(
-          'Next Run (UTC): 2026-10-05 02:00 UTC',
-        )
+        expect(periodicField('next-run-utc')).toHaveTextContent('2026-10-05 02:00 (UTC)')
         expect(periodicField('next-run-local')).toBeInTheDocument()
         expect(periodicField('last-run-status')).toHaveTextContent('Last run: success')
       })
@@ -3974,63 +3987,6 @@ describe('BackupRestoreTab', () => {
       expect(schedule.cancel).toHaveBeenCalledTimes(1)
       expect(schedule.stage).toHaveBeenCalledWith('enabled', false)
       expect(backupApi.updateSchedule).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('formatLocalTime timezone fallback', () => {
-    const RealDateTimeFormat = Intl.DateTimeFormat
-
-    /** Makes Intl.DateTimeFormat answer the given parts, so the time zone name can be left out. */
-    function stubDateTimeParts(parts: Intl.DateTimeFormatPart[]) {
-      vi.spyOn(Intl, 'DateTimeFormat').mockImplementation((...args) => {
-        const instance = new RealDateTimeFormat(...args)
-        return {
-          ...instance,
-          formatToParts: () => parts,
-          format: instance.format.bind(instance),
-          resolvedOptions: instance.resolvedOptions.bind(instance),
-        } as Intl.DateTimeFormat
-      })
-    }
-
-    afterEach(() => {
-      if (vi.isMockFunction(Intl.DateTimeFormat)) vi.mocked(Intl.DateTimeFormat).mockRestore()
-    })
-
-    it('falls back to "Local" when Intl.DateTimeFormat has no timeZoneName part', () => {
-      stubDateTimeParts([
-        { type: 'month', value: '3' },
-        { type: 'literal', value: '/' },
-        { type: 'day', value: '10' },
-        { type: 'literal', value: '/' },
-        { type: 'year', value: '2026' },
-      ])
-
-      renderTab(
-        loadedWith({
-          ...NIGHTLY_SCHEDULE,
-          next_run: '2026-03-10T02:00:00Z',
-          last_run: null,
-          last_run_status: null,
-        }),
-      )
-
-      expect(periodicField('next-run-local')).toHaveTextContent('Local')
-    })
-
-    it('falls back to "Local" in the heading of the local line when the time zone name is blank', () => {
-      stubDateTimeParts([
-        { type: 'month', value: '3' },
-        { type: 'literal', value: '/' },
-        { type: 'day', value: '10' },
-        { type: 'literal', value: '/' },
-        { type: 'year', value: '2026' },
-        { type: 'timeZoneName', value: ' ' },
-      ])
-
-      renderTab(loadedWith({ ...NIGHTLY_SCHEDULE, next_run: '2026-03-10T02:00:00Z' }))
-
-      expect(periodicField('next-run-local')).toHaveTextContent(/Next Run \(Local\)/)
     })
   })
 })

@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * shared-function-contracts - the contract a Shared (library) Function instance carries at any
  * depth of the tree: the inputs and outputs of the version it pins (REQ-3.1.2.4).

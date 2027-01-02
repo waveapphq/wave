@@ -9,7 +9,6 @@ from wavecore.api.services.executions import service as execution_service
 from wavecore.api.services.profiles import service as profile_service
 from wavecore.api.services.workbench import _common as workbench_common
 from wavecore.api.services.workbench import ownership
-from wavecore.api.services.workbench import service as workbench_service
 from wavecore.mcp import state as mcp_state
 from wavecore.mcp.tools.discover import (
     _LIST_ALL,
@@ -55,12 +54,13 @@ def _resolve_profile(ref: str) -> dict[str, Any]:
 
 
 def _claim_run_slot(holder_id: str) -> bool:
-    """Borrow the workbench slot for the run's duration; False on a refused claim."""
+    """Borrow the workbench slot for the run's duration; False when the claim is refused or the
+    session already holds the slot for its own watched change."""
     try:
-        ownership.claim(holder_id, mcp_state.mcp_holder_label(holder_id), "mcp")
+        claimed = ownership.claim(holder_id, mcp_state.mcp_holder_label(holder_id), "mcp")
     except ConflictException:
         return False
-    return True
+    return bool(claimed["started"])
 
 
 def _release_run_slot(holder_id: str) -> None:
@@ -103,7 +103,7 @@ def start_execution(
     profile_id = _resolve_profile(profile)["id"] if profile else None
 
     # The conflict surfaces here, in the tool reply, before any record is written.
-    workbench_service._guard_no_active_session(workbench_common.DEFAULT_USER_ID)
+    execution_service.refuse_start_while_run_in_progress(workbench_common.DEFAULT_USER_ID)
 
     holder_id = session_id or "mcp"
     mirrored = entity_type == "test" and _claim_run_slot(holder_id)
@@ -116,6 +116,7 @@ def start_execution(
             variables=variables,
             profile_id=profile_id,
             triggered_by=f"mcp:{sanitize_client_name(client_name)}",
+            mirrored=mirrored,
         )
     except Exception:
         if mirrored:

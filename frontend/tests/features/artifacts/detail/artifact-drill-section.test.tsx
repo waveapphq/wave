@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 const fileRowSpy = vi.hoisted(() => vi.fn())
@@ -77,6 +77,20 @@ describe('ArtifactDrillSection - flat list (no tree)', () => {
     await user.click(screen.getByRole('button', { name: /download/i }))
 
     expect(handlers.onDownload).toHaveBeenCalled()
+  })
+
+  it('deletes the artifact of the row its Delete is on', async () => {
+    const user = userEvent.setup()
+    const handlers = HANDLERS()
+    const [json, html] = [artifact('report.json'), artifact('report.html')]
+    render(
+      <ArtifactDrillSection title="Reports" artifacts={[json, html]} withTree={false} showRemoved={false} {...handlers} />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Delete report.html' }))
+
+    expect(handlers.onDelete).toHaveBeenCalledExactlyOnceWith(html)
+    expect(handlers.onDownload).not.toHaveBeenCalled()
   })
 
   it('renders a removed artifact as a muted audit row', () => {
@@ -166,8 +180,9 @@ describe('ArtifactDrillSection - tree with view toggle', () => {
     render(
       <ArtifactDrillSection
         title="Logs"
-        artifacts={[artifact('smoke/login.log')]}
+        artifacts={[artifact('logs/smoke/login.log')]}
         withTree
+        entityTree
         showRemoved={false}
         {...handlers}
       />,
@@ -175,7 +190,7 @@ describe('ArtifactDrillSection - tree with view toggle', () => {
     return handlers
   }
 
-  it('shows a Tree | Flat toggle and renders the tree by default', () => {
+  it('shows a Tree | Flat toggle and renders Logs as the tree by default', () => {
     renderTree()
 
     expect(screen.getByText('Tree')).toBeInTheDocument()
@@ -185,7 +200,28 @@ describe('ArtifactDrillSection - tree with view toggle', () => {
     expect(screen.getByText('login.log')).toBeInTheDocument()
   })
 
-  it('switches to flat mode (no disclosures) and back to tree', async () => {
+  it('renders Files flat by default and switches to the tree (REQ-5.2.1.41)', async () => {
+    const user = userEvent.setup()
+    render(
+      <ArtifactDrillSection
+        title="Files"
+        artifacts={[artifact('downloads/data.csv')]}
+        withTree
+        showRemoved={false}
+        {...HANDLERS()}
+      />,
+    )
+    const view = within(screen.getByRole('group', { name: 'Files view' }))
+    expect(screen.getByText('data.csv')).toBeInTheDocument()
+
+    expect(view.getByRole('button', { name: 'Flat' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('button', { name: /collapse downloads/i })).not.toBeInTheDocument()
+
+    await user.click(view.getByRole('button', { name: 'Tree' }))
+    expect(screen.getByRole('button', { name: /collapse downloads/i })).toBeInTheDocument()
+  })
+
+  it('switches Logs to flat mode (no disclosures) and back to tree', async () => {
     const user = userEvent.setup()
     renderTree()
 
@@ -217,8 +253,9 @@ describe('ArtifactDrillSection - Tree | Flat segmented control', () => {
     render(
       <ArtifactDrillSection
         title="Logs"
-        artifacts={[artifact('smoke/login.log')]}
+        artifacts={[artifact('logs/smoke/login.log')]}
         withTree
+        entityTree
         showRemoved={false}
         {...HANDLERS()}
       />,
@@ -304,5 +341,101 @@ describe('ArtifactDrillSection - copy path on the flat rows', () => {
     expect(
       Boolean(copy.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true)
+  })
+})
+
+describe('ArtifactDrillSection - kept for the browser session (REQ-5.2.1.50)', () => {
+  type SectionProps = React.ComponentProps<typeof ArtifactDrillSection>
+
+  const inRun = (path: string, run: string) =>
+    artifact(path, { id: `${run}/${path}`, execution_id: run })
+
+  const SECTIONS: Record<string, (run: string) => Partial<SectionProps>> = {
+    'Failure summary': (run) => ({
+      artifacts: [inRun('error.json', run)],
+      withTree: false,
+      variant: 'failure',
+      failureCount: 1,
+    }),
+    Reports: (run) => ({ artifacts: [inRun('report.json', run)], withTree: false }),
+    Logs: (run) => ({
+      artifacts: [inRun('logs/smoke/login.log', run), inRun('logs/nightly/boot.log', run)],
+      withTree: true,
+      entityTree: true,
+    }),
+    Files: (run) => ({
+      artifacts: [inRun('downloads/data.csv', run), inRun('exports/rows.csv', run)],
+      withTree: true,
+    }),
+  }
+
+  /** Opens a section of one run's Artifact page, in this tab. */
+  function open(title: string, run = 'run-1') {
+    cleanup()
+    render(
+      <ArtifactDrillSection
+        title={title}
+        artifacts={[]}
+        withTree={false}
+        showRemoved={false}
+        {...SECTIONS[title](run)}
+        {...HANDLERS()}
+      />,
+    )
+  }
+
+  const header = (title: string) => screen.getByRole('button', { name: title })
+  const viewButton = (title: string, view: 'Tree' | 'Flat') =>
+    within(screen.getByRole('group', { name: `${title} view` })).getByRole('button', { name: view })
+
+  it.each(Object.keys(SECTIONS))('%s comes back closed, for itself only and in every run', async (title) => {
+    const user = userEvent.setup()
+    open(title)
+    expect(header(title)).toHaveAttribute('aria-expanded', 'true')
+    await user.click(header(title))
+    expect(header(title)).toHaveAttribute('aria-expanded', 'false')
+
+    open(title, 'run-2')
+    expect(header(title)).toHaveAttribute('aria-expanded', 'false')
+    for (const other of Object.keys(SECTIONS).filter((name) => name !== title)) {
+      open(other)
+      expect(header(other)).toHaveAttribute('aria-expanded', 'true')
+    }
+  })
+
+  it('the Logs view and the Files view come back, each on its own', async () => {
+    const user = userEvent.setup()
+    open('Logs')
+    expect(viewButton('Logs', 'Tree')).toHaveAttribute('aria-pressed', 'true')
+    await user.click(viewButton('Logs', 'Flat'))
+    open('Logs', 'run-2')
+    expect(viewButton('Logs', 'Flat')).toHaveAttribute('aria-pressed', 'true')
+
+    open('Files')
+    await user.click(viewButton('Files', 'Tree'))
+    open('Files', 'run-2')
+    expect(viewButton('Files', 'Tree')).toHaveAttribute('aria-pressed', 'true')
+    open('Logs')
+    expect(viewButton('Logs', 'Flat')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it.each([
+    ['Logs', 'smoke', 'nightly'],
+    ['Files', 'downloads', 'exports'],
+  ])('a folder of %s comes back closed in its own run only', async (title, folder, other) => {
+    const user = userEvent.setup()
+    open(title)
+    await user.click(viewButton(title, 'Tree'))
+    await user.click(screen.getByRole('button', { name: `Collapse ${folder}` }))
+    expect(screen.getByRole('button', { name: `Expand ${folder}` })).toBeInTheDocument()
+
+    open(title)
+    await user.click(viewButton(title, 'Tree'))
+    expect(screen.getByRole('button', { name: `Expand ${folder}` })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `Collapse ${other}` })).toBeInTheDocument()
+
+    open(title, 'run-2')
+    await user.click(viewButton(title, 'Tree'))
+    expect(screen.getByRole('button', { name: `Collapse ${folder}` })).toBeInTheDocument()
   })
 })

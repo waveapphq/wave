@@ -13,7 +13,9 @@ from typing import Any
 
 import pytest
 
-from tests.mcp.conftest import create_test_entity, make_minimal_execution, write_raw_test
+from tests import cache_support
+from tests.mcp.entity_support import create_test_entity, write_raw_test
+from tests.mcp.execution_support import make_minimal_execution
 from wavecore.api.exceptions import NotFoundException, ValidationException
 
 TEST_ENVIRONMENT_ID = "env-test-00000000-0000-0000-0000-000000000001"
@@ -167,11 +169,10 @@ class TestStartExecution:
         }
 
     def test_profile_resolves_by_name(self) -> None:
-        from wavecore.api.services.profiles import _common as profile_common
         from wavecore.api.services.profiles import service as profile_service
         from wavecore.mcp.tools import run as run_tools
 
-        profile_common._clear_in_memory_cache()
+        cache_support.clear_profile_cache()
         profile = profile_service.create_profile(
             name="mcp-run-profile", profile_type="custom", config={}
         )
@@ -371,3 +372,37 @@ class TestStartExecutionToolClientContext:
         result = mcp_server._start_execution_tool("test", test["id"], TEST_ENVIRONMENT_ID, ctx=ctx)
 
         assert _stored_execution(result["execution_id"])["triggered_by"] == "mcp:client"
+
+
+def test_a_slot_another_holder_took_is_not_released() -> None:
+    from unittest.mock import patch
+
+    from wavecore.mcp.tools import run
+
+    with (
+        patch.object(run.ownership, "get_holder", return_value={"id": "other"}),
+        patch.object(run.ownership, "release") as release,
+    ):
+        run._release_run_slot("mine")
+
+    release.assert_not_called()
+
+
+def test_a_failed_start_that_took_no_slot_releases_none() -> None:
+    from unittest.mock import patch
+
+    from wavecore.mcp.tools import run
+
+    with (
+        patch.dict(run._ENTITY_RESOLVERS, {"suite": lambda _ref: {"id": "s-1"}}),
+        patch.object(run, "_resolve_environment", return_value={"id": "e-1"}),
+        patch.object(run.execution_service, "refuse_start_while_run_in_progress"),
+        patch.object(
+            run.execution_service, "start_execution", side_effect=RuntimeError("no start")
+        ),
+        patch.object(run, "_release_run_slot") as release,
+        pytest.raises(RuntimeError, match="^no start$"),
+    ):
+        run.start_execution("suite", "S", "E")
+
+    release.assert_not_called()

@@ -6,6 +6,7 @@
  * REQ-3.1.3.6; CANVAS-131, CANVAS-212
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 

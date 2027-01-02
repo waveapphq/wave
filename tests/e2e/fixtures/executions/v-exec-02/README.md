@@ -5,7 +5,7 @@ Renders the shared Execution Detail view for a terminal Regression execution. Th
 
 Pre-requisites:
 - Backend and frontend running; admin API enabled.
-- `01-seed.sh` executed (seeds 1 regression, 2 suites, 4 tests, 1 environment, 1 passed regression execution).
+- `01-seed.sh` executed (seeds 1 regression, 2 suites, 4 tests and 1 passed regression execution on the built-in Local).
 
 Execution steps:
 1. Navigate to `/executions/d0000002-0000-0000-0000-000000000002`.

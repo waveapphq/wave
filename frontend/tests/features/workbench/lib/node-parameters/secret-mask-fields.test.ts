@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * SECRET_MASK_FIELDS catalog + backend parity guard (REQ-3.1.3.16).
  *

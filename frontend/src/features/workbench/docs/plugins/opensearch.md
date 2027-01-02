@@ -16,7 +16,7 @@ versions:
       - "On error: Fail the block, or Record and continue with Success, Error and Reason"
 ---
 
-The OpenSearch plugin reads what the application under test wrote to an OpenSearch cluster, such as log lines and events, and the numbers OpenSearch works out from them, such as a count per minute or an average. It is one block with two modes, Search and Aggregate. It only reads: it never creates, changes or deletes anything in OpenSearch, and it writes no files. It works with OpenSearch 1.x, 2.x and 3.x, on the WAVE server, on a remote host inside a Remote Execution body, and through an SSH tunnel.
+The OpenSearch plugin reads what the application under test wrote to an OpenSearch cluster, such as log lines and events, and the numbers OpenSearch works out from them, such as a count per minute or an average. It is one block with two modes, Search and Aggregate. It only reads: it never creates, changes or deletes anything in OpenSearch, and it writes no files. It works with OpenSearch 1.x, 2.x and 3.x, on the WAVE host, on a remote host inside a Remote Execution body, and through an SSH tunnel.
 
 **Which mode:**
 
@@ -91,7 +91,7 @@ Keep From fixed inside a retry lane: take the test's start time from a variable.
 **Results in Aggregate:**
 - One row per time slot, per field value, or per slot and value; one row for the whole window when there is no grouping
 - The time column is named after the Time field, such as `@timestamp`. The value column is named after the grouped field. Each stat adds one column
-- A time slot with no documents shows 0, so a quiet minute is still a row
+- A time slot with no documents is still a row: Count, Sum, Unique count, Increase and Custom (JSON) show 0 there, and Average, Min, Max and Percentile are empty
 - The run console shows the summary line and any warnings, never the data; the rows are in Results
 
 **Aggregate example: errors per minute over the test window, then check the busiest minute:**
@@ -119,7 +119,7 @@ The test should never see more than 5 errors in one minute.
 - Timeout bounds the whole block, paging included. When it runs out, or when you press Stop, the connection is shut and OpenSearch ends the search, so nothing keeps running on the cluster
 - Query opens in the editor with DQL or JSON coloring, `{{ }}` in the variable color, and line numbers. When you stop typing, the editor checks the text. DQL is checked with the same grammar and error messages as OpenSearch Dashboards; a field the cluster does not know gets an amber underline. JSON is checked against OpenSearch's API specification, so an unknown key or a value of the wrong type is underlined. Suggestions offer field names where a field goes, and JSON keys with their allowed values and descriptions. A Custom (JSON) stat opens in the same JSON editor
 - Editor findings are warnings: they never block Save or Run; when the block runs, the cluster's answer is what counts. Run in the editor runs this block once with the text as it is now, and Stop stops that run
-- Get fields, in the editor footer, reads which indexes Index pattern matches and the fields they hold, with their types. It connects from the WAVE server with the block's rows or bound profile, only when you click it. While it works it reads Getting fields... with a Stop; then Got N fields, then Fields · N with a refresh button; if it fails, Could not get fields, and a message says why. The list is kept while the test is open and offered on Time field, Fields, Sort by, Group by field and a stat's Field, and in the editor. A field list needs an Index pattern: while it is blank, those rows and the editor read Fill in Index pattern to get fields
+- Get fields, in the editor footer, reads which indexes Index pattern matches and the fields they hold, with their types. It connects with the block's rows or bound profile, only when you click it, and reaches what a run reaches: a Cluster URL on `127.0.0.1` or `localhost` at the Local Port of an SSH Tunnel Open block goes through that live tunnel, and a block inside a Remote Execution body connects from the remote host through its live SSH session. Run the SSH blocks with Run Current first; with none live, the pull names the blocks still to run. While it works it reads Getting fields… with a Stop; then Got N fields, then Fields · N with a refresh button; if it fails, Could not get fields. Try again, which tries again on a click, and a message says why. The list is sorted by name, without object fields that hold sub-fields, kept while the test is open and offered on Time field, Fields, Sort by, Group by field and a stat's Field, and in the editor. A field list needs an Index pattern: while it is blank, those rows and the editor read Fill in Index pattern to get fields
 - Index pattern offers Get indexes: the indexes, aliases and data streams the pattern matches, or, while it is blank, every index the credentials may see. Daily indexes are listed as one wildcard entry: `logs-*, 412 indexes`. Credentials that may not list every index get a message saying so; type the start of a pattern they can read, such as `logs-*`
 - Run console: one INFO line per run with the index pattern, the window in UTC, the total results, the results kept (Search) or the rows (Aggregate) and the duration, plus any warnings. The console never shows the data: the documents and numbers are in Results
 - Credentials never appear in the run console or in an output
@@ -221,11 +221,11 @@ What a failure does depends on On error: Fail the block stops the test; Record a
 
 | Where | How |
 |-------|-----|
-| WAVE server | Where the block runs outside a Remote Execution body |
+| WAVE host | Where the block runs outside a Remote Execution body |
 | A remote host | Inside a Remote Execution body the block runs on the remote host and carries the R badge. The host needs nothing installed: WAVE's own OpenSearch client travels with the run and uses only the Python the host already has. DQL is turned into Query DSL there, where the block reaches the cluster |
 | Through an SSH tunnel | A Cluster URL on `127.0.0.1` or `localhost` at the Local Port of an open tunnel goes through that tunnel, as SQL and Netcat do. The certificate name check and the request's Host header use the tunnel's Remote Host, not `localhost`, so a cluster behind a proxy that routes by host name still answers |
 
-Get fields always runs from the WAVE server.
+Get fields reaches the cluster the way the block does, through the live SSH sessions Run Current left open.
 
 Requests made from the WAVE host follow Settings > Network > Proxy, the ones Get fields makes included. A block on a remote host does not use that setting.
 
@@ -251,9 +251,9 @@ Requests made from the WAVE host follow Settings > Network > Proxy, the ones Get
 - **API Key**: An API key the cluster issued; a secret (Authentication)
 - **Bearer Token**: A token such as a JSON Web Token; a secret (Authentication)
 - **Verify Server Certificate**: Check the cluster's certificate against CA Certificate when one is given, otherwise against the certificates WAVE trusts (Settings > Network > Certificates) (default: on) (TLS / Certificates, https only)
-- **CA Certificate**: The CA certificate: a file path, a variable reference or a PEM string; when set, it is the only certificate this block trusts (TLS / Certificates, https only)
-- **Client Certificate**: A client certificate for mutual TLS: a file path, a variable reference or a PEM string (TLS / Certificates, https only)
-- **Client Key**: The private key of the client certificate: a file path or a PEM string; a secret (TLS / Certificates, https only)
+- **CA Certificate**: The CA certificate: a file path, a `testdata://` or `artifact://` file, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as; when set, it is the only certificate this block trusts (TLS / Certificates, https only)
+- **Client Certificate**: A client certificate for mutual TLS: a file path, a `testdata://` or `artifact://` file, a variable reference or a PEM string; a relative path starts at the home folder of the account the block runs as (TLS / Certificates, https only)
+- **Client Key**: The private key of the client certificate: a file path, a `testdata://` or `artifact://` file, or a PEM string; a relative path starts at the home folder of the account the block runs as; a secret (TLS / Certificates, https only)
 - **Time field**: The date field the window reads (default: `@timestamp`) (Advanced)
 - **Connect timeout**: Seconds to wait for the cluster to accept the connection and finish the TLS handshake (default: 30) (Advanced)
 - **On error**: Fail the block, or Record and continue (default: Fail the block) (Failure Handling)

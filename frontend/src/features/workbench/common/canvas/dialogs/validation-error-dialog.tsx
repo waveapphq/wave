@@ -6,6 +6,7 @@
  * - mode='save'  -> "Cannot Save Test" (Close)
  * - mode='run'   -> "Cannot Run Test" (Close)
  * - mode='debug' -> "Cannot Debug Test" (Close)
+ * - mode='publish' -> "Cannot Publish Function" (Close)
  * - mode='load'  + fatal=true  -> "Cannot Load Test" (Close, Delete Test)
  * - mode='load'  + fatal=false -> "Test Issues Found" (Close, Fix All) - shows Fix column
  *
@@ -15,6 +16,7 @@
 import { AlertTriangle, XCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import type { EntityKind } from '@/features/workbench/common/canvas/dialogs/switch-entity'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -42,6 +44,9 @@ export interface ValidationError {
 }
 
 export type ValidationDialogMode = 'load' | 'save' | 'run' | 'debug'
+
+/** A refused Function publish shares the modal with the Test triggers (REQ-3.1.2.4). */
+type ValidationModalMode = ValidationDialogMode | 'publish'
 
 const EMPTY_PATH: PathSegment[] = []
 function noopNavigate(): void {}
@@ -73,7 +78,9 @@ export interface ValidationErrorDialogProps {
   onFixAll?: () => void
   onDeleteTest?: () => void
   isFixing?: boolean
-  mode?: ValidationDialogMode
+  mode?: ValidationModalMode
+  /** What the refused run was of. */
+  entityKind?: EntityKind
   /** Drill to + focus the issue's location, dismissing the dialog. */
   onNavigateToIssue?: (error: ValidationError, depthIndex?: number) => void
 }
@@ -85,7 +92,7 @@ interface ModeContent {
   IconComponent: typeof AlertTriangle | typeof XCircle
 }
 
-const MODE_CONTENT: Record<Exclude<ValidationDialogMode, 'load'>, ModeContent> = {
+const MODE_CONTENT: Record<Exclude<ValidationModalMode, 'load'>, ModeContent> = {
   save: {
     title: 'Cannot Save Test',
     trailing: 'validation error(s) must be resolved before saving.',
@@ -104,7 +111,16 @@ const MODE_CONTENT: Record<Exclude<ValidationDialogMode, 'load'>, ModeContent> =
     iconClass: 'text-error',
     IconComponent: XCircle,
   },
+  publish: {
+    title: 'Cannot Publish Function',
+    trailing: 'validation error(s) must be resolved before publishing.',
+    iconClass: 'text-error',
+    IconComponent: XCircle,
+  },
 }
+
+/** A refused run of a library Function opened on its own. */
+const FUNCTION_TITLES = { run: 'Cannot Run Function', debug: 'Cannot Debug Function' }
 
 const LOAD_NON_FATAL_CONTENT: ModeContent = {
   title: 'Test Issues Found',
@@ -132,6 +148,7 @@ export function ValidationErrorDialog({
   onDeleteTest,
   isFixing = false,
   mode = 'load',
+  entityKind = 'test',
   onNavigateToIssue = noopNavigate,
 }: Readonly<ValidationErrorDialogProps>) {
   if (mode === 'load' && fatal) {
@@ -206,6 +223,8 @@ export function ValidationErrorDialog({
 
   const isLoadNonFatal = mode === 'load'
   const content = isLoadNonFatal ? LOAD_NON_FATAL_CONTENT : MODE_CONTENT[mode]
+  const title =
+    entityKind === 'function' && (mode === 'run' || mode === 'debug') ? FUNCTION_TITLES[mode] : content.title
   const IconComponent = content.IconComponent
   const showFixColumn = isLoadNonFatal
   // Auto-fixable issues carry a BE fix_action; content issues carry none. A row names
@@ -239,7 +258,7 @@ export function ValidationErrorDialog({
         </div>
 
         <AlertDialogTitle className="text-primary mb-2 text-center">
-          {content.title}
+          {title}
         </AlertDialogTitle>
 
         <AlertDialogDescription className="font-normal text-secondary leading-normal mb-4 text-center">

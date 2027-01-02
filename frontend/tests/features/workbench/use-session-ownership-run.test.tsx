@@ -1,21 +1,9 @@
-/**
- * useSessionOwnership - run state, hand-off reasons, dirtiness reporting
- * (RUNM-2 / RUNM-5 / RUNM-6).
- *
- * The ownership hook gains three responsibilities: it carries the holder's
- * announced run so a watcher can attach to it, it inherits silently when the
- * assistant releases gracefully and flips to watching without a dialog when a
- * clean idle tab auto-yields, and it reports this tab's draft dirtiness so the
- * server can decide whether an arriving assistant claim may take the slot.
- *
- * Hook under test:
- * frontend/src/features/workbench/hooks/use-session-ownership.ts
- */
+/** useSessionOwnership: the announced run, why a holding ended, and reported unsaved work (RUNM-2, RUNM-5, RUNM-6). */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
+import { act, render, renderHook, screen } from '@testing-library/react'
 
-const { ownershipApi, mockSubscribe, mockSend, mockConnect, handlerRef } = vi.hoisted(() => {
+const { ownershipApi, mockSubscribe, mockSend, mockConnect, handlerRef, connection } = vi.hoisted(() => {
   const handlerRef: { current: (payload: Record<string, unknown>) => void } = {
     current: () => {},
   }
@@ -38,8 +26,9 @@ const { ownershipApi, mockSubscribe, mockSend, mockConnect, handlerRef } = vi.ho
     },
     mockSubscribe,
     mockSend,
-    mockConnect: vi.fn().mockResolvedValue(undefined),
+    mockConnect: vi.fn(async () => undefined),
     handlerRef,
+    connection: { isConnected: true },
   }
 })
 
@@ -48,7 +37,11 @@ vi.mock('@/features/workbench/api/ownership', async (importOriginal) => ({
   ownershipApi,
 }))
 vi.mock('@/features/workbench/stores/websocket-store', () => ({
-  useWebSocketStore: () => ({ isConnected: true, subscribe: mockSubscribe, connect: mockConnect }),
+  useWebSocketStore: () => ({
+    isConnected: connection.isConnected,
+    subscribe: mockSubscribe,
+    connect: mockConnect,
+  }),
 }))
 
 import { useWorkflowStore } from '@/features/workbench/stores/workflow-store'
@@ -61,6 +54,8 @@ vi.mock('@/components/ui/toast', async (importOriginal) => {
 })
 
 import { useSessionOwnership } from '@/features/workbench/hooks/use-session-ownership'
+import { TakeOverResultDialog } from '@/features/workbench/common/canvas/chrome/take-over-result-dialog'
+import { getSessionId } from '@/lib/session-identity'
 
 const RUN_WIRE = {
   session_id: 'run-session-1',
@@ -69,6 +64,8 @@ const RUN_WIRE = {
   environment_id: 'env-1',
   environment_name: 'Staging',
   status: 'running',
+  execution_id: 'exec-1',
+  started_by: 'assistant',
 }
 
 const RUN_MAPPED = {
@@ -78,6 +75,8 @@ const RUN_MAPPED = {
   environmentId: 'env-1',
   environmentName: 'Staging',
   status: 'running',
+  executionId: 'exec-1',
+  startedBy: 'assistant',
 }
 
 const FREE = { holder: null, watchers: 0, pending_takeover: null, run: null }
@@ -122,6 +121,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   handlerRef.current = () => {}
+  connection.isConnected = true
   useWorkflowStore.getState().reset()
   ownershipApi.getOwnership.mockResolvedValue(FREE)
   ownershipApi.claim.mockResolvedValue(HOLDER_ME)
@@ -202,6 +202,81 @@ describe('useSessionOwnership - announced run state', () => {
   })
 })
 
+describe("useSessionOwnership - a person takes the session over during an assistant's run", () => {
+  const ASHLEY = { id: 'ashley-tab', label: 'Ashley', kind: 'person' }
+  const ASSISTANT_RUNNING = { ...HELD_BY_MCP, run: RUN_WIRE }
+  // The server still announces the run after the take-over: it goes on to its end.
+  const ASHLEY_HOLDS = { ...HELD_BY_MCP, holder: ASHLEY, run: RUN_WIRE }
+
+  async function watchAssistantRun() {
+    ownershipApi.getOwnership.mockResolvedValue(ASSISTANT_RUNNING)
+    const hook = mount()
+    await flush()
+    expect(hook.result.current.mirroredRun).toMatchObject({ sessionId: 'run-session-1' })
+    return hook
+  }
+
+  // A dropped socket re-reads the ownership on its way back.
+  async function reconnect(rerender: () => void) {
+    connection.isConnected = false
+    rerender()
+    connection.isConnected = true
+    rerender()
+    await flush()
+  }
+
+  it('a tab that watches goes on showing the run and names the taker', async () => {
+    const { result } = await watchAssistantRun()
+
+    emit({ event: 'holder_changed', holder: ASHLEY })
+
+    expect(result.current.mirroredRun).toMatchObject({ sessionId: 'run-session-1' })
+    expect(result.current.isMirroring).toBe(true)
+    expect(result.current.holderLabel).toBe('Ashley')
+    expect(result.current.takeoverResult).toBeNull()
+  })
+
+  it('still shows it when a read after a reconnect announces it with the new holder', async () => {
+    const { result, rerender } = await watchAssistantRun()
+    ownershipApi.getOwnership.mockResolvedValue(ASHLEY_HOLDS)
+
+    await reconnect(rerender)
+
+    expect(result.current.holderLabel).toBe('Ashley')
+    expect(result.current.mirroredRun).toMatchObject({ sessionId: 'run-session-1' })
+  })
+
+  it('the taker shows it, and shows it on once another person takes the session from it', async () => {
+    const { result } = await watchAssistantRun()
+    ownershipApi.requestTakeover.mockResolvedValue({ outcome: 'granted', ...HOLDER_ME, run: RUN_WIRE })
+    await act(async () => {
+      result.current.takeOver()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(result.current.isHolder).toBe(true)
+    expect(result.current.mirroredRun).toMatchObject({ sessionId: 'run-session-1' })
+
+    emit({ event: 'holder_changed', holder: ASHLEY })
+
+    expect(result.current.isMirroring).toBe(true)
+    expect(result.current.mirroredRun).toMatchObject({ sessionId: 'run-session-1' })
+  })
+
+  it("keeps mirroring a person's run when another person takes the session over", async () => {
+    ownershipApi.getOwnership.mockResolvedValue({
+      ...HELD_BY_MCP,
+      holder: { id: 'other', label: 'Will', kind: 'person' },
+      run: RUN_WIRE,
+    })
+    const { result } = mount()
+    await flush()
+
+    emit({ event: 'holder_changed', holder: ASHLEY })
+
+    expect(result.current.mirroredRun).toMatchObject({ sessionId: 'run-session-1' })
+  })
+})
+
 describe('useSessionOwnership - graceful hand-back', () => {
   it('inherits silently when the assistant releases gracefully', async () => {
     ownershipApi.getOwnership.mockResolvedValue(HELD_BY_MCP)
@@ -230,6 +305,125 @@ describe('useSessionOwnership - graceful hand-back', () => {
     expect(result.current.isMirroring).toBe(true)
     expect(result.current.browsingAway).toBe(true)
     expect(result.current.takeoverResult).toBeNull()
+  })
+})
+
+describe('useSessionOwnership - the notice of a granted take-over', () => {
+  /** The hook with the window the Workbench shows for its outcome. */
+  function Notice() {
+    const ownership = useSessionOwnership()
+    const { takeoverResult } = ownership
+    return (
+      <>
+        <button onClick={ownership.takeOver}>Take Over</button>
+        {takeoverResult && <TakeOverResultDialog open outcome={takeoverResult} onClose={vi.fn()} />}
+      </>
+    )
+  }
+
+  it.each([
+    [
+      "the holder's tab closed while the request waited",
+      { holder_left: true },
+      "You are now editing this draft; the previous holder's tab was closed.",
+    ],
+    ['the holder handed it over', {}, 'You are now editing this draft; the previous holder is watching.'],
+  ])('says who is left: %s', async (_case, more, body) => {
+    ownershipApi.getOwnership.mockResolvedValue({
+      ...HELD_BY_MCP,
+      holder: { id: 'other', label: 'Ashley', kind: 'person' },
+    })
+    ownershipApi.requestTakeover.mockResolvedValue({ ...HELD_BY_MCP, outcome: 'awaiting_approval' })
+    render(<Notice />)
+    await flush()
+    act(() => screen.getByRole('button', { name: 'Take Over' }).click())
+    await flush()
+
+    emit({
+      event: 'takeover_resolved',
+      outcome: 'granted',
+      new_holder: { id: getSessionId(), label: 'You', kind: 'person' },
+      ...more,
+    })
+
+    expect(screen.getByRole('alertdialog', { name: 'You now hold the session' })).toHaveAccessibleDescription(body)
+    expect(screen.getByRole('button', { name: 'Start editing' })).toBeInTheDocument()
+  })
+})
+
+describe('useSessionOwnership - a read of who holds the session that comes late', () => {
+  it('is dropped once a newer change of holder arrived, and the tab reads again', async () => {
+    let answerLate: (ownership: unknown) => void = () => {}
+    ownershipApi.getOwnership.mockReturnValueOnce(new Promise((resolve) => { answerLate = resolve }))
+    ownershipApi.getOwnership.mockResolvedValue({ ...HOLDER_ME, holder: { ...HOLDER_ME.holder, id: getSessionId() } })
+    const { result } = mount()
+    await flush()
+    emit({ event: 'holder_changed', holder: { id: getSessionId(), label: 'You', kind: 'person' } })
+    expect(result.current.isHolder).toBe(true)
+
+    await act(async () => {
+      answerLate({ ...HELD_BY_MCP, holder: { id: 'other', label: 'Ashley', kind: 'person' } })
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(result.current.isHolder).toBe(true)
+    expect(result.current.isMirroring).toBe(false)
+    expect(ownershipApi.getOwnership).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('useSessionOwnership - the open Test read again', () => {
+  const ME = () => ({ id: getSessionId(), label: 'You', kind: 'person' })
+
+  beforeEach(() => {
+    ownershipApi.getOwnership.mockResolvedValue(HELD_BY_MCP)
+    useWorkflowStore.getState().setEditingTest('test-1', 'Nightly Smoke')
+    useWorkflowStore.getState().markSaved()
+  })
+
+  it('at a take-over of a tab that showed its own saved Test and no live frame', async () => {
+    const { result } = mount()
+    await flush()
+    act(() => result.current.browseAway())
+    ownershipApi.requestTakeover.mockResolvedValue({ outcome: 'granted', ...HOLDER_ME })
+
+    await act(async () => {
+      result.current.takeOver()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(result.current.isHolder).toBe(true)
+    expect(result.current.inheritRefreshTick).toBe(1)
+  })
+
+  it('but never over unsaved work', async () => {
+    const { result } = mount()
+    await flush()
+    act(() => result.current.browseAway())
+    act(() => useWorkflowStore.getState().setDirty(true))
+    ownershipApi.requestTakeover.mockResolvedValue({ outcome: 'granted', ...HOLDER_ME })
+
+    await act(async () => {
+      result.current.takeOver()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(result.current.isHolder).toBe(true)
+    expect(result.current.inheritRefreshTick).toBe(0)
+    expect(useWorkflowStore.getState().isDirty).toBe(true)
+  })
+
+  it('at a hand back after a run during which the assistant also wrote', async () => {
+    const { result } = mount()
+    await flush()
+    emit({ event: 'run_state_changed', run: RUN_WIRE })
+    emit({ event: 'run_state_changed', run: null })
+
+    emit({ event: 'holder_changed', holder: ME(), reason: 'handoff', wrote: true })
+    await flush()
+
+    expect(result.current.isHolder).toBe(true)
+    expect(result.current.inheritRefreshTick).toBe(1)
   })
 })
 

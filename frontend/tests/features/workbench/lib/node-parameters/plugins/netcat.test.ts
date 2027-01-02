@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Netcat descriptor tests (REQ-3.4.1.9, REQ-3.3.4.3, REQ-3.4.2.2).
  *
@@ -42,7 +43,7 @@ const NETCAT_MODULE = '@/features/workbench/lib/node-parameters/plugins/netcat'
 const REGISTRY_MODULE = '@/features/workbench/lib/node-parameters'
 const PYTHON = 'python'
 const MAX_REPLY_LABEL = 'Max reply size (bytes)'
-const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or /abs/path'
+const FILE_PLACEHOLDER = 'testdata://…, artifact://…, or a path'
 const ADVANCED_FOOTER = 'Line endings, closing and reply size for Talk'
 
 interface ExpectedRow {
@@ -281,7 +282,7 @@ describe('registration', () => {
   })
 
   it('registers the inputs, outputs and groups the netcat module exports', async () => {
-    // The global afterEach resets modules, so load the registry and the module from the same graph.
+    // Load the registry and the module from the same module graph.
     const registry = (await import(/* @vite-ignore */ REGISTRY_MODULE)) as {
       PLUGIN_INPUTS: typeof PLUGIN_INPUTS
       PLUGIN_OUTPUTS: typeof PLUGIN_OUTPUTS

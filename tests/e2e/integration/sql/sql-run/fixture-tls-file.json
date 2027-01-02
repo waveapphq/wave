@@ -1,0 +1,453 @@
+{
+  "name": "V-SQL-TLS-FILE",
+  "version": "1.0.0",
+  "description": "A SQL Block with TLS on whose CA Certificate, Client Certificate or Client Key names a file that is not PEM text: each recorded as Validation before it connects, and the CA case once more under Fail the block inside a Try / Catch.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "40ab0c8b-fd58-41f9-9d73-8bf6ee1e2434",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 60
+        },
+        "data": {
+          "label": "CA not PEM",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "CA Certificate names a DER file",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "postgresql",
+              "host": "127.0.0.1",
+              "port": 9473,
+              "database": "wave",
+              "username": "wave",
+              "password": "",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "__CA_FILE__",
+              "client_cert": "",
+              "client_key": "",
+              "script_type": "source",
+              "sql": "SELECT 1 AS one",
+              "connect_timeout": 5,
+              "timeout": 60,
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "ca_ok",
+              "error": "ca_error",
+              "reason": "ca_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "8933db92-eb4e-40ca-8a74-865d61db987f",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 150
+        },
+        "data": {
+          "label": "Client certificate not PEM",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Client Certificate names a DER file",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "postgresql",
+              "host": "127.0.0.1",
+              "port": 9473,
+              "database": "wave",
+              "username": "wave",
+              "password": "",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "",
+              "client_cert": "__CERT_FILE__",
+              "client_key": "",
+              "script_type": "source",
+              "sql": "SELECT 1 AS one",
+              "connect_timeout": 5,
+              "timeout": 60,
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "cert_ok",
+              "error": "cert_error",
+              "reason": "cert_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "17d3e1d0-34f2-4c8c-961a-916d789a38b8",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 240
+        },
+        "data": {
+          "label": "Client key not PEM",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "Client Key names a DER file",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "postgresql",
+              "host": "127.0.0.1",
+              "port": 9473,
+              "database": "wave",
+              "username": "wave",
+              "password": "",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "",
+              "client_cert": "",
+              "client_key": "__KEY_FILE__",
+              "script_type": "source",
+              "sql": "SELECT 1 AS one",
+              "connect_timeout": 5,
+              "timeout": 60,
+              "on_error": "record"
+            },
+            "outputBindings": {
+              "success": "key_ok",
+              "error": "key_error",
+              "reason": "key_reason"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "01e50d6b-d925-4cb8-a268-4c094f6f9cd0",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 330
+        },
+        "data": {
+          "label": "Proof recorded",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "The three recorded failures",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f\"sqltls-recorded ca={ca_reason} cert={cert_reason} key={key_reason}\"",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "9accd9ce-08a9-4f9b-a62e-849f06e2fe33",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 420
+        },
+        "data": {
+          "label": "CA under Fail the block",
+          "elementType": "try-catch-finally",
+          "nodeType": "control",
+          "category": "flow",
+          "version": "1.0.0",
+          "description": "Catches the CA refusal of a block left at Fail the block",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "enable_catch": true,
+              "enable_finally": false
+            },
+            "outputBindings": {
+              "error": "fail_error",
+              "caught": "fail_caught"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 200,
+          "height": 62
+        }
+      },
+      {
+        "id": "8731a306-cfe3-49b5-8978-04fe58a832aa",
+        "type": "workflowNode",
+        "position": {
+          "x": 100,
+          "y": 510
+        },
+        "data": {
+          "label": "CA not PEM fail",
+          "elementType": "sql-client",
+          "nodeType": "plugin",
+          "category": "database",
+          "version": "1.0.0",
+          "description": "The same CA file with On error left at Fail the block",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "run_sql",
+              "database_type": "postgresql",
+              "host": "127.0.0.1",
+              "port": 9473,
+              "database": "wave",
+              "username": "wave",
+              "password": "",
+              "tls": true,
+              "verify_ssl": true,
+              "ca_cert": "__CA_FILE__",
+              "client_cert": "",
+              "client_key": "",
+              "script_type": "source",
+              "sql": "SELECT 1 AS one",
+              "connect_timeout": 5,
+              "timeout": 60,
+              "on_error": "fail"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "dfb39fe5-fa8c-4a4f-b783-ccebac97d31d",
+        "type": "workflowNode",
+        "position": {
+          "x": 700,
+          "y": 510
+        },
+        "data": {
+          "label": "CA caught",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "The Catch path of the CA refusal",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f\"sqltls-caught {fail_error['message']}\"",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "ade5d59f-8749-4032-b326-ee87a8955a37",
+        "type": "workflowNode",
+        "position": {
+          "x": 400,
+          "y": 600
+        },
+        "data": {
+          "label": "Done",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Bookend of the run",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'sqltls-done'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "0e27f3b2-8dce-489b-aa6c-f383049ca766",
+        "source": "start-node",
+        "target": "40ab0c8b-fd58-41f9-9d73-8bf6ee1e2434",
+        "type": "default"
+      },
+      {
+        "id": "c1adc609-5191-45e3-8e12-ef26715f1dc1",
+        "source": "40ab0c8b-fd58-41f9-9d73-8bf6ee1e2434",
+        "target": "8933db92-eb4e-40ca-8a74-865d61db987f",
+        "type": "default"
+      },
+      {
+        "id": "06d68889-b1b8-4e78-875f-e84dc71b7d86",
+        "source": "8933db92-eb4e-40ca-8a74-865d61db987f",
+        "target": "17d3e1d0-34f2-4c8c-961a-916d789a38b8",
+        "type": "default"
+      },
+      {
+        "id": "d78410b2-689d-4586-90b2-03df8e3f4557",
+        "source": "17d3e1d0-34f2-4c8c-961a-916d789a38b8",
+        "target": "01e50d6b-d925-4cb8-a268-4c094f6f9cd0",
+        "type": "default"
+      },
+      {
+        "id": "e5095cf3-e76c-44a9-84ef-789e36bcfd18",
+        "source": "01e50d6b-d925-4cb8-a268-4c094f6f9cd0",
+        "target": "9accd9ce-08a9-4f9b-a62e-849f06e2fe33",
+        "type": "default"
+      },
+      {
+        "id": "efb564ea-fd3b-4161-8b56-75e2ffd35956",
+        "source": "9accd9ce-08a9-4f9b-a62e-849f06e2fe33",
+        "target": "8731a306-cfe3-49b5-8978-04fe58a832aa",
+        "type": "default",
+        "sourceHandle": "try"
+      },
+      {
+        "id": "4e961279-cbda-49ae-957f-01d86bff9bd0",
+        "source": "9accd9ce-08a9-4f9b-a62e-849f06e2fe33",
+        "target": "dfb39fe5-fa8c-4a4f-b783-ccebac97d31d",
+        "type": "default",
+        "sourceHandle": "catch"
+      },
+      {
+        "id": "99197ffd-5e37-4a4f-a0cb-e65c53b6b5ac",
+        "source": "9accd9ce-08a9-4f9b-a62e-849f06e2fe33",
+        "target": "ade5d59f-8749-4032-b326-ee87a8955a37",
+        "type": "default",
+        "sourceHandle": "then"
+      }
+    ]
+  },
+  "variables": {
+    "ca_ok": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "ca_error": {
+      "value": "unset",
+      "type": "string",
+      "scope": "test"
+    },
+    "ca_reason": {
+      "value": "unset",
+      "type": "string",
+      "scope": "test"
+    },
+    "cert_ok": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "cert_error": {
+      "value": "unset",
+      "type": "string",
+      "scope": "test"
+    },
+    "cert_reason": {
+      "value": "unset",
+      "type": "string",
+      "scope": "test"
+    },
+    "key_ok": {
+      "value": true,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "key_error": {
+      "value": "unset",
+      "type": "string",
+      "scope": "test"
+    },
+    "key_reason": {
+      "value": "unset",
+      "type": "string",
+      "scope": "test"
+    },
+    "fail_error": {
+      "value": {},
+      "type": "map",
+      "scope": "test"
+    },
+    "fail_caught": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

@@ -29,8 +29,8 @@ are refused by code, hang on a gate, or meet a closed connection.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -64,6 +64,24 @@ KEY_CHANGED = (
     "the host offered a key that differs from the one in WAVE's trusted hosts list. "
     "Check Settings > Network > SSH Hosts"
 )
+EMPTY_SESSION_ID = (
+    "Parameter 'session_id' is set but what it points at is empty: check it names the variable "
+    "an SSH Session Open block assigns its 'session_id' output to, and that Session Open ran "
+    "before this block"
+)
+EMPTY_TUNNEL_ID = (
+    "Parameter 'tunnel_id' is set but what it points at is empty: check it names the variable "
+    "an SSH Tunnel Open block assigns its 'tunnel_id' output to, and that Tunnel Open ran "
+    "before this block"
+)
+
+
+async def close_and_wait(server: asyncio.Server) -> None:
+    """Close a server and wait for its connections to end (1 s bound)."""
+    server.close()
+    with suppress(TimeoutError):
+        async with asyncio.timeout(1):
+            await server.wait_closed()
 
 
 def host_key_refusal(target: str, detail: str) -> str:
@@ -211,17 +229,17 @@ class RecordsTheProcess:
 
 
 class SlowToHandOver(RecordsTheProcess):
-    """Opens a real channel, then withholds it long enough for the caller to give up first."""
+    """Opens a real channel, then withholds it until the test hands it over."""
 
-    def __init__(self, connection: Any, delay: float = 0.5) -> None:
+    def __init__(self, connection: Any) -> None:
         super().__init__(connection)
-        self._delay = delay
+        self.hand_over = asyncio.Event()
         self.opened = asyncio.Event()
 
     async def create_process(self, command: str) -> Any:
         self.process = await self._connection.create_process(command)
         self.opened.set()
-        await asyncio.sleep(self._delay)
+        await self.hand_over.wait()
         return self.process
 
 
@@ -491,7 +509,7 @@ async def key_endpoint() -> AsyncIterator[KeyEndpoint]:
 
 
 @pytest.fixture(autouse=True)
-def isolated_home(server_home: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+def isolated_home(server_home: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """HOME is the server_home folder, so the account's SSH files are the spec's own."""
     monkeypatch.setenv("HOME", str(server_home))
-    yield server_home
+    return server_home

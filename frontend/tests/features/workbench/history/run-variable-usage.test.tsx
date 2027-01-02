@@ -10,6 +10,7 @@
  * REQ-3.1.3.11, VMGR-105).
  */
 
+import '../../../utils/tree-sitter-setup'
 import type { ReactNode } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
@@ -17,7 +18,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { ThemeProvider } from '@/design-system/theme-provider'
 import { ToastProvider } from '@/components/ui/toast'
-import { ExecutionTestCanvasPage } from '@/features/workbench/history/container'
+import { HistoryWorkbench } from '@/features/workbench/history/container'
 import { getHistoricalTestRun } from '@/features/executions/api/executions'
 
 vi.mock('@/features/executions/api/executions', () => ({
@@ -86,6 +87,7 @@ function payload(overrides: Partial<Payload> = {}): Payload {
     run_id: 'run-1',
     execution_id: 'exec-1',
     test_id: 'test-1',
+    test_name: 'Login Test',
     suite_id: null,
     status: 'passed',
     started_at: '2026-04-18T10:00:00+00:00',
@@ -123,7 +125,7 @@ function renderPage() {
       <ToastProvider>
         <MemoryRouter initialEntries={['/executions/history/run-1']}>
           <Routes>
-            <Route path="/executions/history/:runId" element={<ExecutionTestCanvasPage />} />
+            <Route path="/executions/history/:runId" element={<HistoryWorkbench />} />
           </Routes>
         </MemoryRouter>
       </ToastProvider>

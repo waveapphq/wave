@@ -2,6 +2,7 @@
  * The request every catalog pull (Get Tables, Get fields) sends and its cache keys (SQL-12, OS-13).
  */
 
+import { foldNested, nothingInside } from '@/lib/nested-walk'
 import { isSealedSecret } from '@/lib/secret-envelope'
 import type { ElementTypes } from '@/lib/variable-validation'
 
@@ -24,6 +25,8 @@ export interface CatalogRequest<Connection> {
   profile_bindings: CatalogProfileBinding[]
   environment_id: string | null
   test_id: string | null
+  /** The Block pulled, so the server can route through the workbench's live SSH sessions. */
+  block_id?: string
 }
 
 export interface CatalogRequestInput {
@@ -33,6 +36,7 @@ export interface CatalogRequestInput {
   profileBindings: readonly CatalogProfileBinding[]
   environmentId?: string | null
   testId?: string | null
+  blockId?: string | null
   elementTypes?: Readonly<Record<string, ElementTypes>>
 }
 
@@ -58,6 +62,7 @@ export function catalogRequestOf<Connection>(
     })),
     environment_id: input.environmentId ?? null,
     test_id: input.testId ?? null,
+    ...(input.blockId ? { block_id: input.blockId } : {}),
   }
 }
 
@@ -66,18 +71,27 @@ export function byCodeUnits(left: string, right: string): number {
   return Number(left > right) - Number(left < right)
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function sortedKeys(record: Record<string, unknown>): string[] {
+  return Object.keys(record).sort(byCodeUnits)
+}
+
 /** The value with the keys of every object sorted, at every depth. */
 export function sortedDeep(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortedDeep)
-  if (value !== null && typeof value === 'object') {
-    const record = value as Record<string, unknown>
-    return Object.fromEntries(
-      Object.keys(record)
-        .sort(byCodeUnits)
-        .map((key) => [key, sortedDeep(record[key])]),
-    )
-  }
-  return value
+  return foldNested<unknown, unknown>(
+    value,
+    (item) => {
+      if (Array.isArray(item)) return item as unknown[]
+      return isRecord(item) ? sortedKeys(item).map((key) => item[key]) : nothingInside()
+    },
+    (item, inner) => {
+      if (Array.isArray(item)) return inner
+      return isRecord(item) ? Object.fromEntries(sortedKeys(item).map((key, index) => [key, inner[index]])) : item
+    },
+  )
 }
 
 /** Stable cache key of a pull: equal requests give equal keys, whatever their key order. */
@@ -88,10 +102,11 @@ export function catalogKey(request: object): string {
 // Every seal draws a fresh nonce, so one secret saved in two blocks never reads the same.
 const SEALED = { sealed: true }
 
-/** The key of the pull state editors share: requests differing only in a sealed value's ciphertext share it. */
+/** The key of the pull state editors share: blocks on one connection share it, whatever their Block or a sealed value's ciphertext. */
 export function catalogStateKey(request: CatalogRequest<object>): string {
+  const { block_id: _blockId, ...shared } = request
   const connection = Object.fromEntries(
     Object.entries(request.connection).map(([row, value]) => [row, isSealedSecret(value) ? SEALED : value]),
   )
-  return catalogKey({ ...request, connection })
+  return catalogKey({ ...shared, connection })
 }

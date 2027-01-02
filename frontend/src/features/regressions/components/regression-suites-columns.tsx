@@ -6,6 +6,7 @@
  * column-factories; order + relative-time columns stay inline.
  */
 
+import { Link } from 'react-router-dom'
 import type { ColumnDef, Row } from '@tanstack/react-table'
 import { Button } from '@/components/ui/button'
 import { DataTableColumnHeader } from '@/components/shared/data-table/data-table-column-header'
@@ -40,17 +41,16 @@ function orderColumn(sortable: boolean): ColumnDef<RegressionSuiteEntry, unknown
   }
 }
 
-function nameCol(onClick?: (suiteId: string) => void): ColumnDef<RegressionSuiteEntry, unknown> {
+function nameCol(href?: (suiteId: string) => string): ColumnDef<RegressionSuiteEntry, unknown> {
   return nameColumn<RegressionSuiteEntry>({
     accessor: (row) => row.name,
     testId: 'suite-name',
-    onClick: onClick ? (row) => onClick(row.id) : undefined,
+    href: href ? (row) => href(row.id) : undefined,
   })
 }
 
 function statusCol(): ColumnDef<RegressionSuiteEntry, unknown> {
   return statusColumn<RegressionSuiteEntry>({
-    /* v8 ignore next - COV-V8-003: V8 tracks defensive OR fallback as branch */
     accessor: (row) => row.status || 'never_run',
     testIdPrefix: 'suite',
   })
@@ -82,7 +82,6 @@ function createdAtColumn(): ColumnDef<RegressionSuiteEntry, unknown> {
     id: 'createdAt',
     accessorKey: 'createdAt',
     header: ({ column }) => <DataTableColumnHeader column={column} label="Created At" />,
-    /* v8 ignore next 3 - COV-V8-003: cell only renders when column toggled visible */
     cell: ({ row }) => (
       <RelativeTimeCell dateString={row.original.createdAt} data-testid="suite-created-at" />
     ),
@@ -95,7 +94,6 @@ function updatedAtColumn(): ColumnDef<RegressionSuiteEntry, unknown> {
     id: 'updatedAt',
     accessorKey: 'updatedAt',
     header: ({ column }) => <DataTableColumnHeader column={column} label="Updated At" />,
-    /* v8 ignore next 3 - COV-V8-003: cell only renders when column toggled visible */
     cell: ({ row }) => (
       <RelativeTimeCell dateString={row.original.updatedAt} data-testid="suite-updated-at" />
     ),
@@ -108,7 +106,8 @@ function updatedAtColumn(): ColumnDef<RegressionSuiteEntry, unknown> {
 // ---------------------------------------------------------------------------
 
 export interface RegressionSuitesViewCallbacks {
-  onEditSuite: (suiteId: string) => void
+  /** The page the name and the pencil open. */
+  suiteHref: (suiteId: string) => string
 }
 
 export function getRegressionSuitesViewColumns(
@@ -116,7 +115,7 @@ export function getRegressionSuitesViewColumns(
 ): ColumnDef<RegressionSuiteEntry, unknown>[] {
   return [
     orderColumn(true),
-    nameCol(callbacks.onEditSuite),
+    nameCol(callbacks.suiteHref),
     statusCol(),
     lastRunColumn(),
     tagsCol(),
@@ -126,14 +125,14 @@ export function getRegressionSuitesViewColumns(
       render: (row) => (
         <ConditionalTooltip content="View suite">
           <Button
-            type="button"
             variant="ghost"
-            size="icon"
+            size="icon-xs"
             data-testid="suite-edit-btn"
-            onClick={() => callbacks.onEditSuite(row.id)}
-            className="h-7 w-7"
+            asChild
           >
-            <Pencil className="h-3.5 w-3.5" />
+            <Link to={callbacks.suiteHref(row.id)} aria-label={`Edit ${row.name}`}>
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
           </Button>
         </ConditionalTooltip>
       ),
@@ -167,10 +166,11 @@ export function getRegressionSuitesEditColumns(
           <Button
             type="button"
             variant="ghost"
-            size="icon"
+            size="icon-xs"
             data-testid="suite-exclude-btn"
+            aria-label={`Exclude ${row.name}`}
             onClick={() => callbacks.onExcludeSuite(row.id)}
-            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+            className="text-muted-foreground hover:text-destructive"
           >
             <XCircle className="h-3.5 w-3.5" />
           </Button>

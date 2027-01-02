@@ -6,7 +6,6 @@
  * - Overflow menu with: Edit, Duplicate, Add to Suite, Remove from Suite, Delete
  */
 
-/* v8 ignore next - COV-V8-006 */
 import {
   Dropdown,
   DropdownTrigger,
@@ -83,12 +82,12 @@ export function TestsRowActions({
       <ConditionalTooltip content={runDisabled ? runDisabledReason : undefined} disabled wide>
         <span className="inline-flex">
           <Button
-            size="sm"
+            size="icon-sm"
             data-testid="action-run"
             aria-label={`Run ${testName}`}
             onClick={() => onRun(testId)}
             disabled={runDisabled}
-            className="h-8 w-8 p-0 transition-[transform,box-shadow] duration-200 hover:scale-110 hover:shadow-md"
+            className="transition-[transform,box-shadow] duration-200 hover:scale-110 hover:shadow-md"
           >
             <Icon icon={PlayIcon} size="sm" />
           </Button>

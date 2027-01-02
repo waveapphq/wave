@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * K8s Apply plugin parameter schema tests (K8SWRITE-1, K8SWRITE-3, K8SWRITE-4).
  *

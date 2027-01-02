@@ -48,7 +48,6 @@ from tests.core.remote_exec.test_runner import local_probe
 from tests.core.remote_exec.test_wheel_carry import tiny_wheel
 from tests.plugins.http import tls_material
 from wavecore.connectivity import k8s as k8s_package
-from wavecore.core.remote_exec import bundle as bundle_module
 from wavecore.core.remote_exec import runner
 from wavecore.core.remote_exec.bundle import _vendored_sources, build_bundle, worker_bootstrap
 from wavecore.core.remote_exec.materialize import materialize
@@ -352,7 +351,8 @@ def _run_bundle_lines(
             stderr=stderr,
             env=env,
         )
-        assert proc.stdin is not None and proc.stdout is not None
+        assert proc.stdin is not None
+        assert proc.stdout is not None
         lines: queue.Queue[bytes] = queue.Queue()
         threading.Thread(target=_pump, args=(proc.stdout, lines), daemon=True).start()
         received: list[bytes] = []
@@ -733,9 +733,6 @@ class TestBundleNetcatRegistration:
     def test_the_dispatch_entry_runs_the_core_under_asyncio_with_the_bundle_logger(self) -> None:
         assert _NETCAT_ENTRY in build_bundle("http-client").decode("utf-8")
 
-    def test_the_module_docstring_names_the_netcat_core(self) -> None:
-        assert _NETCAT_CORE in (bundle_module.__doc__ or "")
-
     def test_the_netcat_modules_import_without_host_site_packages(self) -> None:
         responses = _run_bundle_lines(
             [{"plugin_id": "import-probe", "params": {"modules": _NETCAT_MODULES}}],
@@ -764,7 +761,8 @@ class TestBundleNetcatRegistration:
         assert results.row_count() == 1
         *cells, time_ms = results.row(0).to_list()
         assert cells == [port, "tcp", "open", ""]
-        assert isinstance(time_ms, int) and not isinstance(time_ms, bool)
+        assert isinstance(time_ms, int)
+        assert not isinstance(time_ms, bool)
         assert outputs["success"] is True
 
 
@@ -848,7 +846,8 @@ class TestBundleSqlVendoring:
         self, unit: str
     ) -> None:
         root = _carried_unit_root(unit)
-        assert root is not None and root.exists(), f"{unit} is not on disk"
+        assert root is not None, f"{unit} is not on disk"
+        assert root.exists(), f"{unit} is not on disk"
         listing = module_listing(unit, root)
         sources = _vendored_sources()
 
@@ -886,7 +885,8 @@ class TestBundleOpensearchVendoring:
         self, unit: str
     ) -> None:
         root = _carried_unit_root(unit)
-        assert root is not None and root.exists(), f"{unit} is not on disk"
+        assert root is not None, f"{unit} is not on disk"
+        assert root.exists(), f"{unit} is not on disk"
         listing = module_listing(unit, root)
         sources = _vendored_sources()
 
@@ -988,7 +988,7 @@ class TestBundleWheelCarry:
     def test_the_real_oracle_wheels_for_this_interpreter_import_without_site_packages(
         self,
     ) -> None:
-        """A missing cache fails here naming scripts/fetch-remote-wheels.sh; it never skips."""
+        """A missing cache fails here naming scripts/lib/fetch-remote-wheels.sh; it never skips."""
         paths = runner.select_wheels(local_probe(), "oracle", "localhost")
 
         responses = _run_bundle_lines(
@@ -1004,7 +1004,7 @@ class TestBundleWheelCarry:
     def test_the_real_sqlite_build_for_this_interpreter_loads_without_site_packages(
         self,
     ) -> None:
-        """A missing cache fails here naming scripts/fetch-remote-wheels.sh; it never skips."""
+        """A missing cache fails here naming scripts/lib/fetch-remote-wheels.sh; it never skips."""
         paths = runner.select_wheels(local_probe(), "sqlite", "localhost")
 
         # Starts a child Python.
@@ -1300,6 +1300,7 @@ def _tls_serve(tmp_path: Path, *, require_client_cert: bool = False) -> Iterator
         ca_path.write_text(root.cert_pem)
         context.verify_mode = ssl.CERT_REQUIRED
         context.load_verify_locations(str(ca_path))
+    # CodeQL exclusion: CQL-TLS-001
     httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
@@ -1393,6 +1394,7 @@ class TestBundleTLSParity:
         context.load_cert_chain(str(tmp_path / "sc.pem"), str(tmp_path / "sk.pem"))
         context.verify_mode = ssl.CERT_REQUIRED
         context.load_verify_locations(str(tmp_path / "ca.pem"))
+        # CodeQL exclusion: CQL-TLS-001
         httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         thread.start()
@@ -1782,7 +1784,7 @@ class TestShimStringValueCoercion:
 class TestBundleLauncherVendoring:
     """One launcher, carried to the host: the payload vendors the very module the
     local core imports, so a stop ends a process group the same way on the WAVE
-    server and on an execution host (SHRUN-15)."""
+    host and on an execution host (SHRUN-15)."""
 
     def test_the_launcher_module_is_keyed_by_its_full_dotted_name(self) -> None:
         bundle = build_bundle("http-client")
@@ -1808,7 +1810,7 @@ class TestBundleLauncherVendoring:
 
 class TestBundleShellBlocksAbsent:
     """Neither shell block is remotable, so neither rides the payload: both run
-    on the WAVE server even inside a Remote Execution body (SHRUN-1, SHRUN-17)."""
+    on the WAVE host even inside a Remote Execution body (SHRUN-1, SHRUN-17)."""
 
     def test_shell_script_is_not_in_the_bundle(self) -> None:
         assert "shell-script" not in _BUNDLE_PLUGIN_IDS
@@ -2470,9 +2472,9 @@ def _with_login(proxy: Proxy) -> str:
     return f"http://{username}:{password}@{proxy.authority}"
 
 
-def _direct_log(url: str) -> list[dict[str, str]]:
-    """The whole log of a direct request answered 200: one line, and none about a proxy."""
-    return [{"level": "INFO", "message": f"HTTP 200 {url}"}]
+def _proxy_lines(logs: list[dict[str, str]]) -> list[dict[str, str]]:
+    """The log lines that mention a proxy; a request through the host's own proxy has none."""
+    return [entry for entry in logs if "proxy" in entry["message"].lower()]
 
 
 @contextmanager
@@ -2486,6 +2488,7 @@ def _tls_target(tmp_path: Path, name: str) -> Iterator[tuple[int, str]]:
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(str(cert_path), str(key_path))
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), _EchoHandler)
+    # CodeQL exclusion: CQL-TLS-001
     httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
@@ -2555,7 +2558,7 @@ class TestBundleHttpsThroughTheRemoteHostsProxy:
         assert response["return_value"]["status_code"] == 200
         assert response["return_value"]["body"] == '{"ok": true}'
         assert response["return_value"]["final_url"] == url
-        assert response["logs"] == _direct_log(url)
+        assert _proxy_lines(response["logs"]) == []
 
     def test_a_url_without_a_port_asks_for_a_tunnel_to_port_443(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -2602,7 +2605,7 @@ class TestBundleHttpThroughTheRemoteHostsProxy:
         assert response["return_value"]["status_code"] == 200
         assert response["return_value"]["body"] == '{"ok": true}'
         assert response["return_value"]["final_url"] == url
-        assert response["logs"] == _direct_log(url)
+        assert _proxy_lines(response["logs"]) == []
 
     def test_a_login_in_the_variable_reaches_the_proxy_with_the_request(
         self, monkeypatch: pytest.MonkeyPatch

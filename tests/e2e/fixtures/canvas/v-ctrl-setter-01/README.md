@@ -3,12 +3,12 @@
 Verify that the Variable Setter rows keep fixed columns under their headers, that each value shows its own face
 (text, {x}, Template, masked secret, list with an {x} entry, map, null) and that a blank {x} shows its message
 (FIELD-1, FIELD-5, FIELD-6, FIELD-16, VARSET-5, VARSET-6, VARSET-7, VARSET-8, VMGR-83). Spec:
-`tests/e2e/visual/canvas/v-ctrl-setter-01.spec.ts`.
+`tests/e2e/visual/control-blocks/v-ctrl-setter-01.spec.ts`.
 
 ## Prerequisites
 
 None - each test creates a `zz-ctrl-fields-setter-` Test through `POST /tests` (seed in
-`tests/e2e/visual/canvas/control-fields-seed.ts`), checks it validates with zero errors, opens it and deletes it
+`tests/e2e/visual/control-blocks/control-fields-seed.ts`), checks it validates with zero errors, opens it and deletes it
 afterwards. The Test holds the Variable Setter `Set run values`; every row target is a declared Test variable.
 
 | Row | Type | Stored value |

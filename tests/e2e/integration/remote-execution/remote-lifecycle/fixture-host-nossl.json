@@ -1,0 +1,291 @@
+{
+  "name": "Remote Host Without SSL E2E Test",
+  "version": "1.0.0",
+  "description": "A Remote Execution container on the sshd-nossl host, whose python3 cannot import ssl; neither its body Block nor its then Block may run.",
+  "workflow": {
+    "nodes": [
+      {
+        "id": "cd8fa4ae-97ee-5c98-8482-0739fbb94636",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "SSH Session Open",
+          "elementType": "ssh-session-open",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Open a session on the host whose Python has no ssl module",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "password"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "host": "127.0.0.1",
+              "port": 9466,
+              "username": "wave",
+              "password": "ssh_pwd",
+              "host_key_verification": "disabled",
+              "connect_timeout": 30
+            },
+            "outputBindings": {
+              "session_id": "sid",
+              "connected": "s_conn"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "75efc11b-5f21-5791-ad79-eee0fb352ddc",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 170
+        },
+        "data": {
+          "label": "SSH Session Exec",
+          "elementType": "ssh-session-exec",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Ask the host whether its python3 imports ssl",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid",
+              "command": "python3 -c 'import ssl' >/dev/null 2>&1 && echo ssl || echo nossl",
+              "timeout": 60
+            },
+            "outputBindings": {
+              "stdout": "host_ssl"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "db8260a7-85cc-5adb-a5e6-3e1316c8ab73",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Log what the host python3 has",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "f'nossl-host ssl={host_ssl.strip()}'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "60f90353-35ab-5ab2-ad41-582f41ba4746",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 310
+        },
+        "data": {
+          "label": "Remote Execution",
+          "elementType": "remote-execution",
+          "nodeType": "plugin",
+          "category": "remote",
+          "version": "1.0.0",
+          "description": "Run the body on the host without ssl",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "session_id"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "session_id": "sid"
+            },
+            "outputBindings": {
+              "remote_session_id": "rsid"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      },
+      {
+        "id": "d059fe62-e379-5719-a262-3d077023f2b3",
+        "type": "workflowNode",
+        "position": {
+          "x": 120,
+          "y": 380
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "The body Block that must never run",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'nossl-body-ran'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "b27514e7-6217-510f-80ee-be24c4a0ef7a",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 450
+        },
+        "data": {
+          "label": "Log",
+          "elementType": "log",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "The then Block that must never run",
+          "hasNewerVersion": false,
+          "expressionFields": [
+            "message"
+          ],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "message": "'nossl-then-ran'",
+              "level": "INFO"
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e-start-node-cd8fa4ae-97ee-5c98-8482-0739fbb94636",
+        "source": "start-node",
+        "target": "cd8fa4ae-97ee-5c98-8482-0739fbb94636",
+        "type": "default"
+      },
+      {
+        "id": "e-cd8fa4ae-97ee-5c98-8482-0739fbb94636-75efc11b-5f21-5791-ad79-eee0fb352ddc",
+        "source": "cd8fa4ae-97ee-5c98-8482-0739fbb94636",
+        "target": "75efc11b-5f21-5791-ad79-eee0fb352ddc",
+        "type": "default"
+      },
+      {
+        "id": "e-75efc11b-5f21-5791-ad79-eee0fb352ddc-db8260a7-85cc-5adb-a5e6-3e1316c8ab73",
+        "source": "75efc11b-5f21-5791-ad79-eee0fb352ddc",
+        "target": "db8260a7-85cc-5adb-a5e6-3e1316c8ab73",
+        "type": "default"
+      },
+      {
+        "id": "e-db8260a7-85cc-5adb-a5e6-3e1316c8ab73-60f90353-35ab-5ab2-ad41-582f41ba4746",
+        "source": "db8260a7-85cc-5adb-a5e6-3e1316c8ab73",
+        "target": "60f90353-35ab-5ab2-ad41-582f41ba4746",
+        "type": "default"
+      },
+      {
+        "id": "e-60f90353-35ab-5ab2-ad41-582f41ba4746-d059fe62-e379-5719-a262-3d077023f2b3-body",
+        "source": "60f90353-35ab-5ab2-ad41-582f41ba4746",
+        "target": "d059fe62-e379-5719-a262-3d077023f2b3",
+        "type": "default",
+        "sourceHandle": "body"
+      },
+      {
+        "id": "e-60f90353-35ab-5ab2-ad41-582f41ba4746-b27514e7-6217-510f-80ee-be24c4a0ef7a-then",
+        "source": "60f90353-35ab-5ab2-ad41-582f41ba4746",
+        "target": "b27514e7-6217-510f-80ee-be24c4a0ef7a",
+        "type": "default",
+        "sourceHandle": "then"
+      }
+    ]
+  },
+  "variables": {
+    "ssh_pwd": {
+      "value": "wave-secret",
+      "type": "string",
+      "scope": "test",
+      "secret": true
+    },
+    "sid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "s_conn": {
+      "value": false,
+      "type": "boolean",
+      "scope": "test"
+    },
+    "rsid": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    },
+    "host_ssl": {
+      "value": "",
+      "type": "string",
+      "scope": "test"
+    }
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

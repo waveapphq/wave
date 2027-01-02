@@ -91,8 +91,8 @@ const TIP_SECTIONS: readonly TipSection[] = [
         example: 'import helpers',
       },
       {
-        text: 'Test Data and Artifacts folders come from the environment',
-        example: 'os.environ["WAVE_TESTDATA_DIR"]',
+        text: 'On WAVE, the Test Data and Artifacts folders come from the environment; a remote host sets neither',
+        example: 'os.environ.get("WAVE_ARTIFACTS_DIR")',
       },
     ],
   },
@@ -307,6 +307,22 @@ describe('PythonHelpPopover - tips (PYRUN-13)', () => {
     }
   })
 
+  it('says the folder variables are set on WAVE only, with an example that runs on a remote host too (SHRUN-11)', async () => {
+    const user = userEvent.setup()
+    const dialog = await openHelp(user)
+
+    await user.click(tipsToggle(dialog, 'Show tips'))
+    expect(within(dialog).getByText('Modules in the Working Directory import by name')).toBeInTheDocument()
+
+    expect(
+      within(dialog).getByText(
+        'On WAVE, the Test Data and Artifacts folders come from the environment; a remote host sets neither',
+      ),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('os.environ.get("WAVE_ARTIFACTS_DIR")').tagName).toBe('CODE')
+    expect(within(dialog).queryByText('os.environ["WAVE_TESTDATA_DIR"]')).not.toBeInTheDocument()
+  })
+
   it('renders every mono example in a code element', async () => {
     const user = userEvent.setup()
     const dialog = await openHelp(user)
@@ -385,7 +401,7 @@ describe('PythonHelpPopover - closing (PYRUN-13)', () => {
     })
   })
 
-  it('reopens with the tips collapsed again', async () => {
+  it('reopens with the tips open once opened, and closed once hidden', async () => {
     const user = userEvent.setup()
     const dialog = await openHelp(user)
     await user.click(tipsToggle(dialog, 'Show tips'))
@@ -397,7 +413,16 @@ describe('PythonHelpPopover - closing (PYRUN-13)', () => {
     await user.click(screen.getByTestId('help-chip'))
 
     const reopened = await screen.findByRole('dialog', { name: 'Keyboard' })
-    expect(tipsToggle(reopened, 'Show tips')).toBeInTheDocument()
+    await user.click(tipsToggle(reopened, 'Hide tips'))
+
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByTestId('python-help-popover')).not.toBeInTheDocument()
+    })
+    await user.click(screen.getByTestId('help-chip'))
+
+    const again = await screen.findByRole('dialog', { name: 'Keyboard' })
+    expect(tipsToggle(again, 'Show tips')).toBeInTheDocument()
   })
 })
 

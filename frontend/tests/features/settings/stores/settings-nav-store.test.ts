@@ -85,7 +85,18 @@ describe('useSettingsNavStore', () => {
       useSettingsNavStore.getState().setNetworkExpanded(true)
 
       expect(sessionStorage.getItem('wave-settings-nav')).toContain('"networkExpanded":true')
-      expect(localStorage.length).toBe(0)
+      expect(localStorage).toHaveLength(0)
     })
+  })
+})
+
+describe('General group (SETTINGS-2)', () => {
+  it('records the group open and closed and leaves the others alone', () => {
+    useSettingsNavStore.setState(useSettingsNavStore.getInitialState(), true)
+    expect(useSettingsNavStore.getState()).toHaveProperty('generalExpanded', null)
+    useSettingsNavStore.getState().setGeneralExpanded(false)
+    expect(useSettingsNavStore.getState().generalExpanded).toBe(false)
+    expect(useSettingsNavStore.getState().networkExpanded).toBeNull()
+    expect(sessionStorage.getItem('wave-settings-nav')).toContain('"generalExpanded":false')
   })
 })

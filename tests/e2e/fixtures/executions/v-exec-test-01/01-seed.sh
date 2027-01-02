@@ -20,7 +20,7 @@ trap _admin_off EXIT
 _reset_all
 
 T1="b0000031-0001-0001-0001-000000000001"
-ENV1="e0000001-0000-0000-0000-000000000001"
+ENV1="00000000-0000-0000-0000-000000000001"  # the built-in Local
 EXEC1="d0000003-0000-0000-0000-000000000003"
 TS="2026-04-15T12:00:00+00:00"
 END_TS="2026-04-15T12:00:05+00:00"
@@ -34,12 +34,10 @@ curl -sf -X PUT "${BACKEND_URL}/tests/${T1}" \
     "metadata": {"tags": ["auth", "smoke"]}
   }' > /dev/null 2>&1 || true
 
-_add_environment "$ENV1" "Local"
-
 # Execution cover sheet with the Historical Canvas plumbing:
 #   - run_id == id so _locate_run() finds the row for a test-type run.
 #   - workflow_snapshot provides the nodes/edges the canvas paints when
-#     no snapshot file exists on disk (pre-refactor behavior).
+#     no snapshot file exists on disk.
 _bulk executions "[{\"op\":\"add\",\"entity\":{
   \"id\":\"${EXEC1}\",
   \"run_id\":\"${EXEC1}\",
@@ -51,7 +49,6 @@ _bulk executions "[{\"op\":\"add\",\"entity\":{
   \"progress\":100,
   \"started_at\":\"${TS}\",
   \"updated_at\":\"${END_TS}\",
-  \"completed_at\":\"${END_TS}\",
   \"ended_at\":\"${END_TS}\",
   \"duration\":5,
   \"triggered_by\":\"dev\",

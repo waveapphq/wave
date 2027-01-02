@@ -10,7 +10,7 @@
 
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 vi.mock('@/hooks/use-viewport', () => ({
   useViewport: () => ({
@@ -68,8 +68,8 @@ function makeFilter(id: string): TableFilterBlock {
 }
 
 function renderSections(overrides: Partial<React.ComponentProps<typeof TableTransformSections>> = {}) {
-  const onSortsChange = (overrides.onSortsChange ?? vi.fn()) as ReturnType<typeof vi.fn>
-  const onFiltersChange = (overrides.onFiltersChange ?? vi.fn()) as ReturnType<typeof vi.fn>
+  const onSortsChange = (overrides.onSortsChange ?? vi.fn()) as Mock<React.ComponentProps<typeof TableTransformSections>['onSortsChange']>
+  const onFiltersChange = (overrides.onFiltersChange ?? vi.fn()) as Mock<React.ComponentProps<typeof TableTransformSections>['onFiltersChange']>
   const props = {
     sorts: [] as TableSort[],
     filters: [] as TableFilterBlock[],

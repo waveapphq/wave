@@ -22,5 +22,5 @@ No fixtures required. Test creates nodes dynamically and opens config modal.
 - **Footer left:** [Changelog] [Details] buttons
 - **Footer right:** [Cancel] [Save] buttons
 - **No X button:** Modal closes only via Cancel/Save
-- **Version selector:** Shows current version, dropdown arrow, green arrow if newer available
+- **Version selector:** Shows current version, dropdown arrow
 - **Save validation:** Button disabled until required fields filled

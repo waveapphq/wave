@@ -1,11 +1,12 @@
 /**
  * ParameterRow - variableRef Integration Tests
  *
- * TDD tests verifying that ParameterRow renders VariableRefCombobox
+ * Tests that ParameterRow renders VariableRefCombobox
  * when a parameter has the variableRef property, instead of the
  * default input widget.
  */
 
+import '../../../../../utils/tree-sitter-setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

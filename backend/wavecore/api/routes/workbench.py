@@ -14,9 +14,12 @@ Endpoints:
 - POST /workbench/{session_id}/step-into: Run the paused node and re-pause at next node
 - POST /workbench/{session_id}/repeat-step: Re-run the paused node in place
 - PATCH /workbench/{session_id}/breakpoints: Replace live breakpoint set
-- GET /workbench/{session_id}/status: Get session status and progress
+- PATCH /workbench/{session_id}/log-level: Change what the run writes from its next line on
+- GET /workbench/{session_id}/status: Get session status and progress, or how it ended;
+  404 only for a session this start of WAVE never had
 - GET /workbench/{session_id}/variables: Get realized runtime variables
-- DELETE /workbench/session: Clear/reset current user's session
+- GET /workbench/session/logs: Read the open canvas's console lines and their counts
+- DELETE /workbench/session: Close the open canvas, or reset it by choice
 """
 
 from typing import Annotated, Any, Literal
@@ -28,8 +31,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from wavecore.api.exceptions import NotFoundException, ValidationException
 from wavecore.api.routes.shared import read_json, validate_uuid
 from wavecore.api.services import file_tree
-from wavecore.api.services.workbench import ownership
+from wavecore.api.services.log_streaming_service import LogFilter
+from wavecore.api.services.log_streaming_service import read_session_logs as read_console_page
+from wavecore.api.services.workbench import open_canvas, ownership
 from wavecore.api.services.workbench import service as workbench_service
+from wavecore.api.services.workbench.open_canvas import ResetChoices
 
 # Create router for workbench endpoints
 router = APIRouter(tags=["Workbench"])
@@ -42,6 +48,41 @@ class WorkbenchDebugOptions(BaseModel):
 
     pause_on_first_block: bool
     pause_on_errors: bool
+
+
+LogLevelName = Literal["DEBUG", "INFO", "WARN", "ERROR", "FATAL"]
+
+
+class ResetFields(BaseModel):
+    """What a reset clears beside the run state (REQ-5.2.1.23)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    console_logs: bool
+    variable_values: bool
+    input_values: bool
+    files: bool
+
+
+def _reset_choices(fields: ResetFields | None) -> ResetChoices | None:
+    return None if fields is None else ResetChoices(**fields.model_dump())
+
+
+def run_options(
+    breakpoints: list[str] | None,
+    options: dict[str, bool] | None,
+    log_level: str | None,
+    reset: ResetFields | None,
+    debugs_run: bool,
+) -> workbench_service.DebugRunOptions:
+    """The Runtime Options and breakpoints of a run, as the service takes them."""
+    return workbench_service.DebugRunOptions(
+        breakpoints=breakpoints,
+        options=options,
+        log_level=log_level,
+        reset=_reset_choices(reset),
+        debugs_run=debugs_run,
+    )
 
 
 class FunctionVariables(BaseModel):
@@ -64,9 +105,11 @@ class WorkbenchRunRequest(BaseModel):
     session_id: str | None = None
     # CANVAS-72: Runtime-skipped node IDs (transient, not saved)
     skipped_node_ids: list[str] | None = None
-    # Debug mode: both fields absent/null = regular run; either present = debug run
+    # Breakpoints make a debug run; a regular run sends Pause on Errors only.
     breakpoints: list[str] | None = None
     debug_options: WorkbenchDebugOptions | None = None
+    # True for Debug, so a page that takes the run over knows it takes breakpoints (REQ-3.2.2.3).
+    debugs_run: bool = False
     # Ad-hoc execution: mutually exclusive. start_node_id overrides the engine
     # entry point and traverses downstream until the graph drains; single_node_id
     # bounds traversal to the target's structural sub-tree only.
@@ -90,6 +133,12 @@ class WorkbenchRunRequest(BaseModel):
     variables: dict[str, Any] | None = None
     # Staged Current values of Function instances' own values; `variables` holds the Test's.
     function_variables: list[FunctionVariables] | None = None
+    # The lowest level the run writes; the Run Log Level when left out.
+    log_level: LogLevelName | None = None
+    # Clears the open canvas by choice and starts in one request; a refused start clears nothing.
+    reset: ResetFields | None = None
+    # The tab that runs: its draft's kept secrets fill the masked values (REQ-5.2.7.16).
+    holder_id: str | None = None
 
 
 @router.get("/workbench/session")
@@ -111,17 +160,39 @@ async def get_current_session() -> JSONResponse:
 
 
 @router.delete("/workbench/session")
-async def clear_current_session() -> JSONResponse:
-    """Clear/reset the current user's workbench session.
+async def clear_current_session(reset: ResetFields | None = None) -> JSONResponse:
+    """Close the open canvas, or reset it by the choices in the body.
 
-    This endpoint is used when the user clicks Reset or when the frontend
-    detects stale session state. It is idempotent - succeeds even if no
-    session exists.
+    With no body everything goes: every run's lines, files, session and SSH
+    sessions. A run still going in it ends as stopped, and its Console says that
+    the session was reset. It is idempotent - succeeds even if no session exists.
 
     Returns:
         Dict with 'cleared' boolean indicating if a session was cleared.
     """
-    result = workbench_service.clear_session_for_user()
+    result = workbench_service.clear_session_for_user(reset=_reset_choices(reset))
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content={"success": True, "data": result},
+    )
+
+
+@router.get("/workbench/session/logs")
+async def read_session_logs(
+    level: LogLevelName = "DEBUG",
+    errors_only: bool = False,
+    system_logs: bool = True,
+    start: Annotated[int, Query(alias="from", ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+) -> JSONResponse:
+    """A page of the open canvas's console lines, every run's, with the counts of all of them.
+
+    ``from`` is the place Clear console left: what stands before it is neither read nor
+    counted. The filter picks the lines before the page is cut.
+    """
+    shown = LogFilter(level=level, errors_only=errors_only, system_logs=system_logs)
+    result = read_console_page(open_canvas.sessions_of(), shown, start, offset, limit)
     return JSONResponse(
         status_code=status.HTTP_200_OK,
         content={"success": True, "data": result},
@@ -184,15 +255,21 @@ async def start_workbench_run(request: WorkbenchRunRequest) -> JSONResponse:
         )
 
     debug_options_dict = request.debug_options.model_dump() if request.debug_options else None
+    variables, workflow = workbench_service.filled_from_draft(
+        request.test_id, request.holder_id, request.variables, request.workflow
+    )
 
     result = workbench_service.start_workbench_run(
         test_id=request.test_id,
         environment_id=request.environment_id,
         session_id=request.session_id,
         skipped_node_ids=request.skipped_node_ids,
-        debug=workbench_service.DebugRunOptions(
-            breakpoints=request.breakpoints,
-            options=debug_options_dict,
+        debug=run_options(
+            request.breakpoints,
+            debug_options_dict,
+            request.log_level,
+            request.reset,
+            request.debugs_run,
         ),
         target=workbench_service.RunTarget(
             start_node_id=request.start_node_id,
@@ -204,8 +281,8 @@ async def start_workbench_run(request: WorkbenchRunRequest) -> JSONResponse:
             function_node_id=request.scoped_function_node_id,
             function_path=tuple(request.function_path or ()),
         ),
-        workflow=request.workflow,
-        variables=request.variables,
+        workflow=workflow,
+        variables=variables,
         function_variables=[entry.model_dump() for entry in request.function_variables or []],
     )
     return JSONResponse(
@@ -224,7 +301,7 @@ class WorkbenchSkipUpdateRequest(BaseModel):
 async def update_skipped_nodes(
     session_id: str, request: WorkbenchSkipUpdateRequest
 ) -> JSONResponse:
-    """Update skipped node IDs for a running workbench session.
+    """Update skipped node IDs for a running or paused workbench session.
 
     Enables mid-execution skip toggling from the canvas UI. The execution
     loop reads from the session's skipped_node_ids on each iteration,
@@ -238,7 +315,7 @@ async def update_skipped_nodes(
         Updated skip state.
     """
     validate_uuid(session_id, "session_id")
-    result = workbench_service.update_skipped_nodes(
+    result = await workbench_service.update_skipped_nodes_live(
         session_id=session_id,
         skipped_node_ids=request.skipped_node_ids,
     )
@@ -276,7 +353,9 @@ async def get_workbench_status(session_id: str) -> JSONResponse:
         session_id: Session identifier.
 
     Returns:
-        Session status including current block and progress.
+        Session status including current block and progress. A session that ended and
+        was replaced or cleared since answers its end status alone. 404 means that this
+        start of WAVE never had the session, so WAVE restarted since it ran.
     """
     # Validate UUID format
     validate_uuid(session_id, "session_id")
@@ -368,6 +447,25 @@ async def update_breakpoints(session_id: str, request: WorkbenchBreakpointsReque
         session_id=session_id,
         breakpoints=request.breakpoints,
     )
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content={"success": True, "data": result},
+    )
+
+
+class WorkbenchLogLevelRequest(BaseModel):
+    """Request model for changing what a session's run writes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    level: LogLevelName
+
+
+@router.patch("/workbench/{session_id}/log-level")
+async def update_log_level(session_id: str, request: WorkbenchLogLevelRequest) -> JSONResponse:
+    """Change the lowest level a running or paused run writes, from its next line on."""
+    validate_uuid(session_id, "session_id")
+    result = workbench_service.update_log_level(session_id, request.level)
     return JSONResponse(
         status_code=status.HTTP_200_OK,
         content={"success": True, "data": result},
@@ -601,5 +699,7 @@ async def cancel_ownership_takeover(request: OwnershipRequesterRequest) -> JSONR
 @router.post("/workbench/ownership/takeover/force")
 async def force_ownership_takeover(request: OwnershipTakeoverRequest) -> JSONResponse:
     """Unconditionally take the slot over, interrupting the current holder."""
+    # A stream's frame on its way reaches every tab first: the taker continues what it shows.
+    await ownership.frame_sent()
     result = ownership.force_takeover(request.requester_id, request.requester_label)
     return _ownership_response({"you_are_holder": True, **result})

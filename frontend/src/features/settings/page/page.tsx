@@ -6,10 +6,9 @@
  *
  * Two-column layout with section navigation and content:
  * - SETTINGS-1: Two-column: section nav (240px) + content
- * - SETTINGS-2: Sections: General, Environments, Variables, Network (SSH Hosts, Certificates, Proxy Setup, Proxy Blocks), MCP Server, WAVE Server, Backup, About
+ * - SETTINGS-2: Sections: General (Logging, Workbench, Time Zone, Secret Masking), Environments, Variables, Network (SSH Hosts, Certificates, Proxy Setup, Proxy Blocks), MCP Server, WAVE Server, Backup, About
  * - SETTINGS-4: "Settings" above section nav
  * - SETTINGS-5: One divider line in the theme border color
- * - SETTINGS-14: General: Logging, Time Zone, Secret Masking
  */
 
 import { cn } from '@/lib/utils'
@@ -22,7 +21,10 @@ import type { ServerStatus } from '@/features/settings/api/sessions'
 import type { SystemInfo } from '@/features/settings/api/system-info'
 import type { McpSaveConfirmation, McpStagedSettings } from './mcp-server-tab'
 import type { PageReadStatus } from '@/features/settings/container/use-activation-read'
-import type { UseGeneralSettingsResult } from '@/features/settings/container/use-general-settings'
+import type { UseLoggingSettingsResult } from '@/features/settings/container/use-logging-settings'
+import type { UseWorkbenchDefaultsResult } from '@/features/settings/container/use-workbench-defaults'
+import type { UseTimeZoneSettingResult } from '@/features/settings/container/use-time-zone-setting'
+import type { UseSecretMaskingSettingsResult } from '@/features/settings/container/use-secret-masking-settings'
 import type { UsePeriodicBackupResult } from '@/features/settings/container/use-periodic-backup'
 import type { UseSshHostsResult } from '@/features/settings/container/use-ssh-hosts'
 import type { UseCertificatesResult } from '@/features/settings/container/use-certificates'
@@ -31,7 +33,10 @@ import type { UseProxyBlocksResult } from '@/features/settings/container/use-pro
 import type { OnChangeFn, SortingState, VisibilityState } from '@tanstack/react-table'
 import type { EnvironmentListItem } from '@/features/settings/components/environments-columns'
 import type { PageInfo } from '@/components/shared/tables/table-utils'
-import { GeneralTab } from './general-tab'
+import { GeneralLoggingTab } from '@/features/settings/page/general-logging-tab'
+import { GeneralWorkbenchTab } from '@/features/settings/page/general-workbench-tab'
+import { GeneralTimeZoneTab } from '@/features/settings/page/general-time-zone-tab'
+import { GeneralSecretMaskingTab } from '@/features/settings/page/general-secret-masking-tab'
 import { EnvironmentsTab } from './environments-tab'
 import { McpServerTab } from './mcp-server-tab'
 import { WaveServerTab } from './wave-server-tab'
@@ -41,8 +46,6 @@ import { NetworkProxySetupTab } from '@/features/settings/page/network-proxy-set
 import { NetworkProxyBlocksTab } from '@/features/settings/page/network-proxy-blocks-tab'
 
 export type { SettingsSection } from '@/features/settings/components/settings-nav'
-
-const NOOP = (): void => {}
 
 export interface SettingsPageProps {
   environments: EnvironmentListItem[]
@@ -56,15 +59,18 @@ export interface SettingsPageProps {
   environmentsColumnVisibility?: VisibilityState
   onEnvironmentsColumnVisibilityChange?: OnChangeFn<VisibilityState>
   environmentsVisibleColumns?: string[]
-  onEnvironmentsColumnToggle?: (columnId: string, visible: boolean) => void
+  onEnvironmentsColumnToggle: (columnId: string, visible: boolean) => void
   environmentsSearchQuery?: string
   environmentsTagsFilter?: string[]
   allEnvironmentTags?: string[]
   systemInfo?: SystemInfo
   systemInfoLoading: boolean
   systemInfoError?: string
-  // General and the Backup schedule; the container provides each page's state.
-  general: UseGeneralSettingsResult
+  // The General pages and the Backup schedule; the container provides each page's state.
+  logging: UseLoggingSettingsResult
+  workbench?: UseWorkbenchDefaultsResult
+  timeZone?: UseTimeZoneSettingResult
+  masking?: UseSecretMaskingSettingsResult
   periodicBackup: UsePeriodicBackupResult
   mcpSettings?: McpSettings
   mcpStatus?: McpStatus
@@ -88,10 +94,10 @@ export interface SettingsPageProps {
   serverStatus?: ServerStatus
   serverLoading?: boolean
   serverError?: string
-  onServerRetry?: () => void
-  onServerDisconnect?: (sessionId: string) => void
-  onServerDisconnectOthers?: () => void
-  onServerDisconnectAll?: () => void
+  onServerRetry: () => void
+  onServerDisconnect: (sessionId: string) => void
+  onServerDisconnectOthers: () => void
+  onServerDisconnectAll: () => void
   /** Session to highlight in the WAVE Server tab (person "See connection" deep-link). */
   serverTargetSessionId?: string
   // Network pages; the container provides each page's state.
@@ -100,7 +106,7 @@ export interface SettingsPageProps {
   proxy?: UseProxySettingsResult
   proxyBlocks?: UseProxyBlocksResult
   activeSection: SettingsSection
-  onSectionChange: (section: SettingsSection) => void
+  hrefFor: (section: SettingsSection) => string
   onCreateEnvironment: () => void
   onEditEnvironment: (id: string) => void
   onDeleteEnvironment: (id: string) => void
@@ -144,7 +150,10 @@ export function SettingsPage({
   systemInfo,
   systemInfoLoading,
   systemInfoError,
-  general,
+  logging,
+  workbench,
+  timeZone,
+  masking,
   periodicBackup,
   mcpSettings,
   mcpStatus,
@@ -176,7 +185,7 @@ export function SettingsPage({
   proxy,
   proxyBlocks,
   activeSection,
-  onSectionChange,
+  hrefFor,
   onCreateEnvironment,
   onEditEnvironment,
   onDeleteEnvironment,
@@ -199,13 +208,26 @@ export function SettingsPage({
   onSelectionChange,
   className,
 }: Readonly<SettingsPageProps>) {
-  const generalPending = activeSection === 'general' && general.status === 'pending'
-  const isLoading = environmentsLoading || systemInfoLoading || generalPending
+  const generalStatus = {
+    'general-logging': logging.status,
+    'general-workbench': workbench?.status,
+    'general-secret-masking': masking?.status,
+  }[activeSection as string]
+  const isLoading = environmentsLoading || systemInfoLoading || generalStatus === 'pending'
 
   const renderContent = () => {
     switch (activeSection) {
-      case 'general':
-        return <GeneralTab general={general} />
+      case 'general-logging':
+        return <GeneralLoggingTab logging={logging} />
+
+      case 'general-workbench':
+        return workbench && <GeneralWorkbenchTab workbench={workbench} />
+
+      case 'general-time-zone':
+        return timeZone && <GeneralTimeZoneTab timeZone={timeZone} />
+
+      case 'general-secret-masking':
+        return masking && <GeneralSecretMaskingTab masking={masking} />
 
       case 'environments':
         return (
@@ -290,10 +312,10 @@ export function SettingsPage({
             status={serverStatus}
             loading={serverLoading ?? false}
             error={serverError}
-            onRetry={onServerRetry ?? NOOP}
-            onDisconnect={onServerDisconnect ?? NOOP}
-            onDisconnectOthers={onServerDisconnectOthers ?? NOOP}
-            onDisconnectAll={onServerDisconnectAll ?? NOOP}
+            onRetry={onServerRetry}
+            onDisconnect={onServerDisconnect}
+            onDisconnectOthers={onServerDisconnectOthers}
+            onDisconnectAll={onServerDisconnectAll}
             targetSessionId={serverTargetSessionId}
           />
         )
@@ -337,7 +359,7 @@ export function SettingsPage({
         >
           <SettingsNav
             activeSection={activeSection}
-            onSectionChange={onSectionChange}
+            hrefFor={hrefFor}
           />
         </nav>
 

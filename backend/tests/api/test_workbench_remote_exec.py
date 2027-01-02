@@ -20,6 +20,7 @@ module, so the container must import them by name.
 
 Exact error-message contracts asserted here:
 - Missing Session ID: "Missing required parameter: session_id"
+- Empty Session ID: "Parameter 'session_id' is set but what it points at is empty: ..."
 - Unknown / closed session: "SSH session '{id}' not found or already closed"
 - No compatible interpreter: "Remote Execution: no compatible Python interpreter on the host"
 - Worker / remote body failure: "Remote Execution failed on host '{host}': {detail}"
@@ -42,6 +43,7 @@ import pytest
 
 from tests.core.remote_exec.test_bundle import _run_bundle
 from tests.plugins.k8s._k8s_fixtures import exact
+from tests.plugins.ssh.conftest import EMPTY_SESSION_ID
 from wavecore.api.services import log_streaming_service
 from wavecore.api.services.workbench import _common as wb_common
 from wavecore.api.services.workbench import plugins as _wb_plugins
@@ -367,13 +369,33 @@ class TestExecutionHostResolution:
             await _run_container("rex-1", node_map, {"rex-1": []}, session)
 
     @pytest.mark.asyncio
-    async def test_empty_execution_host_raises_exact_message(self) -> None:
+    async def test_empty_execution_host_says_what_it_points_at_is_empty(self) -> None:
         registry, _ = _ssh_registry_with("host-sess-1")
         session = _make_session(registry)
         node_map = {"rex-1": _make_remote_node("rex-1", session_id="")}
 
-        with pytest.raises(ValueError, match="^Missing required parameter: session_id$"):
+        with pytest.raises(ValueError, match=exact(EMPTY_SESSION_ID)):
             await _run_container("rex-1", node_map, {"rex-1": []}, session)
+
+    @pytest.mark.asyncio
+    async def test_a_session_id_variable_holding_an_empty_text_says_so_before_any_connect(
+        self,
+    ) -> None:
+        registry, _ = _ssh_registry_with("host-sess-1")
+        session = _make_session(registry)
+        node = _make_remote_node("rex-1", session_id="host_ref")
+        node["data"]["expressionFields"] = ["session_id"]
+        open_worker = AsyncMock()
+
+        with (
+            patch.object(_remote_exec, "open_worker", open_worker),
+            pytest.raises(ValueError, match=exact(EMPTY_SESSION_ID)),
+        ):
+            await _run_container(
+                "rex-1", {"rex-1": node}, {"rex-1": []}, session, variables={"host_ref": ""}
+            )
+
+        open_worker.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_unknown_session_raises_exact_message(self) -> None:
@@ -420,7 +442,7 @@ class TestBodyLocusRouting:
 
     @pytest.mark.asyncio
     async def test_shell_exec_body_block_runs_locally(self) -> None:
-        """Shell Exec starts its process on the WAVE server, so a body never
+        """Shell Exec starts its process on the WAVE host, so a body never
         hands it to the host (SHRUN-17)."""
         registry, _ = _ssh_registry_with("host-sess-1")
         session = _make_session(registry)
@@ -973,8 +995,10 @@ class TestNullScriptTextStaysOnWave:
         assert body.session["block_states"]["body-1"] == "failed"
 
     async def test_a_shell_script_in_the_body_reads_empty_entries_as_empty_text(
-        self, body: _NullBodyRun
+        self, body: _NullBodyRun, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        for name in [key for key in os.environ if key.startswith("COV_CORE_")]:
+            monkeypatch.delenv(name)
         values = {
             "script": EMPTY_ARGUMENT_AND_ENTRY,
             "input_vars": {"TOKEN": ""},
@@ -2499,7 +2523,9 @@ class TestRemoteBodyCancel:
         run_registry = RemoteWorkerRegistry(push_variable=_push)
         run_registry.register("rw1", worker, "ssh-1", "prod-host", "conn_ok", variables=variables)
 
-        with patch.object(_worker_registry, "stop_worker", lambda _worker: order.append("stop")):
+        with patch.object(
+            _worker_registry, "stop_worker", side_effect=lambda _worker: order.append("stop")
+        ):
             run_registry.close("rw1")
 
         assert order == ["stop", "close"]

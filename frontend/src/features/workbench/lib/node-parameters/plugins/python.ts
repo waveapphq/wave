@@ -49,7 +49,7 @@ export const groups: Record<string, GroupMeta> = {
 
 export const inputs: InputParam[] = [
   // --- Script ---
-  param('script_type', 'Script Type', 'string', false, 'Source runs the script typed here. File runs a script file from Test Data, Artifacts or the WAVE server.', {
+  param('script_type', 'Script Type', 'string', false, 'Source runs the script typed here. File runs a script file from Test Data, Artifacts or the WAVE host.', {
     enumValues: ['source', 'file'],
     enumLabels: { source: 'Source', file: 'File' },
     defaultValue: 'source',
@@ -69,7 +69,8 @@ export const inputs: InputParam[] = [
     requiredWhen: FILE,
     retainOnHide: true,
     fileReference: 'file',
-    placeholder: 'testdata://…, artifact://…, or /abs/path',
+    placeholder: 'testdata://…, artifact://…, or a path',
+    allowedFormats: ['plain'],
     group: 'Script',
   }),
   param('interpreter', 'Interpreter', 'string', false, "The interpreter that runs the script. It may include flags, for example uv run --project /opt/lab-env. Empty runs WAVE's own interpreter.", {
@@ -99,7 +100,11 @@ export const inputs: InputParam[] = [
   {
     ...EXPORTS,
     description: "Python globals the script sets, each bound to one WAVE variable and read as that variable's type.",
-    outputList: { ...EXPORTS.outputList, assignedIn: 'script' },
+    outputList: {
+      ...EXPORTS.outputList,
+      assignedIn: 'script',
+      dunderNameMessage: "Variable names may not start with __: '{name}'",
+    },
   },
 ]
 

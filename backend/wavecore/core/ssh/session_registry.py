@@ -90,13 +90,20 @@ class SSHSessionRegistry:
         """Close the session and every descendant, child before parent; idempotent."""
         if session_id not in self._sessions:
             return []
+        children: dict[str | None, list[str]] = {}
+        for sid, record in self._sessions.items():
+            children.setdefault(record["parent_id"], []).append(sid)
         closed: list[str] = []
-        children = [sid for sid, rec in self._sessions.items() if rec["parent_id"] == session_id]
-        for child_id in children:
-            closed.extend(self.close(child_id))
-        record = self._sessions.pop(session_id)
-        self._contexts.pop(session_id).run(self._close_record, record)
-        closed.append(session_id)
+        waiting = [(session_id, False)]
+        while waiting:
+            current, childless = waiting.pop()
+            if childless:
+                record = self._sessions.pop(current)
+                self._contexts.pop(current).run(self._close_record, record)
+                closed.append(current)
+            else:
+                waiting.append((current, True))
+                waiting += [(child, False) for child in reversed(children.get(current, []))]
         return closed
 
     def close_all(self) -> None:

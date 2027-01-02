@@ -21,7 +21,7 @@ including the duplicate-test badge for a test that appears in more than one suit
 
 - **Run button:** `[data-testid="regression-run-btn"]` visible in the header
 - **Dialog opens:** `[data-testid="run-dialog-content"]` visible after click
-- **Environment list:** seeded "Local" env visible inside `[data-testid="all-environments"]`
+- **Environment list:** the built-in "Local" env visible inside `[data-testid="all-environments"]`
 - **Suite groups:** two `[data-testid^="suite-group-"]` rows (Auth Suite, Checkout Suite)
 - **Suite expansion:** clicking a suite header reveals its `run-dialog-test-item` children
 - **Duplicate badge:** `[data-testid="duplicate-test-badge"]` present on the shared test row; absent on suite-unique rows

@@ -120,6 +120,9 @@ def _slot(bucket: dict[str, Any], number: int) -> Slot:
     )
 
 
+_EMPTY_WHEN_QUIET = frozenset({"average", "min", "max", "percentile"})
+
+
 def _cells(stats: list[Stat], bucket: dict[str, Any], increase: dict[int, Any]) -> list[Any]:
     return [_cell(stat, bucket, increase) for stat in stats]
 
@@ -133,8 +136,10 @@ def _cell(stat: Stat, bucket: dict[str, Any], increase: dict[int, Any]) -> Any:
     if stat.kind == "custom" and "value" not in result:
         return dumps({key: value for key, value in result.items() if key != "meta"})
     value = result["values"][0]["value"] if stat.kind == "percentile" else result["value"]
-    # A quiet slot shows 0; a slot with documents keeps a missing value empty.
-    return 0 if value is None and bucket["doc_count"] == 0 else value
+    # A quiet slot gives 0 for a total and empty for a value stat (OS-8).
+    if value is None and bucket["doc_count"] == 0 and stat.kind not in _EMPTY_WHEN_QUIET:
+        return 0
+    return value
 
 
 def _value_cell(bucket: dict[str, Any]) -> Any:

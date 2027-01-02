@@ -44,24 +44,25 @@ export function DataTablePagination({
   }
 
   const { currentPage, pageSize, totalItems, totalPages } = pageInfo
-  /* v8 ignore next - COV-BRANCH-128 */
-  const startItem = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1
+  // LIST-27: a table with no rows, a search with no match included, draws no paging footer.
+  if (totalItems === 0) return null
+  const startItem = (currentPage - 1) * pageSize + 1
   const endItem = Math.min(currentPage * pageSize, totalItems)
+  const entitySuffix = entityName ? ` ${entityName}` : ''
 
   return (
     <div
       data-testid="pagination"
       className="flex flex-shrink-0 items-center justify-between"
     >
-      <div data-testid="pagination-item-count" className="text-sm text-muted">
-        Showing {startItem}-{endItem} of {totalItems}{entityName ? ` ${entityName}` : ''}
+      <div data-testid="pagination-item-count" className="text-sm text-muted tabular-nums">
+        {`Showing ${startItem}-${endItem} of ${totalItems}${entitySuffix}`}
       </div>
 
       <div className="flex items-center gap-4">
         <div className="flex items-center gap-2">
           <Select
             value={pageSize.toString()}
-            /* v8 ignore next - COV-RADIX-001 */
             onValueChange={(value) => onPageSizeChange(Number.parseInt(value, 10))}
           >
             <SelectTrigger data-testid="page-size-selector" className="w-[70px]">

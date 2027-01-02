@@ -10,7 +10,21 @@
  * Tests also confirm that validationErrorNodeIds and friends do not exist.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest'
+
+const importStore = async () =>
+  (await import('../../../../src/features/workbench/stores/workflow-store')).useWorkflowStore
+
+let initialState: ReturnType<Awaited<ReturnType<typeof importStore>>['getState']>
+
+beforeAll(async () => {
+  initialState = (await importStore()).getState()
+})
+
+afterEach(async () => {
+  const store = await importStore()
+  store.setState(initialState, true)
+})
 
 describe('Workflow store - validation state', () => {
   beforeEach(() => {
@@ -217,29 +231,17 @@ describe('Workflow store - validation state', () => {
     })
   })
 
-  describe('legacy field removal', () => {
-    it('the old validationErrorNodeIds array is gone', async () => {
+  describe('absent validation fields', () => {
+    it.each([
+      ['there is no validationErrorNodeIds array', 'validationErrorNodeIds'],
+      ['there is no setValidationErrorNodeIds action', 'setValidationErrorNodeIds'],
+      ['there is no clearValidationErrorNode action', 'clearValidationErrorNode'],
+    ])('%s', async (_title, field) => {
       const { useWorkflowStore } = await import(
         '../../../../src/features/workbench/stores/workflow-store'
       )
       const state = useWorkflowStore.getState() as unknown as Record<string, unknown>
-      expect('validationErrorNodeIds' in state).toBe(false)
-    })
-
-    it('the old setValidationErrorNodeIds action is gone', async () => {
-      const { useWorkflowStore } = await import(
-        '../../../../src/features/workbench/stores/workflow-store'
-      )
-      const state = useWorkflowStore.getState() as unknown as Record<string, unknown>
-      expect('setValidationErrorNodeIds' in state).toBe(false)
-    })
-
-    it('the old clearValidationErrorNode action is gone', async () => {
-      const { useWorkflowStore } = await import(
-        '../../../../src/features/workbench/stores/workflow-store'
-      )
-      const state = useWorkflowStore.getState() as unknown as Record<string, unknown>
-      expect('clearValidationErrorNode' in state).toBe(false)
+      expect(field in state).toBe(false)
     })
   })
 })

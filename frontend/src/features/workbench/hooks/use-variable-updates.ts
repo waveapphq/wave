@@ -4,14 +4,15 @@
  * Processes real-time variable change events forwarded from useWorkbenchRun.
  * No own WebSocket connection - events arrive via registerVariableHandler.
  * Every variable_changed event lands in the runtime values map: the
- * redesigned panel monitors all variables, not a curated watch subset.
+ * panel monitors all variables, not a curated watch subset.
  *
  * REQ-3.1.3.12: Auto-refresh watched variables on change
  * REQ-3.2.2.18: Live variable values display
  */
 
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { startTransition, useEffect, useRef, useState, useCallback } from 'react'
 
+import type { WorkbenchCurrentEdit, WorkbenchSessionVariableEntry } from '@/features/workbench/api/workbench'
 import { scopedVariableKey } from '@/features/workbench/lib/variable-scope-key'
 
 // ===========================================================================
@@ -36,6 +37,25 @@ interface VariableChangeMessage {
   function_path?: string[]
 }
 
+/** One variable scope of a recovered session as the variables read gives it. */
+export interface RecoveredVariableScope {
+  /** Node ids of the Function instance; empty for the Test scope. */
+  functionPath: string[]
+  variables: Record<string, WorkbenchSessionVariableEntry>
+}
+
+/** Session recovery's read of every variable scope, sent down the variable event path (REQ-3.2.1.6). */
+export interface SessionVariablesRestoredMessage {
+  type: 'session_variables_restored'
+  scopes: RecoveredVariableScope[]
+}
+
+/** A Current expression or template edit the session holds, by its scoped key. */
+export interface RestoredCurrentEdit extends WorkbenchCurrentEdit {
+  key: string
+  varType: string
+}
+
 export interface UseVariableUpdatesOptions {
   /** Execution session ID - used to clear state on session change */
   sessionId: string | null
@@ -43,6 +63,8 @@ export interface UseVariableUpdatesOptions {
   registerVariableHandler: (handler: ((payload: unknown) => void) | null) => void
   /** Callback when variable value changes */
   onVariableChange?: (update: VariableUpdate) => void
+  /** Callback with the Current edits a recovered session holds */
+  onCurrentEditsRestored?: (edits: RestoredCurrentEdit[]) => void
 }
 
 export interface UseVariableUpdatesReturn {
@@ -71,6 +93,7 @@ export function useVariableUpdates(
     sessionId,
     registerVariableHandler,
     onVariableChange,
+    onCurrentEditsRestored,
   } = options
 
   const [values, setValues] = useState<Map<string, unknown>>(new Map())
@@ -79,6 +102,8 @@ export function useVariableUpdates(
   const recentlyChangedTimeoutRefs = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
   const onVariableChangeRef = useRef(onVariableChange)
   onVariableChangeRef.current = onVariableChange
+  const onCurrentEditsRestoredRef = useRef(onCurrentEditsRestored)
+  onCurrentEditsRestoredRef.current = onCurrentEditsRestored
 
   const markRecentlyChanged = useCallback((path: string) => {
     setRecentlyChangedPaths((prev) => {
@@ -104,21 +129,40 @@ export function useVariableUpdates(
     recentlyChangedTimeoutRefs.current.set(path, timeout)
   }, [])
 
+  // The values the session gave come back as live values; no change cue.
+  const restoreSessionVariables = useCallback((scopes: RecoveredVariableScope[]) => {
+    const given = new Map<string, unknown>()
+    const edits: RestoredCurrentEdit[] = []
+    for (const { functionPath, variables } of scopes) {
+      for (const [name, entry] of Object.entries(variables)) {
+        const key = scopedVariableKey(name, functionPath)
+        if (entry.given) given.set(key, entry.value)
+        if (entry.currentEdit) edits.push({ ...entry.currentEdit, key, varType: entry.type })
+      }
+    }
+    setValues((prev) => new Map([...prev, ...given]))
+    onCurrentEditsRestoredRef.current?.(edits)
+  }, [])
+
   const handleVariableEvent = useCallback(
     (payload: unknown) => {
       const data = payload as Record<string, unknown>
 
-      if (data.type === 'variable_changed') {
+      if (data.type === 'session_variables_restored') {
+        restoreSessionVariables((data as unknown as SessionVariablesRestoredMessage).scopes)
+      } else if (data.type === 'variable_changed') {
         const msg = data as unknown as VariableChangeMessage
         const key = scopedVariableKey(msg.path, msg.function_path)
 
-        setValues((prev) => {
-          const next = new Map(prev)
-          next.set(key, msg.value)
-          return next
+        // A transition, so a burst of changes re-renders the panel once (REQ-3.2.2.15).
+        startTransition(() => {
+          setValues((prev) => {
+            const next = new Map(prev)
+            next.set(key, msg.value)
+            return next
+          })
+          markRecentlyChanged(key)
         })
-
-        markRecentlyChanged(key)
 
         const update: VariableUpdate = {
           path: key,
@@ -129,7 +173,7 @@ export function useVariableUpdates(
         onVariableChangeRef.current?.(update)
       }
     },
-    [markRecentlyChanged],
+    [markRecentlyChanged, restoreSessionVariables],
   )
 
   const forget = useCallback((path: string) => {

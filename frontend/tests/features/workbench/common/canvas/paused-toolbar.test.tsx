@@ -17,7 +17,7 @@
  *    NOT diverging: Skip Block stays enabled, untooltipped and dispatching.
  */
 
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CanvasActionBar } from '@/features/workbench/common/canvas/canvas-action-bar/action-bar'
@@ -210,7 +210,7 @@ describe('Paused Toolbar - Skip Block context-aware disable', () => {
   })
 })
 
-describe('Paused Toolbar - labels stay whole, buttons move to a second row', () => {
+describe('Paused Toolbar - labels stay whole on one row', () => {
   const PAUSED_LABELS = ['Step Over', 'Step Into', 'Repeat Step', 'Continue', 'Skip Block', 'Stop', 'Focus Current']
 
   it('keeps every button label on one line', () => {
@@ -222,15 +222,135 @@ describe('Paused Toolbar - labels stay whole, buttons move to a second row', () 
     }
   })
 
-  it('wraps the button group as whole buttons, right-aligned, with the same 8px gap', () => {
+  it('never wraps the button group to a second row (REQ-3.2.1.3)', () => {
     render(<CanvasActionBar status="paused" />)
-    expect(screen.getByTestId('toolbar-right-group')).toHaveClass('flex', 'flex-wrap', 'justify-end', 'gap-2')
+    const group = screen.getByTestId('toolbar-right-group')
+    expect(group).toHaveClass('flex', 'justify-end', 'gap-2')
+
+    expect(group).not.toHaveClass('flex-wrap')
   })
 
-  it('stays one 48px row when the buttons fit and grows only when they wrap', () => {
+  it('keeps the same toolbar box idle, running and paused, so the canvas height never changes', () => {
+    const { rerender } = render(<CanvasActionBar status="idle" />)
+    const idleClass = screen.getByTestId('canvas-toolbar').className
+
+    rerender(<CanvasActionBar status="running" />)
+    expect(screen.getByTestId('canvas-toolbar').className).toBe(idleClass)
+    rerender(<CanvasActionBar status="paused" />)
+    expect(screen.getByTestId('canvas-toolbar').className).toBe(idleClass)
+  })
+})
+
+function withWidths(scrollWidth: number, clientWidth: number): () => void {
+  const scrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth')
+  const clientDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+  Object.defineProperty(HTMLElement.prototype, 'scrollWidth', { configurable: true, get: () => scrollWidth })
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => clientWidth })
+  return () => {
+    if (scrollDescriptor) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', scrollDescriptor)
+    else delete (HTMLElement.prototype as { scrollWidth?: number }).scrollWidth
+    if (clientDescriptor) Object.defineProperty(HTMLElement.prototype, 'clientWidth', clientDescriptor)
+    else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
+  }
+}
+
+describe('Paused Toolbar - icon-only when the labels do not fit (REQ-3.2.1.3)', () => {
+  const PAUSED_BUTTONS: Array<[string, string]> = [
+    ['action-step-over-button', 'Step Over'],
+    ['action-step-into-button', 'Step Into'],
+    ['action-repeat-step-button', 'Repeat Step'],
+    ['action-continue-button', 'Continue'],
+    ['action-skip-block-button', 'Skip Block'],
+    ['action-stop-button', 'Stop'],
+    ['action-focus-current-button', 'Focus Current'],
+  ]
+  let restore: (() => void) | null = null
+
+  afterEach(() => {
+    restore?.()
+    restore = null
+  })
+
+  it('shows all seven buttons icon-only, each named by its label, when the labels do not fit', () => {
+    restore = withWidths(2000, 1000)
     render(<CanvasActionBar status="paused" />)
-    const toolbar = screen.getByTestId('canvas-toolbar')
-    expect(toolbar).toHaveClass('min-h-12', 'py-1.5', 'shrink-0')
-    expect(toolbar).not.toHaveClass('h-12')
+    expect(screen.getByTestId('toolbar-right-group')).toBeInTheDocument()
+
+    for (const [testId, label] of PAUSED_BUTTONS) {
+      const button = screen.getByTestId(testId)
+      expect(button.textContent?.trim()).toBe('')
+      expect(button).toHaveAccessibleName(label)
+    }
+  })
+
+  it('shows every label when the labels fit', () => {
+    restore = withWidths(1000, 1000)
+    render(<CanvasActionBar status="paused" />)
+
+    for (const [testId, label] of PAUSED_BUTTONS) {
+      expect(screen.getByTestId(testId)).toHaveTextContent(label)
+    }
+  })
+
+  it.each([
+    ['action-step-over-button', 'Step Over'],
+    ['action-continue-button', 'Continue'],
+    ['action-focus-current-button', 'Focus Current'],
+  ])('an icon-only %s shows its label as a tooltip on hover', async (testId, label) => {
+    restore = withWidths(2000, 1000)
+    const user = userEvent.setup()
+    render(<CanvasActionBar status="paused" />)
+    expect(screen.getByTestId(testId).textContent?.trim()).toBe('')
+
+    await user.hover(screen.getByTestId(testId))
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(new RegExp(`^${label}$`))
+  })
+
+  it('an icon-only button still runs its action', async () => {
+    restore = withWidths(2000, 1000)
+    const user = userEvent.setup()
+    const onStepOver = vi.fn()
+    render(<CanvasActionBar status="paused" onStepOver={onStepOver} />)
+    expect(screen.getByTestId('action-step-over-button').textContent?.trim()).toBe('')
+
+    await user.click(screen.getByRole('button', { name: 'Step Over' }))
+
+    expect(onStepOver).toHaveBeenCalledExactlyOnceWith()
+  })
+})
+
+describe('Paused Toolbar - tooltips (REQ-3.2.1.3)', () => {
+  let restore: (() => void) | null = null
+
+  afterEach(() => {
+    restore?.()
+    restore = null
+  })
+
+  it('a labeled Repeat Step shows its hint as a tooltip on hover', async () => {
+    restore = withWidths(1000, 1000)
+    const user = userEvent.setup()
+    render(<CanvasActionBar status="paused" />)
+    expect(screen.getByTestId('action-repeat-step-button')).toHaveTextContent('Repeat Step')
+
+    await user.hover(screen.getByTestId('action-repeat-step-button'))
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Re-run the currently paused block without advancing$/)
+  })
+
+  it('an icon-only Skip Block on an if-else shows its label and why it cannot skip', async () => {
+    restore = withWidths(2000, 1000)
+    const user = userEvent.setup()
+    render(<CanvasActionBar status="paused" pausedElementType="if-else" />)
+    const skip = screen.getByTestId('action-skip-block-button')
+    expect(skip.textContent?.trim()).toBe('')
+    expect(skip).toHaveAttribute('aria-disabled', 'true')
+
+    await user.hover(skip)
+
+    const tooltip = await screen.findByRole('tooltip')
+    expect(tooltip).toHaveTextContent('Skip Block')
+    expect(tooltip).toHaveTextContent(SKIP_BLOCK_DISABLED_TOOLTIP)
   })
 })

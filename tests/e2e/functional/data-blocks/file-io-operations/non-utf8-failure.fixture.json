@@ -1,0 +1,163 @@
+{
+  "name": "V-PLUGIN-FILEIO-NON-UTF8-FAILURE-FUNCTIONAL",
+  "version": "1.0.0",
+  "description": "A Shell Script makes a file name that is not UTF-8, File I/O lists it, and an Assert fails on the count, so the run fails after reading the name.",
+  "variables": {
+    "make_out": {
+      "type": "string",
+      "value": "",
+      "scope": "test"
+    },
+    "names": {
+      "type": "table",
+      "value": [],
+      "scope": "test"
+    },
+    "names_count": {
+      "type": "integer",
+      "value": -1,
+      "scope": "test"
+    }
+  },
+  "workflow": {
+    "nodes": [
+      {
+        "id": "3f0c7d2e-5b1a-4e8c-9d47-0a6b2c1e8f31",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 100
+        },
+        "data": {
+          "label": "Make name",
+          "elementType": "shell-script",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "Make a name that is not UTF-8",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "script_type": "source",
+              "script": "B=\"$WAVE_ARTIFACTS_DIR/nonutf8\"; mkdir -p \"$B\"; printf 'latin body' > \"$B/$(printf 'caf\\351.txt')\"; echo names-made"
+            },
+            "outputBindings": {
+              "stdout": "make_out"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "8a2e4f61-c9d3-4b7a-a1e5-6d0f3b9c2e74",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 240
+        },
+        "data": {
+          "label": "List folder",
+          "elementType": "file-io",
+          "nodeType": "plugin",
+          "category": "system",
+          "version": "1.0.0",
+          "description": "List the folder",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "operation": "list",
+              "path": "artifact://nonutf8",
+              "pattern": "",
+              "recursive": true,
+              "size": true
+            },
+            "outputBindings": {
+              "entries": "names",
+              "count": "names_count"
+            },
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 120,
+          "height": 62
+        }
+      },
+      {
+        "id": "c51b7e09-2d84-4f3a-b6e2-9a7d1c0f5e38",
+        "type": "workflowNode",
+        "position": {
+          "x": -75,
+          "y": 380
+        },
+        "data": {
+          "label": "Assert",
+          "elementType": "assert",
+          "nodeType": "control",
+          "category": "conditional",
+          "version": "1.0.0",
+          "description": "Count is five",
+          "hasNewerVersion": false,
+          "expressionFields": [],
+          "templateFields": [],
+          "config": {
+            "values": {
+              "assertions": [
+                {
+                  "id": "7d3e9b42-1c5a-4f86-a0e7-5b2c8d4f9a13",
+                  "type": "literal",
+                  "variable": "names_count",
+                  "value_type": "integer",
+                  "operator": "equals",
+                  "reference_value": 5,
+                  "reference_is_expression": false
+                }
+              ],
+              "mode": "single",
+              "fail_current_scope": true
+            },
+            "outputBindings": {},
+            "profileBindings": []
+          }
+        },
+        "measured": {
+          "width": 160,
+          "height": 62
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "0d9e3c21-7a4b-4f68-b5c2-1e8f7a6d3b90",
+        "source": "start-node",
+        "target": "3f0c7d2e-5b1a-4e8c-9d47-0a6b2c1e8f31",
+        "type": "default"
+      },
+      {
+        "id": "5b7a2c94-e1d0-4c83-9f6a-2d4e8b1c7a05",
+        "source": "3f0c7d2e-5b1a-4e8c-9d47-0a6b2c1e8f31",
+        "target": "8a2e4f61-c9d3-4b7a-a1e5-6d0f3b9c2e74",
+        "type": "default"
+      },
+      {
+        "id": "e4c18f37-9b2a-4d06-8e5c-7f3a1b9d2c64",
+        "source": "8a2e4f61-c9d3-4b7a-a1e5-6d0f3b9c2e74",
+        "target": "c51b7e09-2d84-4f3a-b6e2-9a7d1c0f5e38",
+        "type": "default"
+      }
+    ]
+  },
+  "metadata": {
+    "tags": [],
+    "suite_id": null,
+    "parent_suite": null
+  }
+}

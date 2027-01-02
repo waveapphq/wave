@@ -6,12 +6,13 @@
  * numeric-looking text stays text, nested leaves keep their JSON types.
  */
 
+import { randomUUID } from 'node:crypto'
 import fs from 'fs'
 import path from 'path'
 import { expect, type APIRequestContext, type Locator, type Page } from './playwright-fixtures'
 import { BACKEND_URL, ensureEnvironment } from './config'
 import { validateTest } from './fn-seed'
-import { getLogTexts } from './log-reader'
+import { runTexts } from './log-reader'
 
 export type ElementType = 'string' | 'integer' | 'float' | 'boolean' | 'array' | 'map'
 
@@ -239,7 +240,7 @@ export function substitute<T>(value: T, placeholders: Record<string, string>): T
 
 /** A token unique to this run, for entity names. */
 export function runToken(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  return `${Date.now()}-${randomUUID().slice(0, 6)}`
 }
 
 /** Create a Test through POST /tests under a per-run name and prove it validates clean. */
@@ -293,7 +294,7 @@ export async function settleRun(page: Page, timeout = 120_000): Promise<{ verdic
   await expect(status).not.toHaveAttribute('data-status', 'idle', { timeout: 15_000 })
   await expect(status).not.toHaveAttribute('data-status', 'running', { timeout })
   const verdict = await status.getAttribute('data-status')
-  const logs = await getLogTexts(page)
+  const logs = await runTexts(page)
   return { verdict, logs }
 }
 

@@ -93,8 +93,7 @@ export function useTestForm({
       .then((result) => {
         if (!canceled) {
           setDescription(result.description ?? '')
-          /* v8 ignore next - COV-DEF-044 */
-          setTags(result.tags ?? result.metadata?.tags ?? [])
+          setTags(result.metadata?.tags ?? [])
           setDetailsFailed(false)
           setTestDetailsLoading(false)
         }
@@ -155,7 +154,6 @@ export function useTestForm({
   }, [isOpen])
 
   // Tags handling
-  /* v8 ignore next 4 - COV-V8-003: V8 tracks useCallback body as branch */
   const handleTagsChange = useCallback((newTags: string[]) => {
     setTags(newTags)
     setApiError(null)
@@ -168,7 +166,6 @@ export function useTestForm({
   const reportSaveFailure = useCallback((err: unknown) => {
     setIsSaving(false)
     const error = err as Error & { status?: number }
-    /* v8 ignore next - COV-DEF-040 */
     const message = error.message || 'Failed to save test. Please try again.'
 
     // Check for duplicate name or conflict errors
@@ -177,8 +174,7 @@ export function useTestForm({
     } else if (error.status === 409 || message.toLowerCase().includes('conflict')) {
       setApiError(message)
     } else {
-      /* v8 ignore next - COV-DEF-040 */
-      setApiError(message || 'Failed to save test. Please try again.')
+      setApiError(message)
     }
   }, [])
 
@@ -191,10 +187,6 @@ export function useTestForm({
       setNameError(error)
       return
     }
-
-    // Prevent double submission
-    /* v8 ignore next - COV-DEF-039 */
-    if (isSaving) return
 
     setIsSaving(true)
     setApiError(null)
@@ -221,10 +213,10 @@ export function useTestForm({
     } catch (err) {
       reportSaveFailure(err)
     }
-  }, [name, description, tags, workflowData, testId, mode, isSaving, detailsFailed, tagsFailed, onSave, onClose, reportSaveFailure])
+  }, [name, description, tags, workflowData, testId, mode, detailsFailed, tagsFailed, onSave, onClose, reportSaveFailure])
 
   const title = getDialogTitle(mode)
-  const submitLabel = getSubmitLabel(mode, isSaving)
+  const submitLabel = getSubmitLabel(mode)
 
   return {
     name,

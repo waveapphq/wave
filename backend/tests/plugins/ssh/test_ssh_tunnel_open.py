@@ -21,8 +21,15 @@ import pytest
 
 import wavecore.plugins.ssh_tunnel_open as tunnel_open_module
 from tests.plugins.netcat.conftest import free_port
+from tests.plugins.ssh.conftest import (
+    EMPTY_SESSION_ID,
+    RunLog,
+    channel_connection,
+    close_and_wait,
+    plugin_context,
+    tunnel_session,
+)
 from tests.plugins.ssh.conftest import SESSION_ID as _SESSION_ID
-from tests.plugins.ssh.conftest import RunLog, channel_connection, plugin_context, tunnel_session
 from wavecore.core.ssh.session_registry import SSHSessionRegistry
 from wavecore.plugins.ssh_tunnel_open import SSHTunnelOpenPlugin
 
@@ -99,9 +106,9 @@ async def far_end(greeting: bytes = b"", hang_up_first: bool = False) -> AsyncIt
     try:
         yield far
     finally:
-        server.close()
         for writer in far.writers:
             writer.close()
+        await close_and_wait(server)
 
 
 async def _talk(local_port: int, greeting: bytes = b"") -> None:
@@ -146,6 +153,17 @@ class ExpiresAtOnce:
         else:
             awaitable.cancel()
         raise TimeoutError
+
+
+class TestTheFarEndEndsWithItsBlock:
+    """A far end closes and waits for its connections before its block ends (REQ-5.1.5)."""
+
+    async def test_no_handler_outlives_the_block(self) -> None:
+        async with far_end() as far:
+            _reader, writer = await asyncio.open_connection("127.0.0.1", far.port)
+            writer.close()
+
+        assert asyncio.all_tasks() - {asyncio.current_task()} == set()
 
 
 class TestMetadata:
@@ -267,8 +285,8 @@ class TestValidation:
                 {"remote_host": "db.internal.net", "remote_port": 5432}
             )
 
-    async def test_empty_session_id_counts_as_missing(self) -> None:
-        with pytest.raises(ValueError, match=r"^Missing required parameter: session_id$"):
+    async def test_an_empty_session_id_says_what_it_points_at_is_empty(self) -> None:
+        with pytest.raises(ValueError, match=f"^{re.escape(EMPTY_SESSION_ID)}$"):
             await SSHTunnelOpenPlugin().validate({**_VALID_OPEN, "session_id": ""})
 
     async def test_missing_remote_host(self) -> None:
@@ -649,8 +667,8 @@ class TestValidateTargetFails:
         monkeypatch.setattr(asyncio, "wait_for", expire)
         message = _failed(f"bastion did not connect within {within}")
         try:
-            with pytest.raises(ConnectionError, match=exact(message)):
-                async with asyncio.timeout(1):
+            async with asyncio.timeout(1):
+                with pytest.raises(ConnectionError, match=exact(message)):
                     await _open(registry, log, local_port=local_port, validate_target=True)
 
             assert expire.bounds == [connect_timeout]
@@ -671,10 +689,9 @@ class TestBindFailure:
                 taken.bind(("127.0.0.1", 0))
                 taken.listen()
                 prefix = re.escape(_failed(""))
+                local_port = taken.getsockname()[1]
                 with pytest.raises(ConnectionError, match=f"^{prefix}.+$"):
-                    await _open(
-                        registry, log, local_port=taken.getsockname()[1], validate_target=True
-                    )
+                    await _open(registry, log, local_port=local_port, validate_target=True)
 
             assert registry.get(_SESSION_ID)["tunnels"] == {}
             assert connection.open_connection.call_count == 0

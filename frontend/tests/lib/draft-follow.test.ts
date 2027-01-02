@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * How an open sheet's draft follows its Block changed elsewhere: a field left
  * alone takes the change, an edited field keeps the edit.

@@ -9,9 +9,10 @@
  */
 
 import { useCallback, useMemo, useState } from 'react'
-import { Download } from 'lucide-react'
-import type { ColumnDef, ExpandedState, Row } from '@tanstack/react-table'
+import { ChevronsDownUp, ChevronsUpDown, Download, type LucideIcon } from 'lucide-react'
+import { functionalUpdate, type ColumnDef, type ExpandedState, type Row, type Table, type Updater } from '@tanstack/react-table'
 import { Button } from '@/components/ui/button'
+import { ConditionalTooltip } from '@/components/ui/tooltip'
 import { DataTable } from '@/components/shared/data-table/data-table'
 import { StatusBadgeCell } from '@/components/shared/data-table/cell-renderers'
 import {
@@ -26,21 +27,28 @@ import {
 } from '@/components/shared/duplicate-test-badge'
 import { EntityFilterWrapper } from '@/components/shared/filters/entity-filter-wrapper'
 import type { FilterField } from '@/components/shared/filters/entity-filters'
+import { buildStatusField } from '@/components/shared/filters/filter-field-builders'
 import {
   getStatusColor,
   getStatusDotColor,
   getStatusLabel,
 } from '@/components/shared/tables/table-utils'
+import { useSessionLayoutState } from '@/hooks/use-session-layout-state'
+import { useColumnToggle } from '@/hooks/use-column-toggle'
 import { formatDuration } from '@/lib/format-duration'
 import {
   TEST_STATUS_DEFAULT,
   TEST_STATUS_OPTIONS,
   TestActions,
-  useColumnToggle,
+  matchesStatusFilter,
+  useRunTableAddress,
   useExecutionDownload,
   type ExecutionFilters,
   type ExecutionSuiteRow,
 } from './_shared'
+
+const TABLE_KEY = 'executions.regression-run'
+const DEFAULT_COLUMNS = ['status', 'tests', 'tags', 'duration']
 
 const REGRESSION_EXEC_COLUMNS = [
   { id: 'status', label: 'Status' },
@@ -53,6 +61,16 @@ const DEFAULT_REGRESSION_FILTERS: ExecutionFilters = {
   search: '',
   status: TEST_STATUS_DEFAULT,
   tags: [],
+}
+
+/** The open Suite rows by row ID. */
+type OpenSuites = Record<string, boolean>
+
+const NO_OPEN_SUITES: OpenSuites = {}
+
+/** The table drops a row it closes; the result of a search needs it named closed. */
+function closedStated(before: OpenSuites, next: OpenSuites): OpenSuites {
+  return { ...Object.fromEntries(Object.keys(before).map((id) => [id, false])), ...next }
 }
 
 interface RegressionSuiteAggregate {
@@ -200,6 +218,60 @@ function makeRegressionActionsCell(executionId: string) {
   }
 }
 
+function HeaderIconButton({
+  label,
+  Icon,
+  disabled,
+  onClick,
+}: Readonly<{ label: string; Icon: LucideIcon; disabled: boolean; onClick: () => void }>) {
+  return (
+    <ConditionalTooltip content={label} disabled={disabled}>
+      {/* A disabled button gets no hover; the wrapper carries its tooltip. */}
+      <span className="inline-flex">
+        <Button
+          variant="ghost"
+          aria-label={label}
+          disabled={disabled}
+          onClick={onClick}
+          size="icon-2xs"
+          className="-my-0.5 w-3.5!"
+        >
+          <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </Button>
+      </span>
+    </ConditionalTooltip>
+  )
+}
+
+/** Expand All and Collapse All for the Suites of the page that shows (REQ-5.2.1.40). */
+function SuiteToggles({ table }: Readonly<{ table: Table<RegressionTreeRow> }>) {
+  const shown = table.getRowModel().rows.filter((row) => isSuiteRow(row.original))
+  const setAll = (open: boolean) => {
+    const ids = new Set(shown.map((row) => row.id))
+    table.setExpanded((before) => {
+      const others = Object.entries(before).filter(([id]) => !ids.has(id))
+      const own = open ? [...ids].map((id) => [id, true] as const) : []
+      return Object.fromEntries([...others, ...own])
+    })
+  }
+  return (
+    <span className="-ml-1.5 mr-3.5 inline-flex items-center">
+      <HeaderIconButton
+        label="Expand All"
+        Icon={ChevronsUpDown}
+        disabled={shown.every((row) => row.getIsExpanded())}
+        onClick={() => setAll(true)}
+      />
+      <HeaderIconButton
+        label="Collapse All"
+        Icon={ChevronsDownUp}
+        disabled={!shown.some((row) => row.getIsExpanded())}
+        onClick={() => setAll(false)}
+      />
+    </span>
+  )
+}
+
 function buildRegressionExecColumns(
   executionId: string,
 ): ColumnDef<RegressionTreeRow, unknown>[] {
@@ -209,6 +281,7 @@ function buildRegressionExecColumns(
       testId: 'regression-suite-toggle',
       isExpandable: isSuiteRow,
       childIndent: true,
+      headerLeading: (table) => <SuiteToggles table={table} />,
       childDecoration: (row) =>
         !isSuiteRow(row) && row.duplicateSuites.length > 0 ? (
           <DuplicateTestBadge suites={row.duplicateSuites} />
@@ -262,25 +335,30 @@ export function RegressionExecutionTable({
   suites: ExecutionSuiteRow[]
   duplicateTests?: Record<string, string[]>
 }>) {
-  const [filters, setFilters] = useState<ExecutionFilters>(DEFAULT_REGRESSION_FILTERS)
-  const [expanded, setExpanded] = useState<ExpandedState>({})
+  const { filters, handleFilterChange, paging } = useRunTableAddress(TABLE_KEY)
+  const [keptOpen, setKeptOpen] = useSessionLayoutState<ExpandedState>(
+    `${TABLE_KEY}.${executionId}.open-suites`,
+    NO_OPEN_SUITES,
+  )
+  const query = filters.search.trim().toLowerCase()
+  // What was opened or closed in a search result lasts as long as that search.
+  const [searchToggles, setSearchToggles] = useState({ query: '', open: NO_OPEN_SUITES })
   const { columnDefs, handleColumnToggle, columnVisibility } = useColumnToggle(
+    TABLE_KEY,
     REGRESSION_EXEC_COLUMNS,
-    ['status', 'tests', 'tags', 'duration'],
+    DEFAULT_COLUMNS,
   )
 
   const treeRows = useMemo<RegressionTreeRow[]>(() => {
-    const q = filters.search.trim().toLowerCase()
     const statusSet = new Set(filters.status)
     const suiteNames = new Map(suites.map((s) => [s.id, s.name]))
 
     const result: RegressionTreeRow[] = []
     for (const suite of suites) {
-      const suiteNameMatches = q === '' || suite.name.toLowerCase().includes(q)
+      const suiteNameMatches = query === '' || suite.name.toLowerCase().includes(query)
       const visibleTests = suite.tests.filter((t) => {
-        const searchOk = q === '' || suiteNameMatches || t.name.toLowerCase().includes(q)
-        const statusOk = statusSet.size === 0 || statusSet.has(t.status)
-        return searchOk && statusOk
+        const searchOk = suiteNameMatches || t.name.toLowerCase().includes(query)
+        return searchOk && matchesStatusFilter(t.status, statusSet)
       })
       if (visibleTests.length === 0) continue
 
@@ -304,27 +382,32 @@ export function RegressionExecutionTable({
       })
     }
     return result
-  }, [suites, filters, duplicateTests])
+  }, [suites, filters.status, query, duplicateTests])
+
+  // A search opens the Suite of each matching Test in its result (REQ-5.2.1.40).
+  const expanded = useMemo<ExpandedState>(() => {
+    if (query === '') return keptOpen
+    const matching = suites.filter((suite) => suite.tests.some((t) => t.name.toLowerCase().includes(query)))
+    return {
+      ...(keptOpen as OpenSuites),
+      ...Object.fromEntries(matching.map((suite) => [`suite-${suite.id}`, true])),
+      ...(searchToggles.query === query ? (searchToggles.open as OpenSuites) : NO_OPEN_SUITES),
+    }
+  }, [suites, query, keptOpen, searchToggles])
+
+  const handleExpandedChange = useCallback(
+    (updater: Updater<ExpandedState>) => {
+      const next = functionalUpdate(updater, expanded)
+      if (query === '') setKeptOpen(next)
+      else setSearchToggles({ query, open: closedStated(expanded as OpenSuites, next as OpenSuites) })
+    },
+    [expanded, query, setKeptOpen],
+  )
 
   const tagPool = useMemo<string[]>(() => [], [])
 
   const filterFields = useMemo<FilterField[]>(
-    () => [
-      {
-        key: 'status',
-        placeholder: 'Status',
-        countLabel: 'statuses',
-        countLabelSingular: 'status',
-        testId: 'filter-status',
-        ariaLabel: 'Filter by status',
-        buttonWidth: 'w-[140px]',
-        searchPlaceholder: 'Search status…',
-        emptyMessage: 'No status found.',
-        options: TEST_STATUS_OPTIONS,
-        mode: 'multi',
-        selectedValues: filters.status,
-      },
-    ],
+    () => [buildStatusField(TEST_STATUS_OPTIONS, filters.status)],
     [filters.status],
   )
 
@@ -353,7 +436,7 @@ export function RegressionExecutionTable({
         allTags={tagPool}
         columns={columnDefs}
         fields={filterFields}
-        onFilterChange={setFilters}
+        onFilterChange={handleFilterChange}
         onColumnToggle={handleColumnToggle}
       />
       <DataTable
@@ -362,9 +445,9 @@ export function RegressionExecutionTable({
         getRowId={getRowId}
         getSubRows={getSubRows}
         expanded={expanded}
-        onExpandedChange={setExpanded}
+        onExpandedChange={handleExpandedChange}
         entityName="suites"
-        defaultPageSize={25}
+        paging={paging}
         columnVisibility={columnVisibility}
       />
     </div>
